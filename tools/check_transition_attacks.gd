@@ -88,6 +88,7 @@ func run() -> void:
 		var hard:=0
 		var worst_turn:=0.
 		var speeds:=[]
+		var ground_times: Array[float] = []
 		for rep in 8:
 			seed(1820+rep)
 			g.start_attack_plan(3,1,{lane:1 if lane=="middle" else 2},true)
@@ -96,9 +97,14 @@ func run() -> void:
 			var turn:=0.
 			var started:=false
 			var contacted:=false
+			var recorded_plant := false
 			for tick in 580:
 				var flight:int=g.flight_number
 				g.tick_match(1./60.,page.ground)
+				var driver: Node3D = g.attackers[g.team(id)]
+				if not recorded_plant and driver.enabled and driver.setter==g.players[id] and driver.jump.active:
+					ground_times.append(driver.jump.load_duration())
+					recorded_plant = true
 				var y:float=g.players[id].rotation.y
 				if g.players[id].position.y>g.PLAYER_GROUND_Y+.10:
 					if started: turn+=absf(angle_difference(last_yaw,y))
@@ -135,6 +141,7 @@ func run() -> void:
 			worst_turn=maxf(worst_turn,rad_to_deg(turn))
 			await process_frame
 		print("RALLY CHECK ",lane," hits ",hits,"/8 clean crossings ",clears," hard ",hard," speeds ",speeds," max air turn ",snappedf(worst_turn,.1))
+		print("GROUND APPROACH ",lane," seconds ",ground_times)
 		var minimum_crossings:=8 if lane=="left" else 5
 		if hits!=8 or clears<minimum_crossings or hard<1 or worst_turn>(90. if lane=="middle" else 165.): failures+=1
 	print("TRANSITION CHECK failures ",failures)

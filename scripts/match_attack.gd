@@ -216,8 +216,9 @@ func chase_committed_set(delta: float) -> void:
 	var full_approach := absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
-	if remaining>rise+lead+.18:
-		var lead_time := maxf(delta,remaining-rise-lead-.18)
+	var plant_extension := approach_plant_extension()
+	if remaining>rise+lead+.18+plant_extension:
+		var lead_time := maxf(delta,remaining-rise-lead-.18-plant_extension)
 		var pace := clampf((gap.length()-runway)/lead_time,.55,4.8)
 		entry_velocity=entry_velocity.move_toward(gap.normalized()*pace,11.*delta)
 		var step := (entry_velocity*delta).limit_length(gap.length())
@@ -237,8 +238,11 @@ func chase_committed_set(delta: float) -> void:
 	approach_steps=3 if full_approach else 2
 	approach_intercept=contact
 	approach_expected_hit_at=stage_start+pin_arrival
-	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25),jump.max_height-.2032)
+	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump.max_height-.2032)
 	jump.release()
+
+func approach_plant_extension() -> float:
+	return .20 if not timed_human and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_takeoff_lead() -> float:
 	return .035 if not timed_human and rally_set_target.x< -2.5 else 0.

@@ -600,7 +600,7 @@ func time_approach_plant(delta: float) -> void:
 	var distance_weight := smoothstep(0.15,APPROACH_RADII[0],toward.length())
 	var jump_height := jump.max_height-0.2032
 	var far_cadence := lerpf(1.,.81,jump.approach_recovery(setter,toward.length()))
-	var plant_time := (lerpf(0.30,jump.APPROACH_LOAD_TIME,distance_weight)+0.15)*far_cadence
+	var plant_time := (lerpf(0.30,jump.APPROACH_LOAD_TIME,distance_weight)+0.15)*far_cadence+approach_plant_extension()
 	var minimum_plant := APPROACH_MIN_PLANT_TIME
 	var lead_time := jump.LEAD_STEP_TIME*(approach_steps-2)
 	var air_fraction := 0.54
@@ -626,6 +626,9 @@ func time_approach_plant(delta: float) -> void:
 	approach_intercept = flight_point(pass_origin,pass_motion,contact_at)
 	var direction := (approach_intercept-setter.position).slide(Vector3.UP).normalized()
 	begin_attack_jump(Vector2(-direction.x,direction.z),clampf(time_before_lift-lead_time,minimum_plant,plant_time),jump_height,lead_scale)
+
+func approach_plant_extension() -> float:
+	return 0.
 
 func approach_takeoff_lead() -> float:
 	return 0.0
