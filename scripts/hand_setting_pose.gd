@@ -41,6 +41,41 @@ static func standing_set(actor: Node3D, contact: Vector3, offset: Vector3, push:
 		var weight := 1.-smoothstep(RELEASE_TIME,CPU_FOLLOW_TIME,follow)
 		apply(actor,contact,weight,push*.23*extension,0.,0.,false,Vector3.ZERO,extension,offset,1.,true,-1.,null,Vector3.ZERO,steady_torso)
 
+# Start from the setter's high guard and brush the ball forward with the physical left hand.
+static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount: float) -> Vector3:
+	var rig: Skeleton3D = actor.skeleton
+	var author: RefCounted = actor.get_pose_author()
+	var pose: Array = []
+	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var side: String = actor.animation_side("l")
+	var support: String = actor.animation_side("r")
+	var upper := "upperarm_"+side
+	var lower := "lowerarm_"+side
+	var hand := "hand_"+side
+	var wrist: Vector3 = author.point(pose,hand)
+	var tip := "middle_03_"+side
+	var forward := (rig.global_basis.inverse()*push).normalized()
+	var fingers := (Vector3.UP+forward*.62).normalized()
+	var surface := rig.to_local(contact-push.normalized()*.09)
+	var length := clampf(wrist.distance_to(author.point(pose,tip)),.085,.19)
+	var pole: Vector3 = author.point(pose,lower)-author.point(pose,upper)
+	author.limb(pose,upper,lower,hand,surface-fingers*length,pole,amount,169.,true)
+	var hand_bone := rig.find_bone(hand)
+	var wrist_rotation: Basis = pose[hand_bone].basis
+	author.aim_joint(pose,hand,tip,author.point(pose,hand)+fingers)
+	pose[hand_bone].basis = wrist_rotation.slerp(pose[hand_bone].basis,amount).orthonormalized()
+	var guard := "hand_"+support
+	var guard_upper := "upperarm_"+support
+	var guard_lower := "lowerarm_"+support
+	var guard_wrist: Vector3 = author.point(pose,guard)
+	var guard_elbow: Vector3 = author.point(pose,guard_lower)
+	var guard_shoulder: Vector3 = author.point(pose,guard_upper)
+	author.limb(pose,guard_upper,guard_lower,guard,guard_wrist+Vector3.DOWN*.23,guard_elbow-guard_shoulder,amount,145.,true)
+	for joint: String in [upper,lower,hand,guard_upper,guard_lower,guard]:
+		var bone := rig.find_bone(joint)
+		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
+	return rig.to_global(author.point(pose,tip))
+
 static func contact_center(actor: Node3D) -> Vector3:
 	var rig: Skeleton3D = actor.skeleton
 	var center := Vector3.ZERO

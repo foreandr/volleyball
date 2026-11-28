@@ -33,6 +33,79 @@ func check_authored_plant(game: Node3D) -> int:
 	print("AUTHORED PLANT failures ",failures," rearward travel ",snappedf(deepest_draw,.01)," m")
 	return failures
 
+func check_setter_dump(game: Node3D) -> int:
+	game.start_feed(1,3,1,true)
+	game.phase = game.Phase.LIVE
+	game.flight_kind = "pass"
+	game.possession_team = 1
+	var middle: int = game.front_middle(0)
+	game.players[middle].position.z = game.Net.NET_Z-.55
+	game.start_block(middle)
+	if not game.blocks.has(middle): return 1
+	var block: RefCounted = game.blocks[middle]
+	var setter: int = game.first_on(1)+game.lineup_roles[1].find(0)
+	var actor: Node3D = game.players[setter]
+	actor.position = Vector3(0.,game.PLAYER_GROUND_Y,game.Net.NET_Z-.70)
+	game.recoveries[setter] = {}
+	game.touches = 2
+	game.dump_looks[1] = 10
+	var cooldown_before: bool = game.dump_cooldown_allows(1,.75)
+	for defender in game.slots_for(0): game.players[defender].position = Vector3(4.,game.PLAYER_GROUND_Y,-4.)
+	actor.position.y += .52
+	var point := actor.position+Vector3(0.,float(actor.height_cm)*.0105,.30)
+	var plan: Dictionary = game.dump_plan(setter,point)
+	var world: Vector3 = game.frames[1].to_global(point)
+	var tipped: bool = game.try_left_hand_dump(setter,point,world)
+	block.age = game.Block.START+.03
+	var skips_block: bool = not game.can_touch(middle,true) and not game.can_touch(middle)
+	var keeps_possession: bool = game.possession_team==1 and game.touches==2
+	game.select_receiver()
+	var cover_reassigned: bool = game.cpu_choice>=0 and game.cpu_choice!=middle
+	block.age = game.Block.START+game.Block.AIR+.01
+	var can_play_after_landing: bool = not game.committed_middle_on_dump(middle)
+	game.last_ordinary_dump[1] = 10
+	var cooldown_after: bool = not game.dump_cooldown_allows(1,.75) and game.dump_cooldown_allows(1,.99)
+	var low_arc: bool = not plan.is_empty() and plan.apex <= maxf(point.y+.24,game.Net.NET_TOP+.53)
+	var failures := int(not (tipped and skips_block and keeps_possession and cover_reassigned and can_play_after_landing and low_arc and cooldown_before and cooldown_after))
+	print("SETTER DUMP failures ",failures," left tip ",tipped," commit ignored ",skips_block)
+	return failures
+
+func check_set_arrival(game: Node3D) -> int:
+	var driver: Node3D = game.attackers[0]
+	var gap := Vector3(3.,.8,.4)
+	var carry := Vector3(2.,0.,.3)
+	var delivery: float = game.quick_set_minimum_time(gap,carry)
+	var actual_speed := (gap+carry*delivery).slide(Vector3.UP).length()/delivery
+	var tempo_ok := is_equal_approx(actual_speed,float(game.MAX_QUICK_SET_SPEED))
+	driver.planned_jump_effectiveness = 1.
+	var rested: float = driver.approach_reach_height()
+	driver.planned_jump_effectiveness = .45
+	var tired: float = driver.approach_reach_height()
+	driver.planned_jump_effectiveness = 1.
+	var failures := int(not (tempo_ok and rested>tired))
+	print("SET ARRIVAL failures ",failures," long quick horizontal speed ",actual_speed," rested reach ",rested," tired reach ",tired)
+	return failures
+
+func check_lab_controls(page: Control) -> int:
+	page.setup = {"defense":1,"offense":3,"attacks":{"left":2},"in_system":true}
+	page.running = true
+	page.show_settings(false)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	page._input(escape)
+	var opened: bool = page.settings.visible
+	page._input(escape)
+	var closed: bool = not page.settings.visible
+	for actor in page.game.players: actor.stamina.spend(actor.stamina.capacity()+10.)
+	page.reset_scenario()
+	var restored := true
+	for actor in page.game.players:
+		restored = restored and is_equal_approx(actor.stamina.fraction(),1.) and actor.stamina.spent_total==0.
+	var failures := int(not (opened and closed and restored))
+	print("LAB CONTROLS failures ",failures," escape ",opened and closed," fresh stamina ",restored)
+	return failures
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -42,7 +115,7 @@ func run() -> void:
 	var page=current_scene
 	page.set_process(false)
 	var g=page.game
-	var failures := check_authored_plant(g)
+	var failures := check_authored_plant(g)+check_setter_dump(g)+check_set_arrival(g)+check_lab_controls(page)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

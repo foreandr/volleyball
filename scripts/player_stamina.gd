@@ -32,6 +32,16 @@ func set_ratings(pool: float, recovery: float, reserve: float) -> void:
 	value=clampf(value/previous*capacity() if value>=0. else value,-willpower,rested_capacity)
 	exhausted=value<=-willpower
 
+func restore_full() -> void:
+	rested_capacity = capacity()
+	value = rested_capacity
+	spent_total = 0.
+	delay = 0.
+	action = ""
+	action_cost = 0.
+	action_linger = 0.
+	exhausted = false
+
 func effectiveness() -> float:
 	# Preserve a small amount of playing strength while the reserve lasts.
 	var reserve_strength := .1*(value+willpower)/maxf(1.,capacity()*.1+willpower)

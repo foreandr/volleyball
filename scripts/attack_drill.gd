@@ -604,18 +604,16 @@ func time_approach_plant(delta: float) -> void:
 	var minimum_plant := APPROACH_MIN_PLANT_TIME
 	var lead_time := jump.LEAD_STEP_TIME*(approach_steps-2)
 	var air_fraction := 0.54
-	var contact_height := minf(ball_target.y,approach_hand_height()+jump_height*0.91)
-	var contact_at := descending_time(pass_origin,pass_motion,contact_height)
+	var contact_at := approach_contact_time(ball_target,jump_height)
+	var air_duration := jump.flight_duration(jump_height*approach_jump_effectiveness(),true)
 	if adaptive_approach_timing():
 		minimum_plant = 0.115
 		var remaining := contact_at-(clock-stage_start)
-		var nominal_rise := jump.flight_duration(jump_height,true)*air_fraction
+		var nominal_rise := air_duration*air_fraction
 		var ground_budget := remaining-nominal_rise
 		var rush := 1.0-smoothstep(minimum_plant+lead_time*0.55,plant_time+lead_time,ground_budget)
 		air_fraction = lerpf(0.54,0.43,rush)
-		contact_height = minf(ball_target.y,approach_hand_height()+jump_height*0.91)
-		contact_at = descending_time(pass_origin,pass_motion,contact_height)
-	var time_before_lift := contact_at-(clock-stage_start)-jump.flight_duration(jump_height,true)*air_fraction-approach_takeoff_lead()
+	var time_before_lift := contact_at-(clock-stage_start)-air_duration*air_fraction-approach_takeoff_lead()
 	if time_before_lift > plant_time+lead_time+delta: return
 	var lead_scale := 1.0
 	if adaptive_approach_timing():
@@ -626,6 +624,13 @@ func time_approach_plant(delta: float) -> void:
 	approach_intercept = flight_point(pass_origin,pass_motion,contact_at)
 	var direction := (approach_intercept-setter.position).slide(Vector3.UP).normalized()
 	begin_attack_jump(Vector2(-direction.x,direction.z),clampf(time_before_lift-lead_time,minimum_plant,plant_time),jump_height,lead_scale)
+
+func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
+	var contact_height := minf(ball_target.y,approach_hand_height()+jump_height*0.91)
+	return descending_time(pass_origin,pass_motion,contact_height)
+
+func approach_jump_effectiveness() -> float:
+	return 1.
 
 func approach_plant_extension() -> float:
 	return 0.

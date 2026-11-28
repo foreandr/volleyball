@@ -124,6 +124,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	camp_swing.reach_assist = Vector3.ZERO
 	release_transfer = 0.
 	setter = actor
+	planned_jump_effectiveness = actor.stamina.effectiveness()
 	stride_pose.clear()
 	if chase_late_sets and actor.has_meta("approach_velocity"): capture_ground_stride()
 	entry_velocity=actor.get_parent_node_3d().global_basis.inverse()*Vector3(actor.get_meta("approach_velocity",Vector3.ZERO))
@@ -156,12 +157,13 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	enabled = true
 
 var standing_contact := 2.22
+var planned_jump_effectiveness := 1.
 
 func approach_hand_height() -> float:
 	return standing_contact
 
 func approach_reach_height() -> float:
-	return approach_hand_height()+(jump.max_height-0.2032)*0.91
+	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91
 
 func set_contact_height(apex := INF) -> float:
 	return minf(clampf(approach_reach_height(),2.70,3.38),maxf(2.62,apex-0.22))
@@ -214,7 +216,7 @@ func chase_committed_set(delta: float) -> void:
 	var contact := flight_point(pass_origin,pass_motion,pin_arrival)
 	var plant := spike_body_target(contact)
 	var gap := (plant-setter.position).slide(Vector3.UP)
-	var rise := jump.flight_duration(jump.max_height-.2032,true)*.46
+	var rise := jump.flight_duration((jump.max_height-.2032)*approach_jump_effectiveness(),true)*.46
 	var full_approach := absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
@@ -246,8 +248,12 @@ func chase_committed_set(delta: float) -> void:
 func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and absf(rally_set_target.x)>2.5 else 0.
 
-func approach_takeoff_lead() -> float:
-	return .035 if not timed_human and rally_set_target.x< -2.5 else 0.
+func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
+	if not timed_human and absf(rally_set_target.x)>2.5: return pin_arrival
+	return super.approach_contact_time(ball_target,jump_height)
+
+func approach_jump_effectiveness() -> float:
+	return setter.stamina.effectiveness()
 
 func spike_body_target(ball_target: Vector3) -> Vector3:
 	var shot := (swing_aim-ball_target).slide(Vector3.UP).normalized()

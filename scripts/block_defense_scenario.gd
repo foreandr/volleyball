@@ -312,6 +312,13 @@ func update_decision_label() -> void:
 
 func _input(event:InputEvent) -> void:
 	if get_tree().paused: return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+		if game.replay.active: toggle_match_replay()
+		elif editing: toggle_edit()
+		elif running: show_settings(not settings.visible)
+		else: leave_match()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouse and player_panel.visible and player_panel.get_global_rect().has_point(event.position): return
 	if event is InputEventKey and get_viewport().gui_get_focus_owner() is LineEdit: return
 	if (editing or not game.replay.active) and ReplayControls.mouse_camera(camera,event):

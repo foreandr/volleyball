@@ -194,6 +194,10 @@ func start_feed(defense:int,offense:int,role:int,in_system:bool,tempo:int=2,choi
 	service_team=0
 	setter_zones.assign([defense,offense])
 	begin_point()
+	if not repeat_feed:
+		for side in middle_stamina:
+			for pool in side.values(): pool.restore_full()
+		for actor in players: actor.stamina.restore_full()
 	feed_hitter=first_on(1)+lineup_roles[1].find(role)
 	pass_target=SETTER_BASE if in_system else Vector3(-.8,PLAYER_GROUND_Y,.25)
 	feed_number=flight_number+2
