@@ -11,7 +11,7 @@ func check_authored_plant(game: Node3D) -> int:
 	var hand := rig.find_bone("hand_r")
 	var deepest_draw := 0.
 	var failures := 0
-	for frame in range(4,20):
+	for frame in range(4,21):
 		var phase := frame/20.
 		actor.set_animation_mirror(false)
 		approach.assisted_load_time = .48
@@ -22,7 +22,7 @@ func check_authored_plant(game: Node3D) -> int:
 		var shoulder_position := actor.to_local(rig.to_global(rig.get_bone_global_pose(shoulder).origin))
 		deepest_draw = maxf(deepest_draw,shoulder_position.z-right.z)
 		actor.set_animation_mirror(true)
-		approach.assisted_load_time = .24
+		approach.assisted_load_time = .115
 		approach.elapsed = phase*approach.load_duration()
 		driver.play_authored_plant(actor,approach)
 		var left := actor.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin))

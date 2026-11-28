@@ -16,6 +16,7 @@ var live_swing_phase := 0.
 var first_air_pose := -INF
 var air_pose_rate := 1.
 const FIRST_AIR_PHASE := -.07
+const CPU_PIN_PLANT_EXTENSION := .40
 var contact_arm := {}
 var finish_speed := 0.
 var release_transfer := 0.
@@ -191,10 +192,11 @@ func tick_attack(delta: float) -> void:
 			queued_approach_input(delta)
 		if chase_late_sets and not jump.active and not is_finite(swing_started):
 			chase_committed_set(delta)
+	var planting := jump.active and jump.elapsed < jump.load_duration()
 	step_jump(delta)
 	blend_ground_stride(delta)
 	clock += delta
-	if jump.active and jump.elapsed <= jump.load_duration(): play_authored_plant(setter,jump)
+	if planting and jump.active: play_authored_plant(setter,jump)
 	var age := clock-stage_start
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)
@@ -242,7 +244,7 @@ func chase_committed_set(delta: float) -> void:
 	jump.release()
 
 func approach_plant_extension() -> float:
-	return .20 if not timed_human and absf(rally_set_target.x)>2.5 else 0.
+	return CPU_PIN_PLANT_EXTENSION if not timed_human and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_takeoff_lead() -> float:
 	return .035 if not timed_human and rally_set_target.x< -2.5 else 0.
