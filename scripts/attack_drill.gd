@@ -623,7 +623,7 @@ func time_approach_plant(delta: float) -> void:
 	approach_expected_hit_at = stage_start+contact_at
 	approach_intercept = flight_point(pass_origin,pass_motion,contact_at)
 	var direction := (approach_intercept-setter.position).slide(Vector3.UP).normalized()
-	begin_attack_jump(Vector2(-direction.x,direction.z),clampf(time_before_lift-lead_time,minimum_plant,plant_time),jump_height,lead_scale)
+	begin_attack_jump(Vector2(-direction.x,direction.z),clampf(time_before_lift-lead_time,minimum_plant,plant_time),jump_height,lead_scale,air_duration*air_fraction+approach_takeoff_lead())
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
 	var contact_height := minf(ball_target.y,approach_hand_height()+jump_height*0.91)
@@ -645,7 +645,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	var shot := (swing_aim-ball_target).slide(Vector3.UP).normalized()
 	return ball_target-shot*CONTACT_FORWARD_SPACE
 
-func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.0, tempo := 1.0) -> void:
+func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.0, tempo := 1.0, contact_air_time := -1.) -> void:
 	takeoff_yaw = setter.rotation.y
 	approach_entry_yaw = takeoff_yaw
 	var ball_target := Vector3.INF
@@ -653,11 +653,11 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		ball_target = spike_body_target(approach_intercept)
 		var toward := (ball_target-setter.position).slide(Vector3.UP).normalized()
 		direction = Vector2(-toward.x,toward.z)
-	jump.begin(setter,direction,ball_target,plant_time,jump_height,approach_steps if uses_assisted_approach() else 2,approach_from_sprint,tempo,false,approach_glide_distance())
+	jump.begin(setter,direction,ball_target,plant_time,jump_height,approach_steps if uses_assisted_approach() else 2,approach_from_sprint,tempo,false,approach_glide_distance(),contact_air_time)
 	trace.write("jump",clock,{"position":setter.position,"direction":jump.heading,"plant_time":jump.load_duration(),"assisted_height":jump_height},true)
 
 func approach_glide_distance() -> float:
-	return 0.0
+	return .38
 
 func approach_heading_yaw() -> float:
 	return atan2(jump.heading.x,jump.heading.z)
@@ -1037,6 +1037,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			elif uses_assisted_approach() and fraction < 0.0 and leaving_reach:
 				fraction = hand_contact_fraction(before,after,spike_assist_radius())
 			if fraction >= 0.0:
+				previous_hand_sample=hand
 				var contact_error:=lerpf(previous,time,fraction)-pin_arrival
 				ContactTiming.scored("Attack",contact_error,absf(contact_error)<=.055,true)
 				swing_contact_extension = extension

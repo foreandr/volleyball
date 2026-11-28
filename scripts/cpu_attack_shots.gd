@@ -55,6 +55,9 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				var type := "Avoid block" if not walls.is_empty() else "Hard driven"
 				var steepness := clampf(-motion.y/maxf(1.0,speed),0.0,1.3)
 				var open_floor := smoothstep(1.0,2.7,gap)
+				# Short in-court landings and downward launches reward a sharp available lane.
+				var sharpness := (1.-smoothstep(Net.NET_Z+1.,Net.NET_Z+5.6,depth))*smoothstep(.05,.45,steepness)
+				score+=sharpness*(.62+.85*open_floor)*smoothstep(1.5,3.0,absf(contact.x))
 				if deep_cross and (high_pin_ball or committed):
 					score += .55+1.15*open_floor if high_pin_ball else .9+.40*open_floor
 					type = "Deep crosscourt"
@@ -86,7 +89,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,time,speed)
 		if not accepts_release(committed_motion,motion) or not clears_tape(contact,motion,gravity):
 			continue
-		var score := (.25 if committed else .50)+smoothstep(3.25,4.1,absf(wall.x))*(.50 if committed else .75)
+		var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
 		score-=wipe_penalty+(.35 if high_pin_ball else 0.)
 		if score > best_score:
 			best_score = score

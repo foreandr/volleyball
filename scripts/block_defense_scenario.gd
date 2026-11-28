@@ -18,6 +18,9 @@ var selected_tempos:Dictionary={}
 var result_label:=Label.new()
 var decision_label:=Label.new()
 var decision_toggle:=CheckButton.new()
+var spike_hand_toggle:=CheckButton.new()
+var spike_hand_meshes: Array[MeshInstance3D] = []
+const SpikeHand = preload("res://scripts/spike_palm_contact.gd")
 var panel:=PanelContainer.new()
 var replay_button:=Button.new()
 var paused_replay_button := Button.new()
@@ -149,6 +152,14 @@ func _ready() -> void:
 		StorySession.game_options.set_value("block_defense","show_decisions",on)
 		StorySession.save_options()
 		decision_label.visible=on and running)
+	column.add_child(spike_hand_toggle)
+	spike_hand_toggle.text="Spike hand hitboxes"
+	spike_hand_toggle.tooltip_text="Green palm · Gold fingertips · Blue wrist"
+	spike_hand_toggle.button_pressed=StorySession.game_options.get_value("block_defense","spike_hand_hitboxes",false)
+	spike_hand_toggle.toggled.connect(func(on:bool):
+		StorySession.game_options.set_value("block_defense","spike_hand_hitboxes",on)
+		StorySession.save_options()
+		update_spike_hand_hitboxes())
 	column.add_child(decision_label)
 	decision_label.custom_minimum_size.x=300
 	decision_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -286,6 +297,7 @@ func _process(delta:float) -> void:
 		panel.reset_size.call_deferred()
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
 		ReplayControls.move_camera(camera,-1,delta)
+	if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
 	if not running or editing or settings.visible: return
 	if not game.replay.active and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		# Keep the physical flight and bounce running before the next serve.
@@ -304,6 +316,32 @@ func _process(delta:float) -> void:
 		set_tempo=trace.get("lab_tempo",-1)
 	update_decision_label()
 	result_label.text="Waiting for set" if route.is_empty() else "%s  ·  Tempo %d"%[route_label(route),set_tempo]
+
+func update_spike_hand_hitboxes() -> void:
+	var points: Array = []
+	if spike_hand_toggle.button_pressed:
+		points=game.replay.frames[game.replay.index].get("spike_hands",[]) if game.replay.active else game.spike_hand_points()
+	while spike_hand_meshes.size()<points.size():
+		var part := spike_hand_meshes.size()%SpikeHand.PAD_RADII.size()
+		var marker := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius=SpikeHand.PAD_RADII[part]
+		sphere.height=2.*sphere.radius
+		sphere.radial_segments=12
+		sphere.rings=6
+		marker.mesh=sphere
+		var ink := StandardMaterial3D.new()
+		ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		ink.no_depth_test=true
+		ink.albedo_color=[Color("62ffaa"),Color("ffd05e"),Color("61b7ff")][part]
+		marker.material_override=ink
+		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(marker)
+		spike_hand_meshes.append(marker)
+	for i in spike_hand_meshes.size():
+		var marker := spike_hand_meshes[i]
+		marker.visible=i<points.size()
+		if marker.visible: marker.global_position=points[i]
 
 func update_decision_label() -> void:
 	decision_label.visible=running and decision_toggle.button_pressed

@@ -4,6 +4,7 @@ const Jump = preload("res://scripts/setter_jump.gd")
 const Swing = preload("res://scripts/spike_arm_swing.gd")
 const Contact = preload("res://scripts/gym_physics.gd")
 const HandPose = preload("res://scripts/hand_setting_pose.gd")
+const StrikePalm = preload("res://scripts/spike_palm_contact.gd")
 const ATTACK_CONTACT_RADIUS := .46
 const PALM_CONTACT := 2./60.
 var last_elbow := Quaternion.IDENTITY
@@ -14,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, back_row_contact := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -213,17 +214,17 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var drive_axis:=ball_world.direction_to(landing)
 		if shovel: drive_axis=(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*.55).normalized()
 		var travel:=lerpf(.33,-.11,smoothstep(.083,.146,swing_time*speed_factor))
-		if back_row_contact:
+		if precise_pad_contact:
 			var receding := (ball_world-source).dot(hitter.get_parent_node_3d().global_basis.z)<0.
 			# Hold the draw a little longer when the set is moving away from the net.
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
-		var desired:=rig.to_local(ball_world-drive_axis*(Contact.BALL_RADIUS+.023+travel))
+		var desired:=rig.to_local(ball_world-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
 		var wrist_at:Vector3=author.point(pose,"hand_r")
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
 		var pad:=wrist_at.lerp(knuckle,.64)
 		var pole:Vector3=author.point(pose,"lowerarm_r")-author.point(pose,"upperarm_r")
 		var weight:=smoothstep(.10,.72,reach)
-		if not back_row_contact:
+		if not precise_pad_contact:
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",wrist_at+(desired-pad).limit_length(.27),pole,weight,178.,true)
 		var forearm:Vector3=author.point(pose,"lowerarm_r").direction_to(author.point(pose,"hand_r"))
 		var striking_fingers:Vector3=author.point(pose,"hand_r").direction_to(author.point(pose,"middle_01_r"))
@@ -240,7 +241,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		# Lay the fingers behind the pad on a descending pin set.
 		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.55 if pin_contact else .17))).normalized()
 		var tilt:=palm_face.cross(face_goal)
-		if back_row_contact:
+		if precise_pad_contact:
 			var hand_id_r := rig.find_bone("hand_r")
 			var palm_up := Vector3.UP.slide(face_goal).normalized()
 			var hand_pose_r: Transform3D = author.world_pose(pose,hand_id_r)
@@ -260,7 +261,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			author.rotate_world(pose,"hand_r",tilt.normalized(),minf(1.35 if pin_contact else .92,palm_face.angle_to(face_goal))*weight)
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
-	if back_row_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
+	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
 	for joint in joints:
 		var id := rig.find_bone(joint)
 		var release_blend := recovery

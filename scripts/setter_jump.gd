@@ -10,6 +10,7 @@ const LAND_TIME := 0.16
 const FULL_HEIGHT := 1.27
 const TAP_HEIGHT := 0.18
 const AIR_TRAVEL_FRACTION := 0.38
+const SPIKE_FORWARD_CARRY := 1.06
 const AIR_STEER_SPEED := 1.00
 const AIR_STEER_ACCELERATION := 5.0
 var active := false
@@ -62,6 +63,8 @@ var entry_body_pose := {}
 var attack_entry_speed := 0.0
 var incoming_plant_speed := 0.0
 var attack_glide := 0.0
+var broad_backshift := 0.
+var broad_contact_time := 0.
 
 func load_lead_arm_clip() -> void:
 	var copies := AnimationCatalog.custom_entries()
@@ -71,7 +74,7 @@ func load_lead_arm_clip() -> void:
 			lead_arm_clip = load(entry.path) as Animation
 			return
 
-func begin(actor: Node3D, input: Vector2, ball_target := Vector3.INF, plant_time := APPROACH_LOAD_TIME, jump_height := 0.0, approach_steps := 2, from_sprint := false, tempo := 1.0, for_setting := false, glide := 0.0) -> void:
+func begin(actor: Node3D, input: Vector2, ball_target := Vector3.INF, plant_time := APPROACH_LOAD_TIME, jump_height := 0.0, approach_steps := 2, from_sprint := false, tempo := 1.0, for_setting := false, glide := 0.0, contact_air_time := -1.) -> void:
 	if active: return
 	active = true
 	takeoff_effectiveness=actor.stamina.effectiveness()
@@ -106,6 +109,8 @@ func begin(actor: Node3D, input: Vector2, ball_target := Vector3.INF, plant_time
 	attack_entry_speed = 0.0
 	incoming_plant_speed = 0.0
 	attack_glide = 0.0
+	broad_contact_time=0.
+	broad_backshift=0.
 	if approach_plant and not setting_jump:
 		var rig: Skeleton3D = actor.skeleton
 		var parent := actor.get_parent_node_3d()
@@ -173,7 +178,23 @@ func begin(actor: Node3D, input: Vector2, ball_target := Vector3.INF, plant_time
 			left_plant = center+heading*0.20-width
 			right_plant.y = plant_ground
 			left_plant.y = plant_ground
+		if glide>0. and not setting_jump and heading.z>.30:
+			var duration := flight_duration(jump_height*takeoff_effectiveness,true)
+			broad_contact_time=contact_air_time if contact_air_time>0. else duration*.48
+			reserve_spike_carry(duration)
 	if not from_sprint: actor.play_action("idle")
+
+func reserve_spike_carry(duration:float) -> void:
+	if broad_contact_time<=.18: return
+	# Keep the intercept and late swing path. Move the plant back to leave room in the air.
+	var time := broad_contact_time
+	var ascent := clampf(time/duration,0.,1.)
+	var native := heading.z*(stride*AIR_TRAVEL_FRACTION*ascent+attack_glide*(minf(time,.46)/.46+AIR_TRAVEL_FRACTION*ascent))
+	native+=approach_lunge.z*smoothstep(0.,air_glide_duration,time)
+	var ground_room := heading.z*(entry_distance+lead_distance+stride)
+	broad_backshift=clampf(SPIKE_FORWARD_CARRY-native,0.,maxf(0.,ground_room-.11))
+	right_plant.z-=broad_backshift
+	left_plant.z-=broad_backshift
 
 func carry_run_into_plant(velocity: Vector3) -> void:
 	var entry_speed := velocity.dot(heading)
@@ -204,6 +225,7 @@ func carry_run_into_plant(velocity: Vector3) -> void:
 	stride += ground_advance
 	incoming_plant_speed = minf(entry_speed,3.0*stride/load_duration())
 	approach_lunge = approach_lunge.move_toward(Vector3.ZERO,ground_advance*(1.0+AIR_TRAVEL_FRACTION))
+	if broad_contact_time>0.: reserve_spike_carry(flight_duration(assisted_height*takeoff_effectiveness,true))
 
 func begin_set_jump(actor: Node3D, load: float, jump_height := 0.56) -> void:
 	if active: return
@@ -227,6 +249,11 @@ func spike_power_factor() -> float:
 	var drive := smoothstep(.8,3.5,approach_speed)
 	var lift := clampf(sqrt(maxf(0.,height)/1.27),0.,1.)
 	return (1.+.12*drive)*(.98+.02*lift)
+
+func remaining_spike_carry(seconds:float) -> float:
+	if broad_backshift<=0.: return 0.
+	var age := maxf(0.,elapsed-load_duration())
+	return broad_backshift*(smoothstep(0.,broad_contact_time*.90,age+seconds)-smoothstep(0.,broad_contact_time*.90,age))
 
 func horizontal_velocity() -> Vector3:
 	return carry_velocity+air_velocity+heading*(stride*AIR_TRAVEL_FRACTION/air_time+attack_glide*glide_speed())
@@ -301,6 +328,11 @@ func step(actor: Node3D, delta: float, input: Vector2) -> void:
 	var glide_fraction := (minf(air_age,0.46)+0.20*(fade-fade**3+0.5*fade**4))/0.46
 	var glide := heading*attack_glide*(glide_fraction+AIR_TRAVEL_FRACTION*flight)
 	var position := base+air_offset+lunge+glide
+	if broad_backshift>0.:
+		if air_age>0.:
+			position.z-=broad_backshift*(1.-smoothstep(0.,broad_contact_time*.90,air_age))
+		else:
+			position.z-=broad_backshift*smoothstep(0.,load_time,elapsed)
 	if air_delta<=0. and elapsed<=load_time: position.z=minf(position.z,plant_limit)
 	actor.position = Court.clamp_setter(position,front_limit,back_limit)
 	if air_delta > 0.0: air_offset += actor.position-position

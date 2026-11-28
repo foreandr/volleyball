@@ -200,6 +200,29 @@ func check_high_backset_shots() -> int:
 	print("HIGH BACKSET failures ",failures," deep ",deep," sharp ",sharp)
 	return failures
 
+func check_emergency_setter(game:Node3D) -> int:
+	var failures := 0
+	for libero_available in [true,false]:
+		game.start_attack_plan(3,1,{"left":2},true)
+		var roles:PackedInt32Array=game.lineup_roles[0]
+		var passer:=roles.find(3)
+		var setter:=roles.find(0)
+		var helper:=roles.find(4)
+		var libero: int = game.choose_setter(0,setter)
+		var point:=Vector3(3.55,.04,.50)
+		for athlete: int in game.slots_for(0): game.players[athlete].position=Vector3(-4.2,.04,-3.)
+		game.players[libero].position=point if libero_available else Vector3(-4.2,.04,-3.)
+		game.players[helper].position=point-Vector3.BACK*.30
+		game.phase=game.Phase.LIVE
+		game.possession_team=0
+		game.touches=1
+		game.launch(game.frames[0].to_global(point+Vector3.UP*2.36),Vector3.DOWN*2.,"pass",passer)
+		game.assign_emergency_setter()
+		var expected:=libero if libero_available else helper
+		if game.cpu_choice!=expected or game.setter_for_pass(passer)!=expected: failures+=1
+	print("EMERGENCY SET failures ",failures)
+	return failures
+
 func check_cpu_c_ball(page:Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -210,12 +233,15 @@ func check_cpu_c_ball(page:Control) -> int:
 		var frame: Node3D = game.frames[1]
 		var driver: Node3D = game.attackers[1]
 		var contact := false
+		var forward_metres := 0.
+		var plant_z := -INF
 		var legal_plant := true
 		for sample in 580:
 			var flight: int = game.flight_number
 			game.tick_match(1./60.,page.ground)
 			if game.flight_kind=="set" and driver.jump.active and driver.jump.elapsed<=driver.jump.load_duration():
-				legal_plant=legal_plant and game.players[hitter].position.z<game.Net.NET_Z-3.
+				plant_z=game.players[hitter].position.z
+				legal_plant=legal_plant and plant_z<game.Net.NET_Z-3.
 				if driver.jump.load_duration()-driver.jump.elapsed<1./60.:
 					var rig:Skeleton3D=game.players[hitter].skeleton
 					for foot in ["ball_l","ball_r"]:
@@ -224,10 +250,19 @@ func check_cpu_c_ball(page:Control) -> int:
 			if flight!=game.flight_number and game.flight_kind=="spike" and game.last_player==hitter:
 				var landing:Vector3=frame.to_local(game.path_point(game.duration))
 				contact=driver.strike_sample.get("part",-1)==0 and game.net_hit.is_empty() and landing.x>2. and landing.x<4.5 and landing.z>=9.5 and landing.z<13.
+				forward_metres=game.players[hitter].position.z-plant_z
+				var saved:Dictionary=game.replay.current.back()
+				game.replay.toggle(game,true,[saved,saved] as Array[Dictionary])
+				page.spike_hand_toggle.set_pressed_no_signal(true)
+				page.update_spike_hand_hitboxes()
+				if page.spike_hand_meshes.size()!=3 or not page.spike_hand_meshes[0].visible: failures+=1
+				page.spike_hand_toggle.set_pressed_no_signal(false)
+				page.update_spike_hand_hitboxes()
+				game.replay.toggle(game,false)
 				break
 			if game.phase==game.Phase.DEAD: break
-		if not (contact and legal_plant): failures+=1
-		print("C BALL tempo ",tempo," deep palm ",contact," legal plant ",legal_plant)
+		if not (contact and legal_plant and forward_metres>=1.): failures+=1
+		print("C BALL tempo ",tempo," deep palm ",contact," legal plant ",legal_plant," forward metres ",forward_metres)
 	return failures
 
 func _initialize() -> void:
@@ -289,7 +324,7 @@ func run() -> void:
 	page.player_panel.filter_number(field.text,field,false,false)
 	if field.text!="125": failures+=1
 	field.free()
-	failures += check_high_backset_shots()+check_defense_reflexes(g)
+	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0

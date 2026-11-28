@@ -220,6 +220,7 @@ var win_score := WIN_SCORE
 var auto_rematch := false
 var review := Review.new()
 var rally_setter := -1
+var next_setter_read := 0.
 var last_set_to: Dictionary[int,int] = {}
 var rally_hitter := -1
 var deep_defenders := [-1,-1]
@@ -423,7 +424,6 @@ func nearest_on_team(side: int, target: Vector3, exclude := -1, also_exclude := 
 	return best
 
 func setter_for_pass(passer: int) -> int:
-	if six_on_six(): return choose_setter(team(passer),passer)
 	if count_for(team(passer)) == 2: return partner_of(passer)
 	if rally_setter >= 0 and team(rally_setter) == team(passer) and rally_setter != passer:
 		return rally_setter
@@ -454,7 +454,7 @@ func attack_lane_for(index:int) -> Vector3:
 		"right":
 			if front: return Vector3(-3.75,.065,3.20)
 			if role==3: return Vector3(-3.65,.065,Net.NET_Z-2.12)
-		"pipe": return Vector3(pipe_gap[team(index)],.065,.85)
+		"pipe": return Vector3(pipe_gap[team(index)],.065,1.46)
 		"middle": return Vector3(1.30 if middle_31[team(index)] else 0.,.065,3.30)
 	return Vector3.INF
 
@@ -1247,6 +1247,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if count_for(receiving_team) >= 3 and kind == "pass" and touches == 1 and possession_team == receiving_team:
 		called_this_pass=false
 		rally_setter = choose_setter(receiving_team,from)
+		next_setter_read=0.
 		if six_on_six():
 			read_pipe(receiving_team)
 			var meet:=frames[receiving_team].to_local(path_point(arrival(1.92)))
@@ -1922,10 +1923,11 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var nominal := clampf(jump.air_time*hit_phase-air_age,.13,minf(latest,.40 if tempo==0 else .46))
 			var forward := runner.basis.z.slide(Vector3.UP).normalized() if point.z<2.55 else Vector3.BACK
 			var target := shoulder+forward*.35
-			duration = clampf(quick_set_minimum_time(target-point,carry_at_hit),nominal,latest)
+			var planned_carry: float = jump.remaining_spike_carry(nominal)
+			duration = clampf(quick_set_minimum_time(target+Vector3.BACK*planned_carry-point,carry_at_hit),nominal,latest)
 			var phase_at_hit := clampf((air_age+duration)/jump.air_time,0.,1.)
 			var root_y: float = jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase_at_hit*(1.-phase_at_hit)
-			pin = target+carry_at_hit*duration
+			pin = target+carry_at_hit*duration+Vector3.BACK*jump.remaining_spike_carry(duration)
 			pin.y = root_y+shoulder.y-runner.position.y+runner.height_cm*.0031
 			motion=(pin-point)/duration+Vector3.UP*(.5*Flight.GRAVITY*duration)
 			apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
@@ -2458,6 +2460,57 @@ static func setter_gait(distance:float) -> int:
 	if distance>.9: return 1
 	return 0
 
+func second_ball_reach(index:int,opportunities:Array[Vector2]) -> float:
+	if index==last_player or blocks.has(index): return -INF
+	var recovery:Dictionary=recoveries.get(index,{})
+	if recovery.has("save"): return -INF
+	var actor:=players[index]
+	var speed:=4.8*lerpf(.78,1.18,float(actor.effective_rating("Speed"))*.01)
+	var best := -INF
+	for chance in opportunities:
+		var at := chance.x
+		var point := path_point(at)
+		if frames[team(index)].to_local(point).z>Net.NET_Z+.03: continue
+		var gap := (point-actor.global_position).slide(Vector3.UP).length()
+		var reserve := .22 if chance.y>1.5 else .11
+		if not recovery.is_empty(): reserve+=.16
+		var budget := .68+maxf(0.,at-elapsed-reserve)*speed
+		best=maxf(best,budget-gap)
+	return best
+
+func assign_emergency_setter() -> void:
+	if not six_on_six() or flight_kind!="pass" or last_player<0 or not cpu_is_setting(last_player) or elapsed<next_setter_read or held_ball: return
+	next_setter_read=elapsed+.08
+	if rally_setter<0: return
+	if is_finite(platforms[rally_setter].touch_time): return
+	var available: Array[Vector2] = []
+	for height:float in [1.92,1.10,.68]:
+		var time := arrival(height)
+		if time<flight_end()-.025: available.append(Vector2(time,height))
+	if available.is_empty() or second_ball_reach(rally_setter,available)>=-.16: return
+	var replacement := -1
+	var best := .02
+	for candidate:int in slots_for(possession_team):
+		if candidate==rally_setter: continue
+		var reach := second_ball_reach(candidate,available)
+		if reach<0.: continue
+		if active_identities.get(candidate,-1)==6:
+			replacement=candidate
+			break
+		if reach>best:
+			replacement=candidate
+			best=reach
+	if replacement<0: return
+	platforms[rally_setter].reset()
+	rally_setter=replacement
+	setter_can_run_middle[possession_team]=false
+	if rally_hitter==replacement: rally_hitter=-1
+	next_touch_cue=INF
+	select_receiver()
+	cpu_dump=false
+	cpu_fake_dump=false
+	trace.write("emergency_setter",match_clock,{"setter":replacement,"passer":last_player})
+
 func cpu_is_setting(index: int) -> bool:
 	return team(index) == possession_team and touches == 1 and flight_kind == "pass"
 
@@ -2661,6 +2714,7 @@ func tick_receive(delta: float, previous: float) -> void:
 			cpu_technique = 1 if overhead_available(hitter,1) else 0
 			next_touch_cue = INF
 		elif driver.jump.active or not is_finite(platforms[0].pressed_at): return
+	assign_emergency_setter()
 	if cpu_choice < 0 or committed_middle_on_dump(cpu_choice): select_receiver()
 	var index := cpu_choice
 	var assigned_second:=six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
@@ -3332,7 +3386,12 @@ static func zone_four_flight_time(span:float) -> float:
 
 func pin_staging(index:int,lane:Vector3) -> Vector3:
 	var stage:=GroundMovement.attack_staging(lane)
-	if six_on_six() and absf(lane.x)>2.5 and Formation.zone(lineup_role(index),setter_zones[team(index)]) in [2,3,4]:
+	if not six_on_six(): return stage
+	var role := lineup_role(index)
+	var front := Formation.zone(role,setter_zones[team(index)]) in [2,3,4]
+	if not front:
+		stage.z=lane.z-2.10
+	if absf(lane.x)>2.5 and front:
 		stage.x=signf(lane.x)*5.22
 		stage.z=minf(stage.z,lane.z-2.25)
 	return stage
@@ -3345,12 +3404,14 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
 	var plant_extension: float = driver.approach_plant_extension()
 	var staging := GroundMovement.attack_staging(pin)
+	if six_on_six():
+		staging.z=minf(staging.z,pin.z-1.92)
 	if six_on_six() and pin.x>2.5:
 		# Start the run from the sideline, then plant on the line to the ball.
 		# Moving back to the generic inner staging spot wastes the outside runway.
 		var plant:Vector3=driver.spike_body_target(pin)
 		staging.x=plant.x+.42
-		staging.z=plant.z-1.48
+		staging.z=plant.z-1.62
 	var outside_runway := absf(actor.position.x)>4.45 and signf(actor.position.x)==signf(pin.x)
 	if six_on_six() and absf(pin.x)>2.5 and last_set_apex>=4.95 and outside_runway and gap>1.55:
 		# An outside hitter with a runway can start in as soon as the set is read.
@@ -3369,7 +3430,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 		move_cpu_to_approach(hitter,plant-inward*.65,delta,6.2)
 		return
 	if follow_run_into_plant(hitter,driver,staging,time_left,delta): return
-	var peeling := actor.position.z > pin.z-1.70 and time_left > 0.82+plant_extension
+	var peeling := actor.position.z > pin.z-1.70 and time_left > (0.78 if driver.cpu_c_attack else 0.82+plant_extension)
 	if peeling:
 		peel_cpu_off_net(hitter,staging,delta)
 		return
@@ -3560,7 +3621,7 @@ func position_attack(delta: float) -> void:
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
 	if fast_pin:
 		staging.x=clampf(lane.x+signf(lane.x)*.48,-4.35,4.35)
-		staging.z=lane.z-1.62
+		staging.z=lane.z-1.82
 	var distance := (staging-players[hitter].position).slide(Vector3.UP).length()
 	var speed := clampf(distance/maxf(0.16 if fast_pin else .24,receive_at-elapsed-(.25 if fast_pin else -.16)),1.5,5.8 if fast_pin else 4.1)
 	if players[hitter].position.z-staging.z > 0.45:
@@ -4184,6 +4245,17 @@ func check_floor(previous: float) -> void:
 		award(1-court_side,reason)
 	else:
 		award(1-team(last_player),"Out")
+
+func spike_hand_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for driver in attackers:
+		if not driver.enabled or not driver.jump.active or driver.previous_hand_sample.is_empty(): continue
+		if driver.stage==driver.Stage.HIT and driver.clock-driver.stage_start>1./60.: continue
+		var pads: Array = driver.previous_hand_sample.points
+		if driver.stage==driver.Stage.HIT: pads=driver.strike_sample.get("pads",pads)
+		for pad: Vector3 in pads:
+			points.append(driver.to_global(pad))
+	return points
 
 func toggle_replay(prefer_current := false) -> void:
 	replay.toggle(self,prefer_current or phase in [Phase.DEAD,Phase.FINISHED])

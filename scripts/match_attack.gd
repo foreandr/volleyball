@@ -65,10 +65,10 @@ func queue_run_plant(velocity: Vector3) -> void:
 	run_entry_velocity = velocity
 	trace.write("approach_run_plant",clock,{"foot":setter.animation_side("l"),"remaining_steps":2,"position":setter.position,"velocity":velocity},true)
 
-func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.0, tempo := 1.0) -> void:
+func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.0, tempo := 1.0, contact_air_time := -1.) -> void:
 	if chase_late_sets and setter.has_meta("approach_velocity"):
 		capture_ground_stride()
-	super.begin_attack_jump(direction,plant_time,jump_height,tempo)
+	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
 	if run_into_plant and jump.active:
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity)
@@ -246,7 +246,7 @@ func chase_committed_set(delta: float) -> void:
 	approach_steps=3 if full_approach else 2
 	approach_intercept=contact
 	approach_expected_hit_at=stage_start+pin_arrival
-	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump_height)
+	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump_height,1.,rise)
 	jump.release()
 
 func approach_plant_extension() -> float:
@@ -385,6 +385,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var proximity := 1.-smoothstep(arm_length+.10,arm_length+.65,distance)
 		swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(.025,.21,proximity)/factor))
 		live_swing_phase=swing_age
+	var precise_landing := is_finite(jump.plant_limit) and not timed_human
 	var height := jump.assisted_height*jump.takeoff_effectiveness
 	# Drive to the interception while the set descends. Following the ball from
 	# above the hitter makes the fingers poke upward before the palm can swing.
@@ -397,7 +398,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,absf(rally_set_target.x)>2.5 and not timed_human,cpu_c_attack)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing)
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)
@@ -412,7 +413,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	var rig: Skeleton3D=setter.skeleton
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
 	var arm_joints := ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]
-	if cpu_c_attack: arm_joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
+	if is_finite(jump.plant_limit) and not timed_human: arm_joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
 	for joint in arm_joints:
 		var bone:=rig.find_bone(joint)
 		contact_arm[bone]=rig.get_bone_pose_rotation(bone)
@@ -432,6 +433,9 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if not strike_sample.is_empty():
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion)
 		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion)
+		for modifier in rig.get_children():
+			if modifier.has_method("mark_spike_contact"):
+				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)
 		spike_topspin_rps*=lerpf(.20,1.,release_transfer)
 	finish_speed=pass_motion.length()
 	struck.emit(setter,to_global(point),global_basis*pass_motion,spike_topspin_rps)

@@ -776,7 +776,9 @@ func plan_attack_plant(remaining: float,destination: Vector3,delta: float) -> vo
 	if distance<=3.35 and (has_meta("sampling_attack") or manual_shot>=0) and remaining<=plant_start:
 		if not approach_started:
 			approach_delay=maxf(0.,load_time+rise+.025-remaining-delta)
-			start_approach(steps,cadence,destination)
+			var available:=maxf(.12,remaining-rise-.025)
+			var authored_time:float=(steps-2)*attack_jump.LEAD_STEP_TIME+PLANT_TIME
+			start_approach(steps,minf(cadence,maxf(.55,available/authored_time)),destination)
 
 func start_approach(steps := 3, cadence := 1.,destination := Vector3.INF) -> void:
 	if approach_started: return

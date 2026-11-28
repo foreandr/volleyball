@@ -4,7 +4,7 @@ const BALL_RADIUS := preload("res://scripts/gym_physics.gd").BALL_RADIUS
 const PALM := 0
 const FINGERTIP := 1
 const WRIST := 2
-const PAD_RADII := [.023,.012,.026]
+const PAD_RADII := [.020,.010,.022]
 
 # Samples live in the attack driver's court space, including on a mirrored rig.
 static func sample(rig:Skeleton3D, court:Node3D) -> Dictionary:
@@ -46,7 +46,10 @@ static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_af
 	var outward:=a.lerp(b,first).direction_to(ball)
 	var normal:=Vector3(before.normal).lerp(after.normal,first).normalized()
 	var shoulder:=Vector3(before.shoulder).lerp(after.shoulder,first)
-	return {"point":ball,"reach":ball-shoulder,"fraction":first,"part":part,"outward":outward,"normal":normal,
+	var pads: Array[Vector3] = []
+	for i in PAD_RADII.size():
+		pads.append(Vector3(before.points[i]).lerp(after.points[i],first))
+	return {"point":ball,"reach":ball-shoulder,"fraction":first,"part":part,"outward":outward,"normal":normal,"pads":pads,
 		"hand_velocity":(b-a)/delta,"incoming":(ball_after-ball_before)/delta}
 
 static func transfer(contact:Dictionary,aim:Vector3) -> float:

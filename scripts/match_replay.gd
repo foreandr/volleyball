@@ -41,6 +41,8 @@ func capture(match_: Node3D, rendered_swings := false) -> Dictionary:
 func record(match_: Node3D) -> void:
 	var sample := capture(match_,true)
 	sample["trace"] = match_.trace_snapshot()
+	var hands: Array[Vector3] = match_.spike_hand_points()
+	if not hands.is_empty(): sample["spike_hands"] = hands
 	current.append(sample)
 
 func finish_point() -> void:
