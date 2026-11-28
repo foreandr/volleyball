@@ -60,6 +60,7 @@ var net_heading := INF
 var swing_load := 0.
 var square_block := false
 var seal_angle := 0.
+var edge_seal := 0.
 var late_quick_x := INF
 var aggressive_press := false
 var track_near_ball := false
@@ -131,7 +132,7 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float) -> Di
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2
 	if palm_contact:
 		var face:=palm_faces[int(hit.side)]
-		if face.dot(normal)>.30 and incoming.normalized().dot(face)<-.18: normal=face
+		if face.dot(normal)>lerpf(.30,.04,edge_seal) and incoming.normalized().dot(face)<-.18: normal=face
 	var reflection:=incoming.bounce(normal)
 	var distal:bool=hit.arm and (hit.segment==2 or hit.segment==1 and hit.surface.distance_to(wrists[hit.side])<.14)
 	var net:=preload("res://scripts/net_collision.gd")
@@ -211,7 +212,7 @@ func read_air_lane(ball_at: Vector3,partners: Array) -> void:
 	reach_input=Vector2(amount,0.) if left else Vector2(0.,amount)
 	lean_input=clampf(gap,-.65,.65) if open else 0.
 
-func step(delta: float, world_ball: Vector3) -> bool:
+func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) -> bool:
 	if is_finite(net_heading): actor.rotation.y=rotate_toward(actor.rotation.y,net_heading,delta*9.)
 	if drive_elapsed<drive_duration:
 		drive_elapsed=minf(drive_duration,drive_elapsed+delta*tempo)
@@ -431,19 +432,21 @@ func step(delta: float, world_ball: Vector3) -> bool:
 			var forearm: Vector3=wrist.origin-author.point(pose,"lowerarm_"+side)
 			var fingertips := forearm.slide(palm_normal)
 			if fingertips.length_squared()>.0001: up=up.slerp(fingertips.normalized(),spread).normalized()
-		if press_weight>0.:
+		var pitch_weight:=press_weight*(1.-.35*spread)
+		if pitch_weight>0.:
 			var forward_local:Vector3=(rig.global_basis.inverse()*inward).normalized()
 			var over_tape:Vector3=(forward_local+Vector3.DOWN*.12).normalized()
-			var pitch_weight:=press_weight*(1.-.35*spread)
 			up=up.slerp(over_tape,pitch_weight).normalized()
 			palm_normal=palm_normal.slerp((Vector3.DOWN-forward_local*.12).normalized(),pitch_weight).normalized()
-			if absf(seal)>.001:
-				var incoming:=world_ball.direction_to(rig.to_global(wrist.origin))
-				# The palm bisects the incoming trajectory and the desired in-court rebound.
-				if incoming.dot(actor.global_basis.z.normalized())<-.15:
-					var normal:=((inward+Vector3.DOWN*.8).normalized()-incoming).normalized()
-					palm_normal=palm_normal.slerp((rig.global_basis.inverse()*normal).normalized(),pitch_weight*.82).normalized()
-					up=up.slide(palm_normal).normalized()
+		var edge_weight := smoothstep(0.,.4,edge_seal)*air_weight*smoothstep(-.10,.06,wrist_clearance)
+		var seal_weight := maxf(pitch_weight*.82,edge_weight)
+		if seal_weight>.001 and (absf(seal)>.001 or edge_weight>0.):
+			var incoming:=incoming_motion.normalized() if not incoming_motion.is_zero_approx() else world_ball.direction_to(rig.to_global(wrist.origin))
+			# The palm bisects the incoming trajectory and the desired in-court rebound.
+			if incoming.dot(actor.global_basis.z.normalized())<-.15:
+				var normal:=((inward+Vector3.DOWN*.8).normalized()-incoming).normalized()
+				palm_normal=palm_normal.slerp((rig.global_basis.inverse()*normal).normalized(),seal_weight).normalized()
+				up=up.slide(palm_normal).normalized()
 		var edge := up.cross(palm_normal)*-outward
 		var palm := HandPose.hand_basis(up,edge)*HandPose.hand_basis(finger_direction,across).inverse()*wrist.basis
 		author.set_world_basis(pose,hand_name,wrist.basis.orthonormalized().slerp(palm.orthonormalized(),weight))

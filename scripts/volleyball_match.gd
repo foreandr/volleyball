@@ -75,6 +75,7 @@ var last_called_set_x := [INF,INF]
 var transition_possession := [false,false]
 var first_ball_source := ""
 var previous_attacker := -1
+var previous_attack_origin := Vector3.INF
 var pin_tool_reads := {}
 var attack_decision := ""
 var set_decision := ""
@@ -452,7 +453,7 @@ func attack_lane_for(index:int) -> Vector3:
 		"left": return ZONE_FOUR
 		"right":
 			if front: return Vector3(-3.75,.065,3.20)
-			if role==3: return Vector3(-3.65,.065,Net.NET_Z-2.68)
+			if role==3: return Vector3(-3.65,.065,Net.NET_Z-2.12)
 		"pipe": return Vector3(pipe_gap[team(index)],.065,.85)
 		"middle": return Vector3(1.30 if middle_31[team(index)] else 0.,.065,3.30)
 	return Vector3.INF
@@ -902,6 +903,7 @@ func begin_point() -> void:
 	transition_possession = [false,false]
 	first_ball_source = ""
 	previous_attacker = -1
+	previous_attack_origin = Vector3.INF
 	attack_decision = ""
 	set_decision = ""
 	actual_tempo = -1
@@ -1174,7 +1176,9 @@ func reset_receives() -> void:
 	request_age = -INF
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false) -> void:
-	if kind=="spike": previous_attacker=from
+	if kind=="spike":
+		previous_attacker=from
+		previous_attack_origin=point
 	elif not last_was_block: previous_attacker=-1
 	if six_on_six() and kind=="spike" and from>=0:
 		var side:=team(from)
@@ -1264,6 +1268,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		if exhibition and roster_active: size_attack_jump(attackers[side],hitter)
 		var from_back_row := six_on_six() and Formation.zone(lineup_role(hitter),setter_zones[side]) in [1,5,6]
 		attackers[side].jump.plant_limit = Net.NET_Z-3.18 if from_back_row else INF
+		attackers[side].cpu_c_attack=from_back_row and lineup_role(hitter)==3 and not is_human(hitter)
 		attackers[side].timed_human=manual!=null and is_human(hitter)
 		attackers[side].fast_pin_set=six_on_six() and not is_human(hitter) and actual_tempo in [0,1] and absf(frame.to_local(set_pin).x)>2.5
 		attackers[side].cpu_middle_attack=six_on_six() and not is_human(hitter) and hitter==front_middle(side)
@@ -1535,8 +1540,10 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 				continue
 		defenders.append(position)
 	var speed := motion.length()
+	var pin := signf(frames[defense].to_local(frame.to_global(contact)).x)
+	var seal_read: int = pin_tool_reads.get(Vector3i(defense,index,int(pin)),0)
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact))
+		high_pin_attack(side,contact),.65*seal_read)
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])
@@ -1860,9 +1867,15 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var error := Bump.Accuracy.sample_set_offset(Bump.Accuracy.spread(timing_error,incoming.length(),spin,bump.setting_skill_override*players[index].stamina.effectiveness(),true))
 		var set_width := pin.x-setter_x
 		pin += error.slide(Vector3.UP)
+		var c_outlet:=six_on_six() and not is_human(index) and lineup_role(hitter)==3 and Formation.zone(3,setter_zones[side]) in [1,5,6]
+		if c_outlet:
+			# Leave room for a legal back-row plant and a forward jump into the outlet.
+			pin.z=clampf(pin.z,Net.NET_Z-2.48,Net.NET_Z-1.88)
 		if not is_human(index) and absf(set_width) >= 1.0 and (pin.x-setter_x)*signf(set_width) < 1.0:
 			pin.x = setter_x+signf(set_width)
 		apex = maxf(maxf(2.74,point.y+0.18),apex+set_height_error(error.y))
+		if c_outlet:
+			apex=maxf(apex,maxf(driver.set_contact_height()+1.65,point.y+1.45))
 		if not is_human(index) and not six_on_six():
 			var span := (pin-point).slide(Vector3.UP).length()
 			var time_to_hit := maxf(0.68,span/6.2)
@@ -3144,6 +3157,9 @@ func tick_blocks(delta: float, previous: float) -> void:
 	var incoming_spike := phase == Phase.LIVE and (flight_kind in ["spike","dump"] or overpass_flight == flight_number)
 	var first_touch:Dictionary={}
 	var touched_by:=-1
+	var before := path_point(previous) if incoming_spike and not blocks.is_empty() else Vector3.ZERO
+	var after := ball.global_position
+	var incoming_velocity := (after-before)/maxf(.0001,elapsed-previous) if incoming_spike else Vector3.ZERO
 	for index in blocks.keys():
 		var block = blocks[index]
 		var holding_commit := committed_middle_on_dump(index)
@@ -3155,13 +3171,14 @@ func tick_blocks(delta: float, previous: float) -> void:
 			block.read_air_lane(ball.global_position,players.slice(first_on(team(index)),first_on(team(index))+count_for(team(index))))
 		if not holding_commit or not block.last_ball_aim.is_finite():
 			block.last_ball_aim = ball.global_position
-		if not block.step(delta,block.last_ball_aim):
+		var read_velocity := Vector3.ZERO
+		if incoming_spike and block.edge_seal>0. and not is_human(index):
+			read_velocity=incoming_velocity
+		if not block.step(delta,block.last_ball_aim,read_velocity):
 			blocks.erase(index)
 			continue
 		animated[index] = true
 		if not incoming_spike or team(index) != receiving_team or committed_middle_on_dump(index): continue
-		var before := path_point(previous)
-		var after := ball.global_position
 		if exhibition and not block.overpass_swing:
 			var hit:Dictionary=block.first_block_touch(before,after,Net.RADIUS)
 			if not hit.is_empty() and (first_touch.is_empty() or hit.fraction<first_touch.fraction):
@@ -3227,8 +3244,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 				launch(body.point,rebound,"block",index)
 				return
 	if touched_by>=0 and can_touch(touched_by,true):
-		var incoming:Vector3=(ball.global_position-path_point(previous))/maxf(.0001,elapsed-previous)
-		var result:Dictionary=blocks[touched_by].block_rebound(first_touch,incoming,1. if team(touched_by)==1 else -1.)
+		var result:Dictionary=blocks[touched_by].block_rebound(first_touch,incoming_velocity,1. if team(touched_by)==1 else -1.)
 		var rebound:Vector3=result.velocity
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
@@ -3667,17 +3683,17 @@ func position_overpass(delta: float) -> bool:
 func remember_pin_tool(blocker: int, hitter: int, contact: Vector3) -> void:
 	if not six_on_six() or blocker<0 or hitter<0 or is_human(blocker) or team(blocker)==team(hitter): return
 	var side := team(blocker)
-	if blocker==front_middle(side): return
-	var x := frames[side].to_local(contact).x
+	var attack_at := previous_attack_origin if previous_attack_origin.is_finite() else contact
+	var x := frames[side].to_local(attack_at).x
 	if absf(x)<2.5: return
-	var key := Vector3i(blocker,hitter,int(signf(x)))
+	var key := Vector3i(side,hitter,int(signf(x)))
 	var count := mini(4,int(pin_tool_reads.get(key,0))+1)
 	pin_tool_reads[key] = count
 	trace.write("pin_tool_read",match_clock,{"blocker":blocker,"hitter":hitter,"pin":signf(x),"tools":count})
 
 func pin_tool_adjustment(blocker: int, hitter: int, outward: float) -> float:
-	var count: int = pin_tool_reads.get(Vector3i(blocker,hitter,int(outward)),0)
-	return float(maxi(0,count-1))
+	var count: int = pin_tool_reads.get(Vector3i(team(blocker),hitter,int(outward)),0)
+	return float(count)
 
 func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var outward:=signf(attack_x)
@@ -3693,7 +3709,8 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	if pin<0 or middle<0 or line<0: return
 	defender_assignment[side]=pin
 	var tools := pin_tool_adjustment(pin,expected_hitter,outward)
-	var pin_x:=clampf(attack_x+outward*.065*tools,-4.15,4.15)
+	var seal_strength := minf(1.,.44+.14*tools) if tools>0. else 0.
+	var pin_x:=clampf(attack_x+outward*.38*seal_strength,-4.15,4.15)
 	var frame:=frames[side]
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
@@ -3715,7 +3732,8 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 				start_block(i,eta+.025)
 				if blocks.has(i):
 					blocks[i].square_block=not trap or tools>0.
-					blocks[i].seal_angle-=outward*deg_to_rad(5.*tools)
+					blocks[i].seal_angle-=outward*deg_to_rad(6.*tools)
+					blocks[i].edge_seal=seal_strength
 					blocks[i].net_heading=0.
 		else:
 			if i==line:
@@ -3737,6 +3755,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 		if blocks.has(middle):
 			var late:RefCounted=blocks[middle]
 			late.square_block=true
+			late.edge_seal=seal_strength*.80
 			var gap:=absf(players[middle].position.x-pin_x)
 			if gap>.72 and gap<=1.65: late.late_quick_x=frame.to_global(Vector3(pin_x,0.,3.42)).x
 		return
@@ -3744,7 +3763,9 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	start_block(middle,INF,false,false,pushing)
 	if not blocks.has(middle): return
 	var follower:RefCounted=blocks[middle]
-	follower.square_block=not trap
+	follower.square_block=not trap or tools>0.
+	follower.edge_seal=seal_strength*.80
+	follower.seal_angle-=outward*deg_to_rad(4.*tools)
 	follower.net_heading=0.
 	follower.tempo=leader.tempo
 	follower.age=leader.age

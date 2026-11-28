@@ -598,7 +598,7 @@ func time_approach_plant(delta: float) -> void:
 	if not ball_target.is_finite(): return
 	var toward := (ball_target-setter.position).slide(Vector3.UP)
 	var distance_weight := smoothstep(0.15,APPROACH_RADII[0],toward.length())
-	var jump_height := jump.max_height-0.2032
+	var jump_height := approach_jump_height()
 	var far_cadence := lerpf(1.,.81,jump.approach_recovery(setter,toward.length()))
 	var plant_time := (lerpf(0.30,jump.APPROACH_LOAD_TIME,distance_weight)+0.15)*far_cadence+approach_plant_extension()
 	var minimum_plant := APPROACH_MIN_PLANT_TIME
@@ -628,6 +628,9 @@ func time_approach_plant(delta: float) -> void:
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
 	var contact_height := minf(ball_target.y,approach_hand_height()+jump_height*0.91)
 	return descending_time(pass_origin,pass_motion,contact_height)
+
+func approach_jump_height() -> float:
+	return jump.max_height-.2032
 
 func approach_jump_effectiveness() -> float:
 	return 1.

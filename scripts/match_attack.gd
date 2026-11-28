@@ -21,6 +21,7 @@ var contact_arm := {}
 var finish_speed := 0.
 var release_transfer := 0.
 var fast_pin_set := false
+var cpu_c_attack := false
 var inherited_quick_jump := false
 var cpu_middle_attack := false
 var off_net_shovel := false
@@ -217,7 +218,8 @@ func chase_committed_set(delta: float) -> void:
 	var contact := flight_point(pass_origin,pass_motion,pin_arrival)
 	var plant := spike_body_target(contact)
 	var gap := (plant-setter.position).slide(Vector3.UP)
-	var rise := jump.flight_duration((jump.max_height-.2032)*approach_jump_effectiveness(),true)*.46
+	var jump_height := approach_jump_height()
+	var rise := jump.flight_duration(jump_height*approach_jump_effectiveness(),true)*.46
 	var full_approach := absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
@@ -244,7 +246,7 @@ func chase_committed_set(delta: float) -> void:
 	approach_steps=3 if full_approach else 2
 	approach_intercept=contact
 	approach_expected_hit_at=stage_start+pin_arrival
-	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump.max_height-.2032)
+	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump_height)
 	jump.release()
 
 func approach_plant_extension() -> float:
@@ -254,6 +256,12 @@ func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
 	if not timed_human and absf(rally_set_target.x)>2.5: return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
+func approach_jump_height() -> float:
+	return super.approach_jump_height()*(.91 if cpu_c_attack else 1.)
+
+func approach_takeoff_lead() -> float:
+	return .06 if cpu_c_attack else 0.
+
 func approach_jump_effectiveness() -> float:
 	return setter.stamina.effectiveness()
 
@@ -261,7 +269,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	var shot := (swing_aim-ball_target).slide(Vector3.UP).normalized()
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
-	var target := ball_target-shot*0.38-hitting_side*0.32
+	var target := ball_target-shot*(.52 if cpu_c_attack else .38)-hitting_side*.32
 	target.z = minf(target.z,jump.front_limit)
 	return target
 
@@ -389,7 +397,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,absf(rally_set_target.x)>2.5 and not timed_human)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,absf(rally_set_target.x)>2.5 and not timed_human,cpu_c_attack)
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)
@@ -403,7 +411,9 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	contact_phase=live_swing_phase
 	var rig: Skeleton3D=setter.skeleton
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-	for joint in ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]:
+	var arm_joints := ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]
+	if cpu_c_attack: arm_joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
+	for joint in arm_joints:
 		var bone:=rig.find_bone(joint)
 		contact_arm[bone]=rig.get_bone_pose_rotation(bone)
 	super.hit_spike(charge,point,palm_gap)

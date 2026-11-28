@@ -139,7 +139,7 @@ func check_tool_read(game: Node3D) -> int:
 		game.start_feed(1,3,1,true,2,{},true)
 		game.phase = game.Phase.LIVE
 		game.last_was_block = true
-		game.last_player = blocker
+		game.last_player = game.front_middle(0) if rep==1 else blocker
 		game.previous_attacker = hitter
 		game.origin = contact
 		game.award(1,"Out")
@@ -160,7 +160,7 @@ func check_tool_read(game: Node3D) -> int:
 	var adjusted_press: bool = game.blocks.has(blocker) and game.blocks[blocker].square_block and game.blocks[blocker].seal_angle<deg_to_rad(-33.)
 	game.start_feed(1,3,1,true)
 	var cleared: bool = game.pin_tool_adjustment(blocker,hitter,1.)==0.
-	var failures := int(not (first==0. and adapted==3. and elsewhere==0. and remembered and adjusted_press and cleared))
+	var failures := int(not (first==1. and adapted==4. and elsewhere==0. and remembered and adjusted_press and cleared))
 	print("TOOL READ failures ",failures," adaptation ",adapted," adjusted press ",adjusted_press)
 	return failures
 
@@ -198,6 +198,36 @@ func check_high_backset_shots() -> int:
 	var sharp:=shots.plan(contact,line,25.,8.,defenders,walls,Vector3.ZERO,true)
 	var failures:=int(deep.get("type")!="Deep crosscourt")+int(sharp.get("type")!="Sharp crosscourt")
 	print("HIGH BACKSET failures ",failures," deep ",deep," sharp ",sharp)
+	return failures
+
+func check_cpu_c_ball(page:Control) -> int:
+	var game = page.game
+	var failures := 0
+	for tempo in [2,3]:
+		seed(1820)
+		game.start_attack_plan(3,3,{"right":tempo},tempo==2)
+		var hitter: int = game.feed_hitter
+		var frame: Node3D = game.frames[1]
+		var driver: Node3D = game.attackers[1]
+		var contact := false
+		var legal_plant := true
+		for sample in 580:
+			var flight: int = game.flight_number
+			game.tick_match(1./60.,page.ground)
+			if game.flight_kind=="set" and driver.jump.active and driver.jump.elapsed<=driver.jump.load_duration():
+				legal_plant=legal_plant and game.players[hitter].position.z<game.Net.NET_Z-3.
+				if driver.jump.load_duration()-driver.jump.elapsed<1./60.:
+					var rig:Skeleton3D=game.players[hitter].skeleton
+					for foot in ["ball_l","ball_r"]:
+						var toe:=frame.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone(foot)).origin))
+						legal_plant=legal_plant and toe.z<game.Net.NET_Z-3.
+			if flight!=game.flight_number and game.flight_kind=="spike" and game.last_player==hitter:
+				var landing:Vector3=frame.to_local(game.path_point(game.duration))
+				contact=driver.strike_sample.get("part",-1)==0 and game.net_hit.is_empty() and landing.x>2. and landing.x<4.5 and landing.z>=9.5 and landing.z<13.
+				break
+			if game.phase==game.Phase.DEAD: break
+		if not (contact and legal_plant): failures+=1
+		print("C BALL tempo ",tempo," deep palm ",contact," legal plant ",legal_plant)
 	return failures
 
 func _initialize() -> void:
@@ -246,7 +276,7 @@ func run() -> void:
 			var opposite:int=g.first_on(side)+g.lineup_roles[side].find(3)
 			var back:bool=g.Formation.zone(3,rotation) in [1,5,6]
 			var c_lane:Vector3=g.attack_lane_for(opposite)
-			if back and (not c_lane.is_finite() or c_lane.x>=-3. or absf(c_lane.z-(g.Net.NET_Z-2.68))>.01): failures+=1
+			if back and (not c_lane.is_finite() or c_lane.x>=-3. or absf(c_lane.z-(g.Net.NET_Z-2.12))>.01): failures+=1
 	var setter_meet:=Vector3(.12,2.8,1.55)
 	var quick:Vector3=g.setter_relative_quick(setter_meet,false)
 	var slide:Vector3=g.setter_relative_quick(setter_meet,true)
@@ -323,5 +353,6 @@ func run() -> void:
 		print("GROUND APPROACH ",lane," seconds ",ground_times)
 		var minimum_crossings:=8 if lane=="left" else 5
 		if hits!=8 or clears<minimum_crossings or hard<1 or worst_turn>(90. if lane=="middle" else 165.): failures+=1
+	failures+=check_cpu_c_ball(page)
 	print("TRANSITION CHECK failures ",failures)
 	quit(1 if failures else 0)

@@ -4,7 +4,7 @@ const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0.) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -87,7 +87,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		if not accepts_release(committed_motion,motion) or not clears_tape(contact,motion,gravity):
 			continue
 		var score := (.25 if committed else .50)+smoothstep(3.25,4.1,absf(wall.x))*(.50 if committed else .75)
-		if high_pin_ball: score-=.35
+		score-=wipe_penalty+(.35 if high_pin_ball else 0.)
 		if score > best_score:
 			best_score = score
 			best = {"type":"Wipe block","target":edge,"motion":motion}
