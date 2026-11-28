@@ -4,7 +4,7 @@ const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -20,8 +20,12 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		for depth: float in depths:
 			var target := Vector3(x,Flight.FLOOR,depth)
 			var offset := target-contact
-			for pace: float in [1.0,0.58]:
-				var cut := pace<1.
+			var crosscourt := absf(contact.x)>2.5 and signf(x)!=signf(contact.x) and absf(x)>=2.
+			var deep_cross := crosscourt and depth>=9.75
+			var sharp_cross := crosscourt and depth<=7.35
+			var paces := [1.0,.78,.58] if high_pin_ball and deep_cross else [1.0,.58]
+			for pace: float in paces:
+				var cut := pace<.65 and not (high_pin_ball and deep_cross)
 				if cut and (depth>7.35 or absf(x-contact.x)<2.): continue
 				var duration := Flight.strike_time(offset,Vector3.DOWN*gravity,speed*pace)
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,duration,speed*pace)
@@ -51,14 +55,18 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				var type := "Avoid block" if not walls.is_empty() else "Hard driven"
 				var steepness := clampf(-motion.y/maxf(1.0,speed),0.0,1.3)
 				var open_floor := smoothstep(1.0,2.7,gap)
-				var deep_cross := absf(contact.x)>2.5 and signf(x)!=signf(contact.x) and absf(x)>=2. and depth>=9.75
-				if committed and deep_cross: score += .9+.40*open_floor
+				if deep_cross and (high_pin_ball or committed):
+					score += .55+1.15*open_floor if high_pin_ball else .9+.40*open_floor
+					type = "Deep crosscourt"
+				if high_pin_ball and sharp_cross:
+					score += 1.55*open_floor
+					type = "Sharp crosscourt"
 				if cut:
 					score += 0.95*open_floor
-					type = "Sharp cut"
+					type = "Sharp crosscourt" if high_pin_ball and sharp_cross else "Sharp cut"
 				elif not near_block and depth <= 6.35 and pace >= 0.8 and steepness >= 0.25:
 					score += 1.6*open_floor+steepness*0.85
-					type = "Steep hammer"
+					if not (high_pin_ball and sharp_cross): type = "Steep hammer"
 				elif near_block and depth >= 9.75 and absf(x-line) < 0.40:
 					score += (.20 if committed else .48)+minf(height_over_block,.55)*(.32 if committed else .48)
 					type = "High line"
@@ -79,6 +87,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		if not accepts_release(committed_motion,motion) or not clears_tape(contact,motion,gravity):
 			continue
 		var score := (.25 if committed else .50)+smoothstep(3.25,4.1,absf(wall.x))*(.50 if committed else .75)
+		if high_pin_ball: score-=.35
 		if score > best_score:
 			best_score = score
 			best = {"type":"Wipe block","target":edge,"motion":motion}

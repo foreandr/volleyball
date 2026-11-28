@@ -82,11 +82,25 @@ func add_number(grid:GridContainer,caption:String,field:String,low:float,high:fl
 	spin.max_value=high
 	spin.step=step_size
 	spin.custom_minimum_size.x=78
-	spin.get_line_edit().select_all_on_focus=true
+	var field_edit := spin.get_line_edit()
+	field_edit.select_all_on_focus=true
+	field_edit.text_changed.connect(filter_number.bind(field_edit,step_size<1.,low<0.))
 	grid.add_child(spin)
 	controls[field]=spin
 	spin.value_changed.connect(func(v:float):
 		if not updating: changed.emit(side,identity,field,v*2.54 if field=="height_cm" else v))
+
+static func filter_number(value:String,field_edit:LineEdit,decimal:bool,negative:bool) -> void:
+	var valid := ""
+	var caret := 0
+	for i in value.length():
+		var character := value[i]
+		if character in "0123456789" or (decimal and character=="." and not valid.contains(".")) or (negative and character=="-" and valid.is_empty()):
+			valid += character
+			if i<field_edit.caret_column: caret+=1
+	if valid!=value:
+		field_edit.text=valid
+		field_edit.caret_column=caret
 
 func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 	side=team_side

@@ -20,6 +20,7 @@ const CPU_PIN_PLANT_EXTENSION := .40
 var contact_arm := {}
 var finish_speed := 0.
 var release_transfer := 0.
+var fast_pin_set := false
 var inherited_quick_jump := false
 var cpu_middle_attack := false
 var off_net_shovel := false
@@ -221,8 +222,9 @@ func chase_committed_set(delta: float) -> void:
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
 	var plant_extension := approach_plant_extension()
-	if remaining>rise+lead+.18+plant_extension:
-		var lead_time := maxf(delta,remaining-rise-lead-.18-plant_extension)
+	var start_margin := .12 if fast_pin_set else 0.
+	if remaining>rise+lead+.18+plant_extension+start_margin:
+		var lead_time := maxf(delta,remaining-rise-lead-.18-plant_extension-start_margin)
 		var pace := clampf((gap.length()-runway)/lead_time,.55,4.8)
 		entry_velocity=entry_velocity.move_toward(gap.normalized()*pace,11.*delta)
 		var step := (entry_velocity*delta).limit_length(gap.length())
@@ -387,7 +389,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,absf(rally_set_target.x)>2.5 and not timed_human)
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)

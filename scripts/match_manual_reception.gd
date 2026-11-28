@@ -125,6 +125,9 @@ func plan(g,previous:float,index:=0) -> void:
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
 func cpu_dig(g,index:int,previous:float) -> bool:
 	var actor:Node3D=g.players[index]
+	var read_at:float=g.defense_read_time(index)
+	if g.elapsed<=read_at: return false
+	previous=maxf(previous,read_at)
 	if not motion.is_empty() and mapper.player!=actor: stop_pose()
 	if motion.is_empty():
 		if g.elapsed<next_check: return false

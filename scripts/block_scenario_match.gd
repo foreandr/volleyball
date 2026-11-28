@@ -117,6 +117,11 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	if planned_pass() and hitter==feed_hitter: return feed_tempo
 	return super.six_set_tempo(hitter,point)
 
+func prepare_fast_pin(hitter:int) -> bool:
+	if team(hitter)==1 and planned_pass():
+		return hitter==feed_hitter and feed_tempo<=1 and super.prepare_fast_pin(hitter)
+	return super.prepare_fast_pin(hitter)
+
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side) and feed_tempo>=2: return
 	super.prepare_middle_quick(side,delta)
@@ -157,12 +162,6 @@ func select_receiver() -> void:
 func start_second_ball_spike(index:int,require_open_lane:=false) -> bool:
 	if planned_pass(): return false
 	return super.start_second_ball_spike(index,require_open_lane)
-
-func attack_lane_for(index:int) -> Vector3:
-	var lane:=super.attack_lane_for(index)
-	if not lane.is_finite() and lineup_role(index)==3 and (index==feed_hitter or (team(index)==1 and attack_options.has("right"))):
-		return Vector3(-3.65,.065,.82)
-	return lane
 
 static func role_for_route(route:String,rotation:int) -> int:
 	for role in range(1,6):

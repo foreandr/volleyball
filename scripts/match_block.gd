@@ -131,7 +131,7 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float) -> Di
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2
 	if palm_contact:
 		var face:=palm_faces[int(hit.side)]
-		if face.dot(normal)>.45 and incoming.dot(face)<0.: normal=face
+		if face.dot(normal)>.30 and incoming.normalized().dot(face)<-.18: normal=face
 	var reflection:=incoming.bounce(normal)
 	var distal:bool=hit.arm and (hit.segment==2 or hit.segment==1 and hit.surface.distance_to(wrists[hit.side])<.14)
 	var net:=preload("res://scripts/net_collision.gd")

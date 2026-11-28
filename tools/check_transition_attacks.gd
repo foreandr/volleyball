@@ -143,6 +143,7 @@ func check_tool_read(game: Node3D) -> int:
 		game.previous_attacker = hitter
 		game.origin = contact
 		game.award(1,"Out")
+		if game.last_point.reason!="Block out": return 1
 		if rep==0: first = game.pin_tool_adjustment(blocker,hitter,1.)
 	var adapted: float = game.pin_tool_adjustment(blocker,hitter,1.)
 	var elsewhere: float = game.pin_tool_adjustment(blocker,hitter,-1.)
@@ -161,6 +162,42 @@ func check_tool_read(game: Node3D) -> int:
 	var cleared: bool = game.pin_tool_adjustment(blocker,hitter,1.)==0.
 	var failures := int(not (first==0. and adapted==3. and elsewhere==0. and remembered and adjusted_press and cleared))
 	print("TOOL READ failures ",failures," adaptation ",adapted," adjusted press ",adjusted_press)
+	return failures
+
+func check_defense_reflexes(game:Node3D) -> int:
+	game.start_feed(1,1,1,true)
+	var attacker:int=game.first_on(1)
+	var defender:int=game.first_on(0)+4
+	var frame:Node3D=game.frames[0]
+	var actor:Node3D=game.players[defender]
+	actor.position=Vector3(0.,game.PLAYER_GROUND_Y,1.9)
+	var saved:int=actor.attributes.Reflexes
+	game.phase=game.Phase.LIVE
+	game.launch(frame.to_global(Vector3(0.,2.6,3.84)),frame.global_basis*Vector3(0.,-6.55,-8.),"spike",attacker,5.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
+	actor.attributes.Reflexes=100
+	var fast_read:float=game.defense_read_time(defender)
+	var early:float=game.dig_intercept(defender)
+	actor.attributes.Reflexes=15
+	var slow_read:float=game.defense_read_time(defender)
+	var late:float=game.dig_intercept(defender)
+	game.elapsed=.1
+	var blocked_early:bool=not game.cpu_reception.cpu_dig(game,defender,.08) and game.cpu_reception.motion.is_empty()
+	actor.attributes.Reflexes=saved
+	var failures:=int(not (fast_read<early and early<slow_read and late>=slow_read and late<game.flight_end()-.025 and blocked_early))
+	print("DEFENSE REFLEXES failures ",failures," read ",fast_read," / ",slow_read," intercept ",early," / ",late," floor ",game.flight_end())
+	return failures
+
+func check_high_backset_shots() -> int:
+	var shots:=preload("res://scripts/cpu_attack_shots.gd")
+	var contact:=Vector3(-3.55,3.28,2.70)
+	var line:=Vector3(-3.65,.14,11.8)
+	var walls:Array[Vector3]=[Vector3(-3.6,3.02,4.2)]
+	var defenders:Array[Vector3]=[Vector3(-3.65,0,10.),Vector3(.0,0,8.),Vector3(3.5,0,6.4)]
+	var deep:=shots.plan(contact,line,25.,8.,defenders,walls,Vector3.ZERO,true)
+	defenders[2]=Vector3(3.65,0,11.5)
+	var sharp:=shots.plan(contact,line,25.,8.,defenders,walls,Vector3.ZERO,true)
+	var failures:=int(deep.get("type")!="Deep crosscourt")+int(sharp.get("type")!="Sharp crosscourt")
+	print("HIGH BACKSET failures ",failures," deep ",deep," sharp ",sharp)
 	return failures
 
 func _initialize() -> void:
@@ -204,15 +241,25 @@ func run() -> void:
 		g.players[pin].position=g.attack_lane_for(pin)
 		if g.pin_tempo(setter,pin,g.SETTER_BASE,0)!=2: failures+=1
 		if absf(g.pin_staging(pin,g.attack_lane_for(pin)).x)<=4.5: failures+=1
-	var middle_lane:=Vector3(0.,.065,3.30)
-	for side_position:float in [-1.3,1.3]:
-		var setter_meet:=Vector3(.12,2.8,1.55)
-		var spaced:Vector3=g.space_middle_from_setter(middle_lane,setter_meet,side_position)
-		if not is_equal_approx(absf(spaced.x-setter_meet.x),1.5) or signf(spaced.x)!=signf(side_position) or spaced.z>middle_lane.z-.55: failures+=1
-		var spaced_already: Vector3 = g.space_middle_from_setter(Vector3(2.4,.065,3.30),setter_meet,side_position)
-		if spaced_already.z>middle_lane.z-.55 or not is_equal_approx(spaced_already.x,2.4): failures+=1
-		setter_meet.z=3.1
-		if g.space_middle_from_setter(middle_lane,setter_meet,side_position)!=middle_lane: failures+=1
+		for rotation in range(1,7):
+			g.setter_zones[side]=rotation
+			var opposite:int=g.first_on(side)+g.lineup_roles[side].find(3)
+			var back:bool=g.Formation.zone(3,rotation) in [1,5,6]
+			var c_lane:Vector3=g.attack_lane_for(opposite)
+			if back and (not c_lane.is_finite() or c_lane.x>=-3. or absf(c_lane.z-(g.Net.NET_Z-2.68))>.01): failures+=1
+	var setter_meet:=Vector3(.12,2.8,1.55)
+	var quick:Vector3=g.setter_relative_quick(setter_meet,false)
+	var slide:Vector3=g.setter_relative_quick(setter_meet,true)
+	if not is_equal_approx(quick.x-setter_meet.x,1.) or not is_equal_approx(slide.x-setter_meet.x,2.3) or quick.z>=2.6: failures+=1
+	var field:=LineEdit.new()
+	field.text="1a2.5"
+	field.caret_column=field.text.length()
+	page.player_panel.filter_number(field.text,field,true,false)
+	if field.text!="12.5" or field.caret_column!=4: failures+=1
+	page.player_panel.filter_number(field.text,field,false,false)
+	if field.text!="125": failures+=1
+	field.free()
+	failures += check_high_backset_shots()+check_defense_reflexes(g)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0
