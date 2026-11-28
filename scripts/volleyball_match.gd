@@ -2020,6 +2020,7 @@ func advance_set_jumps(delta: float) -> void:
 					if jump.elapsed<=jump.load_duration():
 						var heading:=clampf(atan2(jump.heading.x,maxf(.35,jump.heading.z)),-.60,.60)
 						runner.rotation.y=rotate_toward(runner.rotation.y,heading,delta*GymPaths.TURN_RATE)
+						attackers[side].play_authored_plant(runner,jump)
 					var age:float=jump.elapsed-jump.load_duration()
 					if age>0.:
 						var frame:=frames[side]
@@ -2482,11 +2483,7 @@ func tick_receive(delta: float, previous: float) -> void:
 			var safe_lane := pin_outlet or cpu_spike_has_lane(forecast)
 			var approach_window := 0.28 if last_set_apex < 3.65 else 0.54
 			if safe_lane and driver.enabled and remaining > approach_window:
-				var runner:=players[hitter]
-				var before:=runner.position
 				prepare_cpu_approach(hitter,driver,delta)
-				if six_on_six() and absf(driver.rally_set_target.x)>2.5:
-					driver.apply_run_draw(remaining,(runner.position-before)/maxf(delta,.001),delta)
 				return
 			if six_on_six() and safe_lane and driver.enabled and not driver.approach_jump_queued and remaining>0. and not recoveries.has(hitter):
 				# Check every reachable approach before switching to a save.
@@ -3165,15 +3162,14 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 		var plant:Vector3=driver.spike_body_target(pin)
 		staging.x=plant.x+.42
 		staging.z=plant.z-1.48
-	var outside_runway:=absf(actor.position.x)>4.45 and signf(actor.position.x)==signf(pin.x)
-	var early_lefty:bool=pin.x< -2.5 and actor.mirror_animation
-	if six_on_six() and outside_runway and gap>1.55 and ((pin.x>2.5 and last_set_apex>=4.95) or early_lefty):
+	var outside_runway := absf(actor.position.x)>4.45 and signf(actor.position.x)==signf(pin.x)
+	if six_on_six() and absf(pin.x)>2.5 and last_set_apex>=4.95 and outside_runway and gap>1.55:
 		# An outside hitter with a runway can start in as soon as the set is read.
 		# Continuing to stage outside spends the first half of the set moving away.
 		var plant:Vector3=driver.spike_body_target(pin)
 		var inward:Vector3=(plant-actor.position).slide(Vector3.UP).normalized()
 		var runway:float=(plant-actor.position).slide(Vector3.UP).length()
-		if time_left<=(.86 if early_lefty else .98) and runway<=2.55:
+		if time_left<=.98 and runway<=2.55:
 			var stride:Vector3=court_velocities.get(hitter,Vector3.ZERO)
 			if stride.dot(inward)>1.4: driver.queue_run_plant(stride)
 			if not driver.approach_jump_queued: driver.try_queue_approach(false)

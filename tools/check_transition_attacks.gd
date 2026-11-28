@@ -1,5 +1,38 @@
 extends SceneTree
 
+func check_authored_plant(game: Node3D) -> int:
+	var actor: Node3D = game.players[0]
+	var driver: Node3D = game.attackers[0]
+	var rig: Skeleton3D = actor.skeleton
+	var original_mirror: bool = actor.mirror_animation
+	var approach := preload("res://scripts/setter_jump.gd").new()
+	approach.approach_plant = true
+	var shoulder := rig.find_bone("upperarm_r")
+	var hand := rig.find_bone("hand_r")
+	var deepest_draw := 0.
+	var failures := 0
+	for frame in range(4,20):
+		var phase := frame/20.
+		actor.set_animation_mirror(false)
+		approach.assisted_load_time = .48
+		approach.elapsed = phase*approach.load_duration()
+		driver.play_authored_plant(actor,approach)
+		var standard := rig.get_bone_pose_rotation(shoulder)
+		var right := actor.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin))
+		var shoulder_position := actor.to_local(rig.to_global(rig.get_bone_global_pose(shoulder).origin))
+		deepest_draw = maxf(deepest_draw,shoulder_position.z-right.z)
+		actor.set_animation_mirror(true)
+		approach.assisted_load_time = .24
+		approach.elapsed = phase*approach.load_duration()
+		driver.play_authored_plant(actor,approach)
+		var left := actor.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin))
+		if standard.angle_to(rig.get_bone_pose_rotation(shoulder)) > .002: failures += 1
+		if not left.is_equal_approx(Vector3(-right.x,right.y,right.z)): failures += 1
+	actor.set_animation_mirror(original_mirror)
+	if deepest_draw < .25: failures += 1
+	print("AUTHORED PLANT failures ",failures," rearward travel ",snappedf(deepest_draw,.01)," m")
+	return failures
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -9,7 +42,7 @@ func run() -> void:
 	var page=current_scene
 	page.set_process(false)
 	var g=page.game
-	var failures:=0
+	var failures := check_authored_plant(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

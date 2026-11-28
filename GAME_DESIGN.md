@@ -16,7 +16,7 @@ For a two-arm forearm reception, dig, or bump set, establish one platform before
 
 In serve-and-defend rallies the server can move into defense after recovering from the serve. A pin blocker who cannot close in time peels into short defense, shuffling while facing the ball and attempting digs alongside the server.
 
-A committed spike carries its selected shot pace and timing through contact. On every spike, the hitter opens the hitting shoulder in the draw, then turns the hips, legs and chest toward the outgoing shot through contact and follow-through. Aiming changes direction, and the ball can hit the net or land out.
+A committed spike carries its selected shot pace and timing through contact. Reuse the authored Attack Camp approach and swing for match attacks. Adjust playback cadence to fit the approach and contact window. Mirror the right-handed animation for left-handed players. Sweep the posed hand against the ball. On every spike, the hitter opens the hitting shoulder in the draw, then turns the hips, legs and chest toward the outgoing shot through contact and follow-through. Aiming changes direction, and the ball can hit the net or land out.
 
 CPU hitters recover off the net with a forward-facing shuffle toward the three-metre line before their next approach.
 

@@ -5,11 +5,17 @@ signal struck(actor: Node3D, point: Vector3, velocity: Vector3, spin: float)
 var timed_human := false
 var manual_release_valid := false
 var enabled := false
+# Rotation tracks sampled from Attack Camp's original right-handed approach.
+const SPIKE_CLIP: Animation = preload("res://assets/animations/attack_camp_approach.res")
+var spike_pose_bones := PackedInt32Array()
 var camp_swing := preload("res://scripts/camp_spike_pose.gd").new()
 var feed_origin := Vector3.ZERO
 var contact_offset := Vector3.ZERO
 var contact_phase := 0.
 var live_swing_phase := 0.
+var first_air_pose := -INF
+var air_pose_rate := 1.
+const FIRST_AIR_PHASE := -.07
 var contact_arm := {}
 var finish_speed := 0.
 var release_transfer := 0.
@@ -25,25 +31,12 @@ var spike_strength := 1.0
 # Jog_Fwd is a loop. The leading ankle reaches support at 0.023 s and half a cycle later.
 const JOG_LEFT_PLANT_PHASE := 0.025
 var run_into_plant := false
-var run_draw_weight := 0.
 var run_entry_velocity := Vector3.ZERO
 
 func run_left_plant_distance() -> float:
 	var animator: AnimationPlayer = setter.animator
 	var length := animator.current_animation_length
 	return fposmod(JOG_LEFT_PLANT_PHASE*length-animator.current_animation_position,length)
-
-func apply_run_draw(time_left:float, velocity:Vector3, delta:float) -> void:
-	var weight:=.82*(1.-smoothstep(.77,1.30,time_left)) if velocity.z>.22 else 0.
-	run_draw_weight=move_toward(run_draw_weight,weight,delta*5.0)
-	if run_draw_weight<.001: return
-	var rig:Skeleton3D=setter.skeleton
-	var pose:Array[Transform3D]=[]
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
-	SetterJump.apply_attack_draw(setter,pose,run_draw_weight)
-	for joint:String in ["upperarm_l","lowerarm_l","upperarm_r","lowerarm_r"]:
-		var bone:=rig.find_bone(joint)
-		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
 func record_run_footfalls(before: float, after: float, length: float) -> bool:
 	var advance := fposmod(after-before,length)
@@ -73,7 +66,6 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 	if chase_late_sets and setter.has_meta("approach_velocity"):
 		capture_ground_stride()
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo)
-	jump.entry_backswing=run_draw_weight
 	if run_into_plant and jump.active:
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity)
@@ -90,6 +82,10 @@ func configure_for_match(actor: Node3D, readout: Label) -> void:
 	approach_rings.hide()
 	region.hide()
 	set_ball_audio_muted(true)
+	spike_pose_bones.resize(SPIKE_CLIP.get_track_count())
+	for track in SPIKE_CLIP.get_track_count():
+		var joint := SPIKE_CLIP.track_get_path(track).get_concatenated_subnames()
+		spike_pose_bones[track] = actor.skeleton.find_bone(joint)
 
 var entry_velocity := Vector3.ZERO
 var stride_pose := {}
@@ -120,8 +116,12 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	inherited_quick_jump=false
 	contact_arm.clear()
 	finish_speed=0.
-	release_transfer=0.
 	live_swing_phase=-INF
+	first_air_pose=-INF
+	air_pose_rate=1.
+	camp_swing.last_shoulder_time = -1.
+	camp_swing.reach_assist = Vector3.ZERO
+	release_transfer = 0.
 	setter = actor
 	stride_pose.clear()
 	if chase_late_sets and actor.has_meta("approach_velocity"): capture_ground_stride()
@@ -130,13 +130,9 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	shot_plan="Drive"
 	feed_origin=origin
 	jump.attack_arm_lift=chase_late_sets or timed_human
-	jump.attack_backswing=true
 	jump.reserve_two_step_runway=chase_late_sets
-	camp_swing.last_shoulder_time=-1.
-	camp_swing.reach_assist=Vector3.ZERO
 	bump.setter = actor
 	run_into_plant = false
-	run_draw_weight=0.
 	run_entry_velocity = Vector3.ZERO
 	var saved := actor.transform
 	super.reset_feed()
@@ -198,6 +194,7 @@ func tick_attack(delta: float) -> void:
 	step_jump(delta)
 	blend_ground_stride(delta)
 	clock += delta
+	if jump.active and jump.elapsed <= jump.load_duration(): play_authored_plant(setter,jump)
 	var age := clock-stage_start
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)
@@ -320,7 +317,7 @@ func spike_assist_radius() -> float:
 	return PALM_RADIUS if chase_late_sets else .19
 
 func sync_approach_arm_lift() -> bool:
-	return not (chase_late_sets or timed_human)
+	return false
 
 func attack_arm_turn_rate() -> float:
 	if stage == Stage.SET and clock-swing_started <= 0.26: return deg_to_rad(3200.0)
@@ -329,13 +326,35 @@ func attack_arm_turn_rate() -> float:
 func spike_speed_multiplier() -> float:
 	return spike_strength
 
+func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
+	var phase := clampf(approach.elapsed/maxf(approach.load_duration(),.001),0.,1.)
+	var sample := SPIKE_CLIP.length*phase
+	var entry_blend := smoothstep(0.,.17,phase)
+	var rig: Skeleton3D = actor.skeleton
+	for track in spike_pose_bones.size():
+		var bone := spike_pose_bones[track]
+		if bone < 0: continue
+		var rotation := SPIKE_CLIP.rotation_track_interpolate(track,sample)
+		if entry_blend < 1.:
+			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
+		rig.set_bone_pose_rotation(bone,rotation)
+
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
 	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))
 	var hit := stage==Stage.HIT
 	var drive_at:=pin_arrival-(.030 if not inherited_quick_jump else 0.)
-	var swing_age := contact_phase+clock-stage_start if hit else clock-stage_start-drive_at+.13/factor
+	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor
 	if not hit:
+		var nominal_start := drive_at-(.13-FIRST_AIR_PHASE)/factor
+		if not is_finite(first_air_pose):
+			first_air_pose = clock-stage_start
+			# A late takeoff gets less playback time, but starts at the same pose.
+			if first_air_pose > nominal_start:
+				var available := maxf(.050,drive_at-first_air_pose)
+				air_pose_rate = maxf(1.,(drive_at-nominal_start)/available)
+		if first_air_pose > nominal_start:
+			swing_age = FIRST_AIR_PHASE/factor+(clock-stage_start-first_air_pose)*air_pose_rate
 		var rig: Skeleton3D=setter.skeleton
 		var shoulder := rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
 		var meet:=to_global(flight_point(pass_origin,pass_motion,drive_at))
@@ -367,10 +386,6 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
-	if not decoy_swing and not strike_sample.is_empty():
-		for modifier in setter.skeleton.get_children():
-			if modifier.has_method("mark_spike_contact"):
-				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)
 	contact_phase=live_swing_phase
 	var rig: Skeleton3D=setter.skeleton
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
