@@ -97,13 +97,70 @@ func check_lab_controls(page: Control) -> int:
 	var opened: bool = page.settings.visible
 	page._input(escape)
 	var closed: bool = not page.settings.visible
+	var start := InputEventJoypadButton.new()
+	start.button_index = page.Xbox.physical(JOY_BUTTON_START)
+	start.pressed = true
+	page._input(start)
+	var controller_pauses: bool = page.settings.visible
+	page._input(start)
 	for actor in page.game.players: actor.stamina.spend(actor.stamina.capacity()+10.)
 	page.reset_scenario()
 	var restored := true
 	for actor in page.game.players:
 		restored = restored and is_equal_approx(actor.stamina.fraction(),1.) and actor.stamina.spent_total==0.
-	var failures := int(not (opened and closed and restored))
-	print("LAB CONTROLS failures ",failures," escape ",opened and closed," fresh stamina ",restored)
+	page.game.tick_match(1./60.,page.ground)
+	page._input(escape)
+	page.paused_replay_button.pressed.emit()
+	var paused_replay: bool = page.game.replay.active and not page.game.replay.playing and not page.settings.visible and is_equal_approx(page.game.replay.clock,page.game.replay.duration())
+	page._input(escape)
+	var returned_to_pause: bool = not page.game.replay.active and page.settings.visible
+	page._input(escape)
+	var failures := int(not (opened and closed and controller_pauses and restored and paused_replay and returned_to_pause))
+	print("LAB CONTROLS failures ",failures," escape ",opened and closed," fresh stamina ",restored," paused replay ",paused_replay and returned_to_pause)
+	return failures
+
+func check_tool_read(game: Node3D) -> int:
+	game.start_feed(1,3,1,true)
+	var blocker := -1
+	var outside := -INF
+	for index: int in game.slots_for(0):
+		var role: int = game.lineup_role(index)
+		var zone: int = game.Formation.zone(role,game.setter_zones[0])
+		if zone not in [2,3,4] or index==game.front_middle(0): continue
+		var x: float = game.formation_home(index,true).x
+		if x>outside:
+			blocker = index
+			outside = x
+	if blocker<0: return 1
+	var hitter: int = game.first_on(1)
+	var contact: Vector3 = game.frames[0].to_global(Vector3(3.8,2.8,3.8))
+	var first := 0.
+	for rep in 5:
+		game.start_feed(1,3,1,true,2,{},true)
+		game.phase = game.Phase.LIVE
+		game.last_was_block = true
+		game.last_player = blocker
+		game.previous_attacker = hitter
+		game.origin = contact
+		game.award(1,"Out")
+		if rep==0: first = game.pin_tool_adjustment(blocker,hitter,1.)
+	var adapted: float = game.pin_tool_adjustment(blocker,hitter,1.)
+	var elsewhere: float = game.pin_tool_adjustment(blocker,hitter,-1.)
+	game.start_feed(1,3,1,true,2,{},true)
+	var remembered: bool = game.pin_tool_adjustment(blocker,hitter,1.)==adapted
+	game.expected_hitter = hitter
+	game.players[blocker].position = Vector3(3.8,game.PLAYER_GROUND_Y,3.42)
+	var drive: Node3D = game.attackers[1]
+	drive.pin_arrival = .22
+	drive.stage_start = drive.clock
+	drive.approach_expected_hit_at = INF
+	drive.swing_drive_started = -INF
+	game.defend_pin_set(0,3.8,drive,1./60.)
+	var adjusted_press: bool = game.blocks.has(blocker) and game.blocks[blocker].square_block and game.blocks[blocker].seal_angle<deg_to_rad(-33.)
+	game.start_feed(1,3,1,true)
+	var cleared: bool = game.pin_tool_adjustment(blocker,hitter,1.)==0.
+	var failures := int(not (first==0. and adapted==3. and elsewhere==0. and remembered and adjusted_press and cleared))
+	print("TOOL READ failures ",failures," adaptation ",adapted," adjusted press ",adjusted_press)
 	return failures
 
 func _initialize() -> void:
@@ -115,7 +172,7 @@ func run() -> void:
 	var page=current_scene
 	page.set_process(false)
 	var g=page.game
-	var failures := check_authored_plant(g)+check_setter_dump(g)+check_set_arrival(g)+check_lab_controls(page)
+	var failures := check_authored_plant(g)+check_setter_dump(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)
@@ -151,7 +208,9 @@ func run() -> void:
 	for side_position:float in [-1.3,1.3]:
 		var setter_meet:=Vector3(.12,2.8,1.55)
 		var spaced:Vector3=g.space_middle_from_setter(middle_lane,setter_meet,side_position)
-		if not is_equal_approx(absf(spaced.x-setter_meet.x),1.5) or signf(spaced.x)!=signf(side_position): failures+=1
+		if not is_equal_approx(absf(spaced.x-setter_meet.x),1.5) or signf(spaced.x)!=signf(side_position) or spaced.z>middle_lane.z-.55: failures+=1
+		var spaced_already: Vector3 = g.space_middle_from_setter(Vector3(2.4,.065,3.30),setter_meet,side_position)
+		if spaced_already.z>middle_lane.z-.55 or not is_equal_approx(spaced_already.x,2.4): failures+=1
 		setter_meet.z=3.1
 		if g.space_middle_from_setter(middle_lane,setter_meet,side_position)!=middle_lane: failures+=1
 	print("CONTACT RULES failures ",failures)

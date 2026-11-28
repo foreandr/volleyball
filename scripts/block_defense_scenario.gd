@@ -20,6 +20,8 @@ var decision_label:=Label.new()
 var decision_toggle:=CheckButton.new()
 var panel:=PanelContainer.new()
 var replay_button:=Button.new()
+var paused_replay_button := Button.new()
+var replay_from_settings := false
 var edit_button:=Button.new()
 var note:=Label.new()
 var running:=false
@@ -116,6 +118,10 @@ func _ready() -> void:
 	run_button.text="Run scenario"
 	run_button.pressed.connect(start_scenario)
 	run_button.disabled=not has_enabled_route()
+	settings.add_child(paused_replay_button)
+	paused_replay_button.text = "Replay"
+	paused_replay_button.hide()
+	paused_replay_button.pressed.connect(toggle_match_replay)
 	settings.add_child(resume_button)
 	resume_button.text="Back to rally"
 	resume_button.hide()
@@ -185,8 +191,11 @@ func show_settings(open:bool) -> void:
 	actions.visible=not open
 	result_label.visible=not open
 	resume_button.visible=open and running
+	paused_replay_button.visible=open and running
 	panel.reset_size.call_deferred()
-	if open: run_button.grab_focus()
+	if open:
+		if running: paused_replay_button.grab_focus()
+		else: run_button.grab_focus()
 	else: options_button.grab_focus()
 
 func selected_setup() -> Dictionary:
@@ -312,7 +321,9 @@ func update_decision_label() -> void:
 
 func _input(event:InputEvent) -> void:
 	if get_tree().paused: return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+	var escape: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE
+	var start: bool = event is InputEventJoypadButton and event.pressed and event.button_index==Xbox.physical(JOY_BUTTON_START)
+	if escape or start:
 		if game.replay.active: toggle_match_replay()
 		elif editing: toggle_edit()
 		elif running: show_settings(not settings.visible)
@@ -328,14 +339,23 @@ func _input(event:InputEvent) -> void:
 		toggle_edit()
 		get_viewport().set_input_as_handled()
 		return
+	if running and settings.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_R:
+		toggle_match_replay()
+		get_viewport().set_input_as_handled()
+		return
 	if not running or editing or settings.visible: return
 	super._input(event)
 
 func toggle_match_replay() -> void:
 	if editing: toggle_edit()
 	if not running: return
+	if not game.replay.active: replay_from_settings = settings.visible
 	super.toggle_match_replay()
-	if not game.replay.active: game.apply_replay_edits()
+	if game.replay.active and replay_from_settings: show_settings(false)
+	if not game.replay.active:
+		game.apply_replay_edits()
+		if replay_from_settings: show_settings(true)
+		replay_from_settings = false
 	replay_button.text="Return to rally" if game.replay.active else "Replay"
 	if game.replay.active: get_viewport().gui_release_focus()
 	elif not settings.visible: options_button.grab_focus()
