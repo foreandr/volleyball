@@ -138,11 +138,14 @@ func step(match_: Node3D, delta: float) -> void:
 
 static func interpolate_actor_root(first: Transform3D, second: Transform3D, weight: float) -> Transform3D:
 	if weight>=1.: return second
-	if signf(first.basis.determinant())!=signf(second.basis.determinant()):
-		# A mapped reception can enter or leave a mirrored stance on one frame.
-		# Match the reflection before blending so scale and forward direction stay valid.
-		second.basis.x=-second.basis.x
-	return first.interpolate_with(second,weight)
+	# Quaternion interpolation needs proper rotations. Hold the first frame's
+	# reflection separately, even when both frames have a mirrored pose.
+	var mirrored := first.basis.determinant()<0.
+	if mirrored: first.basis.x=-first.basis.x
+	if second.basis.determinant()<0.: second.basis.x=-second.basis.x
+	var result := first.interpolate_with(second,weight)
+	if mirrored: result.basis.x=-result.basis.x
+	return result
 
 func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) -> void:
 	match_.replay_meter=first.get("meter",{})

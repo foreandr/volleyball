@@ -12,12 +12,12 @@ var benches: Array[MeshInstance3D] = []
 
 func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshInstance3D:
 	var part := super.box(label_,size_,center,style)
-	if label_ in ["North wall","South wall","Side masonry","Wall pad"]:
-		part.add_to_group("gym_wall")
+	var is_wall := label_ in ["North wall","South wall","Side masonry","Wall pad"]
+	if is_wall: part.add_to_group("gym_wall")
 	if label_ in ["Wall pad","Runoff","North wall","South wall","Side masonry","Ceiling","Bleacher bench","Folding support","LeftPostPadding","RightPostPadding"]:
 		var shape := BoxShape3D.new()
 		shape.size = size_
-		Contacts.solid(part,shape,Contacts.GYM)
+		Contacts.solid(part,shape,Contacts.GYM|Contacts.GYM_WALL if is_wall else Contacts.GYM)
 	if label_ in ["Bleacher bench","Seat front lip","Seat underframe","Bleacher foot plate","Folding support","Fixture suspension","Daylight glazing","Clerestory frame","Roof steel","Truss lower chord","Truss chord","Wall pad","Fixture diffuser","Championship felt","Backboard square"]:
 		var key := [label_,size_,signf(center.x),style.get_instance_id()]
 		if not static_batches.has(key): static_batches[key]=[]

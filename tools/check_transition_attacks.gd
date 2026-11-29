@@ -102,6 +102,165 @@ func check_diving_set_and_block_landing(game: Node3D) -> int:
 	print("BLOCK LANDING cue ",block_played," mute respected ",mute_respected)
 	return failures
 
+func check_second_ball_takeover(game:Node3D) -> int:
+	game.start_attack_plan(3,3,{"middle":1},true)
+	var side := 1
+	var setter: int = game.first_on(side)+game.lineup_roles[side].find(0)
+	var middle: int = game.front_middle(side)
+	var passer: int = game.first_on(side)+game.lineup_roles[side].find(3)
+	var frame: Node3D = game.frames[side]
+	game.players[setter].position=Vector3(-1.7,.04,1.8)
+	game.players[middle].position=Vector3(-.5,.04,1.8)
+	game.phase=game.Phase.LIVE
+	game.possession_team=side
+	game.touches=1
+	game.launch(frame.to_global(Vector3(.25,2.1,1.8)),Vector3.DOWN,"pass",passer)
+	game.rally_setter=setter
+	game.next_setter_read=0.
+	game.assign_emergency_setter()
+	var assigned: bool = game.rally_setter==middle and game.middle_set_takeover==middle
+	game.receive_contact(middle,frame.to_global(Vector3(.25,1.92,1.8)),Vector3.UP*5.,1)
+	var lane: String = game.Formation.attack_route(game.lineup_role(game.expected_hitter),game.setter_zones[side]) if game.expected_hitter>=0 else ""
+	print("MIDDLE TAKEOVER ",assigned," release ",lane," tempo ",game.actual_tempo)
+	return int(not assigned or lane not in ["left","right"] or game.actual_tempo<2)
+
+func check_seam_choices() -> int:
+	var shots := preload("res://scripts/cpu_attack_shots.gd")
+	var blockers: Array[Vector3] = []
+	var contact := Vector3(-3.60,3.62,1.85)
+	var side_defenders: Array[Vector3] = [Vector3(-3.60,0,7.8),Vector3(-3.70,0,11.2),Vector3(2.8,0,7.8),Vector3(3.25,0,11.2)]
+	var seam := shots.plan(contact,Vector3.ZERO,26.,8.,side_defenders,blockers,Vector3.ZERO,true,0.,0.,true,true)
+	var center_defenders: Array[Vector3] = [Vector3(-.1,0,7.2),Vector3(-.1,0,11.7),Vector3(3.8,0,7.5),Vector3(3.8,0,11.5)]
+	var line := shots.plan(contact,Vector3(-3.6,0,11.8),26.,8.,center_defenders,blockers,Vector3.ZERO,true,0.,0.,true,true)
+	var safer := shots.plan(contact,Vector3(-3.6,0,11.8),26.,8.,center_defenders,blockers,Vector3.ZERO,true,0.,0.,true,true,true,false,-1.)
+	print("ATTACK LANES seam ",seam," line ",line," after wide miss ",safer)
+	return int(not str(seam.get("type","")).contains("seam") or str(line.get("type","")) not in ["C ball line","High line"] or Vector3(safer.get("target",Vector3(-4.,0,0))).x<=Vector3(line.target).x+.4)
+
+func check_gym_wall_rebound(game:Node3D) -> int:
+	game.start_attack_plan(3,1,{"right":2},true)
+	game.phase=game.Phase.LIVE
+	game.last_player=game.first_on(0)
+	var hit:bool=game.check_gym_wall(Vector3(0.,1.7,19.05),Vector3(0.,1.6,20.20),.05)
+	var inside:bool=game.ball.global_position.z<19.65
+	var reversed:bool=game.wall_rebound_velocity.z<0.
+	var scored:bool=game.last_point.get("reason")=="Out"
+	var sound:bool=game.wall_audio.playing
+	print("GYM WALL hit ",hit," inside ",inside," reversed ",reversed," scored ",scored," sound ",sound)
+	return int(not (hit and inside and reversed and scored and sound))
+
+func check_highlight_replay(page:Control) -> int:
+	var game=page.game
+	game.start_attack_plan(3,1,{"right":2},true)
+	game.last_player=game.first_on(1)
+	game.previous_attacker=game.first_on(0)
+	game.flight_kind="block"
+	game.last_was_block=true
+	game.velocity=Vector3.DOWN*10.
+	game.bounce_origin.z=game.Net.NET_Z+.20
+	var stuff:bool=game.highlight_kind(1,"Ball down")=="Stuff block"
+	game.velocity=Vector3.UP*4.
+	var soft:bool=game.highlight_kind(1,"Ball down").is_empty()
+	var wipe:bool=game.highlight_kind(0,"Block out")=="Block out"
+	game.flight_kind="spike"
+	game.last_was_block=false
+	game.net_hit.clear()
+	var kill:bool=game.highlight_kind(1,"Ball down")=="Clean kill"
+	game.replay.record(game)
+	game.match_clock+=.1
+	game.replay.record(game)
+	var record:Dictionary=game.review.replay_record(game,{"drill":"Match","highlight":"Clean kill","speed":.25},game.replay.current.duplicate())
+	var path:String=game.review.store_replay(record,"res://work/highlight-test")
+	page.open_highlight(path)
+	var opened:bool=game.replay.active and is_equal_approx(game.replay.speed,.25)
+	if opened: page.toggle_match_replay()
+	print("HIGHLIGHT REPLAY stuff ",stuff," wipe ",wipe," kill ",kill," editable ",opened)
+	return int(not (stuff and soft and wipe and kill and opened and not game.replay.active))
+
+func check_tall_hitter_set(game: Node3D) -> int:
+	game.start_attack_plan(3,3,{"right":3},false)
+	var hitter: int = game.feed_hitter
+	var player: Node3D = game.players[hitter]
+	var saved: Dictionary = player.attributes.duplicate(true)
+	var profile: Dictionary = saved.duplicate(true)
+	var driver: Node3D = game.attackers[1]
+	profile.height_cm=185.42
+	profile.wingspan_in=73.
+	profile.reach_in=95.
+	profile.vertical_in=36.
+	profile["Attack jump"]=100
+	player.apply_build(profile)
+	game.size_attack_jump(driver,hitter)
+	var base:float=driver.set_contact_height()
+	var base_touch:float=game.Player.Profile.spike_touch(profile)
+	profile.height_cm=213.36
+	profile.wingspan_in=88.
+	profile.vertical_in=60.
+	player.apply_build(profile)
+	game.size_attack_jump(driver,hitter)
+	var tall:float=driver.set_contact_height()
+	var tall_touch:float=game.Player.Profile.spike_touch(profile)
+	var setter: int = game.first_on(1)+game.lineup_roles[1].find(0)
+	var passer: int = game.front_middle(1)
+	var frame: Node3D = game.frames[1]
+	var point := Vector3(-1.,1.85,.30)
+	game.phase=game.Phase.LIVE
+	game.possession_team=1
+	game.touches=1
+	game.launch(frame.to_global(point),Vector3.UP*3.,"pass",passer)
+	game.rally_setter=setter
+	game.rally_hitter=hitter
+	game.receive_contact(setter,frame.to_global(point),Vector3.UP,1)
+	var contact:Vector3=driver.flight_point(driver.pass_origin,driver.pass_motion,driver.pin_arrival)
+	var reaches:bool=game.expected_hitter==hitter and absf(contact.y-tall)<.03 and game.last_set_apex>tall+.3
+	driver.planned_jump_effectiveness=.65
+	var tired:float=driver.set_contact_height()
+	player.apply_build(saved)
+	game.size_attack_jump(driver,hitter)
+	print("SPIKE TOUCH base ",base_touch," tall ",tall_touch," contact ",base," -> ",tall," actual ",contact.y," tired ",tired)
+	return int(not reaches or tall-base<.5 or tall_touch-base_touch<.9 or tired>=tall)
+
+func check_pin_depth_reads() -> int:
+	var read := preload("res://scripts/pin_set_depth.gd").new()
+	for sample in 6:
+		read.remember(1,"same build",.36,0.)
+		read.remember(1,"same build",-.40,1.)
+	seed(84)
+	var strong := read.suggest(3,"same build",-.75,.75,100.)
+	var regular := read.suggest(4,"same build",-.30,.30,50.)
+	var unrelated := read.suggest(5,"other build",-.75,.75,100.)
+	print("PIN DEPTH similar hitter ",strong," regular range ",regular," fresh build ",unrelated," max span ",read.range_width(100.))
+	return int(strong>=-.25 or regular>=0. or regular<-.30 or unrelated!=0. or not is_equal_approx(read.range_width(100.),1.50))
+
+func check_pin_entry_angles(game:Node3D) -> int:
+	var failures := 0
+	for settings in [[1,"left","Right"],[1,"right","Left"],[3,"right","Left"]]:
+		game.start_attack_plan(3,settings[0],{settings[1]:2},true)
+		var hitter:int=game.feed_hitter
+		var athlete:Node3D=game.players[hitter]
+		var old_hand:String=athlete.handedness
+		athlete.handedness=settings[2]
+		var lane:Vector3=game.attack_lane_for(hitter)
+		var stage:Vector3=game.pin_staging(hitter,lane)
+		var entry:Vector3=lane-stage
+		var angle:=rad_to_deg(atan2(absf(entry.x),entry.z))
+		var shot:Vector3=game.choose_shot(hitter)
+		if absf(stage.x)<=4.5 or absf(angle-45.)>.5 or shot.x*lane.x>=0. or shot.z<11.5: failures+=1
+		athlete.handedness=old_hand
+		print("PIN RUNWAY ",settings," angle ",angle," start ",stage," default ",shot)
+	return failures
+
+func check_block_fingers(game:Node3D) -> int:
+	var actor:Node3D=game.players[0]
+	var author:RefCounted=actor.get_pose_author()
+	var rig:Skeleton3D=actor.skeleton
+	var pose:Array[Transform3D]=[]
+	for bone in rig.get_bone_count(): pose.append(rig.get_bone_rest(bone))
+	var before:Vector3=author.point(pose,"index_03_r")-author.point(pose,"pinky_03_r")
+	game.Block.spread_block_fingers(pose,rig,author,"r",1.)
+	var after:Vector3=author.point(pose,"index_03_r")-author.point(pose,"pinky_03_r")
+	print("BLOCK FINGERS span ratio ",after.length()/before.length())
+	return int(after.length()<before.length()*1.1)
+
 func check_set_arrival(game: Node3D) -> int:
 	var driver: Node3D = game.attackers[0]
 	var gap := Vector3(3.,.8,.4)
@@ -390,6 +549,19 @@ func check_first_touch_facing(page: Control) -> int:
 	var midpoint: Transform3D = game.replay.interpolate_actor_root(square,mirrored,.5)
 	var return_midpoint: Transform3D = game.replay.interpolate_actor_root(mirrored,square,.5)
 	if not midpoint.basis.is_equal_approx(square.basis) or not return_midpoint.basis.is_equal_approx(mirrored.basis): failures+=1
+	var reflected_turn := Transform3D(Basis(Vector3.UP,.35)*mirrored.basis,Vector3.ZERO)
+	var reflected_blend: Transform3D = game.replay.interpolate_actor_root(mirrored,reflected_turn,.5)
+	if reflected_blend.basis.determinant()>=0. or absf(reflected_blend.basis.z.angle_to(Vector3.BACK)-.175)>.001: failures+=1
+	game.start_attack_plan(3,3,{"right":3},false)
+	var actor:Node3D=game.players[2]
+	actor.transform=square
+	game.cpu_choice=2
+	actor.transform=Transform3D(Basis(Vector3.UP,PI)*mirrored.basis,Vector3(2.,0.,0.))
+	game.limit_defender_roots({2:square},1./60.)
+	var yaw_step := actor.basis.z.angle_to(Vector3.BACK)
+	var root_step := actor.position.length()
+	print("FINAL DEFENSE STEP yaw ",rad_to_deg(yaw_step)," degrees, travel ",root_step," metres")
+	if yaw_step>game.GymPaths.TURN_RATE/60.+.001 or root_step>game.FIRST_TOUCH_SPEED_LIMIT/60.+.001: failures+=1
 	return failures
 
 func check_transition_movement(page: Control) -> int:
@@ -432,7 +604,9 @@ func check_transition_movement(page: Control) -> int:
 	var block = preload("res://scripts/match_block.gd").new()
 	var incoming:=Vector3(3.,-7.,-25.)
 	var touch: Dictionary = block.block_rebound({"arm":false,"normal":Vector3.FORWARD},incoming,-1.)
-	if not is_equal_approx(Vector3(touch.velocity).length(),incoming.length()*.5): failures+=1
+	var expert: Vector3 = game.Block.block_exit_velocity(Vector3.UP,incoming,100.)
+	var firm: Vector3 = game.Block.block_exit_velocity(Vector3.DOWN,incoming,0.)
+	if not is_equal_approx(Vector3(touch.velocity).length(),incoming.length()*.15) or not is_equal_approx(expert.length(),incoming.length()*.10) or not is_equal_approx(firm.length(),incoming.length()*.50): failures+=1
 	var idle_yaw: float = game.defensive_ready_yaw(Vector3(.01,1.,-.02),.27)
 	if not is_equal_approx(idle_yaw,.27) or absf(game.defensive_ready_yaw(Vector3(1.,1.,-2.),0.))>.62: failures+=1
 	print("TRANSITION MOVEMENT failures ",failures," backpedal frames ",back_steps," retreat metres ",retreat," setters sprinting ",sprints," block speed ratio ",Vector3(touch.velocity).length()/incoming.length())
@@ -506,7 +680,8 @@ func check_cpu_c_ball(page:Control) -> int:
 						legal_plant=legal_plant and toe.z<game.Net.NET_Z-3.
 			if flight!=game.flight_number and game.flight_kind=="spike" and game.last_player==hitter:
 				var landing:Vector3=frame.to_local(game.path_point(game.duration))
-				contact=driver.strike_sample.get("part",-1)==0 and game.net_hit.is_empty() and landing.x>2. and landing.x<4.5 and landing.z>=9.5 and landing.z<13.
+				contact=driver.strike_sample.get("part",-1)==0 and game.net_hit.is_empty() and absf(landing.x)<4.5 and landing.z>game.Net.NET_Z and landing.z<13.
+				print("C BALL landing ",landing," shot ",driver.shot_plan," contact part ",driver.strike_sample.get("part",-1))
 				forward_metres=game.players[hitter].position.z-plant_z
 				var saved:Dictionary=game.replay.current.back()
 				game.replay.toggle(game,true,[saved,saved] as Array[Dictionary])
@@ -530,8 +705,10 @@ func run() -> void:
 	await scene_changed
 	var page=current_scene
 	page.set_process(false)
+	await physics_frame
+	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

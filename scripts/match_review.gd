@@ -151,12 +151,20 @@ func save_finding(game: Node3D, evidence: Dictionary, samples := [], directory :
 	return write_replay(game,evidence,frames,directory)
 
 func write_replay(game: Node3D, evidence: Dictionary, frames: Array, directory: String) -> String:
-	if frames.size() < 2 or DirAccess.make_dir_recursive_absolute(directory) != OK: return ""
-	var path := directory.path_join("%d-%d.vreplay" % [int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()])
+	return store_replay(replay_record(game,evidence,frames),directory)
+
+static func replay_record(game:Node3D, evidence:Dictionary, frames:Array) -> Dictionary:
+	return {"schema":1,"team_size":game.team_size,"away_size":game.away_size,"point":evidence.get("point",game.rallies),"evidence":evidence,"frames":frames,
+		"match_id":"%s:%d" % [game.trace.path,game.trace.feed-game.rallies],"score":game.score.duplicate()}
+
+static func store_replay(record:Dictionary, directory:String) -> String:
+	if record.frames.size()<2 or DirAccess.make_dir_recursive_absolute(directory)!=OK: return ""
+	var suffix: String = record.evidence.get("highlight","")
+	var stem := "%d-%d"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()]
+	if not suffix.is_empty(): stem+="-"+suffix.to_snake_case()
+	var path := directory.path_join(stem+".vreplay")
 	var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file == null: return ""
-	var record := {"schema":1,"team_size":game.team_size,"away_size":game.away_size,"point":evidence.get("point",game.rallies),"evidence":evidence,"frames":frames,
-		"match_id":"%s:%d" % [game.trace.path,game.trace.feed-game.rallies],"score":game.score.duplicate()}
 	var written := file.store_var(record)
 	file.close()
 	if not written:

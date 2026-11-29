@@ -125,6 +125,21 @@ func _ready() -> void:
 	paused_replay_button.text = "Replay"
 	paused_replay_button.hide()
 	paused_replay_button.pressed.connect(toggle_match_replay)
+	var highlights := Button.new()
+	highlights.text="Saved highlights"
+	settings.add_child(highlights)
+	var picker := FileDialog.new()
+	picker.title="Saved highlights"
+	picker.access=FileDialog.ACCESS_USERDATA
+	picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	picker.add_filter("*.vreplay","Editable match replay")
+	add_child(picker)
+	picker.file_selected.connect(open_highlight)
+	highlights.pressed.connect(func() -> void:
+		var directory: String = game.replay.saved_directory("Match")
+		DirAccess.make_dir_recursive_absolute(directory)
+		picker.current_dir=directory
+		picker.popup_centered_ratio(.68))
 	settings.add_child(resume_button)
 	resume_button.text="Back to rally"
 	resume_button.hide()
@@ -298,7 +313,7 @@ func _process(delta:float) -> void:
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
 		ReplayControls.move_camera(camera,-1,delta)
 	if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
-	if not running or editing or settings.visible: return
+	if (not running and not game.replay.active) or editing or settings.visible: return
 	if not game.replay.active and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		# Keep the physical flight and bounce running before the next serve.
 		var holding:bool=(is_finite(game.dead_flight_from) and game.bounce_end<=0.) or game.dead_age<game.bounce_start+1.5
@@ -386,7 +401,7 @@ func _input(event:InputEvent) -> void:
 
 func toggle_match_replay() -> void:
 	if editing: toggle_edit()
-	if not running: return
+	if not running and not game.replay.active: return
 	if not game.replay.active: replay_from_settings = settings.visible
 	super.toggle_match_replay()
 	if game.replay.active and replay_from_settings: show_settings(false)
@@ -397,6 +412,23 @@ func toggle_match_replay() -> void:
 	replay_button.text="Return to rally" if game.replay.active else "Replay"
 	if game.replay.active: get_viewport().gui_release_focus()
 	elif not settings.visible: options_button.grab_focus()
+
+func open_highlight(path:String) -> void:
+	var file := FileAccess.open(path,FileAccess.READ)
+	if file==null: return
+	var record: Variant = file.get_var()
+	if not record is Dictionary or record.get("schema")!=1 or not record.get("evidence") is Dictionary or record.get("team_size")!=6 or record.get("away_size")!=6:
+		note.text="Choose a saved 6v6 replay."
+		return
+	live_camera=camera.global_transform
+	live_fov=camera.fov
+	if not game.replay.open_saved(game,record,camera): return
+	replay_from_settings=true
+	show_settings(false)
+	timeline.show()
+	replay_button.text="Return to rally"
+	get_viewport().gui_release_focus()
+	refresh_prompts()
 
 func _unhandled_input(event:InputEvent) -> void:
 	if event is InputEventKey and get_viewport().gui_get_focus_owner() is LineEdit: return
@@ -412,7 +444,7 @@ func _unhandled_input(event:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not editing:
-		if running: super._unhandled_input(event)
+		if running or game.replay.active: super._unhandled_input(event)
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:

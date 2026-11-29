@@ -7,6 +7,7 @@ var side := -1
 var identity := -1
 var heading := Label.new()
 var subtitle := Label.new()
+var spike_reach := Label.new()
 var tabs := TabContainer.new()
 var controls := {}
 var effective_labels := {}
@@ -40,6 +41,9 @@ func _ready() -> void:
 	add_number(body,"Height (in)","height_cm",60,84)
 	add_number(body,"Vertical (in)","vertical_in",30,60)
 	add_number(body,"Wingspan (in)","wingspan_in",48,96)
+	row_label(body,"Spike touch")
+	body.add_child(spike_reach)
+	spike_reach.tooltip_text="Full-stamina reach in a maximum approach jump."
 	for label:String in Profile.MEASUREMENTS:
 		var spec:Array=Profile.MEASUREMENTS[label]
 		add_number(body,label,spec[0],spec[1],spec[2],1. if spec[0]=="weight_lb" else .25)
@@ -108,6 +112,9 @@ func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 	heading.text="#%d  %s"%[number,profile.name]
 	var height:=roundi(profile.height_cm/2.54)
 	subtitle.text="%s  ·  %s  ·  %d′%d″"%[["Home","Away"][side],profile.position,floori(height/12.),height%12]
+	var metres := Profile.spike_touch(profile)
+	var inches := roundi(metres/.0254)
+	spike_reach.text="%d′%d″  ·  %.2f m"%[floori(inches/12.),inches%12,metres]
 	updating=true
 	var rules:=Profile.build_rules(profile)
 	for field:String in controls:

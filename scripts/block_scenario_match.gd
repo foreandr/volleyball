@@ -31,7 +31,11 @@ func player_identity(index:int) -> int:
 
 func edit_player(side:int,identity:int,field:String,value:Variant) -> Error:
 	var values:=roster.profile(side,identity).duplicate(true)
+	var old_natural:=Player.Profile.natural_reach(float(values.height_cm)/2.54,values.wingspan_in)
 	values[field]=value
+	if field in ["height_cm","wingspan_in"]:
+		var new_natural:=Player.Profile.natural_reach(float(values.height_cm)/2.54,values.wingspan_in)
+		values.reach_in=float(values.reach_in)+new_natural-old_natural
 	values=Player.Profile.clean(values)
 	var result:=roster.save_player(side,identity,values)
 	if result!=OK: return result

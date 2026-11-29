@@ -556,6 +556,9 @@ func approach_reach_height() -> float:
 func approach_hand_height() -> float:
 	return 2.32
 
+func approach_band_shift() -> float:
+	return 0.
+
 func find_approach_intercept(respect_timing := true, tier := 2) -> Vector3:
 	var origin := pass_origin if stage == Stage.SET else cpu_contact_point
 	var velocity := pass_motion if stage == Stage.SET else set_toward_pin(origin,approach_set_target,approach_set_apex)
@@ -565,8 +568,9 @@ func find_approach_intercept(respect_timing := true, tier := 2) -> Vector3:
 	var apex := origin.y+velocity.y*velocity.y/(2.0*Flight.GRAVITY)
 	var reach_height := approach_reach_height()
 	# On the descending branch the higher contact always comes first.
-	var upper := minf(apex-0.06,minf(3.59,reach_height))
-	var lower := minf(upper-0.09,minf(3.10,reach_height-0.23))
+	var shift := approach_band_shift()
+	var upper := minf(apex-0.06,minf(3.59+shift,reach_height))
+	var lower := minf(upper-0.09,minf(3.10+shift,reach_height-0.23))
 	var earliest := descending_time(origin,velocity,upper)
 	var latest := descending_time(origin,velocity,lower)
 	if respect_timing and stage == Stage.SET:
@@ -989,7 +993,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 				swing_hand_speed = 0.0
 		var load := smoothstep(0.0,0.26 if uses_assisted_approach() else 0.18,clock-swing_charge_started)
 		var set_apex := pass_origin.y+pass_motion.y*pass_motion.y/(2.0*Flight.GRAVITY)
-		var estimated_contact := descending_time(pass_origin,pass_motion,minf(PIN_HEIGHT+1.0,set_apex-0.025))
+		var estimated_contact := descending_time(pass_origin,pass_motion,minf(PIN_HEIGHT+1.0+approach_band_shift(),set_apex-0.025))
 		var draw_reference := estimated_contact-5.0*LOW_BOW_FRAME
 		var hold_delay := 0.0 if swing_practice else minf(0.12,0.24-draw_delay)*charge
 		var draw_end := draw_reference+draw_delay+hold_delay

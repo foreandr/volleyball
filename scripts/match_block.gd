@@ -6,6 +6,34 @@ const Jump = preload("res://scripts/setter_jump.gd")
 const TOUCH_SPEED_RETENTION := 0.50
 const MAX_CHEST_ABOVE_TAPE := .07
 
+static func spread_block_fingers(pose: Array, rig: Skeleton3D, author: RefCounted, side: String, weight: float) -> void:
+	var digits: Array[String] = ["index","middle","ring","pinky"]
+	var fan: Array[float] = [0.38,0.09,-0.22,-0.58]
+	var wrist: Vector3 = author.point(pose,"hand_"+side)
+	var index_base: Vector3 = author.point(pose,"index_01_"+side)
+	var pinky_base: Vector3 = author.point(pose,"pinky_01_"+side)
+	var forward := (index_base.lerp(pinky_base,0.5)-wrist).normalized()
+	var across := (index_base-pinky_base).slide(forward).normalized()
+	for index in digits.size():
+		var first := digits[index]+"_01_"+side
+		var second := digits[index]+"_02_"+side
+		var third := digits[index]+"_03_"+side
+		var direction := (forward+across*fan[index]).normalized()
+		var root: Vector3 = author.point(pose,first)
+		var next: Vector3 = author.point(pose,second)
+		author.aim_joint(pose,first,second,next.lerp(root+direction*root.distance_to(next),weight))
+		var joint: Vector3 = author.point(pose,second)
+		var tip: Vector3 = author.point(pose,third)
+		author.aim_joint(pose,second,third,tip.lerp(joint+direction*joint.distance_to(tip),weight))
+		var bone := rig.find_bone(third)
+		pose[bone].basis = pose[bone].basis.slerp(rig.get_bone_rest(bone).basis,weight)
+	var thumb := "thumb_01_"+side
+	var thumb_joint := "thumb_02_"+side
+	var root: Vector3 = author.point(pose,thumb)
+	var next: Vector3 = author.point(pose,thumb_joint)
+	var direction := (forward*0.52+across*0.85).normalized()
+	author.aim_joint(pose,thumb,thumb_joint,next.lerp(root+direction*root.distance_to(next),weight))
+
 static func maximum_block_lift(player: Node3D) -> float:
 	var rig:Skeleton3D=player.skeleton
 	var chest:=rig.to_global(rig.get_bone_global_rest(rig.find_bone("spine_03")).origin)
@@ -126,7 +154,7 @@ func first_block_touch(start:Vector3,finish:Vector3,ball_radius:float) -> Dictio
 			best.merge({"arm":arm,"side":side,"segment":part,"part":["upper arm","forearm","hand"][part] if arm else BODY_PARTS[part]})
 	return best
 
-func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float) -> Dictionary:
+func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocking_skill:=50.) -> Dictionary:
 	var normal:Vector3=hit.normal
 	if normal.is_zero_approx(): normal=-incoming.normalized()
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2
@@ -143,10 +171,13 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float) -> Di
 		outgoing=down
 	elif palm_contact and normal.y<-.2 and reflection.y<0.:
 		outgoing=reflection*.42
-	return {"stuff":stuff,"velocity":block_exit_velocity(outgoing,incoming)}
+	return {"stuff":stuff,"velocity":block_exit_velocity(outgoing,incoming,blocking_skill)}
 
-static func block_exit_velocity(direction: Vector3,incoming: Vector3) -> Vector3:
-	return direction.normalized()*incoming.length()*TOUCH_SPEED_RETENTION
+static func block_exit_velocity(direction: Vector3,incoming: Vector3,blocking_skill:=50.) -> Vector3:
+	var retention := TOUCH_SPEED_RETENTION
+	if direction.y>0.:
+		retention=lerpf(.20,.10,clampf(blocking_skill/100.,0.,1.))
+	return direction.normalized()*incoming.length()*retention
 
 static func first_capsule_touch(start: Vector3,finish: Vector3,a: Vector3,b: Vector3,radius: float) -> Dictionary:
 	var pair := Geometry3D.get_closest_points_between_segments(start,finish,a,b)
@@ -458,6 +489,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			for joint:String in [arm,"lowerarm_"+side,hand_name]:
 				var index:=rig.find_bone(joint)
 				pose[index]=takeoff_target[index].interpolate_with(pose[index],lift_blend)
+		if air_weight>.001: spread_block_fingers(pose,rig,author,side,weight*air_weight)
 		var hand: Vector3 = author.point(pose,"hand_"+side)
 		var tip: Vector3 = author.point(pose,"middle_03_"+side)
 		shoulders.append(rig.to_global(shoulder))

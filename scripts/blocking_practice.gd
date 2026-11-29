@@ -1,5 +1,6 @@
 extends "res://scripts/attack_drill.gd"
 
+const BlockPose = preload("res://scripts/match_block.gd")
 const BLOCK_START := Vector3(0.0,0.04,3.25)
 const BLOCK_LOAD := 0.16
 const BLOCK_AIR := 0.86
@@ -346,7 +347,7 @@ func step_blocker(delta: float) -> void:
 		var index_edge := finger_direction.cross(toward_ball).normalized()*-sign_
 		var palm := HandPose.hand_basis(finger_direction,index_edge)*HandPose.hand_basis(fingers,across).inverse()*base.basis
 		author.set_world_basis(pose,"hand_"+side,base.basis.slerp(palm,raise))
-		spread_block_fingers(pose,rig,author,side,raise)
+		BlockPose.spread_block_fingers(pose,rig,author,side,raise)
 	if player_attacks:
 		for side in ["l","r"]:
 			for attempt in 4:
@@ -453,34 +454,6 @@ func rebound_from_hand(incoming: Vector3, hit: Vector3, hand: Dictionary) -> Vec
 		rebound -= rebound.slide(Vector3.UP)*(0.55*top_edge)
 	return rebound
 
-func spread_block_fingers(pose: Array, rig: Skeleton3D, author: RefCounted, side: String, weight: float) -> void:
-	var digits: Array[String] = ["index","middle","ring","pinky"]
-	var fan: Array[float] = [0.34,0.08,-0.15,-0.43]
-	var wrist: Vector3 = author.point(pose,"hand_"+side)
-	var index_base: Vector3 = author.point(pose,"index_01_"+side)
-	var pinky_base: Vector3 = author.point(pose,"pinky_01_"+side)
-	var forward := (index_base.lerp(pinky_base,0.5)-wrist).normalized()
-	var across := (index_base-pinky_base).slide(forward).normalized()
-	for index in digits.size():
-		var first := digits[index]+"_01_"+side
-		var second := digits[index]+"_02_"+side
-		var third := digits[index]+"_03_"+side
-		var direction := (forward+across*fan[index]).normalized()
-		var root: Vector3 = author.point(pose,first)
-		var next: Vector3 = author.point(pose,second)
-		author.aim_joint(pose,first,second,next.lerp(root+direction*root.distance_to(next),weight))
-		var joint: Vector3 = author.point(pose,second)
-		var tip: Vector3 = author.point(pose,third)
-		author.aim_joint(pose,second,third,tip.lerp(joint+direction*joint.distance_to(tip),weight))
-		var bone := rig.find_bone(third)
-		pose[bone].basis = pose[bone].basis.slerp(rig.get_bone_rest(bone).basis,weight)
-	var thumb := "thumb_01_"+side
-	var thumb_joint := "thumb_02_"+side
-	var root: Vector3 = author.point(pose,thumb)
-	var next: Vector3 = author.point(pose,thumb_joint)
-	var direction := (forward*0.52+across*0.85).normalized()
-	author.aim_joint(pose,thumb,thumb_joint,next.lerp(root+direction*root.distance_to(next),weight))
-
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	super.hit_spike(charge,point,palm_gap)
 	if not player_attacks or not high_hands_held or pass_motion.z <= 0.0: return
@@ -580,7 +553,9 @@ func play_spike(time: float, delta: float) -> void:
 			last_block_hand = hit_hand.side
 			last_block_surface = hit_hand.get("surface","chest")
 			var incoming := pass_motion+Vector3.DOWN*Flight.spike_gravity(spike_topspin_rps)*time
-			block_velocity = rebound_from_hand(incoming,block_contact,hit_hand)
+			var rebound := rebound_from_hand(incoming,block_contact,hit_hand)
+			var skill:float=blocker.effective_rating("Blocking")*blocker.stamina.effectiveness()
+			block_velocity = BlockPose.block_exit_velocity(rebound,incoming,skill) if rebound.y>0. else rebound
 			ball.position = block_contact
 			if last_block_hand == "chest":
 				status.text = "Chest deflection"

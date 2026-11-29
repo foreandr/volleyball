@@ -161,16 +161,27 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	enabled = true
 
 var standing_contact := 2.22
+var personalized_contact := false
+var diagonal_entry := false
 var planned_jump_effectiveness := 1.
 
 func approach_hand_height() -> float:
 	return standing_contact
 
+func extra_spike_reach() -> float:
+	if not personalized_contact: return 0.
+	var jump_rise:float=(jump.max_height-.2032)*planned_jump_effectiveness*jump.COURT_VERTICAL_SCALE
+	return maxf(0.,standing_contact+jump_rise-3.78)
+
 func approach_reach_height() -> float:
-	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91
+	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91+.40*extra_spike_reach()
 
 func set_contact_height(apex := INF) -> float:
-	return minf(clampf(approach_reach_height(),2.70,3.38),maxf(2.62,apex-0.22))
+	var working_ceiling := 3.38+.82*extra_spike_reach()
+	return minf(clampf(approach_reach_height(),2.70,working_ceiling),maxf(2.62,apex-0.22))
+
+func approach_band_shift() -> float:
+	return maxf(0.,set_contact_height()-3.38)
 
 func apex_for_set_time(origin_height: float, apex: float, minimum_time: float) -> float:
 	var rise := sqrt(2.0*Flight.GRAVITY*(apex-origin_height))
@@ -250,6 +261,13 @@ func chase_committed_set(delta: float) -> void:
 	approach_expected_hit_at=stage_start+pin_arrival
 	begin_attack_jump(Vector2.ZERO,clampf(remaining-rise-lead,.115,.25+plant_extension),jump_height,1.,rise)
 	jump.release()
+
+func try_queue_approach(log_rejection:bool) -> void:
+	super.try_queue_approach(log_rejection)
+	if not approach_jump_queued or timed_human or approach_steps!=2 or absf(rally_set_target.x)<=2.5 or run_into_plant: return
+	var time_left := pin_arrival-(clock-stage_start)
+	var runway := (spike_body_target(rally_set_target)-setter.position).slide(Vector3.UP).length()
+	if runway>=1.45 and time_left>=.79 and find_approach_intercept(true,1).is_finite(): approach_steps=3
 
 func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and absf(rally_set_target.x)>2.5 else 0.
@@ -337,7 +355,8 @@ func can_drive_to(offset: Vector3,duration: float) -> bool:
 		var at_contact:float=jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase*(1.-phase)
 		var vertical_reach:float=SWING_CONTACT_HEIGHT*setter.height_cm/180.+at_contact-setter.position.y
 		return offset.slide(Vector3.UP).length()<=SWING_REACH and offset.y<=vertical_reach
-	if not (chase_late_sets or timed_human): return super.can_drive_to(offset,duration)
+	if not (chase_late_sets or timed_human):
+		return offset.slide(Vector3.UP).length()<=SWING_REACH and offset.y<=maxf(SWING_CONTACT_HEIGHT,standing_contact) if extra_spike_reach()>.10 else super.can_drive_to(offset,duration)
 	var reach: float=SWING_CONTACT_HEIGHT*setter.height_cm/180.
 	var available_rise := maxf(0.,jump.start.y+jump.height-setter.position.y)
 	return offset.slide(Vector3.UP).length()<=SWING_REACH and offset.y<=reach+minf(.60,available_rise)+.18
@@ -400,6 +419,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		live_swing_phase=swing_age
 	var precise_landing := uses_precise_pin_contact()
 	var height := jump.assisted_height*jump.takeoff_effectiveness
+	var momentum:float=jump.horizontal_velocity().slide(Vector3.UP).length()
+	var pike_scale:=lerpf(1.,1.14,smoothstep(.8,3.2,momentum)) if hit and not timed_human else 1.
 	# Drive to the interception while the set descends. Following the ball from
 	# above the hitter makes the fingers poke upward before the palm can swing.
 	var contact_time:=drive_at
@@ -411,7 +432,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,1.,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,cpu_long_left_outlet())
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,cpu_long_left_outlet())
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)

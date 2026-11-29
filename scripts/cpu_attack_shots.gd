@@ -4,7 +4,7 @@ const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0.) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0.) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -15,6 +15,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var line_limit := 3.65 if committed else 4.08
 	var line := clampf(contact.x,-line_limit,line_limit)
 	var lanes := [line,-edge_limit,-2.35,0.0,2.35,edge_limit]
+	if read_seams: lanes.append_array([-1.20,1.20])
 	var depths := [4.95,5.55,6.35,7.35,9.75,12.10 if committed else 12.35]
 	for x: float in lanes:
 		for depth: float in depths:
@@ -23,7 +24,10 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 			var crosscourt := absf(contact.x)>2.5 and signf(x)!=signf(contact.x) and absf(x)>=2.
 			var deep_cross := crosscourt and depth>=9.75
 			var sharp_cross := crosscourt and depth<=7.35
-			var paces := [1.0,.78,.58] if high_pin_ball and deep_cross else [1.0,.58]
+			var line_shot := absf(contact.x)>2.5 and absf(x-line)<.40
+			var seam := read_seams and absf(x)<=1.20 and (depth>7.35 or (shallow_seams and contact.y>=Net.NET_TOP+.85)) and seam_at(target,defenders)
+			if absf(x)==1.20 and not seam: continue
+			var paces := [1.0,.78,.58] if (high_pin_ball and deep_cross) or (c_ball and (line_shot or seam)) else [1.0,.58]
 			for pace: float in paces:
 				var cut := pace<.65 and not (high_pin_ball and deep_cross)
 				if cut and (depth>7.35 or absf(x-contact.x)<2.): continue
@@ -61,6 +65,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if deep_cross and (high_pin_ball or committed):
 					score += .55+1.15*open_floor if high_pin_ball else .9+.40*open_floor
 					type = "Deep crosscourt"
+				if diagonal_entry and deep_cross: score+=.95 if committed else .30
 				if high_pin_ball and sharp_cross:
 					score += 1.55*open_floor
 					type = "Sharp crosscourt"
@@ -73,12 +78,22 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				elif near_block and depth >= 9.75 and absf(x-line) < 0.40:
 					score += (.20 if committed else .48)+minf(height_over_block,.55)*(.32 if committed else .48)
 					type = "High line"
+				if seam and gap>=1.5:
+					score += smoothstep(1.45,2.4,gap)*(1.40 if c_ball else .90)
+					type = "Shallow seam" if depth<=7.35 else "Deep seam"
+				if c_ball and line_shot:
+					score += 2.0*smoothstep(1.65 if diagonal_entry else 1.1,3.1 if diagonal_entry else 2.7,gap)
+					if type!="High line": type="C ball line"
+				if missed_wide!=0.:
+					var same_edge:=smoothstep(2.25,3.95,x*missed_wide)
+					score-=2.3*same_edge
+					if depth>=9.75 and x*missed_wide<=.5: score+=.65
 				score -= (target-contact).slide(Vector3.UP).angle_to((preferred-contact).slide(Vector3.UP))*0.22
 				if score > best_score:
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
 	for wall in walls:
-		if absf(wall.x) < 3.25 or wall.y < Net.NET_TOP+Net.RADIUS:
+		if c_ball or absf(wall.x) < 3.25 or wall.y < Net.NET_TOP+Net.RADIUS:
 			continue
 		var outside := signf(wall.x)
 		var edge := wall+Vector3(outside*(.25 if committed else .41),-.05,0)
@@ -114,6 +129,15 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				best_score=score
 				best={"type":"Roll shot","target":target,"motion":motion,"spin":roll_spin}
 	return best
+
+static func seam_at(target:Vector3,defenders:Array[Vector3]) -> bool:
+	var left := false
+	var right := false
+	for defender in defenders:
+		if absf(defender.z-target.z)>3.1: continue
+		left = left or defender.x<target.x-.65
+		right = right or defender.x>target.x+.65
+	return left and right
 
 static func accepts_release(committed:Vector3,motion:Vector3) -> bool:
 	return committed.is_zero_approx() or (committed.angle_to(motion)<=deg_to_rad(20.) and motion.length()<=committed.length()+.02)

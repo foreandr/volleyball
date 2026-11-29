@@ -53,6 +53,7 @@ func _ready() -> void:
 	game.spectator=StorySession.offline_controller==-1
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
+	game.gym_wall_contacts=where==0
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)

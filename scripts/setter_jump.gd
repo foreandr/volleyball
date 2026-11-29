@@ -24,7 +24,7 @@ var back_limit := Court.RUNOFF_NEAR_BASELINE
 var elapsed := 0.0
 var held := false
 var hold_time := 0.0
-const COURT_VERTICAL_SCALE := 4.0/3.0
+const COURT_VERTICAL_SCALE := preload("res://scripts/player_profile.gd").COURT_VERTICAL_SCALE
 
 var max_height := FULL_HEIGHT
 var height := FULL_HEIGHT

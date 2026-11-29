@@ -1,5 +1,6 @@
 extends RefCounted
 const PATH := "user://player.cfg"
+const COURT_VERTICAL_SCALE := 4.0/3.0
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
 const KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"],"Moustache":["None","Trimmed","Full"],"Eyebrows":["Natural","Fine","Full"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
@@ -34,6 +35,19 @@ static func natural_weight(inches:float) -> int:
 
 static func natural_reach(inches:float,span:float) -> int:
 	return roundi(inches+22.+(span-inches)*.5)
+
+static func attack_standing_reach(profile:Dictionary) -> float:
+	var height := float(profile.height_cm)/2.54
+	var natural := natural_reach(height,float(profile.get("wingspan_in",height)))
+	# The rig's measured reach correction can raise or lower the natural reach by 7.5 cm.
+	return natural*.0254+clampf((float(profile.get("reach_in",natural))-natural)*.0254,-.075,.075)
+
+static func trained_jump_inches(profile:Dictionary, skill:String) -> float:
+	var factor := lerpf(.88,1.,clampf((float(profile.get(skill,100))-40.)/60.,0.,1.25))
+	return (float(profile.vertical_in)+.25*int(profile.get("perk_tiers",{}).get("vertical_in",0)))*factor
+
+static func spike_touch(profile:Dictionary) -> float:
+	return attack_standing_reach(profile)+trained_jump_inches(profile,"Attack jump")*.0254*COURT_VERTICAL_SCALE
 
 # x is the effective ceiling, y is the build adjustment to the trained rating.
 static func build_rules(p:Dictionary) -> Dictionary:
