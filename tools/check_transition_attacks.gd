@@ -188,6 +188,16 @@ func check_middle_glance(game:Node3D) -> int:
 			failures+=1
 	return failures
 
+func check_pin_line_cover(game:Node3D) -> int:
+	var failures:=0
+	for side:float in [-1.,1.]:
+		var shallow:Vector3=game.pin_line_cover(Vector3(1.4*side,.04,-.6),3.62*side)
+		var deep:Vector3=game.pin_line_cover(Vector3(3.9*side,.04,-3.),2.7*side)
+		if shallow.x*side<4. or not is_equal_approx(shallow.z,-3.55): failures+=1
+		if not is_equal_approx(deep.x,3.9*side) or not is_equal_approx(deep.z,-4.94): failures+=1
+		print("PIN LINE COVER ",side," narrow base ",shallow," wide base ",deep)
+	return failures
+
 func check_seam_choices() -> int:
 	var shots := preload("res://scripts/cpu_attack_shots.gd")
 	var blockers: Array[Vector3] = []
@@ -908,7 +918,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

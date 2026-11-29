@@ -4073,6 +4073,14 @@ func pin_tool_adjustment(blocker: int, hitter: int, outward: float) -> float:
 	var count: int = pin_tool_reads.get(Vector3i(team(blocker),hitter,int(outward)),0)
 	return float(count)
 
+static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
+	var outward:=signf(attack_x)
+	# Track the line outside the hitter's lane even from a narrow saved base.
+	var line_x:=clampf(absf(attack_x)+.42,3.42,4.16)
+	home.x=outward*maxf(clampf(outward*home.x,0.,4.16),line_x)
+	home.z=maxf(-4.94,home.z-2.95)
+	return home
+
 func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var outward:=signf(attack_x)
 	var pin:=-1
@@ -4115,8 +4123,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 					blocks[i].net_heading=0.
 		else:
 			if i==line:
-				target.x=clampf(target.x+.48*outward,-4.25,4.25)
-				target.z=maxf(-4.94,target.z-2.95)
+				target=pin_line_cover(target,attack_x)
 			elif Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]:
 				# The far pin covers short balls while the double block closes.
 				target.z=minf(target.z,2.10)

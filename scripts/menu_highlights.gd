@@ -3,7 +3,7 @@ extends Node
 signal changed
 signal import_finished(message: String)
 
-const TITLES := {"spike":"Spike", "block":"Stuff block", "serve":"Jump spin serve", "dig":"Forearm dig","career_stuff":"Career - left-hand stuff","career_touch":"Career - right-hand touch"}
+const TITLES := {"spike":"Spike", "block":"Stuff block", "serve":"Jump spin serve", "dig":"Forearm dig","career_stuff":"Career - left-hand stuff","career_touch":"Career - right-hand touch", "lab-double-block":"Lab - #9 and #506 stuff block"}
 const DIRECTORY := "user://menu_highlights"
 var entries := {}
 var rotation: Array = []
