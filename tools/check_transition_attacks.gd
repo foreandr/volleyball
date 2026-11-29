@@ -59,6 +59,27 @@ func check_pin_carry(game: Node3D) -> int:
 	actor.transform = saved
 	return failures
 
+func check_slide_carry(game:Node3D) -> int:
+	var actor:Node3D=game.players[0]
+	var original:=actor.transform
+	actor.position=Vector3(-.8,.04,.2)
+	var jump:=preload("res://scripts/setter_jump.gd").new()
+	jump.begin(actor,Vector2(-.85,.52),Vector3(.7,.04,2.),.18,.9,2,false,1.,false,.25,.6)
+	jump.approach_lunge=Vector3(.52,0.,.24)
+	jump.air_glide_duration=.55
+	jump.carry_velocity=Vector3(.65,0.,.25)
+	jump.release()
+	var step:=1./120.
+	while jump.elapsed<jump.load_duration()+.09: jump.step(actor,step,Vector2.ZERO)
+	var start:=actor.position
+	var predicted:=jump.projected_air_carry(24*step)
+	for n in 24: jump.step(actor,step,Vector2.ZERO)
+	var actual:Vector3=(actor.position-start).slide(Vector3.UP)
+	actor.transform=original
+	var error:=predicted.distance_to(actual)
+	print("SLIDE CARRY predicted ",predicted," actual ",actual," error ",error)
+	return int(error>.01 or absf(actual.x)<.12)
+
 func check_setter_dump(game: Node3D) -> int:
 	game.start_feed(1,3,1,true)
 	game.phase = game.Phase.LIVE
@@ -315,6 +336,8 @@ func check_pin_entry_angles(game:Node3D) -> int:
 		athlete.handedness=settings[2]
 		var lane:Vector3=game.attack_lane_for(hitter)
 		var stage:Vector3=game.pin_staging(hitter,lane)
+		var fast:Vector3=game.pin_staging(hitter,lane,true)
+		if absf(fast.x)<=4.5 or absf((lane.x-fast.x)+(lane.z-fast.z)*signf(lane.x))>.01: failures+=1
 		var entry:Vector3=lane-stage
 		var angle:=rad_to_deg(atan2(absf(entry.x),entry.z))
 		var side:int=game.team(hitter)
@@ -918,7 +941,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

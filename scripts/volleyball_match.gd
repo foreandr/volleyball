@@ -1121,6 +1121,8 @@ var career_errors:=0
 var career_contributed:=false
 
 var attack_alert_flight := -1
+var set_miss_alert_flight := -1
+var set_attack_hitter := -1
 var incident_count := 0
 var lab_incidents := false
 var dig_incidents := false
@@ -1153,6 +1155,18 @@ func report_incident(kind:String,reason:String,player:int,point:Vector3,event:St
 	push_warning("Replay alert · #%s · %s"%[jersey,reason])
 	incident_detected.emit(details)
 
+func report_missed_set(hitter:int,reason:String) -> void:
+	if not lab_incidents or flight_kind!="set" or hitter<0 or hitter!=set_attack_hitter:
+		return
+	if set_miss_alert_flight==flight_number: return
+	set_miss_alert_flight=flight_number
+	var driver:=attackers[team(hitter)]
+	report_incident("missed_set_attack",reason,hitter,ball.global_position,"missed_set_attack_alert",{
+		"setter":last_player,"set_decision":set_decision,"target":Trace.json_value(driver.rally_set_target),
+		"tempo":actual_tempo,"swing_started":is_finite(driver.swing_drive_started),
+		"contact_eta":driver.pin_arrival,"hitter_position":Trace.json_value(players[hitter].position)
+	})
+
 func track_dig_near_miss(player:int,offset:float,gap:float,perfect:bool) -> void:
 	if not dig_incidents or not perfect or gap>.15 or not is_finite(gap): return
 	if near_dig.is_empty() or gap<float(near_dig.gap):
@@ -1171,6 +1185,8 @@ func award(side: int, reason: String) -> void:
 		var won := side==team(pin_depth_trial.hitter) and reason in ["Ball down","Block out"]
 		finish_pin_depth(1. if won and pin_depth_trial.struck else 0.)
 	if attacking_31_side==side: scored_31[side]+=1
+	if reason=="Ball down" and last_player>=0 and side!=team(last_player):
+		report_missed_set(set_attack_hitter,"Set landed without an attack touch")
 	if reason=="Ball down" and dig_incidents and defensive_ball() and side!=receiving_team and not near_dig.is_empty():
 		report_incident("missed_perfect_dig","Close dig missed on perfect timing",near_dig.player,bounce_origin,"perfect_dig_miss_alert",near_dig)
 	finish_cpu_dig_pose()
@@ -1303,6 +1319,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	flight_kind = kind
 	drill_feed_acceleration = feed_acceleration
 	expected_hitter = hitter
+	set_attack_hitter = hitter if kind=="set" else -1
 	crossed_net = false
 	touched_tape = false
 	duration = Flight.landing_time(origin,velocity,flight_gravity())
@@ -2057,15 +2074,16 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var latest := maxf(.13,jump.air_time*.77-air_age)
 			var rig: Skeleton3D = runner.skeleton
 			var shoulder := frame.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin))
-			var carry_at_hit: Vector3 = jump.horizontal_velocity().slide(Vector3.UP)
 			var nominal := clampf(jump.air_time*hit_phase-air_age,.13,minf(latest,.40 if tempo==0 else .46))
 			var forward := runner.basis.z.slide(Vector3.UP).normalized() if point.z<2.55 else Vector3.BACK
 			var target := shoulder+forward*.34
-			var planned_carry: float = jump.remaining_spike_carry(nominal)
-			duration = clampf(quick_set_minimum_time(target+Vector3.BACK*planned_carry-point,carry_at_hit),nominal,latest)
+			var carry_at_hit:Vector3=jump.projected_air_carry(nominal)
+			duration = clampf(quick_set_minimum_time(target-point,carry_at_hit/nominal),nominal,latest)
 			var phase_at_hit := clampf((air_age+duration)/jump.air_time,0.,1.)
 			var root_y: float = jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase_at_hit*(1.-phase_at_hit)
-			pin = target+carry_at_hit*duration+Vector3.BACK*jump.remaining_spike_carry(duration)
+			var projected:Vector3=runner.position+jump.projected_air_carry(duration)
+			projected.z=minf(projected.z,jump.front_limit)
+			pin=target+(projected-runner.position).slide(Vector3.UP)
 			pin.y = root_y+shoulder.y-runner.position.y+runner.height_cm*.00285
 			motion=(pin-point)/duration+Vector3.UP*(.5*Flight.GRAVITY*duration)
 			apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
@@ -2412,6 +2430,9 @@ func advance_attackers(delta: float) -> void:
 		if not driver.enabled: continue
 		var index := players.find(driver.setter)
 		driver.tick_attack(delta)
+		if lab_incidents and flight_kind=="set" and index==set_attack_hitter and is_finite(driver.swing_drive_started):
+			if driver.stage==driver.Stage.MISS or (driver.stage==driver.Stage.SET and driver.clock>=driver.swing_drive_started+driver.swing_drive_duration+.12):
+				report_missed_set(index,"Attack swing missed the set")
 		if not driver.enabled and index >= 0:
 			begin_recovery(index)
 			animated[index] = true
@@ -3688,7 +3709,7 @@ static func zone_four_flight_time(span:float) -> float:
 func diagonal_pin_entry(index:int,lane:Vector3) -> bool:
 	return absf(lane.x)>2.5 and ((lane.x>0.)!=(players[index].handedness=="Left"))
 
-func pin_staging(index:int,lane:Vector3) -> Vector3:
+func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	var stage:=GroundMovement.attack_staging(lane)
 	if not six_on_six(): return stage
 	var role := lineup_role(index)
@@ -3696,7 +3717,10 @@ func pin_staging(index:int,lane:Vector3) -> Vector3:
 	if not front:
 		stage.z=lane.z-(C_BALL_RUNWAY if is_back_row_opposite(index) else 2.10)
 	if absf(lane.x)>2.5 and front:
-		if transition_possession[team(index)]:
+		if fast_pin:
+			stage.z=lane.z-2.28
+			stage.x=signf(lane.x)*maxf(4.75,absf(lane.x)+.90)
+		elif transition_possession[team(index)]:
 			stage.x=signf(lane.x)*4.85
 			stage.z=lane.z-(1.65 if diagonal_pin_entry(index,lane) else 1.95)
 		else:
@@ -3934,11 +3958,8 @@ func position_attack(delta: float) -> void:
 	if yielding.has(hitter) or is_human(hitter) or blocks.has(hitter) or set_jumps[hitter].active: return
 	var receive_at := arrival(1.55)
 	var lane := set_pin_for(setter)
-	var staging := pin_staging(hitter,lane)
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
-	if fast_pin and not is_back_row_opposite(hitter):
-		staging.x=clampf(lane.x+signf(lane.x)*.48,-4.35,4.35)
-		staging.z=lane.z-2.28
+	var staging := pin_staging(hitter,lane,fast_pin)
 	var distance := (staging-players[hitter].position).slide(Vector3.UP).length()
 	var speed := clampf(distance/maxf(0.16 if fast_pin else .24,receive_at-elapsed-(.25 if fast_pin else -.16)),1.5,5.8 if fast_pin else 4.1)
 	if players[hitter].position.z-staging.z > (.14 if is_back_row_opposite(hitter) else .45):
@@ -4711,7 +4732,8 @@ func limit_defender_roots(roots:Dictionary, delta:float) -> void:
 		var actor := players[index]
 		var previous: Transform3D = roots[index]
 		var before := previous.basis.z
-		var facing := actor.basis.z
+		var pose := actor.transform
+		var facing := pose.basis.z
 		var target_yaw := atan2(facing.x,facing.z)
 		var guide := target_yaw
 		var back_row := six_on_six() and Formation.zone(lineup_role(index),setter_zones[team(index)]) in [1,5,6]
@@ -4720,12 +4742,13 @@ func limit_defender_roots(roots:Dictionary, delta:float) -> void:
 			guide = clampf(wrapf(target_yaw,-PI,PI),-yaw_limit,yaw_limit)
 		var limited := rotate_toward(atan2(before.x,before.z),guide,GymPaths.TURN_RATE*delta)
 		if not is_equal_approx(limited,target_yaw):
-			actor.basis=Basis(Vector3.UP,angle_difference(target_yaw,limited))*actor.basis
+			pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,limited))*pose.basis
 		if index==cpu_choice or recoveries.has(index):
-			var movement := actor.position-previous.origin
+			var movement := pose.origin-previous.origin
 			var travel := movement.slide(Vector3.UP)
 			if travel.length_squared()>(FIRST_TOUCH_SPEED_LIMIT*delta)**2:
-				actor.position=previous.origin+travel.limit_length(FIRST_TOUCH_SPEED_LIMIT*delta)+Vector3.UP*movement.y
+				pose.origin=previous.origin+travel.limit_length(FIRST_TOUCH_SPEED_LIMIT*delta)+Vector3.UP*movement.y
+		if pose!=actor.transform: actor.transform=pose
 
 func check_defender_turn(roots:Dictionary) -> void:
 	if defense_heading_flight!=flight_number:

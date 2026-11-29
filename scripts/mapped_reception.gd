@@ -63,7 +63,10 @@ var pose_position: Vector3:
 	get:
 		return pose_origin.to_local(player.global_position) if pose_origin else player.position
 	set(value):
-		if pose_origin: player.global_position=pose_origin.to_global(value)
+		if pose_origin:
+			var pose:Transform3D=player.global_transform
+			pose.origin=pose_origin.to_global(value)
+			player.global_transform=pose
 		else: player.position=value
 var pose_yaw: float:
 	get:
@@ -71,7 +74,10 @@ var pose_yaw: float:
 		var axis:Vector3=pose_origin.global_basis.inverse()*player.global_basis.z
 		return atan2(axis.x,axis.z)
 	set(value):
-		if pose_origin: player.global_basis=pose_origin.global_basis.orthonormalized()*Basis(Vector3.UP,value)*Basis.from_scale(athlete_scale)
+		if pose_origin:
+			var pose:Transform3D=player.global_transform
+			pose.basis=pose_origin.global_basis.orthonormalized()*Basis(Vector3.UP,value)*Basis.from_scale(athlete_scale)
+			player.global_transform=pose
 		else: player.rotation.y=value
 
 func reception_recipe(c: Dictionary,address: Vector3i,part: int) -> Dictionary:
@@ -723,10 +729,10 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 			recipe.step_legs=0 if audition<0 else clips[audition].id
 			recipe.audition=true
 	posed_lead_foot=lead_foot(best.cell,best.part)
-	root.global_position=home
-	root.global_basis=Basis(Vector3.UP,atan2(source.x-home.x,source.z-home.z))
+	var basis:=Basis(Vector3.UP,atan2(source.x-home.x,source.z-home.z))
 	var flipped: bool=StorySession.game_options.get_value("studio_mirror",key,default_mirror(best.cell,best.part,recipe))
-	root.scale=Vector3(-1. if flipped else 1.,1.,1.)
+	if flipped: basis.x=-basis.x
+	root.global_transform=Transform3D(basis,home)
 	if flipped and posed_lead_foot!="Auto": posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
 	var before := actor.global_position
 	entry_pose.clear()

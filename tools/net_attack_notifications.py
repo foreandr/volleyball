@@ -13,6 +13,7 @@ MESSAGES = {
     "soft_middle_wide": "Hey, a soft middle attack landed wide.",
     "defender_180": "Hey, a defender turned around on first touch.",
     "missed_perfect_dig": "Hey, a close dig missed on perfect timing.",
+    "missed_set_attack": "Hey, a set went unplayed by its intended hitter.",
 }
 
 

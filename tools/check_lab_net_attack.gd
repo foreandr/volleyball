@@ -52,6 +52,7 @@ func check() -> void:
 	await check_incident(page,directory,"soft_middle_wide")
 	await check_incident(page,directory,"defender_180")
 	await check_incident(page,directory,"missed_perfect_dig")
+	await check_incident(page,directory,"missed_set_attack")
 	quit()
 
 func check_incident(page, directory:String, kind:String) -> void:
@@ -74,6 +75,11 @@ func check_incident(page, directory:String, kind:String) -> void:
 			var roots:Dictionary={defender:Transform3D.IDENTITY}
 			game.check_defender_turn(roots)
 			game.check_defender_turn(roots)
+		"missed_set_attack":
+			var setter:int=game.first_on(0)+game.lineup_roles[0].find(0)
+			game.launch(Vector3(0,2.5,2),Vector3.UP*2.,"set",setter,0.,hitter,Vector3(1,3.2,3))
+			var driver:Node3D=game.attackers[0]
+			driver.swing_drive_started=driver.clock-driver.swing_drive_duration-.13
 		"missed_perfect_dig":
 			game.launch(Vector3(2.8,3.4,3.1),Vector3(0,0,5),"spike",0)
 			game.track_dig_near_miss(game.first_on(1),0.,.18,true)

@@ -172,10 +172,12 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var yaw_limit:float=g.cpu_dig_turn_limit(index)
 	var guide_yaw:=net_yaw+clampf(angle_difference(net_yaw,target_yaw),-yaw_limit,yaw_limit)
 	var yaw := rotate_toward(before_yaw,guide_yaw,g.GymPaths.TURN_RATE*step)
-	actor.global_basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*actor.global_basis
-	var travel := actor.global_position-before
+	var pose := actor.global_transform
+	pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*pose.basis
+	var travel := pose.origin-before
 	var horizontal := travel.slide(Vector3.UP).limit_length(g.FIRST_TOUCH_SPEED_LIMIT*step)
-	actor.global_position=before+horizontal+Vector3.UP*travel.y
+	pose.origin=before+horizontal+Vector3.UP*travel.y
+	actor.global_transform=pose
 	g.animated[index]=true
 	var follow_window := lerpf(.22,.12,smoothstep(30.,70.,mapper.feed_kmh))
 	if offset>follow_window: return true

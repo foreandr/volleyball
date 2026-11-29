@@ -278,6 +278,17 @@ func remaining_spike_carry(seconds:float) -> float:
 	var age := maxf(0.,elapsed-load_duration())
 	return broad_backshift*(smoothstep(0.,broad_contact_time*.90,age+seconds)-smoothstep(0.,broad_contact_time*.90,age))
 
+func projected_air_carry(seconds:float) -> Vector3:
+	var age:=clampf(elapsed-load_duration(),0.,air_time)
+	var end:=minf(air_time,age+maxf(0.,seconds))
+	var duration:=end-age
+	var flight_fraction:=duration/maxf(.001,air_time)
+	var glide_fraction:=air_glide_fraction(end)-air_glide_fraction(age)
+	var lunge_fraction:=smoothstep(0.,air_glide_duration,end)-smoothstep(0.,air_glide_duration,age)
+	return (carry_velocity+air_velocity)*duration \
+		+heading*(stride*AIR_TRAVEL_FRACTION*flight_fraction+attack_glide*(glide_fraction+AIR_TRAVEL_FRACTION*flight_fraction)) \
+		+approach_lunge*lunge_fraction+Vector3.BACK*remaining_spike_carry(duration)
+
 func horizontal_velocity() -> Vector3:
 	return carry_velocity+air_velocity+heading*(stride*AIR_TRAVEL_FRACTION/air_time+attack_glide*glide_speed())
 
