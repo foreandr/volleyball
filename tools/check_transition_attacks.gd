@@ -413,6 +413,19 @@ func check_defense_reflexes(game:Node3D) -> int:
 	print("DEFENSE REFLEXES failures ",failures," read ",fast_read," / ",slow_read," intercept ",early," / ",late," floor ",game.flight_end())
 	return failures
 
+func check_contact_pose_limits(game: Node3D) -> int:
+	var swing := preload("res://scripts/camp_spike_pose.gd")
+	var budget := deg_to_rad(13.)
+	var upper_axis := Vector3.RIGHT
+	var elevation := Quaternion(Vector3.UP,deg_to_rad(35.))
+	var target := elevation*Quaternion(upper_axis,deg_to_rad(115.))
+	var limited := swing.limit_shoulder_twist(Quaternion.IDENTITY,target,upper_axis,budget)
+	var keeps_elbow_path := (limited*upper_axis).is_equal_approx(target*upper_axis)
+	var short_turn: bool = game.dig_needs_turn(Vector3(-1.4,0.,-1.2),.22)
+	var long_turn: bool = game.dig_needs_turn(Vector3(-.3,0.,-2.2),.48)
+	print("CONTACT POSE shoulder step ",rad_to_deg(limited.angle_to(elevation))," elbow path ",keeps_elbow_path," short chase ",short_turn," long chase ",long_turn)
+	return int(absf(limited.angle_to(elevation)-budget)>.001 or not keeps_elbow_path or short_turn or not long_turn)
+
 func check_high_backset_shots() -> int:
 	var shots:=preload("res://scripts/cpu_attack_shots.gd")
 	var contact:=Vector3(-3.55,3.28,2.70)
@@ -439,18 +452,27 @@ func check_single_block_crosscourt() -> int:
 		print("SINGLE BLOCK ",pin," ",plan)
 	return failures
 
-func check_ready_squat(game:Node3D) -> int:
+func check_block_takeoff_squat(game:Node3D) -> int:
 	var actor:Node3D=game.players[0]
+	var saved := actor.transform
 	var footwork:RefCounted=game.footwork[0]
-	for frame in 24:
-		actor.play_action("idle")
-		actor.animator.seek(0.,true)
-		footwork.step(Vector3.ZERO,1./60.,1.,true,true,true)
-	var depth:float=footwork.squat_depth
-	footwork.squat_depth=0.
+	var rig:Skeleton3D=actor.skeleton
+	var pelvis:=rig.find_bone("pelvis")
+	actor.play_action("idle",0.)
+	actor.animator.seek(0.,true)
+	var before := rig.get_bone_pose_position(pelvis)
+	for frame in 24: footwork.step(Vector3.ZERO,1./60.,1.,true,true,true)
+	var waiting_drop := before.distance_to(rig.get_bone_pose_position(pelvis))
+	var block: RefCounted = game.Block.new()
+	block.begin(actor)
+	block.step(game.Block.START*.5,Vector3(0.,3.,4.))
+	var depth := saved.origin.y-actor.position.y
+	block.step(game.Block.START*.5+.02,Vector3(0.,3.,4.))
+	var up := actor.position.y>saved.origin.y
+	actor.transform=saved
 	footwork.weight=0.
-	print("BLOCK READY settled squat ",depth," m")
-	return int(absf(depth-.30)>.001)
+	print("BLOCK LOAD waiting drop ",waiting_drop," peak depth ",depth," then airborne ",up)
+	return int(waiting_drop>.001 or absf(depth-.30)>.001 or not up)
 
 func check_emergency_setter(game:Node3D) -> int:
 	var failures := 0
@@ -769,7 +791,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_ready_squat(g)+check_single_block_crosscourt()+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

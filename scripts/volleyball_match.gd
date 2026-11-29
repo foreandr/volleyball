@@ -927,7 +927,6 @@ func begin_point() -> void:
 		actor.animator.seek(0.0,true)
 		set_jumps[index].active = false
 		footwork[index].weight = 0.0
-		footwork[index].squat_depth = 0.0
 	for driver in attackers:
 		driver.enabled = false
 		driver.jump.active = false
@@ -2390,6 +2389,9 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 		return Vector2(center,center)
 	return limits
 
+static func dig_needs_turn(offset: Vector3, lead: float) -> bool:
+	return offset.z<-.95 and offset.length()>1.55 and lead>=.32
+
 static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 	# Track the ball within a ready stance. Let a committed chase own a full turn.
 	if sight.slide(Vector3.UP).length_squared()<.42*.42: return clampf(current_yaw,-.62,.62)
@@ -2517,7 +2519,6 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var steps := footwork[index]
 	if sprint or reverse:
 		steps.weight = 0.0
-		steps.squat_depth = 0.0
 	else:
 		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),delta,clampf(pace/2.06,0.65,2.25),true,block_stance,block_stance)
 	if not previous_body_pose.is_empty():
@@ -3034,12 +3035,13 @@ func tick_receive(delta: float, previous: float) -> void:
 		var alignment := drop_heading.dot(actor.basis.z.normalized())
 		var lead := cue-elapsed
 		var outside_lunge_range := cpu_dig and not cpu_can_lunge(index,catch_point,lead)
-		if cpu_dig and drop_distance>1.45 and lead>.23 and to_drop.z<-.95:
+		var can_chase := not is_finite(bump.pose_started_at)
+		if cpu_dig and can_chase and dig_needs_turn(to_drop,lead):
 			rear_chaser=index
 		if rear_chaser==index: backshuffle=false
-		var turning_chase := cpu_dig and rear_chaser==index and drop_distance>.72 and lead>.12
-		var forward_chase := is_dig and not square_receive and drop_distance>1.2 and alignment>.48 and lead>.15
-		var lateral_chase := outside_lunge_range and not square_receive and drop_distance>1.55 and lead>.22 and absf(drop_heading.x)>.72
+		var turning_chase := cpu_dig and can_chase and rear_chaser==index and drop_distance>.72 and lead>.12
+		var forward_chase := can_chase and is_dig and not square_receive and to_drop.z>=.15 and drop_distance>1.2 and alignment>.48 and lead>.15
+		var lateral_chase := can_chase and outside_lunge_range and not square_receive and to_drop.z>-.65 and drop_distance>1.55 and lead>=.30 and absf(drop_heading.x)>.72
 		var run_to_drop := turning_chase or forward_chase or lateral_chase
 		var setter_chase := false
 		if cpu_setting:
@@ -3406,7 +3408,7 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 	block.aggressive_press = not is_human(index) and not overpass_swing
 	if six_on_six() and not overpass_swing:
 		block.seal_angle=-clampf(actor.position.x/3.6,-1.,1.)*deg_to_rad(31.)
-	block.begin(actor,maxf(0.,manual.block_buffer) if manual and is_human(index) else (1. if partner_push else 0.),base_vertical,footwork[index].squat_depth)
+	block.begin(actor,maxf(0.,manual.block_buffer) if manual and is_human(index) else (1. if partner_push else 0.),base_vertical)
 	if is_finite(remaining): block.tempo = clampf((Block.START+Block.AIR*0.5)/maxf(remaining,0.18),1.13,1.80)
 	blocks[index] = block
 	if not is_human(index): cpu_policy.used(team(index),"block lane")
@@ -4793,7 +4795,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			var travel:Vector3=(human.position-human_before)/maxf(.0001,delta)
 			manual.load_block.update(human,delta,1.-.82*smoothstep(.85,2.35,travel.length()),true)
 			manual.load_block.ring.hide()
-			footwork[0].block_step(travel,0.,0.,true,true,delta)
+			footwork[0].block_step(travel,0.,0.,true,delta)
 		manual.jump_if_ready()
 		manual.attack_step(delta)
 		attackers[0].manual_release_valid=manual.attack_release_valid()

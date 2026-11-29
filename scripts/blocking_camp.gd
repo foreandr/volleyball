@@ -365,7 +365,7 @@ func begin_block(slot: int,loaded := 0.,manual := false) -> void:
 	jump.jump_height=block_vertical*.0254*stamina.effectiveness()
 	jump.net_heading=PI
 	jump.aggressive_press=true
-	jump.begin(blockers[slot],loaded if manual else 0.,-1.,shuffle_steps[blockers[slot]].squat_depth if shuffle_steps.has(blockers[slot]) else 0.)
+	jump.begin(blockers[slot],loaded if manual else 0.)
 	if manual: jump.jump_height=Block.loaded_height(maxf(.10,jump.jump_height),loaded)
 	stamina.spend(5,"Block jump")
 	trace("block_takeoff",{"slot":slot,"vertical_m":jump.jump_height,"stamina":stamina.value})
@@ -605,7 +605,7 @@ func step_blocker(slot: int,delta: float) -> void:
 		actor.rotation.y=rotate_toward(actor.rotation.y,PI,delta*6.)
 	if sprinting and velocity.length()>.15: actor.stamina.spend(actor.stamina.SPRINT_DRAIN*delta,"Sprint")
 	if cpu or block_held:
-		shuffle_steps[actor].block_step(velocity,goal-previous if cpu else 0.,PI,read_set,block_held and not cpu,delta)
+		shuffle_steps[actor].block_step(velocity,goal-previous if cpu else 0.,PI,block_held and not cpu,delta)
 	else:
 		GroundControls.shuffle(actor,shuffle_steps[actor],velocity,focused,delta)
 	var last_chance := late_window or (phase=="set" and flight_time-elapsed<=Block.AIR*.5)

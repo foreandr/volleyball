@@ -200,10 +200,8 @@ var takeoff_pose:Array[Transform3D]=[]
 var takeoff_target:Array[Transform3D]=[]
 var drive_elapsed:=0.
 var drive_duration:=0.
-var ready_depth:=0.
 
-func begin(player: Node3D, held_depth := 0., base_vertical := -1., grounded_depth := 0.) -> void:
-	ready_depth=grounded_depth if held_depth<=.05 and not overpass_swing else 0.
+func begin(player: Node3D, held_depth := 0., base_vertical := -1.) -> void:
 	if held_depth>.05:
 		drive_duration=manual_push_time(held_depth)
 		for i in player.skeleton.get_bone_count():
@@ -278,8 +276,8 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 	var load := sin(PI*clampf(age/START,0.0,1.0))
 	var since_landing := age-START-AIR
 	var absorb := smoothstep(0.0,0.055,since_landing)*(1.0-smoothstep(0.055,0.145,since_landing))
-	var ready_weight := 1.-smoothstep(0.,START,age)
-	var squat := ready_depth*ready_weight+(0.20-minf(.20,.65*ready_depth))*load*load+0.14*absorb
+	var load_depth := .20 if overpass_swing else .30
+	var squat := load_depth*load*load+.14*absorb
 	actor.position = base+Vector3.UP*(lift-squat)
 	actor.animator.seek(0.0,true)
 	var rig: Skeleton3D = actor.skeleton

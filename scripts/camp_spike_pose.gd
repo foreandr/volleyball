@@ -15,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -263,6 +263,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
 	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
+	var elbow_compensation := Quaternion.IDENTITY
 	for joint in joints:
 		var id := rig.find_bone(joint)
 		var release_blend := recovery
@@ -271,10 +272,18 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var rotation: Quaternion=pose[id].basis.get_rotation_quaternion().slerp(rig.get_bone_pose_rotation(id),release_blend)
 		if joint=="upperarm_r":
 			# Near full extension the elbow solver can choose opposite shoulder twists on adjacent frames.
-			if phase=="spike" and since_hit>PALM_CONTACT and last_shoulder_time>=0.:
-				var gap := last_shoulder.angle_to(rotation)
-				var budget := deg_to_rad(660.)*clampf(speed_factor,1.,3.50)*maxf(0.,swing_time-last_shoulder_time)
-				if gap>budget: rotation=last_shoulder.slerp(rotation,budget/gap)
+			if is_finite(shoulder_step):
+				var previous := last_shoulder if last_shoulder_time>=0. else rig.get_bone_pose_rotation(id)
+				var elbow := rig.find_bone("lowerarm_r")
+				if rig.get_bone_parent(elbow)==id:
+					var axis := rig.get_bone_pose_position(elbow).normalized()
+					var limited := limit_shoulder_twist(previous,rotation,axis,shoulder_step)
+					# Keep the authored elbow direction and palm path while smoothing upper-arm roll.
+					elbow_compensation = limited.inverse()*rotation
+					rotation=limited
+			elif phase=="spike" and since_hit>PALM_CONTACT and last_shoulder_time>=0.:
+				var budget := deg_to_rad(660.)*clampf(speed_factor,1.,3.50)*arm_dt
+				rotation=limit_shoulder_step(last_shoulder,rotation,budget)
 			last_shoulder=rotation
 			last_shoulder_time=swing_time
 		if joint=="lowerarm_r":
@@ -283,8 +292,18 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 				var budget := deg_to_rad(840.)*clampf(speed_factor,1.,3.50)*arm_dt
 				if gap>budget: rotation=last_elbow.slerp(rotation,budget/gap)
 			last_elbow=rotation
+			rotation=elbow_compensation*rotation
 		rig.set_bone_pose_rotation(id,rotation)
 	if phase=="spike" and since_hit>PALM_CONTACT: protect_hitting_arm(hitter)
+
+static func limit_shoulder_twist(previous: Quaternion, target: Quaternion, axis: Vector3, budget: float) -> Quaternion:
+	if axis.is_zero_approx(): return target
+	var aligned := Quaternion(previous*axis,target*axis)*previous
+	return limit_shoulder_step(aligned,target,budget)
+
+static func limit_shoulder_step(previous: Quaternion, target: Quaternion, budget: float) -> Quaternion:
+	var gap := previous.angle_to(target)
+	return previous.slerp(target,budget/gap) if gap>budget else target
 
 func protect_hitting_arm(hitter: Node3D) -> void:
 	var rig: Skeleton3D=hitter.skeleton

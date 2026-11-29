@@ -391,7 +391,7 @@ func step_practice_blockers(delta: float) -> void:
 		var old_x := actor.position.x
 		actor.position.x=move_toward(old_x,goal,GroundControls.speed(true,true)*GroundControls.block_shuffle_scale(actor)*delta)
 		actor.animator.advance(delta)
-		practice_footwork[i].block_step(Vector3.RIGHT*(actor.position.x-old_x)/maxf(.0001,delta),goal-old_x,PI,phase=="set",false,delta)
+		practice_footwork[i].block_step(Vector3.RIGHT*(actor.position.x-old_x)/maxf(.0001,delta),goal-old_x,PI,false,delta)
 		var may_jump := phase=="set" or (commit and phase in ["pass","set_contact"])
 		if may_jump and not practice_attempted[i] and absf(goal-actor.position.x)<.85 and until_hit<=PracticeBlock.START+PracticeBlock.AIR*.5+PracticeBlock.CPU_LEAD:
 			jump=PracticeBlock.new()
@@ -402,7 +402,7 @@ func step_practice_blockers(delta: float) -> void:
 			jump.court_aim=Vector3(0.,0.,BallNet.NET_Z-3.)
 			if i>0: jump.max_hand_x=(actor.position.x+practice_blockers[i-1].position.x)*.5-.06
 			if i+1<attack_blocker_count: jump.min_hand_x=(actor.position.x+practice_blockers[i+1].position.x)*.5+.06
-			jump.begin(actor,0.,-1.,practice_footwork[i].squat_depth)
+			jump.begin(actor)
 			practice_jumps[i]=jump
 			practice_attempted[i]=true
 

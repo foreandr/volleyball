@@ -1583,7 +1583,7 @@ func step_serve_wall(delta: float) -> void:
 		actor.position.x+=step
 		if not shuffle_steps.has(actor): shuffle_steps[actor]=preload("res://scripts/directional_footwork.gd").new(actor)
 		actor.animator.advance(delta)
-		shuffle_steps[actor].block_step(Vector3.RIGHT*step/maxf(delta,.001),gap,0.,not wall_committed[i],false,delta)
+		shuffle_steps[actor].block_step(Vector3.RIGHT*step/maxf(delta,.001),gap,0.,false,delta)
 		var reachable := 1.35 if i==1 and attack_slot==1 else .82
 		if reading_set and not wall_committed[i] and absf(gap)<reachable and (committing or pin_attack.pin_arrival-pass_clock<=.51):
 			block=PracticeBlock.new()
@@ -1591,7 +1591,7 @@ func step_serve_wall(delta: float) -> void:
 			block.track_near_ball=true
 			block.net_heading=0.
 			block.jump_height=wall_vertical_inches*.0254*actor.stamina.effectiveness()
-			block.begin(actor,0.,-1.,shuffle_steps[actor].squat_depth)
+			block.begin(actor)
 			actor.stamina.spend(5,"Block")
 			wall_committed[i]=true
 			wall_jumps[i]=block

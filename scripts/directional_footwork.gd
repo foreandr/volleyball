@@ -10,9 +10,8 @@ var weight := 0.0
 var travel := Vector3.ZERO
 
 var swinging := false
-var squat_depth := 0.0
 
-func block_step(velocity: Vector3, gap: float, net_yaw: float, ready: bool, held: bool, delta: float) -> void:
+func block_step(velocity: Vector3, gap: float, net_yaw: float, held: bool, delta: float) -> void:
 	var speed := velocity.slide(Vector3.UP).length()
 	if absf(gap)>1.65 and absf(velocity.x)>1.2 and not held: swinging=true
 	if absf(gap)<.38 or speed<.3 or held: swinging=false
@@ -20,11 +19,10 @@ func block_step(velocity: Vector3, gap: float, net_yaw: float, ready: bool, held
 	actor.set_meta("swing_block_load",move_toward(float(actor.get_meta("swing_block_load",0.)),1. if swinging else 0.,delta*(8. if swinging else 3.)))
 	if held and speed<=.10:
 		weight=0.
-		squat_depth=0.
 		return
 	if not held: actor.play_action("idle",.14)
 	var local := actor.basis.orthonormalized().inverse()*velocity
-	step((local/2.35).limit_length(1.),delta,clampf(speed/1.6,.65,1.85),true,true,true,ready and not held)
+	step((local/2.35).limit_length(1.),delta,clampf(speed/1.6,.65,1.85),true,true,true)
 
 func _init(player: Node3D) -> void:
 	actor = player
@@ -38,10 +36,8 @@ func _init(player: Node3D) -> void:
 			chain.append(bone)
 			bone=rig.get_bone_parent(bone)
 
-func step(direction: Vector3, delta: float, step_rate: float, continuous := false, grounded_shuffle := false, blocking_steps := false, ready_squat := true) -> void:
-	var depth := .30*(1.-smoothstep(.18,.90,direction.length())) if blocking_steps and ready_squat else 0.
-	squat_depth=move_toward(squat_depth,depth,delta*1.02)
-	weight = move_toward(weight,1.0 if direction.length()>0.05 or squat_depth>.001 else 0.0,delta*7)
+func step(direction: Vector3, delta: float, step_rate: float, continuous := false, grounded_shuffle := false, blocking_steps := false) -> void:
+	weight = move_toward(weight,1.0 if direction.length()>0.05 else 0.0,delta*7)
 	if weight<0.001: return
 	travel = travel.lerp(direction,1-exp(-delta*16))
 	phase = fposmod(phase+delta*float(recipe.cadence)*step_rate,1.0)
@@ -50,7 +46,7 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 	var original := pose.duplicate() if grounded_shuffle else []
 	var pelvis := rig.find_bone("pelvis")
 	var parent := rig.get_bone_parent(pelvis)
-	pose[pelvis].origin += author.world_pose(pose,parent).basis.inverse()*Vector3(0,(-squat_depth-float(recipe.crouch)+float(recipe.bob)*cos(phase*TAU*2))*weight,0)
+	pose[pelvis].origin += author.world_pose(pose,parent).basis.inverse()*Vector3(0,(-float(recipe.crouch)+float(recipe.bob)*cos(phase*TAU*2))*weight,0)
 	# Shift weight onto the supporting leg while keeping the ready stance.
 	var weight_shift := 0.03*sin(phase*TAU)*weight
 	if blocking_steps: weight_shift*=smoothstep(0.,.4,travel.length())

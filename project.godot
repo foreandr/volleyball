@@ -2,6 +2,8 @@ config_version=5
 
 [application]
 config/name="Andre Foreman's Volleyball"
+config/icon="res://assets/menu/match/ball-mikasa.png"
+config/windows_native_icon="res://assets/menu/volleyball.ico"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Volleyball"
 config/version="0.1.1"
