@@ -431,6 +431,7 @@ var cloth_velocity := Vector3.ZERO
 const MAX_LIVE_TURN := 5.24 # radians per second (300 degrees)
 var turn_replay: Object
 var last_live_yaw := INF
+var last_live_reflected := false
 var turn_goal := 0.
 
 func limit_live_turns(replay_controller: Object) -> void:
@@ -441,15 +442,22 @@ func _process(dt: float) -> void:
 	if is_instance_valid(turn_replay):
 		if turn_replay.active or not is_visible_in_tree():
 			last_live_yaw=INF
-		elif not is_finite(last_live_yaw):
-			last_live_yaw=rotation.y
-			turn_goal=last_live_yaw
 		else:
-			if absf(angle_difference(last_live_yaw,rotation.y))>.00001:
-				turn_goal=rotation.y
-			var limited_yaw := rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*minf(dt,1./30.))
-			if absf(angle_difference(rotation.y,limited_yaw))>.00001: rotation.y=limited_yaw
-			last_live_yaw=rotation.y
+			# A mirrored receive has a negative basis determinant. Euler yaw can
+			# describe its backward axis, so follow the actual forward column.
+			var pose_basis := basis
+			var facing := pose_basis.z
+			var yaw := atan2(facing.x,facing.z)
+			var reflected := pose_basis.determinant()<0.
+			if not is_finite(last_live_yaw):
+				last_live_yaw=yaw
+				turn_goal=yaw
+			else:
+				if reflected!=last_live_reflected or absf(angle_difference(last_live_yaw,yaw))>.00001: turn_goal=yaw
+				last_live_yaw=rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*minf(dt,1./30.))
+				var correction := angle_difference(yaw,last_live_yaw)
+				if absf(correction)>.00001: basis=Basis(Vector3.UP,correction)*pose_basis
+			last_live_reflected=reflected
 	if jersey_materials.is_empty() or dt<=0.: return
 	fabric_elapsed+=dt
 	if fabric_interval>0.:

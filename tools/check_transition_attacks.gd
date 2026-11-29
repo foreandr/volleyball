@@ -682,8 +682,9 @@ func check_first_touch_facing(page: Control) -> int:
 			for i: int in game.slots_for(side):
 				game.players[i].position=Vector3(-3.75,.04,-4.6)
 			var actor: Node3D = game.players[defender]
-			actor.position=base
-			actor.rotation.y=0.
+			actor.transform=Transform3D(Basis.from_scale(actor.basis.get_scale().abs()),base)
+			actor.last_live_yaw=INF
+			actor._process(1./60.)
 			game.serve.moved_after_contact=true
 			game.phase=game.Phase.LIVE
 			game.possession_team=1-side
@@ -710,6 +711,7 @@ func check_first_touch_facing(page: Control) -> int:
 			for tick in 130:
 				var flight: int = game.flight_number
 				game.tick_match(1./60.,page.ground)
+				actor._process(1./60.)
 				var facing := actor.global_basis.z.normalized()
 				largest_turn=maxf(largest_turn,previous.angle_to(facing))
 				furthest_from_net=maxf(furthest_from_net,facing.angle_to(frame.global_basis.z.normalized()))
@@ -734,6 +736,7 @@ func check_first_touch_facing(page: Control) -> int:
 				var recovery_turn:=0.
 				for tick in 10:
 					game.tick_match(1./60.,page.ground)
+					actor._process(1./60.)
 					if not game.recoveries.has(defender): break
 					recovery_turn=maxf(recovery_turn,actor.basis.z.normalized().angle_to(contact_heading))
 				if recovery_turn>deg_to_rad(4.): failures+=1
@@ -756,6 +759,17 @@ func check_first_touch_facing(page: Control) -> int:
 	var root_step := actor.position.length()
 	print("FINAL DEFENSE STEP yaw ",rad_to_deg(yaw_step)," degrees, travel ",root_step," metres")
 	if yaw_step>game.GymPaths.TURN_RATE/60.+.001 or root_step>game.FIRST_TOUCH_SPEED_LIMIT/60.+.001: failures+=1
+	actor.transform=square
+	actor.last_live_yaw=INF
+	actor._process(1./60.)
+	actor.transform=reflected_turn
+	actor._process(1./60.)
+	var after_mirror := actor.basis.z.normalized()
+	if actor.basis.determinant()>=0. or absf(after_mirror.angle_to(Vector3.BACK)-actor.MAX_LIVE_TURN/60.)>.001: failures+=1
+	actor.transform=Transform3D(Basis(Vector3.UP,atan2(after_mirror.x,after_mirror.z)),Vector3.ZERO)
+	actor._process(1./60.)
+	if actor.basis.determinant()<=0. or actor.basis.z.angle_to(after_mirror)>.001: failures+=1
+	print("LIVE TURN LIMIT mirror entry degrees ",rad_to_deg(after_mirror.angle_to(Vector3.BACK))," exit delta ",rad_to_deg(actor.basis.z.angle_to(after_mirror)))
 	return failures
 
 func check_transition_movement(page: Control) -> int:
