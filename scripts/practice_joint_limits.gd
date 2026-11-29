@@ -53,7 +53,7 @@ func finish_contact_pose(rig: Skeleton3D) -> void:
 	var residual:=target-contact_pad(pose)
 	var clavicle:=rig.find_bone("clavicle_r")
 	var parent:Transform3D=strike_author.world_pose(pose,rig.get_bone_parent(clavicle))
-	var glide:=rig.global_basis.inverse()*(rig.global_basis*residual).limit_length(.035)
+	var glide:=rig.global_basis.inverse()*(rig.global_basis*residual).limit_length(.050)
 	rig.set_bone_pose_position(clavicle,pose[clavicle].origin+parent.basis.inverse()*glide)
 	for name_ in ["spine_02","upperarm_r","lowerarm_r"]:
 		var bone:=rig.find_bone(name_)
@@ -102,8 +102,8 @@ func _process_modification() -> void:
 		if back_grip>0.:
 			for side in ["l","r"]:
 				orient_back_palm(rig,side,back_grip,rig.get_meta("back_extension",0.))
-	if strike_center.is_finite(): finish_contact_pose(rig)
 	enforce_court_floor(rig)
+	if strike_center.is_finite(): finish_contact_pose(rig)
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
 	if not editor_bones.is_empty():

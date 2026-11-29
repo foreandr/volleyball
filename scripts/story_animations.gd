@@ -266,8 +266,6 @@ func start_demo_match(team_size := 2, learn_from_demo := true, cpu_only := true,
 	var status := label("",17)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(status)
-	if learn_from_demo:
-		StorySession.ensure_background_training()
 	demo_match = preload("res://scripts/volleyball_match.gd").new()
 	demo_match.spectator = cpu_only
 	if not cpu_only:

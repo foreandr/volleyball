@@ -223,6 +223,52 @@ func check_emergency_setter(game:Node3D) -> int:
 	print("EMERGENCY SET failures ",failures)
 	return failures
 
+func check_transition_movement(page: Control) -> int:
+	var game = page.game
+	var failures := 0
+	game.start_attack_plan(3,1,{"left":2},true)
+	var pin: int = game.feed_hitter
+	var actor: Node3D = game.players[pin]
+	var lane: Vector3 = game.attack_lane_for(pin)
+	var staging: Vector3 = game.pin_staging(pin,lane)
+	actor.position=lane
+	actor.rotation.y=0.
+	var back_steps := 0
+	for tick in 30:
+		game.match_clock+=1./60.
+		game.peel_cpu_off_net(pin,staging,1./60.)
+		if actor.animator.current_animation in ["base/Walk","volleyball/slow_jog"]: back_steps+=1
+	var retreat := lane.z-actor.position.z
+	if back_steps<8 or retreat<.7: failures+=1
+	var sprints := 0
+	for side in 2:
+		game.start_attack_plan(3,1,{"left":2},true)
+		var slots: PackedInt32Array = game.lineup_roles[side]
+		var passer: int = game.first_on(side)+slots.find(3)
+		var setter: int = game.first_on(side)+slots.find(0)
+		var runner: Node3D = game.players[setter]
+		runner.position=Vector3(-2.,.04,-2.)
+		runner.rotation.y=atan2(3.,1.8)
+		var frame: Node3D = game.frames[side]
+		game.phase=game.Phase.LIVE
+		game.possession_team=side
+		game.touches=1
+		game.launch(frame.to_global(Vector3(1.,3.,-.2)),Vector3.UP*4.,"pass",passer)
+		var saw_run := false
+		for tick in 25:
+			game.tick_match(1./60.,page.ground)
+			if runner.animator.current_animation==runner.animation_slots["run"]: saw_run=true
+		sprints+=int(saw_run)
+	if sprints!=2: failures+=1
+	var block = preload("res://scripts/match_block.gd").new()
+	var incoming:=Vector3(3.,-7.,-25.)
+	var touch: Dictionary = block.block_rebound({"arm":false,"normal":Vector3.FORWARD},incoming,-1.)
+	if not is_equal_approx(Vector3(touch.velocity).length(),incoming.length()*.5): failures+=1
+	var idle_yaw: float = game.libero_ready_yaw(Vector3(.01,1.,-.02),.27)
+	if not is_equal_approx(idle_yaw,.27) or absf(game.libero_ready_yaw(Vector3(1.,1.,-2.),0.))>.62: failures+=1
+	print("TRANSITION MOVEMENT failures ",failures," backpedal frames ",back_steps," retreat metres ",retreat," setters sprinting ",sprints," block speed ratio ",Vector3(touch.velocity).length()/incoming.length())
+	return failures
+
 func check_cpu_c_ball(page:Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -324,7 +370,7 @@ func run() -> void:
 	page.player_panel.filter_number(field.text,field,false,false)
 	if field.text!="125": failures+=1
 	field.free()
-	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)
+	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)+check_transition_movement(page)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0

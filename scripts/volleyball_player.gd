@@ -119,8 +119,10 @@ func backpedaling(velocity: Vector3) -> bool:
 func play_travel_gait(velocity: Vector3) -> void:
 	if backpedaling(velocity):
 		var speed := velocity.slide(Vector3.UP).length()
-		var clip := "base/Walk" if speed<1.8 else "volleyball/slow_jog"
-		animator.play(clip,.13,-clampf(speed/(1.45 if speed<1.8 else 2.65),.45,1.8),true)
+		var jogging := animator.current_animation=="volleyball/slow_jog"
+		var walking := speed<(1.60 if jogging else 1.95)
+		var clip := "base/Walk" if walking else "volleyball/slow_jog"
+		animator.play(clip,.13,-clampf(speed/(1.45 if walking else 2.65),.45,1.8),true)
 	else: play_ground_gait(velocity.length())
 
 func play_ground_gait(speed: float) -> void:

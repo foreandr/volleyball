@@ -189,10 +189,6 @@ func apply_video_options() -> void:
 	if game_options.has_section_key("video","vsync"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if game_options.get_value("video","vsync") else DisplayServer.VSYNC_DISABLED)
 
-func ensure_background_training() -> void:
-	if DisplayServer.get_name() != "headless" and not iteration_run.status().running:
-		iteration_run.start(0)
-
 func match_preference(key: String, fallback: Variant) -> Variant:
 	return match_preferences.get_value("match",key,fallback)
 

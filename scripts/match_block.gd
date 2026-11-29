@@ -3,7 +3,7 @@ extends RefCounted
 const HandPose = preload("res://scripts/hand_setting_pose.gd")
 const Net = preload("res://scripts/net_collision.gd")
 const Jump = preload("res://scripts/setter_jump.gd")
-const STUFF_SPEED_RETENTION := 0.60
+const TOUCH_SPEED_RETENTION := 0.50
 const MAX_CHEST_ABOVE_TAPE := .07
 
 static func maximum_block_lift(player: Node3D) -> float:
@@ -140,10 +140,13 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float) -> Di
 	var outgoing:=Vector3(reflection.x*.42,maxf(2.5,absf(reflection.y)*.48+1.),reflection.z*.42)
 	if stuff:
 		var down:=Vector3(reflection.x,-maxf(absf(reflection.y),incoming.length()*.65),-attack_direction*maxf(absf(reflection.z),2.))
-		outgoing=down.normalized()*incoming.length()*STUFF_SPEED_RETENTION
+		outgoing=down
 	elif palm_contact and normal.y<-.2 and reflection.y<0.:
 		outgoing=reflection*.42
-	return {"stuff":stuff,"velocity":outgoing}
+	return {"stuff":stuff,"velocity":block_exit_velocity(outgoing,incoming)}
+
+static func block_exit_velocity(direction: Vector3,incoming: Vector3) -> Vector3:
+	return direction.normalized()*incoming.length()*TOUCH_SPEED_RETENTION
 
 static func first_capsule_touch(start: Vector3,finish: Vector3,a: Vector3,b: Vector3,radius: float) -> Dictionary:
 	var pair := Geometry3D.get_closest_points_between_segments(start,finish,a,b)

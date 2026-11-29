@@ -191,6 +191,7 @@ var overpass_plan_flight := -1
 var overpass_player := -1
 var rear_chaser := -1
 var backshuffle_receiver := -1
+var setter_chasing := -1
 var dig_switch_at := -INF
 var block_vertical := 30.0
 var serve_vertical := 30.0
@@ -1161,6 +1162,7 @@ func reset_receives() -> void:
 	dig_switch_at = -INF
 	rear_chaser = -1
 	backshuffle_receiver = -1
+	setter_chasing = -1
 	held_ball = false
 	cpu_second_spike = false
 	for bump in platforms:
@@ -2203,6 +2205,8 @@ func advance_idle_players(delta: float) -> void:
 		if phase == Phase.LIVE and not is_human(index):
 			var sight:=frames[team(index)].to_local(ball.global_position)-actor.position
 			var yaw:=atan2(sight.x,sight.z) if six_on_six() and not guarding_net(index,actor.position.z) else 0.
+			if active_identities.get(index,-1)==6:
+				yaw=libero_ready_yaw(sight,actor.rotation.y)
 			if six_on_six() and index==front_middle(team(index)) and actor.position.z>1.6 and not guarding_net(index,actor.position.z):
 				yaw=atan2(sight.x,maxf(1.25,sight.z))
 			actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*GymPaths.TURN_RATE)
@@ -2253,7 +2257,12 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 		return Vector2(center,center)
 	return limits
 
-func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0.) -> void:
+static func libero_ready_yaw(sight: Vector3, current_yaw: float) -> float:
+	# Track the ball within a ready stance. Let a committed chase own a full turn.
+	if sight.slide(Vector3.UP).length_squared()<.42*.42: return clampf(current_yaw,-.62,.62)
+	return clampf(atan2(sight.x,maxf(.55,sight.z)),-.62,.62)
+
+func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false) -> void:
 	if recoveries.has(index) or owns_action(index,true): return
 	var actor := players[index]
 	var is_server: bool = not drill_set_pin.is_finite() and serve.player == actor
@@ -2268,7 +2277,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 					serve_run_rotations[bone] = rig.get_bone_pose_rotation(bone)
 		serve.moved_after_contact = true
 	var local := frames[team(index)].to_local(target)
-	var block_stance := guarding_net(index,local.z)
+	var block_stance := not backpedal and guarding_net(index,local.z)
 	if block_stance:
 		receive_facing = Vector3.BACK
 		chase = false
@@ -2295,6 +2304,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	elif receive_facing.is_finite() and not receive_facing.is_zero_approx():
 		yaw = atan2(receive_facing.x,receive_facing.z)
 		if not turn_to_travel: yaw = clampf(yaw,-1.03,1.03)
+	if active_identities.get(index,-1)==6 and not turn_to_travel and not block_stance:
+		yaw=libero_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
 	var previous_body_pose := {}
@@ -2317,6 +2328,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
+	if backpedal: acceleration*=1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
 	if shuffle_pace>0. and velocity.dot(heading)<0.:
 		acceleration*=2.
@@ -2355,8 +2367,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	actor.animator.speed_scale = lerpf(1.60,1.92,smoothstep(5.85,8.4,pace)) if sprint else 1.0
 	if sprint and paced_run:
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
-	var reverse: bool=not block_stance and shuffle_pace<=0. and actor.backpedaling((actor.position-before)/maxf(delta,.001))
-	if reverse: actor.play_travel_gait((actor.position-before)/maxf(delta,.001))
+	var travel := (actor.position-before)/maxf(delta,.001)
+	var reverse: bool=not block_stance and shuffle_pace<=0. and actor.backpedaling(travel)
+	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	actor.animator.advance(delta)
 	var steps := footwork[index]
@@ -2714,7 +2727,6 @@ func tick_receive(delta: float, previous: float) -> void:
 			cpu_technique = 1 if overhead_available(hitter,1) else 0
 			next_touch_cue = INF
 		elif driver.jump.active or not is_finite(platforms[0].pressed_at): return
-	assign_emergency_setter()
 	if cpu_choice < 0 or committed_middle_on_dump(cpu_choice): select_receiver()
 	var index := cpu_choice
 	var assigned_second:=six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
@@ -2829,12 +2841,18 @@ func tick_receive(delta: float, previous: float) -> void:
 		var run_to_drop := turning_chase or forward_chase
 		var outside_lunge_range := cpu_dig and not cpu_can_lunge(index,catch_point,cue-elapsed)
 		var turn_for_save: bool = cpu_dig and not square_receive and not bump.low_save.active and flight_end()-elapsed <= 0.33 and drop_distance > 1.20
-		var setter_chase: bool = cpu_setting and drop_distance>1.10 and (drop_heading.z<-.35 or (to_drop.z<.45 and drop_distance>2.30))
+		var lead := cue-elapsed
+		var setter_chase := false
+		if cpu_setting:
+			var gap := .88 if setter_chasing==index else 1.40
+			var gather := .25 if technique==2 else .14
+			setter_chase=drop_distance>gap and (lead>gather or drop_distance>2.20)
+			setter_chasing=index if setter_chase else -1
 		if setter_chase: backshuffle = false
 		if backshuffle: face = Vector3.BACK
 		elif run_to_drop: face = drop_heading if drop_distance > 0.45 else actor.basis.z
 		elif turn_for_save: face = face.lerp(drop_heading,0.68).normalized()
-		if cpu_setting: face=drop_heading if setter_chase else Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)
+		if cpu_setting: face=Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)
 		var offset := (FOREARM_DIG_REACH if cpu_dig else 0.52) if technique == 0 else hand_receive_reach(index)
 		if not recovering and not set_jumps[index].active and not bump.low_save.active and not bump.reach.get("deep_side",false):
 			var spacing := 0.88 if square_receive and cpu_dig and cue < 0.40 else offset
@@ -2845,7 +2863,6 @@ func tick_receive(delta: float, previous: float) -> void:
 			if backshuffle:
 				# Leave room to play the ball behind the hips after the backward steps.
 				target = catch_point+frame.global_basis.z*0.45
-			var lead := cue-elapsed
 			var speed := lerpf(1.7,5.3,smoothstep(0.035,0.24,lead))
 			if is_dig or hand_pass or cpu_setting or free_ball:
 				var distance := (target-actor.global_position).slide(Vector3.UP).length()
@@ -2871,7 +2888,7 @@ func tick_receive(delta: float, previous: float) -> void:
 				var gait:=setter_gait(set_travel)
 				var pace:=GroundMovement.speed(true,gait!=0)
 				if setter_chase:
-					move_cpu(index,target,delta,CPU_SPRINT_SPEED,face,true,true,14.)
+					move_cpu(index,target,delta,CPU_SPRINT_SPEED,face,true,true,GymPaths.TURN_RATE)
 				else:
 					move_cpu(index,target,delta,pace,face,false,false,Bump.HandPose.CPU_SQUARE_RATE,false,0.,pace)
 			else:
@@ -3278,8 +3295,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 				var edge := (center.x-players[index].global_position.x)*outward
 				if absf(center.x) > 3.4 and edge > 0.16 and (point.x-center.x)*outward > 0.025 and power < 0.56:
 					rebound.x = outward*maxf(rebound.x*outward,speed*0.28)
-				if power > 0.56:
-					rebound = rebound.normalized()*speed*Block.STUFF_SPEED_RETENTION
+				rebound = Block.block_exit_velocity(rebound,incoming_velocity)
 				trace.write("block_contact",match_clock,{"power":power,"palm_gap":palm_gap,"along":along,"tight":tight,"point":point,"rebound":rebound})
 				stroke = "Stuff block" if power > 0.56 else "Block"
 				play_touch()
@@ -3292,6 +3308,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 			if not body.is_empty() and can_touch(index,true):
 				var rebound := velocity*.22
 				rebound.y=maxf(3.2,absf(rebound.y))
+				rebound=Block.block_exit_velocity(rebound,incoming_velocity)
 				stroke="Block touch / "+str(body.part)
 				trace.write("block_contact",match_clock,{"blocker":index,"part":body.part,"point":body.point,"rebound":rebound})
 				play_touch()
@@ -3372,8 +3389,14 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
 		if recovery.has("save") or match_clock-float(recovery.started) < 0.11: return
 		recoveries.erase(index)
 	var frame := frames[team(index)] as Node3D
-	var sight := GroundMovement.forward_sight(frame.to_local(ball.global_position)-players[index].position)
-	move_cpu(index,frame.to_global(route_around_passer(index,staging)),delta,4.1,sight,false,false,3.5)
+	var actor := players[index]
+	var retreating := staging.z<actor.position.z-.14
+	if retreating:
+		# Keep the first steps backward. Widen toward the sideline as depth opens up.
+		var depth := actor.position.z-staging.z
+		staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
+	var sight := Vector3.BACK if retreating else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
+	move_cpu(index,frame.to_global(route_around_passer(index,staging)),delta,4.1,sight,false,false,6.0,false,0.,0.,0.,0.,retreating)
 
 func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: float) -> void:
 	staging=route_around_passer(hitter,staging)
@@ -3393,7 +3416,7 @@ func pin_staging(index:int,lane:Vector3) -> Vector3:
 		stage.z=lane.z-2.10
 	if absf(lane.x)>2.5 and front:
 		stage.x=signf(lane.x)*5.22
-		stage.z=minf(stage.z,lane.z-2.25)
+		stage.z=minf(stage.z,lane.z-2.55)
 	return stage
 
 func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
@@ -3563,7 +3586,7 @@ func cover_pin_attack(hitter:int,delta:float) -> void:
 	var pocket:=Vector3(target.x-signf(target.x)*1.6,PLAYER_GROUND_Y,target.z-2.5)
 	var support:=home.move_toward(pocket,2.6)
 	var goal:=frames[side].to_global(open_cover_spot(cover,support))
-	move_cpu(cover,goal,delta,4.1,toward_incoming(cover,players[cover].global_position))
+	move_cpu(cover,goal,delta,4.1,GroundMovement.forward_sight(frames[side].to_local(ball.global_position)-players[cover].position))
 
 func position_attack(delta: float) -> void:
 	yielding.clear()
@@ -3621,7 +3644,7 @@ func position_attack(delta: float) -> void:
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
 	if fast_pin:
 		staging.x=clampf(lane.x+signf(lane.x)*.48,-4.35,4.35)
-		staging.z=lane.z-1.82
+		staging.z=lane.z-2.03
 	var distance := (staging-players[hitter].position).slide(Vector3.UP).length()
 	var speed := clampf(distance/maxf(0.16 if fast_pin else .24,receive_at-elapsed-(.25 if fast_pin else -.16)),1.5,5.8 if fast_pin else 4.1)
 	if players[hitter].position.z-staging.z > 0.45:
@@ -4466,6 +4489,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		attackers[0].manual_release_valid=manual.attack_release_valid()
 	advance_attackers(delta)
 	if flight_number != current_flight: return
+	assign_emergency_setter()
 	position_attack(delta)
 	position_defense(delta)
 	tick_blocks(delta,previous)

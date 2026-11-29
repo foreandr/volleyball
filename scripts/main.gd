@@ -17,7 +17,6 @@ func _ready() -> void:
 		StorySession.play_launch_consumed = true
 		show_initial_match.call_deferred()
 		return
-	StorySession.ensure_background_training()
 	if not StorySession.demo_launch_consumed and "--demo-match" in OS.get_cmdline_user_args():
 		StorySession.demo_launch_consumed = true
 		StorySession.open_home_play=false

@@ -16,16 +16,16 @@ var actor_offsets := {}
 var saved_evidence := {}
 var suspended_modifiers: Array[SkeletonModifier3D] = []
 
-func capture(match_: Node3D, rendered_swings := false) -> Dictionary:
+func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 	var actors := []
 	for actor in match_.players:
 		var bones: Array[Transform3D] = []
 		for bone in actor.skeleton.get_bone_count(): bones.append(actor.skeleton.get_bone_pose(bone))
-		if rendered_swings:
-			for swing in match_.attackers:
-				if swing.enabled and swing.setter==actor:
-					for modifier in actor.skeleton.get_children():
-						if "replay_bones" in modifier and modifier.active: modifier.replay_bones=bones
+		if rendered_pose:
+			# Use the displayed pose throughout the rally, including body measurements.
+			for modifier in actor.skeleton.get_children():
+				if "replay_bones" in modifier and modifier.active:
+					modifier.replay_bones=bones
 					break
 		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation})
 	var shown: Node3D = match_.ball if match_.ball.visible else match_.serve.ball

@@ -148,10 +148,6 @@ func _ready() -> void:
 	refresh_proposals()
 	var run = StorySession.iteration_run
 	last_finding = finding_key(run.status())
-	if not run.lab_auto_started and DisplayServer.get_name() != "headless":
-		run.lab_auto_started = true
-		if not run.status().running and not run.start(int(duration.value)):
-			details.text = "Could not start training."
 	refresh_status()
 
 func number_box(value: int, minimum: int, maximum: int, suffix: String) -> SpinBox:
