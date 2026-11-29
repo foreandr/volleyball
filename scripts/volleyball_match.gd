@@ -2213,8 +2213,8 @@ func advance_idle_players(delta: float) -> void:
 		if phase == Phase.LIVE and not is_human(index):
 			var sight:=frames[team(index)].to_local(ball.global_position)-actor.position
 			var yaw:=atan2(sight.x,sight.z) if six_on_six() and not guarding_net(index,actor.position.z) else 0.
-			if active_identities.get(index,-1)==6:
-				yaw=libero_ready_yaw(sight,actor.rotation.y)
+			if active_identities.get(index,-1)==6 or (team(index)==receiving_team and (defensive_ball() or flight_kind=="serve")):
+				yaw=defensive_ready_yaw(sight,actor.rotation.y)
 			if six_on_six() and index==front_middle(team(index)) and actor.position.z>1.6 and not guarding_net(index,actor.position.z):
 				yaw=atan2(sight.x,maxf(1.25,sight.z))
 			actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*GymPaths.TURN_RATE)
@@ -2265,7 +2265,7 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 		return Vector2(center,center)
 	return limits
 
-static func libero_ready_yaw(sight: Vector3, current_yaw: float) -> float:
+static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 	# Track the ball within a ready stance. Let a committed chase own a full turn.
 	if sight.slide(Vector3.UP).length_squared()<.42*.42: return clampf(current_yaw,-.62,.62)
 	return clampf(atan2(sight.x,maxf(.55,sight.z)),-.62,.62)
@@ -2312,8 +2312,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	elif receive_facing.is_finite() and not receive_facing.is_zero_approx():
 		yaw = atan2(receive_facing.x,receive_facing.z)
 		if not turn_to_travel: yaw = clampf(yaw,-1.03,1.03)
-	if active_identities.get(index,-1)==6 and not turn_to_travel and not block_stance:
-		yaw=libero_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
+	if active_identities.get(index,-1)==6 and not turn_to_travel and not block_stance and rear_chaser!=index:
+		yaw=defensive_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
 	var previous_body_pose := {}
@@ -2877,15 +2877,15 @@ func tick_receive(delta: float, previous: float) -> void:
 		var drop_distance := to_drop.length()
 		var drop_heading := to_drop.normalized()
 		var alignment := drop_heading.dot(actor.basis.z.normalized())
-		if cpu_dig and drop_distance>1.35 and cue-elapsed>.16 and drop_heading.z<-.42:
+		var lead := cue-elapsed
+		var outside_lunge_range := cpu_dig and not cpu_can_lunge(index,catch_point,lead)
+		if cpu_dig and drop_distance>1.45 and lead>.23 and to_drop.z<-.95:
 			rear_chaser=index
 		if rear_chaser==index: backshuffle=false
-		var turning_chase := cpu_dig and rear_chaser==index
-		var forward_chase := is_dig and not square_receive and drop_distance > 1.20 and alignment > 0.48 and cue-elapsed > 0.095
-		var run_to_drop := turning_chase or forward_chase
-		var outside_lunge_range := cpu_dig and not cpu_can_lunge(index,catch_point,cue-elapsed)
-		var turn_for_save: bool = cpu_dig and not square_receive and not bump.low_save.active and flight_end()-elapsed <= 0.33 and drop_distance > 1.20
-		var lead := cue-elapsed
+		var turning_chase := cpu_dig and rear_chaser==index and drop_distance>.72 and lead>.12
+		var forward_chase := is_dig and not square_receive and drop_distance>1.2 and alignment>.48 and lead>.15
+		var lateral_chase := outside_lunge_range and not square_receive and drop_distance>1.55 and lead>.22 and absf(drop_heading.x)>.72
+		var run_to_drop := turning_chase or forward_chase or lateral_chase
 		var setter_chase := false
 		if cpu_setting:
 			var gap := .88 if setter_chasing==index else 1.40
@@ -2894,8 +2894,9 @@ func tick_receive(delta: float, previous: float) -> void:
 			setter_chasing=index if setter_chase else -1
 		if setter_chase: backshuffle = false
 		if backshuffle: face = Vector3.BACK
-		elif run_to_drop: face = drop_heading if drop_distance > 0.45 else actor.basis.z
-		elif turn_for_save: face = face.lerp(drop_heading,0.68).normalized()
+		elif run_to_drop: face=drop_heading
+		elif rear_chaser==index: face=actor.basis.z.normalized()
+		elif is_dig or flight_kind=="serve": face=GroundMovement.forward_sight(face)
 		if cpu_setting: face=Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)
 		var offset := (FOREARM_DIG_REACH if cpu_dig else 0.52) if technique == 0 else hand_receive_reach(index)
 		if not recovering and not set_jumps[index].active and not bump.low_save.active and not bump.reach.get("deep_side",false):
@@ -2916,8 +2917,6 @@ func tick_receive(delta: float, previous: float) -> void:
 				speed = minf(speed,2.0)
 			if not backshuffle and run_to_drop and drop_distance > 1.55: speed = CPU_SPRINT_SPEED
 			var plant := not backshuffle and not outside_lunge_range and is_finite(bump.pose_started_at) and lead < 0.16 and drop_distance < 1.05
-			var lateral_run := outside_lunge_range and not square_receive and not run_to_drop and not backshuffle
-			if lateral_run: speed = CPU_SPRINT_SPEED
 			var moving_laterally: bool = cpu_dig and not backshuffle and not run_to_drop and (drop_distance>.65 and absf(alignment)<.65)
 			if moving_laterally: speed=maxf(speed,4.8)
 			var before_move := actor.position
@@ -2936,7 +2935,8 @@ func tick_receive(delta: float, previous: float) -> void:
 				else:
 					move_cpu(index,target,delta,pace,face,false,false,Bump.HandPose.CPU_SQUARE_RATE,false,0.,pace)
 			else:
-				move_cpu(index,target,delta,speed,face,(turning_chase or not square_receive) and not backshuffle and not plant and (is_dig or free_ball or flight_kind == "serve"),(run_to_drop or turn_for_save or lateral_run) and not plant and not backshuffle,18.0 if lateral_run else 12.5,false,0.,4.8 if moving_laterally else 0.)
+				var chase := (run_to_drop or free_ball) and not plant and not backshuffle
+				move_cpu(index,target,delta,speed,face,chase,run_to_drop and chase,12.5,false,0.,4.8 if moving_laterally else 0.)
 			bump.low_save_approach_velocity = (actor.position-before_move)/maxf(delta,0.001)
 			set_jump_plant_gap = (target-actor.global_position).slide(Vector3.UP).length()
 		if cpu_setting and not setter_chase:
@@ -3021,6 +3021,8 @@ func tick_receive(delta: float, previous: float) -> void:
 	if not is_human(index) and frame.to_local(path_point(end)).z > Net.NET_Z: bump.allow_auto_dive = false
 	var was_diving: bool = bump.low_save.active
 	bump.fast_back_receive = backshuffle and technique == 0 and is_dig
+	if not is_human(index) and not cpu_setting and (is_dig or flight_kind=="serve"):
+		bump.low_save.turn_rate_limit=GymPaths.TURN_RATE*1.4
 	bump.update_attempt(elapsed,previous,end,path,frame.global_basis.inverse()*motion,delta,timing_cue,spin,cue if is_dig else INF,true)
 	if cpu_dump and index==cpu_choice and not is_human(index) and technique!=0 and not is_finite(bump.touch_time):
 		var tip_load := smoothstep(0.,.14,.16-(cue-elapsed))

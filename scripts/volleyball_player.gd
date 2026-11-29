@@ -354,8 +354,8 @@ func pose_reception_reach(step: Vector3, travel: Vector3, weight: float, progres
 	var left: bool = step.x>0.0 if lateral else reach.get("lead","r")=="l"
 	reception_steps.apply_reception_plant(lateral,reach.get("tier",1)>=2,left!=mirror_animation,progress,weight)
 
-func pose_reception_dive(ready: Array[Transform3D], clasp: Array[Transform3D], start: Vector3, heading: Vector3, time: float, ball_point: Vector3, release_time: float, pancake := false, travel_scale := 1.0, track_platform := false, wide_arm := "", slide_heading := Vector3.ZERO) -> void:
-	ForwardDive.sample(self,get_pose_author(),ready,clasp,start,heading,time,ball_point,release_time,pancake,travel_scale,track_platform,wide_arm,slide_heading)
+func pose_reception_dive(ready: Array[Transform3D], clasp: Array[Transform3D], start: Vector3, heading: Vector3, time: float, ball_point: Vector3, release_time: float, pancake := false, travel_scale := 1.0, track_platform := false, wide_arm := "", slide_heading := Vector3.ZERO, yaw_limit := Vector2.INF) -> void:
+	ForwardDive.sample(self,get_pose_author(),ready,clasp,start,heading,time,ball_point,release_time,pancake,travel_scale,track_platform,wide_arm,slide_heading,yaw_limit)
 
 func pose_reception_knee_slide(from_pose: Array[Transform3D], ready: Array[Transform3D], start: Vector3, side: String, time: float, contact: Dictionary) -> void:
 	SideKneeSlide.sample(self,get_pose_author(),from_pose,ready,start,side,time,contact)

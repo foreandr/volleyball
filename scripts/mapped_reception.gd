@@ -535,7 +535,12 @@ func sample_layer(which: int, timeline: Dictionary, f: float) -> void:
 	if c.kind in ["dive","wide_dive","pancake"] and weight>.0001:
 		var dir := Vector3(c.side,0,c.forward).normalized()
 		var t: float = Dive.WINDUP*clampf((f-5.)/(c.contact-5.),0.,1.)+maxf(0.,f-c.contact)/(c.frames-c.contact-8.)*(Dive.DURATION-Dive.WINDUP)
-		player.pose_reception_dive(ready_pose,clasp,Vector3.ZERO,dir,t,dir*(c.forward+.55)+Vector3.UP*.30,Dive.WINDUP+.05,c.kind=="pancake",c.forward+.25,true,"r" if c.kind=="wide_dive" else "")
+		var anchor := Transform3D.IDENTITY
+		if pose_origin:
+			anchor=player.get_parent_node_3d().global_transform.affine_inverse()*pose_origin.global_transform
+		var aim: Vector3 = anchor*(dir*(c.forward+.55)+Vector3.UP*.30)
+		var yaw_limit := Vector2(atan2(anchor.basis.z.x,anchor.basis.z.z),maxf(0.,f-entry_frame)/60.*3.15) if pose_origin else Vector2.INF
+		player.pose_reception_dive(ready_pose,clasp,anchor.origin,(anchor.basis*dir).normalized(),t,aim,Dive.WINDUP+.05,c.kind=="pancake",c.forward+.25,true,"r" if c.kind=="wide_dive" else "",Vector3.ZERO,yaw_limit)
 		var recovery := smoothstep(c.frames-32.,c.frames-8.,f)
 		pose_position*=1.-recovery
 		pose_yaw*=1.-recovery

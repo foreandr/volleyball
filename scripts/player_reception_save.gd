@@ -14,6 +14,7 @@ var heading: Vector3
 var contact_time: float
 var start_time: float
 var start_yaw: float
+var turn_rate_limit := INF
 var travel_scale := 1.0
 var entry_blend := ENTRY_BLEND
 var tracks_platform := false
@@ -96,11 +97,12 @@ func sample(actor: Node3D, time: float, release: float, intercept := Vector3.INF
 		pose_time = Dive.WINDUP*clampf(inverse_lerp(start_time,contact_time,time),0.0,1.0)
 	if tracks_platform and intercept.is_finite(): platform_aim = intercept
 	var target := platform_aim if tracks_platform else aim
-	actor.pose_reception_dive(ready,clasp,start,heading,pose_time,target,release-contact_time+Dive.WINDUP,pancake,travel_scale,tracks_platform,wide_arm,(aim-start).slide(Vector3.UP).normalized())
+	var yaw_limit := Vector2(start_yaw,maxf(0.,time-start_time)*turn_rate_limit) if is_finite(turn_rate_limit) else Vector2.INF
+	actor.pose_reception_dive(ready,clasp,start,heading,pose_time,target,release-contact_time+Dive.WINDUP,pancake,travel_scale,tracks_platform,wide_arm,(aim-start).slide(Vector3.UP).normalized(),yaw_limit)
 	var entry_weight := smoothstep(0.0,minf(entry_blend,contact_time-start_time),time-start_time)
 	if entry_weight < 1.0:
 		var rig: Skeleton3D = actor.skeleton
-		actor.rotation.y = lerp_angle(start_yaw,actor.rotation.y,entry_weight)
+		if not yaw_limit.is_finite(): actor.rotation.y = lerp_angle(start_yaw,actor.rotation.y,entry_weight)
 		for bone in entry_pose.size():
 			var value := entry_pose[bone].interpolate_with(rig.get_bone_pose(bone),entry_weight)
 			rig.set_bone_pose_position(bone,value.origin)

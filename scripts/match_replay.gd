@@ -136,6 +136,14 @@ func step(match_: Node3D, delta: float) -> void:
 		seek(match_,clock+delta*speed)
 		if clock >= duration(): playing = false
 
+static func interpolate_actor_root(first: Transform3D, second: Transform3D, weight: float) -> Transform3D:
+	if weight>=1.: return second
+	if signf(first.basis.determinant())!=signf(second.basis.determinant()):
+		# A mapped reception can enter or leave a mirrored stance on one frame.
+		# Match the reflection before blending so scale and forward direction stay valid.
+		second.basis.x=-second.basis.x
+	return first.interpolate_with(second,weight)
+
 func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) -> void:
 	match_.replay_meter=first.get("meter",{})
 	match_.held_input.reviewing=active
@@ -146,7 +154,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		var b: Dictionary = second.actors[i]
 		var mirrored:bool=a.get("mirrored",actor.mirror_animation)
 		if actor.mirror_animation!=mirrored: actor.set_animation_mirror(mirrored)
-		actor.transform = a.root.interpolate_with(b.root,blend)
+		actor.transform = interpolate_actor_root(a.root,b.root,blend)
 		actor.global_position += Vector3(actor_offsets.get(i,Vector3.ZERO))
 		actor.model.transform = a.model.interpolate_with(b.model,blend)
 		for bone in actor.skeleton.get_bone_count():

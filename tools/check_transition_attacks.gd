@@ -301,6 +301,52 @@ func check_c_passer_retreat(page: Control) -> int:
 	print("C BALL after first pass retreated ",retreat," m in ",backpedal_frames," backpedal frames")
 	return int(retreat<1.5 or backpedal_frames<20)
 
+func check_first_touch_facing(page: Control) -> int:
+	var game = page.game
+	var failures := 0
+	for side in 2:
+		for situation: String in ["front","side"]:
+			seed(937)
+			game.start_attack_plan(3,3,{"right":3},false)
+			var frame: Node3D = game.frames[side]
+			var defender: int = game.choose_setter(side,game.first_on(side)+game.lineup_roles[side].find(0))
+			var base := Vector3(2.6,.04,-2.1)
+			for i: int in game.slots_for(side):
+				game.players[i].position=Vector3(-3.75,.04,-4.6)
+			var actor: Node3D = game.players[defender]
+			actor.position=base
+			actor.rotation.y=0.
+			game.serve.moved_after_contact=true
+			game.phase=game.Phase.LIVE
+			game.possession_team=1-side
+			game.touches=3
+			var start := Vector3(2.,3.32,5.8) if situation=="front" else Vector3(-2.9,1.8,-.4)
+			var point := base+Vector3(0.,1.04,.40)
+			var velocity: Vector3 = (point-start)/.60+Vector3.UP*.30*game.Flight.GRAVITY
+			game.launch(frame.to_global(start),frame.global_basis*velocity,"spike",game.first_on(1-side),0.,-1,Vector3.ZERO,Vector3.DOWN*game.Flight.GRAVITY)
+			var previous := actor.global_basis.z.normalized()
+			var largest_turn := 0.
+			var received := false
+			var mapped := false
+			for tick in 130:
+				var flight: int = game.flight_number
+				game.tick_match(1./60.,page.ground)
+				var facing := actor.global_basis.z.normalized()
+				largest_turn=maxf(largest_turn,previous.angle_to(facing))
+				previous=facing
+				mapped=mapped or not game.cpu_reception.motion.is_empty()
+				if game.flight_number!=flight or game.phase==game.Phase.DEAD:
+					received=game.flight_kind=="pass" and game.last_player==defender
+					break
+			print("FIRST TOUCH ",side," ",situation," step degrees ",rad_to_deg(largest_turn)," mapped ",mapped," contact ",received)
+			if largest_turn>deg_to_rad(4.) or not received or not mapped: failures+=1
+	var square := Transform3D(Basis.IDENTITY,Vector3.ZERO)
+	var mirrored := Transform3D(Basis.from_scale(Vector3(-1.,1.,1.)),Vector3.RIGHT)
+	var midpoint: Transform3D = game.replay.interpolate_actor_root(square,mirrored,.5)
+	var return_midpoint: Transform3D = game.replay.interpolate_actor_root(mirrored,square,.5)
+	if not midpoint.basis.is_equal_approx(square.basis) or not return_midpoint.basis.is_equal_approx(mirrored.basis): failures+=1
+	return failures
+
 func check_transition_movement(page: Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -342,8 +388,8 @@ func check_transition_movement(page: Control) -> int:
 	var incoming:=Vector3(3.,-7.,-25.)
 	var touch: Dictionary = block.block_rebound({"arm":false,"normal":Vector3.FORWARD},incoming,-1.)
 	if not is_equal_approx(Vector3(touch.velocity).length(),incoming.length()*.5): failures+=1
-	var idle_yaw: float = game.libero_ready_yaw(Vector3(.01,1.,-.02),.27)
-	if not is_equal_approx(idle_yaw,.27) or absf(game.libero_ready_yaw(Vector3(1.,1.,-2.),0.))>.62: failures+=1
+	var idle_yaw: float = game.defensive_ready_yaw(Vector3(.01,1.,-.02),.27)
+	if not is_equal_approx(idle_yaw,.27) or absf(game.defensive_ready_yaw(Vector3(1.,1.,-2.),0.))>.62: failures+=1
 	print("TRANSITION MOVEMENT failures ",failures," backpedal frames ",back_steps," retreat metres ",retreat," setters sprinting ",sprints," block speed ratio ",Vector3(touch.velocity).length()/incoming.length())
 	return failures
 
@@ -492,6 +538,7 @@ func run() -> void:
 	field.free()
 	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)+check_transition_movement(page)
 	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)+check_long_zone_four_outlet(page)
+	failures += check_first_touch_facing(page)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0

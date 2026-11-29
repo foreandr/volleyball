@@ -28,7 +28,7 @@ static func unscaled_contact_travel(pancake: bool, wide: bool) -> float:
 	if wide: travel += 0.14
 	return travel
 
-static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D], clasp: Array[Transform3D], start: Vector3, heading: Vector3, time: float, ball_point: Vector3, release_time: float, pancake := false, travel_scale := 1.0, track_platform := false, wide_arm := "", slide_heading := Vector3.ZERO) -> void:
+static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D], clasp: Array[Transform3D], start: Vector3, heading: Vector3, time: float, ball_point: Vector3, release_time: float, pancake := false, travel_scale := 1.0, track_platform := false, wide_arm := "", slide_heading := Vector3.ZERO, yaw_limit := Vector2.INF) -> void:
 	var after_release := time-release_time
 	var correction_time := time-WINDUP+float(RECOVERY_CORRECTION.get_meta("contact_time"))
 	var reach_edit_time := time/WINDUP*float(TWO_ARM_REACH_EDIT.get_meta("contact_time"))
@@ -80,7 +80,10 @@ static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D],
 		var ball_yaw := atan2(slide_heading.x,slide_heading.z)
 		var turn := clampf(angle_difference(facing_yaw,ball_yaw)*0.55,-deg_to_rad(52.0),deg_to_rad(52.0))
 		facing_yaw += turn*smoothstep(0.0,0.16,time)
-	actor.rotation.y = facing_yaw
+	if yaw_limit.is_finite(): facing_yaw=rotate_toward(yaw_limit.x,facing_yaw,yaw_limit.y)
+	var scale := actor.basis.get_scale().abs()
+	if actor.basis.determinant()<0.: scale.x=-scale.x
+	actor.basis=Basis(Vector3.UP,facing_yaw)*Basis.from_scale(scale)
 	var pose := ready.duplicate()
 	var pelvis := rig.find_bone("pelvis")
 	var parent := rig.get_bone_parent(pelvis)

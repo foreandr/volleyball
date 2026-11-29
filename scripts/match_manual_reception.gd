@@ -33,7 +33,7 @@ func _ready() -> void:
 func stop_pose() -> void:
 	if not motion.is_empty():
 		var actor:Node3D=mapper.player
-		var facing:=anchor.global_basis.z
+		var facing:=actor.global_basis.z
 		actor.global_basis=Basis(Vector3.UP,atan2(facing.x,facing.z))*Basis.from_scale(mapper.athlete_scale)
 		if actor.position.y>.05:
 			landing_actor=actor
@@ -80,6 +80,9 @@ func plan(g,previous:float,index:=0) -> void:
 	home.y=.04
 	var source:Vector3=g.players[g.last_player].global_position
 	if g.last_player==index: source=g.path_point(previous)
+	if not g.is_human(index):
+		# The CPU has already turned during its read. Pick the clip in that stance.
+		source=home+actor.global_basis.z.slide(Vector3.UP).normalized()
 	var yaw:=atan2(source.x-home.x,source.z-home.z)
 	var finish:=minf(g.flight_end(),previous+.40)
 	var p:Vector3=g.path_point(previous)
