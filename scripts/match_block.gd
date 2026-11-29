@@ -426,13 +426,14 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 		var extension := 174.
 		var wrist_clearance := rig.to_global(target).y-Net.NET_TOP
 		var press_weight := press*smoothstep(.02,.20,wrist_clearance)*(1.-balance) if not overpass_swing else 0.
-		if court_aim.is_finite() and not overpass_swing:
-			var reach_weight:=smoothstep(.04,.04+.28/upper_body_rate,phase)*(1.-smoothstep(.76,.98,phase))
-			extension=lerpf(132.,177.,maxf(reach_weight,press_weight))
+		if not overpass_swing:
+			var reach_weight:=smoothstep(.015,.17,phase)*(1.-smoothstep(.72,.94,phase))
+			extension=lerpf(137.,177.,maxf(reach_weight,press_weight))
+			weight=maxf(weight,reach_weight)
 			extension=lerpf(extension,178.,spread*smoothstep(.0,.14,wrist_clearance))
 			var elbow:Vector3=author.point(pose,"lowerarm_"+side)
 			var length:=shoulder.distance_to(elbow)+elbow.distance_to(author.point(pose,"hand_"+side))
-			target=target.lerp(shoulder+shoulder.direction_to(target)*length,maxf(reach_weight*(1.-balance)*.90,press_weight))
+			target=target.lerp(shoulder+shoulder.direction_to(target)*length,maxf(reach_weight*(1.-balance),press_weight))
 		author.limb(pose,arm,"lowerarm_"+side,"hand_"+side,target,pole,weight,extension)
 		if spread>.001:
 			var elbow: Vector3=author.point(pose,"lowerarm_"+side)

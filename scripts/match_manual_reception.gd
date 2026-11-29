@@ -3,6 +3,7 @@ extends Node3D
 const Map=preload("res://scripts/mapped_reception.gd")
 const Contact=preload("res://scripts/gym_physics.gd")
 const Accuracy=preload("res://scripts/reception_accuracy.gd")
+const CPU_DIVE_WINDUP := .17
 var mapper:=Map.new()
 var anchor:=Node3D.new()
 var boxes:Array[Dictionary]
@@ -19,6 +20,7 @@ var next_check:=0.
 var prepare_weight:=0.
 var steering:=Vector3.ZERO
 var mapped_shift:=Vector3.ZERO
+var cpu_dive_started:=INF
 var landing_actor:Node3D
 var fall_speed:=0.
 
@@ -51,6 +53,7 @@ func stop_pose(keep_reflection:=false) -> void:
 	grade={}
 	released=INF
 	next_check=0.
+	cpu_dive_started=INF
 
 func land(dt:float) -> void:
 	if not is_instance_valid(landing_actor): return
@@ -110,6 +113,8 @@ func plan(g,previous:float,index:=0) -> void:
 				speed=maxf(.1,velocity.slide(Vector3.UP).length())
 				axis=velocity.slide(Vector3.UP).normalized()
 				if mapper.early_platform(best.cell): contact_at=maxf(previous,contact_at-.55/speed)
+				var cpu_dive: bool = not g.is_human(index) and mapper.clips[int(best.id)-1].kind in ["dive","wide_dive","pancake"]
+				if cpu_dive and contact_at-previous>CPU_DIVE_WINDUP: return
 				mapper.set_intercept=g.path_point(contact_at)
 				mapper.incoming_lead_seconds=contact_at-previous
 				mapper.feed_kmh=velocity.length()*3.6
@@ -119,15 +124,25 @@ func plan(g,previous:float,index:=0) -> void:
 				mapper.pass_rise=3.4 if g.defensive_ball() else 3.05
 				landing_actor=null
 				motion=mapper.begin_mapped_motion(anchor,actor,home,source,best,.12 if g.defensive_ball() else 0.)
-				contact_at=mapper.align_contact(motion,g.path_point,contact_at,previous,g.flight_end())
+				var alignment_end: float = minf(g.flight_end(),previous+CPU_DIVE_WINDUP) if cpu_dive else g.flight_end()
+				contact_at=mapper.align_contact(motion,g.path_point,contact_at,previous,alignment_end)
 				mapper.incoming_lead_seconds=contact_at-previous
-				mapper.entry_frame=clampf(motion.contact-mapper.incoming_lead_seconds*60.,minf(6.,motion.contact),motion.contact)
+				if cpu_dive:
+					cpu_dive_started=previous
+					mapper.entry_frame=5.
+				else:
+					mapper.entry_frame=clampf(motion.contact-mapper.incoming_lead_seconds*60.,minf(6.,motion.contact),motion.contact)
 				mapper.entry_duration=clampf(motion.contact-mapper.entry_frame,.01,12.)
 				mapped_shift=mapper.intercept_shift
 				steering=Vector3.ZERO
 				return
 		p=q
 		t=end
+
+static func cpu_dig_frame(contact_frame: float, now: float, contact: float, dive_started: float) -> float:
+	if is_finite(dive_started) and now<contact:
+		return lerpf(5.,contact_frame,clampf(inverse_lerp(dive_started,contact,now),0.,1.))
+	return contact_frame+(now-contact)*60.
 
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
 func cpu_dig(g,index:int,previous:float) -> bool:
@@ -148,7 +163,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 		g.platforms[index].reset()
 		g.trace.write("mapped_dig",g.match_clock,{"player":index,"clip":motion.id})
 	var offset:float=g.elapsed-contact_at
-	var frame:float=motion.contact+offset*60.
+	var frame := cpu_dig_frame(motion.contact,g.elapsed,contact_at,cpu_dive_started)
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
 	var facing := actor.global_basis.z
 	var target_yaw := atan2(facing.x,facing.z)

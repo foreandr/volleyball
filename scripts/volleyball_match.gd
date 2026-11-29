@@ -2390,7 +2390,9 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 	return limits
 
 static func dig_needs_turn(offset: Vector3, lead: float) -> bool:
-	return offset.z<-.95 and offset.length()>1.55 and lead>=.32
+	var distance := offset.length()
+	var turn_time := lerpf(.34,.43,smoothstep(.15,.75,absf(offset.x)/maxf(.01,-offset.z)))
+	return offset.z<-.95 and distance>1.55 and lead>=maxf(turn_time,.17+(distance-1.55)/FIRST_TOUCH_SPEED_LIMIT)
 
 static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 	# Track the ball within a ready stance. Let a committed chase own a full turn.
@@ -2512,7 +2514,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
 	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
-	var reverse: bool=not block_stance and shuffle_pace<=0. and actor.backpedaling(travel)
+	var reverse: bool=not block_stance and (backpedal or shuffle_pace<=0.) and actor.backpedaling(travel)
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	actor.animator.advance(delta)
@@ -3039,6 +3041,7 @@ func tick_receive(delta: float, previous: float) -> void:
 		if cpu_dig and can_chase and dig_needs_turn(to_drop,lead):
 			rear_chaser=index
 		if rear_chaser==index: backshuffle=false
+		elif cpu_dig and to_drop.z<-.35 and -to_drop.z>=absf(to_drop.x)*.70: backshuffle=true
 		var turning_chase := cpu_dig and can_chase and rear_chaser==index and drop_distance>.72 and lead>.12
 		var forward_chase := can_chase and is_dig and not square_receive and to_drop.z>=.15 and drop_distance>1.2 and alignment>.48 and lead>.15
 		var lateral_chase := can_chase and outside_lunge_range and not square_receive and to_drop.z>-.65 and drop_distance>1.55 and lead>=.30 and absf(drop_heading.x)>.72
@@ -3093,7 +3096,7 @@ func tick_receive(delta: float, previous: float) -> void:
 					move_cpu(index,target,delta,pace,face,false,false,Bump.HandPose.CPU_SQUARE_RATE,false,0.,pace)
 			else:
 				var chase := (run_to_drop or free_ball) and not plant and not backshuffle
-				move_cpu(index,target,delta,speed,face,chase,run_to_drop and chase,12.5,false,0.,FIRST_TOUCH_SHUFFLE_SPEED if moving_laterally else 0.)
+				move_cpu(index,target,delta,speed,face,chase,run_to_drop and chase,12.5,false,0.,FIRST_TOUCH_SHUFFLE_SPEED if moving_laterally else 0.,0.,0.,backshuffle)
 			bump.low_save_approach_velocity = (actor.position-before_move)/maxf(delta,0.001)
 			set_jump_plant_gap = (target-actor.global_position).slide(Vector3.UP).length()
 		if cpu_setting and not setter_chase:
@@ -4055,7 +4058,8 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 				# The far pin covers short balls while the double block closes.
 				target.z=minf(target.z,2.10)
 			var facing:=GroundMovement.forward_sight(sight) if i==line else sight
-			move_cpu(i,frame.to_global(target),delta,4.8,facing)
+			var retreating: bool = i==line and target.z<players[i].position.z-.08
+			move_cpu(i,frame.to_global(target),delta,4.8,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
 
 	if blocks.has(middle) or is_human(middle): return
 	var leader:RefCounted=blocks.get(pin)
@@ -4630,7 +4634,10 @@ func limit_defender_roots(roots:Dictionary, delta:float) -> void:
 		var before := previous.basis.z
 		var facing := actor.basis.z
 		var target_yaw := atan2(facing.x,facing.z)
-		var limited := rotate_toward(atan2(before.x,before.z),target_yaw,GymPaths.TURN_RATE*delta)
+		var guide := target_yaw
+		if index==cpu_choice and rear_chaser!=index and not cpu_is_setting(index) and not platforms[index].low_save.active:
+			guide = clampf(wrapf(target_yaw,-PI,PI),-.78,.78)
+		var limited := rotate_toward(atan2(before.x,before.z),guide,GymPaths.TURN_RATE*delta)
 		if not is_equal_approx(limited,target_yaw):
 			actor.basis=Basis(Vector3.UP,angle_difference(target_yaw,limited))*actor.basis
 		if index==cpu_choice or recoveries.has(index):
