@@ -1,5 +1,7 @@
 extends Node3D
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const RADIUS := .085
 var wheel := Node3D.new()
 var last_center := Vector3.ZERO
@@ -58,7 +60,7 @@ func disc(parent: Node3D,radius: float,width: float,material: Material) -> void:
 	parent.add_child(item)
 
 func _process(dt: float) -> void:
-	var floor_y := .04 if absf(global_position.x)<4.5 and absf(global_position.z-4.)<9. else -.02
+	var floor_y := .04 if CourtDimensions.contains(global_position) else -.02
 	global_position.y=floor_y+RADIUS
 	var center := global_position
 	var travel := (center-last_center).slide(Vector3.UP)

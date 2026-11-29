@@ -3,6 +3,7 @@ extends Node
 # Self-contained Motion JPEG capture of the game viewport, including its HUD.
 const FOLDER := "user://recordings"
 const FPS := 20
+const PRESSURE_CAPTURE_INTERVAL_MS := 100
 const SIZE := Vector2i(960,540)
 const SEGMENT := 30.0
 const RETENTION := 1800
@@ -200,6 +201,7 @@ class Capture:
 var jobs:Array[Capture]=[]
 var fallback_read := false
 var next_request := 0
+var capture_pressure_until := 0
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -227,6 +229,9 @@ func _process(_dt: float) -> void:
 	if now>=cleanup_at:
 		prune()
 		cleanup_at=now+30000
+	# A sustained slow frame window gives the renderer priority over new readbacks.
+	# store_frame keeps the AVI timeline at 20 FPS by filling missing samples.
+	if InteractionTrace.display_fps<=55: capture_pressure_until=now+1500
 	if now<next_request or jobs.size()>=4: return
 	if not clip or now-started>=SEGMENT*1000:
 		if not jobs.is_empty(): return
@@ -243,7 +248,7 @@ func _process(_dt: float) -> void:
 	else:
 		RenderingServer.call_on_render_thread(frame.read_gpu.bind(texture.get_rid()))
 	jobs.append(frame)
-	next_request=now+1000/FPS
+	next_request=now+(PRESSURE_CAPTURE_INTERVAL_MS if now<capture_pressure_until else 1000/FPS)
 
 func store_frame(jpeg: PackedByteArray,now:int) -> void:
 	while next_frame+1000/FPS<=now and not last_jpeg.is_empty():

@@ -1,5 +1,7 @@
 extends "res://scripts/set_to_target.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 signal trajectory_changed
 
 const Net = preload("res://scripts/net_collision.gd")
@@ -155,7 +157,7 @@ func finish_rep() -> bool:
 
 func rep_success(kind: String) -> bool:
 	var point: Vector3 = game.path_point(game.flight_end())
-	return kind == "spike" and game.net_hit.is_empty() and absf(point.x) <= 4.5 and point.z >= Net.NET_Z and point.z <= 13.0
+	return kind == "spike" and game.net_hit.is_empty() and CourtDimensions.contains(point) and point.z >= Net.NET_Z
 
 func result_label() -> String:
 	return "spikes"
@@ -202,7 +204,7 @@ func move_selection(point: Vector3) -> void:
 			server_start = Vector3(clampf(point.x,-4.4,4.4),server_start.y,clampf(point.z,13.05,15.0))
 			refresh_setup()
 		"spike":
-			spike_target = Vector3(clampf(point.x,-4.45,4.45),Flight.FLOOR,clampf(point.z,4.5,12.95))
+			spike_target = Vector3(clampf(point.x,-CourtDimensions.HALF_WIDTH+.05,CourtDimensions.HALF_WIDTH-.05),Flight.FLOOR,clampf(point.z,4.5,12.95))
 			refresh_setup()
 		_: super.move_selection(point)
 

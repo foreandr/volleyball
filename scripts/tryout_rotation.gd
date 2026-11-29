@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const Contact = preload("res://scripts/gym_physics.gd")
 const CART_WALL := 512
 const CART := Vector3(-3.05,0,-1.7)
@@ -85,7 +87,7 @@ func configure(host: Control) -> void:
 		for x in [-.54,.54]:
 			for z in [-.34,.34]:
 				var caster := preload("res://scripts/cart_caster.gd").new()
-				var floor_y := .04 if absf(cart.position.x+x)<4.5 else -.02
+				var floor_y := .04 if absf(cart.position.x+x)<CourtDimensions.HALF_WIDTH else -.02
 				caster.position=Vector3(x,floor_y+caster.RADIUS,z)
 				cart.add_child(caster)
 		var hull := BoxShape3D.new()

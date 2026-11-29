@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 # Role order is the starting lineup in zones 1 through 6.
 const ROLES := ["Setter","P1","M1","Opposite","P2","M2"]
 const SHORT := ["S","OH1","M1","RS","OH2","M2"]
@@ -74,7 +76,7 @@ static func layout(options:ConfigFile,setter_zone:int,defense:bool) -> PackedVec
 	return marks if defense else legal_receive(marks,setter_zone)
 
 static func on_court(mark:Vector2) -> Vector3:
-	return Vector3((.5-mark.x)*9.,.04,4.-9.*mark.y)
+	return Vector3((.5-mark.x)*CourtDimensions.WIDTH,.04,CourtDimensions.NET_Z-CourtDimensions.HALF_LENGTH*mark.y)
 
 # Each edge orders two rotational slots along x (sideline) or y (net depth).
 static func receive_edges(rotation:int) -> Array[Vector3i]:
@@ -120,4 +122,4 @@ static func receive_bounds(marks:PackedVector2Array,role:int,edges:Array[Vector3
 	return Rect2(low,high-low)
 
 static func from_court(point:Vector3) -> Vector2:
-	return Vector2(.5-point.x/9.,(4.-point.z)/9.)
+	return Vector2(.5-point.x/CourtDimensions.WIDTH,(CourtDimensions.NET_Z-point.z)/CourtDimensions.HALF_LENGTH)

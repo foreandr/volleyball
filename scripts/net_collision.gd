@@ -1,10 +1,11 @@
 extends RefCounted
 const Flight = preload("res://scripts/pass_flight.gd")
 const RADIUS := 0.105
-const NET_Z := 4.0
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+const NET_Z := CourtDimensions.NET_Z
 const NET_TOP := 2.505
 const NET_BOTTOM := 1.45
-const NET_HALF_WIDTH := 4.8
+const NET_HALF_WIDTH := CourtDimensions.HALF_WIDTH + .30
 
 # Clearance for a posed limb capsule below the tape, including the point
 # where a sloping forearm rises clear even if its fingertips are already over.

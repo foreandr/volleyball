@@ -1,5 +1,7 @@
 extends "res://scripts/blocking_camp.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const REQUIRED_TOUCHES := 5
 var touches := 0
 var pending_player_touch := false
@@ -81,7 +83,7 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	super.attack_surface_contact(point,floor_hit)
 	if already_decided or not attack_decided or not pending_player_touch: return
 	pending_player_touch=false
-	if not floor_hit or absf(point.x)>4.5 or absf(point.z-BallNet.NET_Z)>9.: return
+	if not floor_hit or not CourtDimensions.contains(point): return
 	if touches>=REQUIRED_TOUCHES: return
 	touches+=1
 	title.text=camp_title()

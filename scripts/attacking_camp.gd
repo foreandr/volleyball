@@ -279,7 +279,7 @@ func middle_commits() -> bool:
 
 func attack_surface_contact(point: Vector3, floor_hit: bool) -> void:
 	if attack_decided or phase!="spike" or not launched_attack or has_meta("sampling_attack") or has_meta("live_sampler"): return
-	var outside := absf(point.x)>4.5 or absf(point.z-BallNet.NET_Z)>9.
+	var outside := not CourtDimensions.contains(point)
 	if not floor_hit and not outside: return
 	attack_decided=true
 	last_block_result.show()
@@ -1103,7 +1103,7 @@ func predicted_net_hit(origin: Vector3, landing: Vector3) -> Dictionary:
 func predicted_shot_color(origin: Vector3, landing: Vector3) -> Color:
 	var hit := predicted_net_hit(origin,landing)
 	if not hit.is_empty(): return Color("ffdc58") if hit.rollover else Color("f25454")
-	if absf(landing.x)>4.5 or landing.z>BallNet.NET_Z+9.: return Color("ff953d")
+	if absf(landing.x)>CourtDimensions.HALF_WIDTH or landing.z>BallNet.NET_Z+9.: return Color("ff953d")
 	return Color("61ed88")
 
 func strike_landing(origin:Vector3) -> Vector3:

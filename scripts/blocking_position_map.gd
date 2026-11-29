@@ -19,8 +19,8 @@ func court_point(point: Vector3) -> Vector2:
 
 func _draw() -> void:
 	if not is_instance_valid(drill): return
-	var corner := court_point(Vector3(4.5,0.0,13.0))
-	var bounds := Rect2(corner,Vector2(9.0,18.0)*court_scale())
+	var corner := court_point(Vector3(CourtDimensions.HALF_WIDTH,0.0,13.0))
+	var bounds := Rect2(corner,Vector2(CourtDimensions.WIDTH,2.*CourtDimensions.HALF_LENGTH)*court_scale())
 	draw_rect(bounds,Color("243b49"))
 	draw_rect(bounds,COURT_COLOR,false,1.0)
 	for depth in [1.0,4.0,7.0]:

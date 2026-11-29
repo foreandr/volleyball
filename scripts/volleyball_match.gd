@@ -1,5 +1,7 @@
 extends Node3D
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const PromptControls = preload("res://scripts/xbox_controls.gd")
 
 const ReceiveAnimations = preload("res://scripts/volleyball_animations.gd")
@@ -336,9 +338,13 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	add_child(ball)
 	add_child(court_boundary)
 	preload("res://scripts/ball_landing_marker.gd").attach(ball,func(): return path_point(flight_end()) if phase==Phase.LIVE and not replay.active else Vector3.INF)
-	for avatar in players:
+	for i in players.size():
+		var avatar := players[i]
 		avatar.limit_live_turns(replay)
 		avatar.watch_ball(ball)
+		if six_on_six():
+			avatar.fabric_interval=1./30.
+			avatar.fabric_until_update=avatar.fabric_interval*float(i)/players.size()
 	aim_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.31
@@ -473,10 +479,10 @@ func attack_lane_for(index:int) -> Vector3:
 	var rotation:=setter_zones[team(index)]
 	var front:=Formation.zone(role,rotation) in [2,3,4]
 	match Formation.attack_route(role,rotation):
-		"left": return ZONE_FOUR
+		"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,ZONE_FOUR.y,ZONE_FOUR.z)
 		"right":
-			if front: return Vector3(-3.75,.065,3.20)
-			if role==3: return Vector3(-3.65,.065,Net.NET_Z-2.12)
+			if front: return Vector3(-CourtDimensions.HALF_WIDTH+.75,.065,3.20)
+			if role==3: return Vector3(-CourtDimensions.HALF_WIDTH+.85,.065,Net.NET_Z-2.12)
 		"pipe": return Vector3(pipe_gap[team(index)],.065,1.46)
 		"middle": return Vector3(1.30 if middle_31[team(index)] else 0.,.065,3.30)
 	return Vector3.INF
@@ -1177,7 +1183,7 @@ func award(side: int, reason: String) -> void:
 	if reason in ["Out","Outside the antenna"] and flight_kind=="spike" and last_player>=0 and not last_was_block:
 		var flight_point_ := bounce_origin if bounce_end>0. else ball.global_position
 		var x := frames[team(last_player)].to_local(flight_point_).x
-		if absf(x)>4.53: wide_attack_miss[last_player]=signf(x)
+		if absf(x)>CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN: wide_attack_miss[last_player]=signf(x)
 	if reason in ["Out","Outside the antenna"] and last_was_block:
 		remember_pin_tool(last_player,previous_attacker,origin)
 		reason = "Block out"
@@ -1466,7 +1472,7 @@ func choose_shot(index: int, contact := Vector3.INF, block_at := Vector3.INF, pr
 		for depth in [5.2,6.55,7.35,9.8,12.1]:
 			var target := Vector3(x,Flight.FLOOR,depth)
 			var crossing := lane_at_depth(contact,target,Net.NET_Z)
-			if absf(crossing) > Net.NET_HALF_WIDTH-Net.RADIUS-0.12: continue
+			if absf(crossing) > CourtDimensions.HALF_WIDTH-Net.RADIUS-.12: continue
 			var defender_gap := (target-backcourt).slide(Vector3.UP).length()
 			if count_for(defending) >= 3:
 				for index_ in slots_for(defending):
@@ -1513,7 +1519,7 @@ func cpu_spike_has_lane(contact: Vector3) -> bool:
 		for depth in [5.2,7.35,9.8,12.1]:
 			var target := Vector3(x,Flight.FLOOR,depth)
 			var fraction: float = (Net.NET_Z-contact.z)/(depth-contact.z)
-			if absf(lerpf(contact.x,x,fraction)) > Net.NET_HALF_WIDTH-Net.RADIUS-0.12: continue
+			if absf(lerpf(contact.x,x,fraction)) > CourtDimensions.HALF_WIDTH-Net.RADIUS-.12: continue
 			var speed := maxf(7.0,22.0*spike_strength)*0.64
 			var time := (target-contact).slide(Vector3.UP).length()/speed
 			var height := lerpf(contact.y,Flight.FLOOR,fraction)+0.5*Flight.spike_gravity(9.0)*time*time*fraction*(1.0-fraction)
@@ -1526,13 +1532,13 @@ func cpu_free_ball_motion(contact: Vector3, planned: Vector3) -> Vector3:
 		var cross := (Net.NET_Z-contact.z)/planned.z
 		var at_net := contact+planned*cross+Vector3.DOWN*0.5*Flight.GRAVITY*cross*cross
 		var finish := contact+planned*landing
-		if cross > 0.0 and cross < landing and absf(at_net.x) < Net.NET_HALF_WIDTH-Net.RADIUS-0.12 and at_net.y > Net.NET_TOP+Net.RADIUS and absf(finish.x) <= 4.35 and finish.z <= 12.8:
+		if cross > 0.0 and cross < landing and absf(at_net.x) < CourtDimensions.HALF_WIDTH-Net.RADIUS-.12 and at_net.y > Net.NET_TOP+Net.RADIUS and absf(finish.x) <= CourtDimensions.HALF_WIDTH-.15 and finish.z <= 12.8:
 			return planned
 	if contact.z >= Net.NET_Z: return planned
 	for depth in [9.8,7.0,5.05]:
 		var fraction: float = (Net.NET_Z-contact.z)/(depth-contact.z)
 		var x := clampf(-contact.x*0.64,-4.0,4.0)
-		if absf(lerpf(contact.x,x,fraction)) > Net.NET_HALF_WIDTH-Net.RADIUS-0.12: continue
+		if absf(lerpf(contact.x,x,fraction)) > CourtDimensions.HALF_WIDTH-Net.RADIUS-.12: continue
 		var clearance := Net.NET_TOP+Net.RADIUS+0.22-lerpf(contact.y,Flight.FLOOR,fraction)
 		var time := maxf(1.10,sqrt(maxf(0.0,2.0*clearance/(Flight.GRAVITY*fraction*(1.0-fraction)))))
 		return (Vector3(x,Flight.FLOOR,depth)-contact)/time+Vector3.UP*0.5*Flight.GRAVITY*time
@@ -1678,7 +1684,7 @@ func observe_opponent_shot(side: int, point: Vector3, motion: Vector3, spin_rate
 	for i in slots_for(side): players[i].block_read(players[attacker_index]).record_velocity(frame.global_basis.inverse()*motion)
 	var time := Flight.landing_time(point,motion,Flight.spike_gravity(spin_rate))
 	var landing := frame.to_local(point+motion*time)
-	if absf(landing.x) > 4.53 or landing.z < -5.03 or landing.z > Net.NET_Z: return
+	if absf(landing.x) > CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN or landing.z < -5.03 or landing.z > Net.NET_Z: return
 	var contact := frame.to_local(point)
 	var zone := shot_read_zone(contact.x)
 	var reads := opponent_shot_reads[side]
@@ -1873,7 +1879,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	var role:=lineup_role(hitter)
 	if role in [2,5]: return 0 if randf()<.90 else 1
 	if role in [1,4] and Formation.zone(role,setter_zones[team(hitter)]) in [1,5,6]: return 1
-	if point.z<0. or absf(point.x)>4.4: return 3
+	if point.z<0. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10: return 3
 	return randi_range(1,2)
 
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
@@ -2034,7 +2040,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var outlet_delay:=.10 if active_identities.get(index,-1)==6 else 0.
 			var approach_time:=.77 if pin.x>0. else .64
 			var minimum_flight:=clampf(approach_time+outlet_delay+runway/6.8,(1.02 if pin.x>0. else .91)+outlet_delay,1.68)
-			if pin.x>2.5 and players[hitter].position.x>4.45:
+			if pin.x>2.5 and players[hitter].position.x>CourtDimensions.HALF_WIDTH-.05:
 				var long_outlet:=smoothstep(4.1,5.2,pin.x-point.x)
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
 				minimum_flight=maxf(minimum_flight,zone_four_flight_time(pin.x-point.x))
@@ -2057,7 +2063,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		pin=players[index].reachable_set(point,pin,airborne,carry,duration)
 		var controlled_outlet := diving_set and not is_human(hitter) and absf(pin.x)>2.5
 		if controlled_outlet:
-			pin.x=clampf(pin.x,-3.95,3.95)
+			pin.x=clampf(pin.x,-CourtDimensions.HALF_WIDTH+.55,CourtDimensions.HALF_WIDTH-.55)
 			pin.z=minf(pin.z,Net.NET_Z-.85)
 		if pin_depth_trial.get("hitter",-1)==hitter:
 			pin_depth_trial.offset=pin.z-float(pin_depth_trial.base)
@@ -2219,7 +2225,7 @@ func dump_can_land_in_court(point: Vector3, motion: Vector3) -> bool:
 	if cross <= 0.0 or cross >= landing: return false
 	var at_net := point+motion*cross+Vector3.DOWN*0.5*Flight.GRAVITY*cross*cross
 	var floor_point := point+motion*landing
-	return absf(at_net.x) <= Net.NET_HALF_WIDTH and at_net.y >= Net.NET_TOP+0.02 and absf(floor_point.x) <= 4.53 and floor_point.z <= 13.03
+	return absf(at_net.x) <= CourtDimensions.HALF_WIDTH and at_net.y >= Net.NET_TOP+0.02 and CourtDimensions.contains(floor_point,CourtDimensions.LINE_MARGIN)
 
 func owns_action(index: int, allow_serve_move := false) -> bool:
 	if manual and is_human(index) and not manual.reception.motion.is_empty(): return true
@@ -3679,7 +3685,7 @@ func route_around_passer(index:int, target:Vector3) -> Vector3:
 	var advance:=clampf((here-passer).dot(exit_direction)+.35,0.,passer.distance_to(destination))
 	var center:=passer+exit_direction*advance
 	var bypass:=center+lateral*1.05
-	if absf(bypass.x)>4.5 or bypass.z>CPU_COURT_FRONT_LIMIT: bypass=center-lateral*1.05
+	if absf(bypass.x)>CourtDimensions.HALF_WIDTH or bypass.z>CPU_COURT_FRONT_LIMIT: bypass=center-lateral*1.05
 	return Vector3(bypass.x,target.y,bypass.z)
 
 func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
@@ -3719,12 +3725,12 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	if absf(lane.x)>2.5 and front:
 		if fast_pin:
 			stage.z=lane.z-2.28
-			stage.x=signf(lane.x)*maxf(4.75,absf(lane.x)+.90)
+			stage.x=signf(lane.x)*maxf(CourtDimensions.HALF_WIDTH+.25,absf(lane.x)+.90)
 		elif transition_possession[team(index)]:
-			stage.x=signf(lane.x)*4.85
+			stage.x=signf(lane.x)*(CourtDimensions.HALF_WIDTH+.35)
 			stage.z=lane.z-(1.65 if diagonal_pin_entry(index,lane) else 1.95)
 		else:
-			stage.x=signf(lane.x)*5.22
+			stage.x=signf(lane.x)*(CourtDimensions.HALF_WIDTH+.72)
 			stage.z=minf(stage.z,lane.z-2.85)
 	if diagonal_pin_entry(index,lane):
 		stage.x=lane.x+signf(lane.x)*(lane.z-stage.z)
@@ -4097,8 +4103,8 @@ func pin_tool_adjustment(blocker: int, hitter: int, outward: float) -> float:
 static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
 	var outward:=signf(attack_x)
 	# Track the line outside the hitter's lane even from a narrow saved base.
-	var line_x:=clampf(absf(attack_x)+.42,3.42,4.16)
-	home.x=outward*maxf(clampf(outward*home.x,0.,4.16),line_x)
+	var line_x:=clampf(absf(attack_x)+.42,CourtDimensions.HALF_WIDTH-1.08,CourtDimensions.HALF_WIDTH-.34)
+	home.x=outward*maxf(clampf(outward*home.x,0.,CourtDimensions.HALF_WIDTH-.34),line_x)
 	home.z=maxf(-4.94,home.z-2.95)
 	return home
 
@@ -4117,7 +4123,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	defender_assignment[side]=pin
 	var tools := pin_tool_adjustment(pin,expected_hitter,outward)
 	var seal_strength := minf(1.,.44+.14*tools) if tools>0. else 0.
-	var pin_x:=clampf(attack_x+outward*.38*seal_strength,-4.15,4.15)
+	var pin_x:=clampf(attack_x+outward*.38*seal_strength,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 	var frame:=frames[side]
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
@@ -4131,7 +4137,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			target=Vector3(pin_x,.04,3.42)
 			if i==middle:
 				var inside:=minf(outward*pin_x,outward*players[pin].position.x)-.68
-				target.x=clampf(outward*inside,-4.15,4.15)
+				target.x=clampf(outward*inside,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 			move_cpu(i,frame.to_global(target),delta,7.6,sight,false,false,9.,false,0.,4.7)
 			# Keep closing early. At the last plant a square block can still cover part of the lane.
 			var block_width:=.68 if eta<=.24 else .38
@@ -4334,7 +4340,7 @@ func position_defense(delta: float) -> void:
 		var line_goal := Vector3(attack.x,0.0,depth)
 		var cross_goal := Vector3(clampf(-attack.x*0.80,-3.7,3.7),0.0,depth)
 		var sideline := signf(attack.x) if absf(attack.x) > 0.20 else (1.0 if players[near].position.x >= 0.0 else -1.0)
-		var line_x := clampf(lane_at_depth(attack,line_goal,3.42)+sideline*0.25,-4.15,4.15)
+		var line_x := clampf(lane_at_depth(attack,line_goal,3.42)+sideline*0.25,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 		var cross_x := lerpf(lane_at_depth(attack,cross_goal,3.42),attack.x,0.44)
 		if block_lane_flight[defense_side] != flight_number:
 			var line_cost := absf(players[near].position.x-line_x)+0.35*absf(players[deep].position.x-cross_goal.x)
@@ -4413,11 +4419,11 @@ func position_defense(delta: float) -> void:
 		if near==shadow_middle: x=shadow_x
 		if near==release_pin and not cpu_second_spike: x=wide_base
 		if middle_set: x=frame.to_local(threat).x
-		var target := frame.to_global(Vector3(clampf(x,-4.15,4.15),0.04,3.42))
+		var target := frame.to_global(Vector3(clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35),0.04,3.42))
 		move_cpu(near,target,delta,8.6 if tracking_set else 7.6,Vector3.INF,true)
 		var attack_ready := remaining >= -0.04 and remaining <= (.57 if commit and absf(frame.to_local(threat).x)<1.8 else .41)
 		var dump_ready := (shadow_middle<0 or cpu_second_spike) and near!=shadow_middle and second_ball_eta >= -0.06 and second_ball_eta <= 0.30
-		var lane_gap:=absf(players[near].position.x-clampf(x,-4.15,4.15))
+		var lane_gap:=absf(players[near].position.x-clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35))
 		var late_quick:=middle_set and remaining<=.30
 		if (lane_gap<.62 or late_quick) and (attack_ready or dump_ready):
 			var timing := remaining if attack_ready else second_ball_eta+0.035
@@ -4444,7 +4450,7 @@ func position_defense(delta: float) -> void:
 				flank=signf(formation_home(i,true).x-formation_home(middle,true).x)
 				if is_zero_approx(flank): flank=signf(players[i].position.x-quick_lane)
 				shoulder_x=flank*(maxf(flank*quick_lane,flank*players[middle].position.x)+.68)
-				if not is_zero_approx(flank): home.x=clampf(flank*maxf(flank*home.x,flank*shoulder_x),-4.15,4.15)
+				if not is_zero_approx(flank): home.x=clampf(flank*maxf(flank*home.x,flank*shoulder_x),-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 			var close_quick:=flank!=0. and tracking_set and flank*(quick_lane-formation_home(middle,true).x)>.50
 			if close_quick:
 				home.x=shoulder_x
@@ -4599,7 +4605,7 @@ func check_floor(previous: float) -> void:
 		if (before.z-Net.NET_Z)*(after.z-Net.NET_Z) < 0.0:
 			crossed_net = true
 			var crossing := before.lerp(after,inverse_lerp(before.z,after.z,Net.NET_Z))
-			if absf(crossing.x) > Net.NET_HALF_WIDTH:
+			if absf(crossing.x) > CourtDimensions.HALF_WIDTH:
 				award(1-team(last_player),"Outside the antenna")
 				return
 			if crossing.y < Net.NET_TOP:
@@ -4611,7 +4617,7 @@ func check_floor(previous: float) -> void:
 	if elapsed < flight_end(): return
 	begin_ball_bounce()
 	var point := bounce_origin
-	var in_bounds := absf(point.x) <= 4.53 and point.z >= -5.03 and point.z <= 13.03
+	var in_bounds := CourtDimensions.contains(point,CourtDimensions.LINE_MARGIN)
 	court_boundary.flash(point,in_bounds)
 	if in_bounds:
 		var court_side := 0 if point.z < Net.NET_Z else 1
@@ -4623,10 +4629,10 @@ func check_floor(previous: float) -> void:
 		award(1-court_side,reason)
 	else:
 		var opponent_half := (point.z>Net.NET_Z)==(team(last_player)==0)
-		var wide := absf(point.x)>4.53 and point.z>=-5.03 and point.z<=13.03
+		var wide := absf(point.x)>CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN and absf(point.z-Net.NET_Z)<=CourtDimensions.HALF_LENGTH+CourtDimensions.LINE_MARGIN
 		if soft_middle_flight and not last_was_block and flight_kind=="spike" and attack_alert_flight!=flight_number and wide and opponent_half:
 			attack_alert_flight=flight_number
-			report_incident("soft_middle_wide","Soft middle attack wide",last_player,point,"soft_middle_wide_alert",{"wide_by_m":absf(point.x)-4.5})
+			report_incident("soft_middle_wide","Soft middle attack wide",last_player,point,"soft_middle_wide_alert",{"wide_by_m":absf(point.x)-CourtDimensions.HALF_WIDTH})
 		award(1-team(last_player),"Out")
 
 func spike_hand_points() -> Array[Vector3]:

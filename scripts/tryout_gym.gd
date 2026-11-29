@@ -30,6 +30,7 @@ func build_enclosure() -> void:
 	pass
 
 func _ready() -> void:
+	floorboard_count=1 # The maple shader draws the boards continuously across one deck.
 	super()
 	# One continuous collider matches the visible maple instead of leaving a
 	# six-centimetre gap above the lower runoff collider.
@@ -37,13 +38,14 @@ func _ready() -> void:
 	add_child(deck)
 	deck.position = Vector3(0,0.01,4)
 	var deck_shape := BoxShape3D.new()
-	deck_shape.size = Vector3(9,0.06,18)
+	deck_shape.size = Vector3(CourtDimensions.WIDTH,0.06,2.*CourtDimensions.HALF_LENGTH)
 	Contacts.solid(deck,deck_shape,Contacts.GYM)
 	var maple := ShaderMaterial.new()
 	maple.shader = preload("res://assets/gym/maple.gdshader")
+	maple.set_shader_parameter("court_half_size",Vector2(CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_LENGTH))
 	maple.set_shader_parameter("crest",preload("res://assets/gym/falcon.svg"))
 	get_node("Runoff").material_override = maple
-	for i in 30: get_node("Floorboard%d" % i).material_override = maple
+	get_node("Floorboard0").material_override = maple
 	var block := ShaderMaterial.new()
 	block.shader = preload("res://assets/gym/masonry.gdshader")
 	var paint := material("a12b40")
@@ -200,7 +202,7 @@ func build_gallery(steel: Material,paint: Material) -> void:
 		rim.position = Vector3(x,3.05,18.6)
 		add_child(rim)
 
-static func light_gym(world: Node3D, skip_volumetric_fog := false) -> void:
+static func light_gym(world: Node3D, match_lighting := false) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("34434c")
@@ -214,15 +216,15 @@ static func light_gym(world: Node3D, skip_volumetric_fog := false) -> void:
 		env.ssao_enabled = true
 		env.ssao_radius = 0.85
 		env.ssao_intensity = 1.5
-		env.ssil_enabled = true
+		env.ssil_enabled = not match_lighting
 		env.ssil_radius = 2.2
 		env.ssil_intensity = 0.7
-		env.ssr_enabled = true
+		env.ssr_enabled = not match_lighting
 		env.ssr_max_steps = 48
 		env.glow_enabled = true
 		env.glow_intensity = 0.38
 		env.glow_strength = 0.7
-		env.volumetric_fog_enabled = not skip_volumetric_fog
+		env.volumetric_fog_enabled = not match_lighting
 		env.volumetric_fog_density = 0.0025
 		env.volumetric_fog_length = 32
 		env.volumetric_fog_anisotropy = 0.55

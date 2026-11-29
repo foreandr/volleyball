@@ -1,5 +1,7 @@
 extends Control
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const ReplayControls=preload("res://scripts/replay_controls.gd")
 var live_camera:=Transform3D.IDENTITY
 var live_fov:=55.
@@ -70,17 +72,18 @@ func _ready() -> void:
 	refresh_prompts()
 
 func build_officials(court:Node3D) -> void:
+	var stand_x := CourtDimensions.HALF_WIDTH+1.16
 	var stand:=StandardMaterial3D.new()
 	stand.albedo_color=Color("395565")
-	court.box("Referee platform",Vector3(1.1,.14,1.05),Vector3(5.66,1.28,4),stand)
-	for x in [5.24,6.08]:
+	court.box("Referee platform",Vector3(1.1,.14,1.05),Vector3(stand_x,1.28,4),stand)
+	for x in [stand_x-.42,stand_x+.42]:
 		for z in [3.62,4.38]:
 			court.box("Platform leg",Vector3(.06,1.26,.06),Vector3(x,.64,z),stand)
-	ref=official(Vector3(5.66,1.36,4),-PI/2)
+	ref=official(Vector3(stand_x,1.36,4),-PI/2)
 	whistle.fit_whistle(ref.skeleton)
 	whistle.sound.volume_db=0.
-	official(Vector3(-5.7,.045,4),PI/2)
-	for pos in [Vector3(-4.95,.045,-5.6),Vector3(4.95,.045,13.6)]:
+	official(Vector3(-CourtDimensions.HALF_WIDTH-1.20,.045,4),PI/2)
+	for pos in [Vector3(-CourtDimensions.HALF_WIDTH-.45,.045,-5.6),Vector3(CourtDimensions.HALF_WIDTH+.45,.045,13.6)]:
 		var judge=official(pos,atan2(-pos.x,4-pos.z))
 		var grip:=BoneAttachment3D.new()
 		judge.skeleton.add_child(grip)

@@ -1,8 +1,10 @@
 extends Control
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const ROLES := ["Coach","Setter","Set","Hitter"]
 const COLORS := [Color("ffd477"),Color("6bded3"),Color("efa6ed"),Color("91d9ff")]
-const SIDELINE := 4.5
+const SIDELINE := CourtDimensions.HALF_WIDTH
 const NET := 4.0
 const BASELINE := NET-9.0
 const SIDE_LIMIT := SIDELINE+1.0
@@ -37,7 +39,7 @@ func _draw() -> void:
 	draw_rect(bounds,Color("23504e"))
 	draw_rect(bounds,Color.WHITE,false)
 	draw_line(left,Vector2(right.x,left.y),Color.WHITE,3.)
-	draw_line(screen_point(Vector2(4.5,1.)),screen_point(Vector2(-4.5,1.)),Color.WHITE)
+	draw_line(screen_point(Vector2(SIDELINE,1.)),screen_point(Vector2(-SIDELINE,1.)),Color.WHITE)
 	for i in ROLES.size():
 		var x := i*size.x/ROLES.size()+8.
 		draw_circle(marker(i),8.,COLORS[i])

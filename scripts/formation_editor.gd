@@ -1,5 +1,7 @@
 extends Control
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const Formation=preload("res://scripts/six_rotations.gd")
 const Xbox=preload("res://scripts/xbox_controls.gd")
 var setter_zone:=1
@@ -75,8 +77,10 @@ func libero_mark(role:int) -> bool:
 	return Formation.back_row_libero(role,setter_zone)
 
 func court() -> Rect2:
-	var edge:=maxf(1.,minf(board.size.x-44.,board.size.y-44.))
-	return Rect2((board.size-Vector2.ONE*edge)*.5,Vector2.ONE*edge)
+	var aspect := CourtDimensions.WIDTH/CourtDimensions.HALF_LENGTH
+	var depth := maxf(1.,minf((board.size.x-44.)/aspect,board.size.y-44.))
+	var dimensions := Vector2(depth*aspect,depth)
+	return Rect2((board.size-dimensions)*.5,dimensions)
 
 func draw_board() -> void:
 	if marks.size()!=6: return

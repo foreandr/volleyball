@@ -45,6 +45,13 @@ func _ready() -> void:
 	model_rest_scale=model.scale
 	skeleton = model.find_child("Skeleton3D",true,false)
 	apply_measurements()
+	for side in ["l","r"]:
+		visual_arm_bones.append(Vector2i(skeleton.find_bone("upperarm_"+side),skeleton.find_bone("lowerarm_"+side)))
+		var leg := Vector4i(skeleton.find_bone("thigh_"+side),skeleton.find_bone("calf_"+side),skeleton.find_bone("foot_"+side),skeleton.find_bone("ball_"+side))
+		visual_leg_bones.append(leg)
+		if leg.w>=0:
+			var ankle := skeleton.get_bone_global_rest(leg.z).origin
+			neutral_calf_angle[visual_leg_bones.size()-1]=(skeleton.get_bone_global_rest(leg.y).origin-ankle).angle_to(skeleton.get_bone_global_rest(leg.w).origin-ankle)
 	skeleton.add_child(preload("res://scripts/player_arm_clearance.gd").new())
 	for mesh: MeshInstance3D in skeleton.find_children("*","MeshInstance3D",true,false):
 		for surface in mesh.mesh.get_surface_count():
@@ -413,6 +420,10 @@ var dampness := 0.0
 @export var fabric_airflow := Vector3(.48,0,.15)
 var fabric_interval := 0.
 var fabric_elapsed := 0.
+var fabric_until_update := 0.
+var visual_arm_bones: Array[Vector2i] = []
+var visual_leg_bones: Array[Vector4i] = []
+var neutral_calf_angle := Vector2.ZERO
 var fabric_time := 0.
 var cloth_offset := Vector3.ZERO
 var cloth_velocity := Vector3.ZERO
@@ -436,11 +447,15 @@ func _process(dt: float) -> void:
 		else:
 			if absf(angle_difference(last_live_yaw,rotation.y))>.00001:
 				turn_goal=rotation.y
-			rotation.y=rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*minf(dt,1./30.))
+			var limited_yaw := rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*minf(dt,1./30.))
+			if absf(angle_difference(rotation.y,limited_yaw))>.00001: rotation.y=limited_yaw
 			last_live_yaw=rotation.y
 	if jersey_materials.is_empty() or dt<=0.: return
 	fabric_elapsed+=dt
-	if fabric_elapsed<fabric_interval: return
+	if fabric_interval>0.:
+		fabric_until_update-=dt
+		if fabric_until_update>0.: return
+		fabric_until_update=maxf(0.,fabric_until_update+fabric_interval)
 	dt=fabric_elapsed
 	fabric_elapsed=0.
 	fabric_time+=dt
@@ -450,9 +465,9 @@ func _process(dt: float) -> void:
 	if shirt_fabric:
 		var tension := Vector2.ZERO
 		for i in 2:
-			var side: String=["l","r"][i]
-			var shoulder := skeleton.get_bone_global_pose(skeleton.find_bone("upperarm_"+side)).origin
-			var elbow := skeleton.get_bone_global_pose(skeleton.find_bone("lowerarm_"+side)).origin
+			var arm := visual_arm_bones[i]
+			var shoulder := skeleton.get_bone_global_pose(arm.x).origin
+			var elbow := skeleton.get_bone_global_pose(arm.y).origin
 			tension[i]=smoothstep(-.82,.20,(elbow-shoulder).normalized().y)
 		shirt_fabric.set_shader_parameter("arm_lift",tension)
 	if leg_skin:
@@ -460,20 +475,15 @@ func _process(dt: float) -> void:
 		var calf_load := Vector2.ZERO
 		var stride := Vector2.ZERO
 		for i in 2:
-			var side: String=["l","r"][i]
-			var hip := skeleton.get_bone_global_pose(skeleton.find_bone("thigh_"+side)).origin
-			var knee := skeleton.get_bone_global_pose(skeleton.find_bone("calf_"+side)).origin
-			var ankle := skeleton.get_bone_global_pose(skeleton.find_bone("foot_"+side)).origin
+			var leg := visual_leg_bones[i]
+			var hip := skeleton.get_bone_global_pose(leg.x).origin
+			var knee := skeleton.get_bone_global_pose(leg.y).origin
+			var ankle := skeleton.get_bone_global_pose(leg.z).origin
 			stride[i]=smoothstep(.08,.85,absf((knee-hip).normalized().z))
 			flex[i]=smoothstep(.12,1.65,(knee-hip).angle_to(ankle-knee))
-			var toe_id := skeleton.find_bone("ball_"+side)
-			if toe_id>=0:
-				var toe := skeleton.get_bone_global_pose(toe_id).origin
-				var rest_shin := skeleton.get_bone_global_rest(skeleton.find_bone("calf_"+side)).origin
-				var rest_ankle := skeleton.get_bone_global_rest(skeleton.find_bone("foot_"+side)).origin
-				var rest_toe := skeleton.get_bone_global_rest(toe_id).origin
-				var neutral := (rest_shin-rest_ankle).angle_to(rest_toe-rest_ankle)
-				calf_load[i]=smoothstep(.025,.53,(knee-ankle).angle_to(toe-ankle)-neutral)
+			if leg.w>=0:
+				var toe := skeleton.get_bone_global_pose(leg.w).origin
+				calf_load[i]=smoothstep(.025,.53,(knee-ankle).angle_to(toe-ankle)-neutral_calf_angle[i])
 		if shorts_fabric: shorts_fabric.set_shader_parameter("stride",stride)
 		leg_skin.set_shader_parameter("calf_load",calf_load)
 		leg_skin.set_shader_parameter("knee_flex",flex)

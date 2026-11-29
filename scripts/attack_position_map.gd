@@ -1,5 +1,7 @@
 extends Control
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const START_COLOR := Color("62d9f0")
 const BALL_COLOR := Color("ffd477")
 const SHOT_COLOR := Color("ec9eff")
@@ -22,7 +24,7 @@ func _draw() -> void:
 	if not is_instance_valid(drill): return
 	var scale_ := court_scale()
 	var center := Vector2(size.x*0.5,COURT_CENTER_Y)
-	var bounds := Rect2(center-Vector2(4.5,9.0)*scale_,Vector2(9.0,18.0)*scale_)
+	var bounds := Rect2(center-Vector2(CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_LENGTH)*scale_,Vector2(CourtDimensions.WIDTH,2.*CourtDimensions.HALF_LENGTH)*scale_)
 	draw_rect(bounds,Color("243b49"))
 	draw_rect(bounds,COURT_COLOR,false,1.0)
 	for z in [1.0,4.0,7.0]:

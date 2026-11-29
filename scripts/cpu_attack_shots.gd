@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 
@@ -12,7 +14,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var best_score := -INF
 	var open_single_block_cross := false
 	var committed := not committed_motion.is_zero_approx()
-	var edge_limit := 3.85 if committed else 4.08
+	var edge_limit := CourtDimensions.HALF_WIDTH-(.65 if committed else .42)
 	var line_limit := 3.65 if committed else 4.08
 	var line := clampf(contact.x,-line_limit,line_limit)
 	var lanes := [line,-edge_limit,-2.35,0.0,2.35,edge_limit]
@@ -166,7 +168,7 @@ static func lift_over_tape(contact:Vector3,motion:Vector3,gravity:float) -> Vect
 		if not clears_tape(contact,lifted,gravity): continue
 		var time:=(lifted.y+sqrt(lifted.y*lifted.y+2.*gravity*(contact.y-Flight.FLOOR)))/gravity
 		var land:=contact+lifted*time
-		if absf(land.x)<=4.5 and land.z<=Net.NET_Z+9.: return lifted
+		if absf(land.x)<=CourtDimensions.HALF_WIDTH and land.z<=Net.NET_Z+9.: return lifted
 		break
 	return motion
 
@@ -174,7 +176,7 @@ static func settle_middle_glance(contact:Vector3,motion:Vector3,gravity:float) -
 	var time:=Flight.landing_time(contact,motion,gravity)
 	if time<=0. or motion.z<=0.: return motion
 	var landing:=contact+motion*time
-	if absf(landing.x)<=4.53 or landing.z<=Net.NET_Z or landing.z>Net.NET_Z+9.: return motion
+	if absf(landing.x)<=CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN or landing.z<=Net.NET_Z or landing.z>Net.NET_Z+9.: return motion
 	var corrected:=motion
 	corrected.x=(signf(landing.x)*4.22-contact.x)/time
 	# Absorb the sideways glance within the hitter's control. Keep the
@@ -188,6 +190,6 @@ static func clears_tape(contact: Vector3, motion: Vector3, gravity: float) -> bo
 	for depth in [Net.NET_Z-0.12,Net.NET_Z,Net.NET_Z+0.12]:
 		var time: float = maxf(0.0,(depth-contact.z)/motion.z)
 		var point := path(contact,motion,gravity,time)
-		if point.y < Net.NET_TOP+Net.RADIUS+0.045 or absf(point.x) > Net.NET_HALF_WIDTH-Net.RADIUS-0.16:
+		if point.y < Net.NET_TOP+Net.RADIUS+0.045 or absf(point.x) > CourtDimensions.HALF_WIDTH-Net.RADIUS-.16:
 			return false
 	return true

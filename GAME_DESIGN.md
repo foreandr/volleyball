@@ -8,6 +8,8 @@ Planned replay feature: from a replay, mark the start and end of a great play an
 
 ## Indoor practice baseline
 
+The shared indoor court is 10 metres wide and 18 metres long. The centerline and attack lines retain their depth. Antennas, painted sidelines, floor contact, in/out calls, and formation maps use the same width. Indoor sixes prioritize 60 FPS. The gym uses its reflection probe in live sixes, and video capture can sample fewer images under load while keeping the AVI timeline at 20 FPS. Editable replay remains separate from video capture.
+
 Dig from Five shares the Serve and Receive camera: 52-degree field of view, pivot (0, 1.5, -4.4), and arm length 0.48 times the saved distance plus 2 metres, with the same orbit, elevation and gym obstruction check. Middle-button drag orbits the live digging camera for the current visit. Reopening the drill restores this opening view. The coach feeds a far-side setter for a zone-four attack against one pin blocker; the near-side defender starts in five.
 
 The studio places the receiver in a two-meter ready square in the indoor gym and previews serves across three widths, three heights and three depths around each of the three defenders. The top edge stays 2.20 meters above the grid base. Existing bottom and upper assignments carry into the bottom and top rows. In Dig from Five, holding A prepares the mapped movement for the projected contact and releasing A times the dig. Dives are separate full-body actions.

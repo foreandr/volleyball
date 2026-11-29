@@ -1,5 +1,8 @@
 extends SceneTree
 
+const Dimensions = preload("res://scripts/court_dimensions.gd")
+const Net = preload("res://scripts/net_collision.gd")
+
 # Run with Godot --headless --fixed-fps 60 --path . --script tools/check_court_feedback.gd.
 func _initialize() -> void:
 	check.call_deferred()
@@ -8,6 +11,14 @@ func check() -> void:
 	change_scene_to_file("res://scenes/career_hitting_lesson.tscn")
 	await scene_changed
 	var drill=current_scene
+	var court := drill.find_child("VolleyballCourt",true,false)
+	assert(court.get_node("Floorboard0").mesh.size.x==10.)
+	assert(court.get_node("Sideline").position.x==-5.)
+	assert(court.get_node("RightPost").position.x>Net.NET_HALF_WIDTH)
+	assert(Net.NET_HALF_WIDTH>5.)
+	assert(Dimensions.contains(Vector3(4.8,0.,12.9)))
+	assert(not Dimensions.contains(Vector3(5.1,0.,12.9),Dimensions.LINE_MARGIN))
+	print("PASS 10 m sidelines, maple deck, net posts and in/out limits")
 	var seen:Dictionary={}
 	for frame in 1800:
 		await process_frame

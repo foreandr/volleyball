@@ -1,5 +1,7 @@
 extends "res://scripts/mapped_reception.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 var cell := Vector3i(1,1,1)
 var quadrant := 0
 var hover_number := Label3D.new()
@@ -493,7 +495,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseMotion:
 			var point=Plane(Vector3.UP,.08).intersects_ray(camera.project_ray_origin(event.position),camera.project_ray_normal(event.position))
 			if point!=null:
-				pass_marker.position=Vector3(clampf(point.x,-4.5,4.5),.08,clampf(point.z,-5.,4.))
+				pass_marker.position=Vector3(clampf(point.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH),.08,clampf(point.z,-5.,4.))
 				draw_pose()
 		elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			dragging_target=false
@@ -506,7 +508,7 @@ func _input(event: InputEvent) -> void:
 		var hit=Plane(Vector3.UP,.052).intersects_ray(camera.project_ray_origin(event.position),camera.project_ray_normal(event.position))
 		if hit!=null:
 			var at: Vector3=hit+drag_offset
-			defenders[dragging].position=Vector3(clampf(at.x,-4.5,4.5),.052,clampf(at.z,-5.,3.9))
+			defenders[dragging].position=Vector3(clampf(at.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH),.052,clampf(at.z,-5.,3.9))
 			if dragging>0: other_grids[dragging-1].position=defenders[dragging].position
 			if dragging==0:
 				lattice.position=pivot.position

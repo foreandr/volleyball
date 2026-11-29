@@ -1,4 +1,6 @@
 extends Control
+
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 signal source_moved(position: Vector2)
 signal placement_started
 signal placement_finished
@@ -30,7 +32,7 @@ func _draw() -> void:
 	var area := court_rect()
 	draw_style_box(style(),Rect2(Vector2.ZERO,size))
 	draw_rect(area,Color("263e4d"))
-	var court := Rect2(point(Vector2(-4.5,13)),point(Vector2(4.5,-5))-point(Vector2(-4.5,13)))
+	var court := Rect2(point(Vector2(-CourtDimensions.HALF_WIDTH,13)),point(Vector2(CourtDimensions.HALF_WIDTH,-5))-point(Vector2(-CourtDimensions.HALF_WIDTH,13)))
 	draw_rect(court,Color("3a5967"))
 	draw_rect(court,Color("91a7b2"),false,1)
 	var net := point(Vector2(0,4)).y

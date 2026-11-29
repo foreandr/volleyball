@@ -1,5 +1,7 @@
 extends "res://scripts/create.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const PromptControls = preload("res://scripts/xbox_controls.gd")
 const BallPreview = preload("res://scripts/animation_ball_preview.gd")
 const Court = preload("res://scripts/preview_court.gd")
@@ -1583,7 +1585,7 @@ func aim_pass_at_mouse(screen_point: Vector2) -> void:
 	var point: Vector2 = setup_drag.screen_position(screen_point)
 	var floor_hit: Variant = Plane(Vector3.UP,0.055).intersects_ray(preview_camera.project_ray_origin(point),preview_camera.project_ray_normal(point))
 	if not floor_hit is Vector3: return
-	var destination := Vector2(clampf(floor_hit.x,-4.5,4.5),clampf(floor_hit.z,-5.0,13.0))
+	var destination := Vector2(clampf(floor_hit.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH),clampf(floor_hit.z,-5.0,13.0))
 	if destination.distance_squared_to(StorySession.pass_destination)<0.000225: return
 	StorySession.pass_destination = destination
 	StorySession.pass_distance = StorySession.pass_start.distance_to(destination)
@@ -1867,7 +1869,7 @@ func step_underhand_rally(delta: float) -> void:
 	underhand_serve.step(delta)
 	if is_finite(underhand_serve.contact_clock) and not underhand_serve.external_rally and underhand_serve.net_hit.is_empty():
 		var target: Vector3 = underhand_serve.launch_target
-		if absf(target.x) <= 4.5001 and target.z <= 13.0001:
+		if absf(target.x) <= CourtDimensions.HALF_WIDTH+.0001 and target.z <= 13.0001:
 			underhand_serve.external_rally = true
 			underhand_serve.ball.hide()
 			serve_opponents.receive_serve(underhand_serve.to_global(underhand_serve.origin),underhand_serve.global_basis*underhand_serve.velocity,underhand_serve)

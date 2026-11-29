@@ -1,5 +1,7 @@
 extends Control
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 @export var solo_setting := false
 
 const Court = preload("res://scripts/preview_court.gd")
@@ -497,7 +499,7 @@ func called() -> int:
 	return ORDER[demo_index if demonstration else rotation_drill.attempts]
 
 func middle_available() -> bool:
-	return camp_receive_spot.z>1. and absf(camp_receive_spot.x)<4.5
+	return camp_receive_spot.z>1. and absf(camp_receive_spot.x)<CourtDimensions.HALF_WIDTH
 
 func choose_camp_toss() -> Vector3:
 	var rng = rotation_drill.random
@@ -1663,7 +1665,7 @@ func advance_missed_ball(delta: float, rebound_floor := false) -> void:
 			drop_net_time-=unused
 			continue
 		if roll_time<0. and ((not hit.is_empty() and hit.normal.y>.8 and ball.position.y<.25) or ball.position.y<=Contact.BALL_RADIUS+.004):
-			if attack_floor_pending: court_boundary.flash(ball.position,absf(ball.position.x)<=4.5 and absf(ball.position.z-BallNet.NET_Z)<=9.)
+			if attack_floor_pending: court_boundary.flash(ball.position,CourtDimensions.contains(ball.position))
 			attack_surface_contact(ball.position,true)
 			var hard_landing: bool = hard_spike_floor_pending and (drop_velocity.length()>=Contact.HARD_SPIKE_SPEED or get_meta("blocked_attack",false))
 			set_meta("blocked_attack",false)

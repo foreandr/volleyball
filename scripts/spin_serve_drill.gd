@@ -1,5 +1,7 @@
 extends "res://scripts/set_to_target.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 signal trajectory_changed
 
 const SERVER := 0
@@ -114,7 +116,7 @@ func step_rep() -> void:
 		var flight_age: float = serve.elapsed-serve.contact_clock
 		if serve.swing_time >= serve.recovery_end() and flight_age >= serve.landing_time+0.25:
 			var landed: Vector3 = serve.ball.position
-			var success: bool = serve.net_hit.is_empty() and absf(landed.x) <= 4.5 and landed.z >= Net.NET_Z and landed.z <= 13.0
+			var success: bool = serve.net_hit.is_empty() and CourtDimensions.contains(landed) and landed.z >= Net.NET_Z
 			set_status("In" if success else ("Out" if serve.net_hit.is_empty() else "Net"))
 			complete_rep(success)
 	game.replay.record(game)
@@ -131,7 +133,7 @@ func setup_position(key: String) -> Vector3:
 	return server_start if key == "server" else serve_target
 
 func move_selection(point: Vector3) -> void:
-	var x := clampf(point.x,-4.45,4.45)
+	var x := clampf(point.x,-CourtDimensions.HALF_WIDTH+.05,CourtDimensions.HALF_WIDTH-.05)
 	if selected == "server":
 		server_start = Vector3(x,server_start.y,clampf(point.z,-10.5,-7.7))
 	else:

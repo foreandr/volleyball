@@ -1,5 +1,6 @@
 shader_type spatial;
 uniform sampler2D crest : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
+uniform vec2 court_half_size = vec2(5.,9.);
 varying vec3 court;
 void vertex(){court=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(15.31,83.7)))*4375.2);}
@@ -24,7 +25,7 @@ void fragment(){
 		vec4 mark=texture(crest,mark_uv);
 		ALBEDO=mix(ALBEDO,mark.rgb,mark.a*.91);
 	}
-	vec2 bounds=abs(p-vec2(0.,4.))-vec2(4.5,9.);
+	vec2 bounds=abs(p-vec2(0.,4.))-court_half_size;
 	float outer=max(bounds.x,bounds.y);
 	float band=smoothstep(.04,.06,outer)*(1.-smoothstep(.43,.45,outer));
 	ALBEDO=mix(ALBEDO,vec3(.31,.022,.040)*(1.+grain*.1),band);

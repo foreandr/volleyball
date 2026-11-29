@@ -1,4 +1,6 @@
 extends RefCounted
+
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const GRAVITY := 9.81
 const FLOOR := 0.145
 
@@ -25,7 +27,7 @@ static func spin_axis(forward: Vector3, type: String) -> Vector3:
 
 # Signed distance from the outer court lines. Read error is sampled once per flight.
 static func reads_out(landing: Vector3, read_error: float, skill := 50.) -> bool:
-	var outside := maxf(absf(landing.x)-4.5,absf(landing.z-4.)-9.)
+	var outside := maxf(absf(landing.x)-CourtDimensions.HALF_WIDTH,absf(landing.z-CourtDimensions.NET_Z)-CourtDimensions.HALF_LENGTH)
 	var uncertainty := lerpf(.10,.05,clampf(skill/100.,0.,1.))
 	return outside+clampf(read_error,-1.,1.)*uncertainty>0.
 

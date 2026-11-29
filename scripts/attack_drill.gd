@@ -1,5 +1,7 @@
 extends "res://scripts/setting_drill.gd"
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const PromptControls = preload("res://scripts/xbox_controls.gd")
 
 signal shot_sequence_changed(playing: bool)
@@ -230,7 +232,7 @@ func move_practice_target(point: Vector3) -> void:
 	if error != OK: push_warning("Could not save the swing practice target: %s" % error_string(error))
 
 func clamp_practice_target(point: Vector3) -> Vector3:
-	return Vector3(clampf(point.x,-4.5,4.5),PIN.y,clampf(point.z,-5.0,4.0))
+	return Vector3(clampf(point.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH),PIN.y,clampf(point.z,-5.0,4.0))
 
 func reset_feed() -> void:
 	if trace.feed > 0:
@@ -336,7 +338,7 @@ func reset_feed() -> void:
 
 func call_rally_set(passer: Vector3) -> void:
 	# Number the lanes from left to right as seen from the receiving end.
-	var nearest := clampi(roundi(3.0-passer.x*RALLY_SET_ZONES/9.0),0,RALLY_SET_ZONES-1)
+	var nearest := clampi(roundi(3.0-passer.x*RALLY_SET_ZONES/CourtDimensions.WIDTH),0,RALLY_SET_ZONES-1)
 	var candidates: Array[int] = []
 	for zone in range(maxi(0,nearest-1),mini(RALLY_SET_ZONES,nearest+2)):
 		candidates.append(zone)
@@ -351,7 +353,7 @@ func call_rally_set(passer: Vector3) -> void:
 	trace.write("setter_call",clock,{"zone":rally_set_index+1,"target":rally_set_target,"passer":passer},true)
 
 func rally_zone_x(zone: int) -> float:
-	return (3-zone)*9.0/RALLY_SET_ZONES
+	return (3-zone)*CourtDimensions.WIDTH/RALLY_SET_ZONES
 
 func toggle_shot_sequence() -> void:
 	if shot_sequence_index >= 0:

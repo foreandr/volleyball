@@ -1,4 +1,6 @@
 extends "res://scripts/create.gd"
+
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const EditSession = preload("res://scripts/animation_edit_session.gd")
 const Groups = preload("res://scripts/animation_body_groups.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
@@ -304,13 +306,13 @@ func build_controls(controls: VBoxContainer) -> void:
 			var attack_y := area.end.y-area.size.y/3.
 			court.draw_line(Vector2(area.position.x,attack_y),Vector2(area.end.x,attack_y),Color.WHITE,1.)
 			court.draw_line(Vector2(area.position.x,area.end.y),area.end,Color.WHITE,4.)
-			var marker := area.position+area.size*Vector2((float(shot_setup.x)+4.5)/9.,1.-float(shot_setup.depth)/9.)
+			var marker := area.position+area.size*Vector2((float(shot_setup.x)+CourtDimensions.HALF_WIDTH)/CourtDimensions.WIDTH,1.-float(shot_setup.depth)/9.)
 			court.draw_circle(marker,6.,Color.BLACK)
 			court.draw_circle(marker,4.,Color.WHITE))
 		court.gui_input.connect(func(event: InputEvent):
 			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed or event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT:
 				var point: Vector2=(event.position-Vector2.ONE*4.)/(court.size-Vector2.ONE*8.)
-				shot_setup.x=clampf(point.x*9.-4.5,-4.4,4.4)
+				shot_setup.x=clampf(point.x*CourtDimensions.WIDTH-CourtDimensions.HALF_WIDTH,-CourtDimensions.HALF_WIDTH+.1,CourtDimensions.HALF_WIDTH-.1)
 				shot_setup.depth=clampf((1.-point.y)*9.,.5,8.9)
 				court.queue_redraw()
 				queue_live_shot()
@@ -720,7 +722,7 @@ func handle_preview_input(event: InputEvent) -> void:
 		if dragging_floor_ball and event is InputEventMouseMotion:
 			var hit: Variant=Plane(Vector3.UP,SET_MARKER_ORIGIN.y).intersects_ray(preview_camera.project_ray_origin(event.position),preview_camera.project_ray_normal(event.position))
 			if hit is Vector3:
-				shot_setup.set_x=clampf(hit.x,-4.5,4.5)-SET_MARKER_ORIGIN.x
+				shot_setup.set_x=clampf(hit.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH)-SET_MARKER_ORIGIN.x
 				shot_setup.set_z=clampf(hit.z,-5.,3.9)-SET_MARKER_ORIGIN.z
 				floor_ball.position=SET_MARKER_ORIGIN+Vector3(shot_setup.set_x,0.,shot_setup.set_z)
 				queue_live_shot()

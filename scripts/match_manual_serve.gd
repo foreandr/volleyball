@@ -1,5 +1,7 @@
 extends Node3D
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 const Camp=preload("res://scripts/serving_camp.gd")
 const Contact=preload("res://scripts/gym_physics.gd")
 const Net=preload("res://scripts/net_collision.gd")
@@ -119,7 +121,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	var stick:Vector2=controls.movement_input()
 	var velocity:=Vector3(-stick.x,0,stick.y)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
-	pos.x=clampf(pos.x,-4.5,4.5)
+	pos.x=clampf(pos.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH)
 	pos.z=clampf(pos.z,-15.1,-5.1)
 	velocity=(pos-station)/dt
 	g.serve.preview_origin+=pos-station

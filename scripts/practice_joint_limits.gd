@@ -1,5 +1,7 @@
 extends SkeletonModifier3D
 
+const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+
 # Applied to the final animated skeleton, including procedural reaches and
 # ducking. Angles here are local deviations from the rig's neutral rotation.
 var joints: Array[int]=[]
@@ -169,4 +171,4 @@ func enforce_court_floor(rig: Skeleton3D) -> void:
 		rig.set_bone_pose_position(root,rig.get_bone_pose_position(root)+basis.inverse()*(Vector3.UP*lift))
 
 static func floor_height(point: Vector3) -> float:
-	return 0.04 if absf(point.x)<=4.5 and point.z>=-5.0 and point.z<=13.0 else -0.02
+	return 0.04 if CourtDimensions.contains(point) else -0.02

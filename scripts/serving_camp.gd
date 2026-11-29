@@ -617,7 +617,7 @@ func walk_server(delta: float, defending := false) -> void:
 	var velocity := direction.normalized()*amount*GroundControls.speed(focus,sprint)
 	var old := hitter.position if defending else serve_station
 	var point := old+velocity*delta
-	point.x=clampf(point.x,-5.8 if defending else -4.5,5.8 if defending else 4.5)
+	point.x=clampf(point.x,-5.8 if defending else -CourtDimensions.HALF_WIDTH,5.8 if defending else CourtDimensions.HALF_WIDTH)
 	point.z=clampf(point.z,-15.1,BallNet.NET_Z-.35 if defending else -5.1)
 	velocity=(point-old)/maxf(delta,.001)
 	if sprint and velocity.length()>.1: hitter.stamina.spend(delta*hitter.stamina.SPRINT_DRAIN,"Sprint")
@@ -1372,7 +1372,7 @@ func sample_defensive_contact(platform: Reception,start: float,dt: float,until_f
 	platform.update_attempt(dig_clock,start,dig_clock+until_floor,path,drop_velocity,dt,start+ahead)
 
 func on_receiving_court(point: Vector3) -> bool:
-	return absf(point.x)<=4.5 and point.z>=BallNet.NET_Z and point.z<=BallNet.NET_Z+9.
+	return CourtDimensions.contains(point) and point.z>=BallNet.NET_Z
 
 func serve_out() -> void:
 	pass
@@ -1384,7 +1384,7 @@ func show_service_ace() -> void:
 func attack_surface_contact(point: Vector3,floor_hit: bool) -> void:
 	if first_pass_dropping:
 		first_pass_dropping=false
-		var served_side_in := floor_hit and absf(point.x)<=4.5 and point.z<BallNet.NET_Z and point.z>=BallNet.NET_Z-9.
+		var served_side_in := floor_hit and CourtDimensions.contains(point) and point.z<BallNet.NET_Z
 		if not served_side_in:
 			show_service_ace()
 			flight_age=0.
@@ -1394,7 +1394,7 @@ func attack_surface_contact(point: Vector3,floor_hit: bool) -> void:
 	if attack_decided: return
 	attack_decided=true
 	trace("serve_return_surface",{"floor":floor_hit,"position":str(point),"block_touch":return_touched,"net_contact":not drop_net_hit.is_empty()})
-	var outside := absf(point.x)>4.5 or absf(point.z-BallNet.NET_Z)>9. or not floor_hit
+	var outside := not CourtDimensions.contains(point) or not floor_hit
 	var scored := return_touched if outside else point.z<BallNet.NET_Z
 	if floor_hit and not outside and point.z<BallNet.NET_Z: defense_read.beaten(point)
 	if last_shot_slot>=0:

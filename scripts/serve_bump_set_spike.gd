@@ -262,7 +262,7 @@ func call_rally_set(passer: Vector3) -> void:
 		if absf(rally_zone_x(zone)-passer.x) <= APPROACH_RADII[1]:
 			candidates.append(zone)
 	if candidates.is_empty():
-		candidates.append(clampi(roundi(3.0-passer.x*RALLY_SET_ZONES/9.0),0,RALLY_SET_ZONES-1))
+		candidates.append(clampi(roundi(3.0-passer.x*RALLY_SET_ZONES/CourtDimensions.WIDTH),0,RALLY_SET_ZONES-1))
 	if candidates.size() > 1: candidates.erase(rally_set_index)
 	rally_set_index = candidates.pick_random()
 	rally_set_target = Vector3(rally_zone_x(rally_set_index),PIN.y,Net.NET_Z-RALLY_SET_NET_CLEARANCE)
