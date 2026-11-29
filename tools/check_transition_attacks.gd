@@ -213,6 +213,8 @@ func check_emergency_setter(game:Node3D) -> int:
 		for athlete: int in game.slots_for(0): game.players[athlete].position=Vector3(-4.2,.04,-3.)
 		game.players[libero].position=point if libero_available else Vector3(-4.2,.04,-3.)
 		game.players[helper].position=point-Vector3.BACK*.30
+		# Start the synthetic second ball after service recovery.
+		game.serve.moved_after_contact=true
 		game.phase=game.Phase.LIVE
 		game.possession_team=0
 		game.touches=1
@@ -222,6 +224,82 @@ func check_emergency_setter(game:Node3D) -> int:
 		if game.cpu_choice!=expected or game.setter_for_pass(passer)!=expected: failures+=1
 	print("EMERGENCY SET failures ",failures)
 	return failures
+
+func check_backup_set_contacts(page: Control) -> int:
+	var game = page.game
+	var completed := 0
+	for side in 2:
+		for situation: String in ["libero", "recovering teammate", "low ball", "missed jump"]:
+			game.start_attack_plan(3,3,{"left":2},true)
+			var first: int = game.first_on(side)
+			var roles: PackedInt32Array = game.lineup_roles[side]
+			var setter := first+roles.find(0)
+			var libero: int = game.choose_setter(side,setter)
+			var helper := first+roles.find(3)
+			var receiver := helper if situation in ["recovering teammate","missed jump"] else libero
+			var base := Vector3(-2.55,.04,-1.78)
+			for i: int in game.slots_for(side): game.players[i].position=Vector3(3.5,.04,2.45)
+			game.players[receiver].position=base
+			game.players[receiver].rotation.y=0.
+			game.serve.moved_after_contact=true
+			if situation=="recovering teammate":
+				game.begin_recovery(helper)
+				game.recoveries[helper]["hold"]=.24
+				game.recoveries[helper]["rise"]=.32
+			var start := base+Vector3(.13,1.36,.3)
+			var motion := Vector3.UP*.50
+			if situation=="low ball":
+				start.y=.88
+				motion=Vector3.DOWN*1.5
+			var frame: Node3D = game.frames[side]
+			game.phase=game.Phase.LIVE
+			game.possession_team=side
+			game.touches=1
+			game.launch(frame.to_global(start),frame.global_basis*motion,"pass",setter)
+			if situation=="missed jump":
+				game.select_receiver()
+				game.next_touch_cue=.02
+				game.set_jumps[libero].begin_set_jump(game.players[libero],.055,.56)
+			var flight: int = game.flight_number
+			for tick in 90:
+				game.tick_match(1./60.,page.ground)
+				if game.flight_number!=flight or game.phase==game.Phase.DEAD: break
+			var was_set: bool = game.flight_kind=="set" and game.last_player==receiver and game.touches==2
+			completed+=int(was_set)
+			print("BACKUP SET side ",side," ",situation," delivered ",was_set)
+	return 8-completed
+
+func check_c_passer_retreat(page: Control) -> int:
+	var game = page.game
+	game.start_attack_plan(3,1,{"left":1},true)
+	var roles: PackedInt32Array = game.lineup_roles[0]
+	var opposite := roles.find(3)
+	var setter := roles.find(0)
+	var hitter: Node3D = game.players[opposite]
+	var start := Vector3(-3.65,.04,.68)
+	hitter.position=start
+	game.players[setter].position=Vector3(-1.4,.04,2.35)
+	game.serve.moved_after_contact=true
+	game.phase=game.Phase.LIVE
+	game.possession_team=0
+	game.touches=1
+	game.first_ball_source="spike"
+	game.transition_possession[0]=true
+	var frame: Node3D = game.frames[0]
+	var release := start+Vector3.UP*1.10
+	var target := Vector3(-1.4,2.7,2.58)
+	var seconds := 1.48
+	var motion: Vector3 = (target-release)/seconds+Vector3.UP*.5*game.Flight.GRAVITY*seconds
+	game.launch(frame.to_global(release),frame.global_basis*motion,"pass",opposite)
+	game.rally_hitter=opposite
+	var backpedal_frames := 0
+	for tick in 100:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_kind!="pass": break
+		if hitter.animator.current_animation in ["base/Walk","volleyball/slow_jog"]: backpedal_frames+=1
+	var retreat := start.z-hitter.position.z
+	print("C BALL after first pass retreated ",retreat," m in ",backpedal_frames," backpedal frames")
+	return int(retreat<1.5 or backpedal_frames<20)
 
 func check_transition_movement(page: Control) -> int:
 	var game = page.game
@@ -371,6 +449,7 @@ func run() -> void:
 	if field.text!="125": failures+=1
 	field.free()
 	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)+check_transition_movement(page)
+	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0
