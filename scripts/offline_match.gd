@@ -20,6 +20,8 @@ var footer := HFlowContainer.new()
 var ref: Node3D
 var whistle := preload("res://scripts/official_whistle.gd").new()
 var authorized := false
+const INCIDENT_DIRECTORY := "user://net_attack_notifications"
+var incident_directory := INCIDENT_DIRECTORY
 var replay_notice := ""
 var replay_notice_until := 0
 var signaled_rally := -1
@@ -51,6 +53,8 @@ func _ready() -> void:
 	var away:=StorySession.offline_controller==1
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
+	game.dig_incidents=game.lab_incidents or not game.spectator
+	if game.dig_incidents: game.incident_detected.connect(pause_at_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
 	game.gym_wall_contacts=where==0
@@ -372,6 +376,23 @@ func aim_stick(delta:float) -> void:
 func _notification(what:int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_PAUSED] and is_instance_valid(game) and game.manual:
 		game.manual.clear_input()
+
+func pause_at_incident(details:Dictionary) -> void:
+	if DisplayServer.get_name()=="headless" and incident_directory==INCIDENT_DIRECTORY: return
+	if details.type in ["hit_net","under_net"] and not game.lab_incidents: return
+	if not game.replay.active: toggle_match_replay()
+	replay_notice=details.reason
+	replay_notice_until=Time.get_ticks_msec()+4500
+	if not game.replay.active:
+		get_tree().paused=true
+		push_error("Could not open the incident replay. The match is paused.")
+	var frames_:Array[Dictionary]=[]
+	for sample in game.replay.frames:
+		if float(sample.time)>=float(details.time)-10.0: frames_.append(sample)
+	var record := game.review.replay_record(game,details,frames_)
+	var task_id := WorkerThreadPool.add_task(
+		game.review.store_incident.bind(record,incident_directory),false,"Save incident replay")
+	game.highlight_writes.append(task_id)
 
 func toggle_match_replay() -> void:
 	if game.replay.active:

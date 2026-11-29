@@ -1,4 +1,4 @@
-"""Read and acknowledge Block Defense Lab net attack notifications."""
+"""Read and acknowledge volleyball replay incident notifications."""
 
 import argparse
 import json
@@ -6,6 +6,14 @@ import os
 import re
 import time
 from pathlib import Path
+
+MESSAGES = {
+    "hit_net": "Hey, there was a hit in the net.",
+    "under_net": "Hey, a ball went under the net.",
+    "soft_middle_wide": "Hey, a soft middle attack landed wide.",
+    "defender_180": "Hey, a defender turned around on first touch.",
+    "missed_perfect_dig": "Hey, a close dig missed on perfect timing.",
+}
 
 
 def main():
@@ -32,7 +40,9 @@ def main():
                 continue
             details["clip"] = ""
         details["id"] = manifest.stem
-        details["message"] = f'Hey, there was a hit in the net. Player #{details["jersey"]} · {details["recorded_at"]}.'
+        kind = details.get("type", "under_net" if details.get("reason") == "Under the net" else "hit_net")
+        message = MESSAGES[kind]
+        details["message"] = f'{message} Player #{details["jersey"]} · {details["recorded_at"]}.'
         print(json.dumps(details))
 
 

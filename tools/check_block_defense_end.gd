@@ -17,7 +17,7 @@ func run() -> void:
 	var alert_while_live:=false
 	for frame in 15:
 		page._process(1./60.)
-		if game.phase==game.Phase.LIVE and game.net_alert_flight==game.flight_number:
+		if game.phase==game.Phase.LIVE and game.attack_alert_flight==game.flight_number:
 			alert_while_live=true
 			break
 	game.begin_ball_bounce()

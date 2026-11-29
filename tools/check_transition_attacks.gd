@@ -280,8 +280,21 @@ func check_pin_entry_angles(game:Node3D) -> int:
 		game.transition_possession[side]=false
 		var shot:Vector3=game.choose_shot(hitter)
 		if absf(stage.x)<=4.5 or absf(angle-45.)>.5 or shot.x*lane.x>=0. or shot.z<11.5: failures+=1
+		var frame:Node3D=game.frames[side]
+		var setter:int=game.first_on(side)+game.lineup_roles[side].find(0)
+		game.phase=game.Phase.LIVE
+		game.launch(frame.to_global(Vector3(0.,2.75,3.1)),Vector3.UP*4.,"set",setter,0.,hitter,frame.to_global(lane+Vector3.UP*3.))
+		var driver:Node3D=game.attackers[side]
+		athlete.position=transition
+		game.recoveries.erase(hitter)
+		var start:=athlete.position
+		var toward:Vector3=(driver.spike_body_target(driver.rally_set_target)-start).slide(Vector3.UP).normalized()
+		for tick in 18: game.prepare_pin_approach(hitter,driver,2.,.4,1./60.)
+		var traveled:Vector3=(athlete.position-start).slide(Vector3.UP)
+		var direct:=traveled.length()>.05 and traveled.normalized().dot(toward)>.98
+		if not direct: failures+=1
 		athlete.handedness=old_hand
-		print("PIN RUNWAY ",settings," angle ",angle," start ",stage," default ",shot)
+		print("PIN RUNWAY ",settings," angle ",angle," start ",stage," default ",shot," direct ground path ",direct," displacement ",traveled," expected ",toward)
 	return failures
 
 func check_block_fingers(game:Node3D) -> int:

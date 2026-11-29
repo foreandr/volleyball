@@ -318,6 +318,7 @@ func approach_heading_yaw() -> float:
 		return clampf(wrapf(super.approach_heading_yaw(),-PI,PI),-.68,.68)
 	if not chase_late_sets:
 		return clampf(wrapf(super.approach_heading_yaw(),-PI,PI),-deg_to_rad(70.),deg_to_rad(70.))
+	if diagonal_entry and jump.heading.z>.01: return atan2(jump.heading.x,jump.heading.z)
 	# The pin can chase a wide ball with its feet while opening into the court.
 	var inward := -signf(rally_set_target.x)
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))

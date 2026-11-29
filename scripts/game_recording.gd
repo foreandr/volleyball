@@ -259,10 +259,10 @@ func append_live_frame(jpeg:PackedByteArray) -> void:
 	else: recent_frames[next_recent_frame]=jpeg
 	next_recent_frame=(next_recent_frame+1)%NET_ALERT_FRAMES
 
-func show_net_attack_alert(jersey:Variant,reason:String) -> void:
+func show_incident_alert(jersey:Variant,reason:String) -> void:
 	if not is_instance_valid(net_alert_label): return
 	if net_alert_fade: net_alert_fade.kill()
-	net_alert_label.text="Net attack alert · #%s · %s"%[jersey,reason]
+	net_alert_label.text="Replay alert · #%s · %s"%[jersey,reason]
 	net_alert_label.modulate.a=0.
 	net_alert_label.show()
 	net_alert_fade=create_tween()
@@ -271,7 +271,7 @@ func show_net_attack_alert(jersey:Variant,reason:String) -> void:
 	net_alert_fade.tween_property(net_alert_label,"modulate:a",0.,.65)
 	net_alert_fade.tween_callback(net_alert_label.hide)
 
-func save_net_attack_alert(details:Dictionary) -> String:
+func save_incident_clip(details:Dictionary) -> String:
 	if recent_frames.size()<2: return ""
 	if DirAccess.make_dir_recursive_absolute(NET_ALERT_FOLDER)!=OK: return ""
 	var id:="%d-%d"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()]

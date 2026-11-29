@@ -8,7 +8,7 @@ func _initialize() -> void:
 func check() -> void:
 	var page = load("res://scenes/block_defense_scenario.tscn").instantiate()
 	var directory := "user://net_attack_test-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()]
-	page.net_attack_directory = directory
+	page.incident_directory = directory
 	root.add_child(page)
 	page.set_process(false)
 	await process_frame
@@ -48,4 +48,55 @@ func check() -> void:
 	for entry in entries: DirAccess.remove_absolute(directory.path_join(entry))
 	DirAccess.remove_absolute(directory)
 	print("PASS net attack paused on impact frame, archived editable replay, resumed once")
+	await check_incident(page,directory,"under_net")
+	await check_incident(page,directory,"soft_middle_wide")
+	await check_incident(page,directory,"defender_180")
+	await check_incident(page,directory,"missed_perfect_dig")
 	quit()
+
+func check_incident(page, directory:String, kind:String) -> void:
+	var game = page.game
+	assert(game.start_attack_plan(3,1,{"middle":1},true))
+	var hitter:int=game.front_middle(0)
+	game.phase=game.Phase.LIVE
+	match kind:
+		"under_net":
+			game.launch(Vector3(0,.90,Net.NET_Z-.6),Vector3(0,0,11),"dump",0)
+		"soft_middle_wide":
+			game.flight_kind="set"
+			game.expected_hitter=hitter
+			game.launch(Vector3(1.3,3.0,3.3),Vector3(5.5,0,10),"spike",hitter)
+		"defender_180":
+			game.launch(Vector3(0,3.4,3.1),Vector3(0,0,8),"spike",0)
+			var defender:int=game.first_on(1)
+			game.cpu_choice=defender
+			game.players[defender].rotation.y=PI
+			var roots:Dictionary={defender:Transform3D.IDENTITY}
+			game.check_defender_turn(roots)
+			game.check_defender_turn(roots)
+		"missed_perfect_dig":
+			game.launch(Vector3(2.8,3.4,3.1),Vector3(0,0,5),"spike",0)
+			game.track_dig_near_miss(game.first_on(1),0.,.18,true)
+			game.track_dig_near_miss(game.first_on(1),.12,.02,false)
+			assert(game.near_dig.is_empty())
+			game.track_dig_near_miss(game.first_on(1),.012,.09,true)
+			game.begin_ball_bounce()
+			game.award(0,"Ball down")
+	for step in 130:
+		game.tick_match(1./120.,page.ground)
+		await process_frame
+		if game.replay.active: break
+	assert(game.replay.active and not game.replay.playing,kind)
+	for task in game.highlight_writes: WorkerThreadPool.wait_for_task_completion(task)
+	game.highlight_writes.clear()
+	var files := DirAccess.get_files_at(directory)
+	assert(files.size()==2,kind)
+	for entry in files:
+		if entry.ends_with(".json"):
+			var details:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(entry)))
+			assert(details.type==kind,kind)
+			assert(details.frame_count>=2 and FileAccess.file_exists(details.replay),kind)
+	for entry in files: DirAccess.remove_absolute(directory.path_join(entry))
+	DirAccess.remove_absolute(directory)
+	page.toggle_match_replay()
+	print("PASS incident ",kind)

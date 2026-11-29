@@ -182,7 +182,9 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	if offset>follow_window: return true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
-	if mapper.segment_touch(motion,a,b):
+	var gap := mapper.segment_gap(actor,motion,a,b) if g.dig_incidents and absf(offset)<=.055 else INF
+	if is_finite(gap) and gap>0.: g.track_dig_near_miss(index,offset,gap,true)
+	if (gap<=0. if is_finite(gap) else mapper.segment_touch(motion,a,b)):
 		for refinement in 7:
 			var mid:=a.lerp(b,.5)
 			if mapper.segment_touch(motion,a,mid): b=mid
@@ -241,6 +243,8 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	if advance>.0001 and b.dot(axis)>cutoff: b=a.lerp(b,clampf((cutoff-a.dot(axis))/advance,0.,1.))
 	var gap:=mapper.segment_gap(g.human,motion,a,b)
 	closest_receive_gap=minf(closest_receive_gap,gap)
+	if g.defensive_ball() and grade.get("grade","")=="Perfect":
+		g.track_dig_near_miss(0,grade.offset,gap,true)
 	if gap>0.: return false
 	if not held and not grade.get("playable",false): return false
 	for i in 7:
