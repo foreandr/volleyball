@@ -435,7 +435,7 @@ func check_contact_pose_limits(game: Node3D) -> int:
 	var limited := swing.limit_shoulder_twist(Quaternion.IDENTITY,target,upper_axis,budget)
 	var keeps_elbow_path := (limited*upper_axis).is_equal_approx(target*upper_axis)
 	var short_turn: bool = game.dig_needs_turn(Vector3(-1.4,0.,-1.2),.22)
-	var long_turn: bool = game.dig_needs_turn(Vector3(-.3,0.,-2.2),.48)
+	var long_turn: bool = game.dig_needs_turn(Vector3(-1.8,0.,-2.2),.65)
 	var receiver: GDScript = game.cpu_reception.get_script()
 	var dive_frames := [receiver.cpu_dig_frame(42.,0.,.16,0.),receiver.cpu_dig_frame(42.,.08,.16,0.),receiver.cpu_dig_frame(42.,.16,.16,0.),receiver.cpu_dig_frame(42.,.26,.16,0.)]
 	var compressed_dive := is_equal_approx(dive_frames[0],5.) and is_equal_approx(dive_frames[1],23.5) and is_equal_approx(dive_frames[2],42.) and is_equal_approx(dive_frames[3],48.)
@@ -601,13 +601,13 @@ func check_first_touch_facing(page: Control) -> int:
 	var game = page.game
 	var failures := 0
 	for side in 2:
-		for situation: String in ["front","side","late rear","long chase"]:
+		for situation: String in ["front","side","late rear","deep straight","long chase"]:
 			seed(937)
 			game.start_attack_plan(3,3,{"right":3},false)
 			var frame: Node3D = game.frames[side]
 			var defender: int = game.choose_setter(side,game.first_on(side)+game.lineup_roles[side].find(0))
-			var rear_ball := situation in ["late rear","long chase"]
-			var base := Vector3(2.6,.04,.2 if rear_ball else -2.1)
+			var rear_ball := situation in ["late rear","deep straight","long chase"]
+			var base := Vector3(0. if situation=="long chase" else 2.6,.04,.2 if rear_ball else -2.1)
 			for i: int in game.slots_for(side):
 				game.players[i].position=Vector3(-3.75,.04,-4.6)
 			var actor: Node3D = game.players[defender]
@@ -621,15 +621,17 @@ func check_first_touch_facing(page: Control) -> int:
 			var point := base+Vector3(0.,1.04,.40)
 			var flight_time := .60
 			if rear_ball:
-				start=Vector3(2.5,3.8,-.6)
+				start=Vector3(base.x-.1,3.8,-.6)
 				point.z=-3.2
-				flight_time=.90 if situation=="long chase" else .63
+				flight_time=.63 if situation=="late rear" else (1.23 if situation=="long chase" else .98)
+				if situation=="long chase": point.x+=2.65
 			var velocity: Vector3 = (point-start)/flight_time+Vector3.UP*.50*game.Flight.GRAVITY*flight_time
 			game.launch(frame.to_global(start),frame.global_basis*velocity,"spike",game.first_on(1-side),0.,-1,Vector3.ZERO,Vector3.DOWN*game.Flight.GRAVITY)
 			var previous := actor.global_basis.z.normalized()
 			var previous_position := actor.global_position
 			var largest_step := 0.
 			var largest_turn := 0.
+			var furthest_from_net := 0.
 			var chased := false
 			var backpedaled := false
 			var received := false
@@ -639,6 +641,7 @@ func check_first_touch_facing(page: Control) -> int:
 				game.tick_match(1./60.,page.ground)
 				var facing := actor.global_basis.z.normalized()
 				largest_turn=maxf(largest_turn,previous.angle_to(facing))
+				furthest_from_net=maxf(furthest_from_net,facing.angle_to(frame.global_basis.z.normalized()))
 				previous=facing
 				largest_step=maxf(largest_step,(actor.global_position-previous_position).slide(Vector3.UP).length())
 				previous_position=actor.global_position
@@ -648,11 +651,22 @@ func check_first_touch_facing(page: Control) -> int:
 				if game.flight_number!=flight or game.phase==game.Phase.DEAD:
 					received=game.flight_kind=="pass" and game.last_player==defender
 					break
-			print("FIRST TOUCH ",side," ",situation," turn degrees ",rad_to_deg(largest_turn)," travel m ",largest_step," mapped ",mapped," contact ",received," chase ",chased," backpedal ",backpedaled)
+			print("FIRST TOUCH ",side," ",situation," turn degrees ",rad_to_deg(largest_turn)," travel m ",largest_step," mapped ",mapped," contact ",received," chase ",chased," backpedal ",backpedaled," furthest from net ",rad_to_deg(furthest_from_net))
 			if largest_turn>deg_to_rad(4.) or largest_step>game.FIRST_TOUCH_SPEED_LIMIT/60.+.001: failures+=1
 			if situation=="long chase" and not chased: failures+=1
-			if situation=="late rear" and (chased or not backpedaled): failures+=1
-			if not rear_ball and (not received or not mapped or game.recoveries.get(defender,{}).get("hold",0.)<.18): failures+=1
+			if situation in ["late rear","deep straight"] and (chased or not backpedaled or furthest_from_net>.80): failures+=1
+			if furthest_from_net>deg_to_rad(106.): failures+=1
+			if not rear_ball:
+				var recovery:Dictionary=game.recoveries.get(defender,{})
+				if not received or not mapped or recovery.get("hold",0.)<.18 or not recovery.has("dig_heading"): failures+=1
+				var contact_heading:=actor.basis.z.normalized()
+				var recovery_turn:=0.
+				for tick in 10:
+					game.tick_match(1./60.,page.ground)
+					if not game.recoveries.has(defender): break
+					recovery_turn=maxf(recovery_turn,actor.basis.z.normalized().angle_to(contact_heading))
+				if recovery_turn>deg_to_rad(4.): failures+=1
+				print("DIG RECOVERY ",side," ",situation," heading captured ",recovery.has("dig_heading")," hold ",recovery.get("hold",0.)," turn ",rad_to_deg(recovery_turn))
 	var square := Transform3D(Basis.IDENTITY,Vector3.ZERO)
 	var mirrored := Transform3D(Basis.from_scale(Vector3(-1.,1.,1.)),Vector3.RIGHT)
 	var midpoint: Transform3D = game.replay.interpolate_actor_root(square,mirrored,.5)

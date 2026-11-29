@@ -2237,7 +2237,12 @@ func begin_recovery(index: int) -> void:
 	var pose: Array[Transform3D] = []
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 	var recovery := {"started":match_clock,"pose":pose,"animation":receive_animation_labels.get(index,"")}
-	if recoveries.get(index,{}).get("mapped_mirror",false): recovery["mapped_mirror"] = true
+	var previous_recovery:Dictionary=recoveries.get(index,{})
+	if previous_recovery.has("dig_heading"):
+		recovery["dig_heading"]=previous_recovery.dig_heading
+	elif not is_human(index) and defensive_ball() and index==cpu_choice and not cpu_is_setting(index):
+		recovery["dig_heading"]=atan2(actor.basis.z.x,actor.basis.z.z)
+	if previous_recovery.get("mapped_mirror",false): recovery["mapped_mirror"] = true
 	var bump := platforms[index]
 	if is_finite(bump.touch_time) and not bump.hand_setting and not bump.low_save.active:
 		recovery["hold"] = 0.06
@@ -2265,6 +2270,10 @@ func begin_recovery(index: int) -> void:
 	actor.animator.speed_scale = 1.0
 	actor.play_action("idle",0.0)
 
+static func preserve_dig_heading(actor:Node3D,yaw:float) -> void:
+	var forward:=actor.basis.z
+	actor.basis=Basis(Vector3.UP,angle_difference(atan2(forward.x,forward.z),yaw))*actor.basis
+
 func advance_recoveries(delta: float) -> void:
 	for index in recoveries.keys():
 		var recovery: Dictionary = recoveries[index]
@@ -2273,10 +2282,12 @@ func advance_recoveries(delta: float) -> void:
 			var time := float(recovery.save_time)+age*float(recovery.get("save_follow_rate",1.))
 			if not recovery.save.finished(time):
 				recovery.save.sample(players[index],time,recovery.save_release)
+				if recovery.has("dig_heading"): preserve_dig_heading(players[index],recovery.dig_heading)
 				animated[index] = true
 				continue
 			var final_time: float = recovery.save.end_time()
 			recovery.save.sample(players[index],final_time,recovery.save_release)
+			if recovery.has("dig_heading"): preserve_dig_heading(players[index],recovery.dig_heading)
 			begin_recovery(index)
 			animated[index] = true
 			continue
@@ -2291,6 +2302,7 @@ func advance_recoveries(delta: float) -> void:
 		var actor := players[index]
 		var rig: Skeleton3D = actor.skeleton
 		if not landing_set: actor.animator.advance(delta)
+		if recovery.has("dig_heading"): preserve_dig_heading(actor,recovery.dig_heading)
 		animated[index] = true
 		var weight := 1.0-smoothstep(hold,hold+rise,age)
 		var spine_weight := 1.0-smoothstep(hold,hold+spine_rise,age)
@@ -2433,8 +2445,11 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 
 static func dig_needs_turn(offset: Vector3, lead: float) -> bool:
 	var distance := offset.length()
-	var turn_time := lerpf(.34,.43,smoothstep(.15,.75,absf(offset.x)/maxf(.01,-offset.z)))
-	return offset.z<-.95 and distance>1.55 and lead>=maxf(turn_time,.17+(distance-1.55)/FIRST_TOUCH_SPEED_LIMIT)
+	# Backpedal on a straight retreat. A long diagonal gives the feet room to turn.
+	return offset.z<-.95 and absf(offset.x)>=-.65*offset.z and distance>1.95 and lead>=maxf(.50,.22+(distance-1.95)/FIRST_TOUCH_SPEED_LIMIT)
+
+func cpu_dig_turn_limit(index:int) -> float:
+	return deg_to_rad(105.) if rear_chaser==index else .78
 
 static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 	# Track the ball within a ready stance. Let a committed chase own a full turn.
@@ -4686,8 +4701,10 @@ func limit_defender_roots(roots:Dictionary, delta:float) -> void:
 		var facing := actor.basis.z
 		var target_yaw := atan2(facing.x,facing.z)
 		var guide := target_yaw
-		if index==cpu_choice and rear_chaser!=index and not cpu_is_setting(index) and not platforms[index].low_save.active:
-			guide = clampf(wrapf(target_yaw,-PI,PI),-.78,.78)
+		var back_row := six_on_six() and Formation.zone(lineup_role(index),setter_zones[team(index)]) in [1,5,6]
+		if (index==cpu_choice or back_row) and not cpu_is_setting(index):
+			var yaw_limit := cpu_dig_turn_limit(index)
+			guide = clampf(wrapf(target_yaw,-PI,PI),-yaw_limit,yaw_limit)
 		var limited := rotate_toward(atan2(before.x,before.z),guide,GymPaths.TURN_RATE*delta)
 		if not is_equal_approx(limited,target_yaw):
 			actor.basis=Basis(Vector3.UP,angle_difference(target_yaw,limited))*actor.basis

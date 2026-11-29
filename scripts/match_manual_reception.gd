@@ -167,11 +167,10 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
 	var facing := actor.global_basis.z
 	var target_yaw := atan2(facing.x,facing.z)
-	var guide_yaw := target_yaw
-	if g.rear_chaser!=index:
-		var forward: Vector3 = g.frames[g.team(index)].global_basis.z
-		var net_yaw := atan2(forward.x,forward.z)
-		guide_yaw = net_yaw+clampf(angle_difference(net_yaw,target_yaw),-.72,.72)
+	var forward:Vector3=g.frames[g.team(index)].global_basis.z
+	var net_yaw:=atan2(forward.x,forward.z)
+	var yaw_limit:float=g.cpu_dig_turn_limit(index)
+	var guide_yaw:=net_yaw+clampf(angle_difference(net_yaw,target_yaw),-yaw_limit,yaw_limit)
 	var yaw := rotate_toward(before_yaw,guide_yaw,g.GymPaths.TURN_RATE*step)
 	actor.global_basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*actor.global_basis
 	var travel := actor.global_position-before
