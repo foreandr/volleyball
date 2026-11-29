@@ -24,7 +24,9 @@ var cleanup_at := 0
 var fps_label: Label
 var net_alert_label: Label
 var net_alert_fade: Tween
-var clock_label: Label
+var clock_label: Button
+var replay_report_button: Button
+var replay_report_status_until := 0
 var capture_available := true
 var next_clock_update := 0
 
@@ -40,7 +42,9 @@ func _ready() -> void:
 	var overlay := CanvasLayer.new()
 	overlay.layer=100
 	add_child(overlay)
-	clock_label=Label.new()
+	clock_label=Button.new()
+	clock_label.flat=true
+	clock_label.focus_mode=Control.FOCUS_NONE
 	var plate_panel := PanelContainer.new()
 	overlay.add_child(plate_panel)
 	net_alert_label=Label.new()
@@ -62,9 +66,19 @@ func _ready() -> void:
 	row.add_child(fps_label)
 	fps_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	fps_label.add_theme_font_size_override("font_size",19)
+	replay_report_button=Button.new()
+	replay_report_button.text="Report replay"
+	replay_report_button.tooltip_text="Send the latest replay to this chat"
+	replay_report_button.focus_mode=Control.FOCUS_NONE
+	replay_report_button.pressed.connect(report_latest_replay)
+	row.add_child(replay_report_button)
+	replay_report_button.hide()
 	plate_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	plate_panel.position=Vector2(12,10)
-	clock_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	clock_label.mouse_filter=Control.MOUSE_FILTER_STOP
+	clock_label.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	clock_label.tooltip_text="Copy timestamp"
+	clock_label.pressed.connect(func(): DisplayServer.clipboard_set(clock_label.text))
 	clock_label.add_theme_font_size_override("font_size",19)
 	var plate := StyleBoxFlat.new()
 	plate.bg_color=Color("10191fdb")
@@ -76,6 +90,13 @@ func _ready() -> void:
 	plate_panel.add_theme_stylebox_override("panel",plate)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FOLDER))
 	prune()
+
+func report_latest_replay() -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene) or not scene.has_method("queue_replay_report"): return
+	var queued: bool = scene.queue_replay_report(clock_label.text)
+	replay_report_button.text="Queued" if queued else "No replay yet"
+	replay_report_status_until=Time.get_ticks_msec()+1800
 
 func prune() -> void:
 	var now := int(Time.get_unix_time_from_system())
@@ -208,6 +229,11 @@ func _process(_dt: float) -> void:
 	if now>=next_clock_update:
 		next_clock_update=now+50
 		clock_label.text=local_clock()
+		var scene := get_tree().current_scene
+		replay_report_button.visible=is_instance_valid(scene) and scene.has_method("queue_replay_report")
+		if replay_report_status_until>0 and now>=replay_report_status_until:
+			replay_report_button.text="Report replay"
+			replay_report_status_until=0
 		var fps := InteractionTrace.display_fps
 		fps_label.text="%d FPS"%fps
 		fps_label.modulate=Color("72dc8b") if fps>55 else (Color("ffda61") if fps>=50 else Color("ff6565"))

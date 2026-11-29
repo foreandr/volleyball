@@ -55,7 +55,8 @@ const CPU_SPRINT_SPEED := 6.05
 const FIRST_TOUCH_SPEED_LIMIT := 4.2
 const FIRST_TOUCH_SHUFFLE_SPEED := 3.3
 const CPU_SHUFFLE_SPEED_SCALE := 0.75
-const C_BALL_RUNWAY := 2.90
+const OPPOSITE_RUNWAY := 3.0
+const C_BALL_CLEARANCE_Z := Net.NET_Z-3.35
 const HAND_DIG_REACH := 0.46
 const FOREARM_DIG_REACH := 0.66
 const BODY_CONTACT_SEGMENTS := [
@@ -2045,7 +2046,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
 				minimum_flight=maxf(minimum_flight,zone_four_flight_time(pin.x-point.x))
 			if c_outlet and not is_human(hitter):
-				var retreat_left:=maxf(0.,players[hitter].position.z-(pin.z-C_BALL_RUNWAY+.18))
+				var staging_z := pin_staging(hitter,pin).z
+				var retreat_left:=maxf(0.,players[hitter].position.z-(staging_z+.18))
 				minimum_flight=maxf(minimum_flight,1.04+retreat_left/3.55)
 			minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
 			if diagonal_pin_entry(hitter,pin):
@@ -3721,7 +3723,7 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	var role := lineup_role(index)
 	var front := Formation.zone(role,setter_zones[team(index)]) in [2,3,4]
 	if not front:
-		stage.z=lane.z-(C_BALL_RUNWAY if is_back_row_opposite(index) else 2.10)
+		stage.z=lane.z-(OPPOSITE_RUNWAY if role==3 else 2.10)
 	if absf(lane.x)>2.5 and front:
 		if fast_pin:
 			stage.z=lane.z-2.28
@@ -3734,6 +3736,12 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 			stage.z=minf(stage.z,lane.z-2.85)
 	if diagonal_pin_entry(index,lane):
 		stage.x=lane.x+signf(lane.x)*(lane.z-stage.z)
+	if role==3 and absf(lane.x)>2.5:
+		# Measure the runway along the approach, including the lateral step outside the court.
+		var offset := Vector2(stage.x-lane.x,stage.z-lane.z).limit_length(OPPOSITE_RUNWAY)
+		stage.x=lane.x+offset.x
+		stage.z=lane.z+offset.y
+		if not front: stage.z=minf(stage.z,C_BALL_CLEARANCE_Z)
 	return stage
 
 func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
@@ -3776,7 +3784,7 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 	var actor:=players[hitter]
 	var pin:Vector3=driver.rally_set_target
 	if driver.cpu_c_attack and actor.position.z>Net.NET_Z-3.18:
-		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,minf(Net.NET_Z-3.35,pin.z-C_BALL_RUNWAY)),delta)
+		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,C_BALL_CLEARANCE_Z),delta)
 		return
 	if recoveries.has(hitter): return
 	var plant:Vector3=driver.spike_body_target(pin)

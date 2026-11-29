@@ -887,6 +887,32 @@ func check_diving_outlet_flight(page: Control) -> int:
 		if not palm or not cleared or driver.shot_plan!="Roll shot": failures+=1
 	return failures
 
+func check_opposite_runway(game:Node3D) -> int:
+	var failures := 0
+	for rotation in [1,3,5]:
+		var route := "left" if rotation==1 else "right"
+		game.start_attack_plan(3,rotation,{route:2},true)
+		var hitter: int = game.feed_hitter
+		if game.lineup_role(hitter)!=3:
+			failures+=1
+			continue
+		var old_hand: String = game.players[hitter].handedness
+		for hand in ["Left","Right"]:
+			game.players[hitter].handedness=hand
+			var lane: Vector3 = game.attack_lane_for(hitter)
+			for fast in [false,true]:
+				var stage: Vector3 = game.pin_staging(hitter,lane,fast)
+				var entry := lane-stage
+				var runway := entry.slide(Vector3.UP).length()
+				if runway<2.4 or runway>3.001: failures+=1
+				if rotation==3 and stage.z>=game.Net.NET_Z-3.: failures+=1
+				if game.diagonal_pin_entry(hitter,lane):
+					if absf(absf(entry.x)-entry.z)>.001: failures+=1
+					if absf(stage.x)<=game.CourtDimensions.HALF_WIDTH: failures+=1
+				print("OPPOSITE ",rotation," ",hand," fast ",fast," runway ",runway)
+		game.players[hitter].handedness=old_hand
+	return failures
+
 func check_cpu_c_ball(page:Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -1057,6 +1083,7 @@ func run() -> void:
 		print("GROUND APPROACH ",lane," seconds ",ground_times)
 		var minimum_crossings:=8 if lane=="left" else 5
 		if hits!=8 or clears<minimum_crossings or hard<1 or worst_turn>(90. if lane=="middle" else 165.): failures+=1
+	failures+=check_opposite_runway(g)
 	failures+=check_cpu_c_ball(page)
 	print("TRANSITION CHECK failures ",failures)
 	quit(1 if failures else 0)

@@ -389,10 +389,31 @@ func pause_at_incident(details:Dictionary) -> void:
 	if not game.replay.active:
 		get_tree().paused=true
 		push_error("Could not open the incident replay. The match is paused.")
+	queue_replay_incident(details,game.replay.frames)
+
+func queue_replay_report(timestamp: String) -> bool:
+	var replay = game.replay
+	var samples: Array[Dictionary] = replay.frames if replay.active else replay.current
+	if not replay.active and (samples.size()<2 or game.phase==game.Phase.READY) and replay.previous.size()>=2:
+		samples=replay.previous
+	if samples.size()<2: return false
+	var frame_index: int = replay.index if replay.active else samples.size()-1
+	var sample := samples[frame_index]
+	var details := {"type":"manual_replay_report","reason":"Player reported the replay",
+		"time":sample.time,"recorded_at":sample.get("recorded_at",timestamp),"reported_at":timestamp,
+		"frame":frame_index,"speed":replay.speed,"camera":camera.global_transform,"fov":camera.fov}
+	if not replay.active: details["clip"]=GameRecording.save_incident_clip(details)
+	queue_replay_incident(details,samples,frame_index)
+	return true
+
+func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_index := -1) -> void:
 	var frames_:Array[Dictionary]=[]
-	for sample in game.replay.frames:
-		if float(sample.time)>=float(details.time)-10.0: frames_.append(sample)
-	var record := game.review.replay_record(game,details,frames_)
+	var end := samples.size()-1 if end_index<0 else mini(samples.size()-1,maxi(1,end_index))
+	for i in range(end+1):
+		if float(samples[i].time)>=float(details.time)-10.: frames_.append(samples[i])
+	var evidence := details.duplicate()
+	if end_index>=0: evidence.frame=maxi(0,frames_.size()-1-(end-end_index))
+	var record := game.review.replay_record(game,evidence,frames_)
 	var task_id := WorkerThreadPool.add_task(
 		game.review.store_incident.bind(record,incident_directory),false,"Save incident replay")
 	game.highlight_writes.append(task_id)

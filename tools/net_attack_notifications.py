@@ -42,8 +42,11 @@ def main():
             details["clip"] = ""
         details["id"] = manifest.stem
         kind = details.get("type", "under_net" if details.get("reason") == "Under the net" else "hit_net")
-        message = MESSAGES[kind]
-        details["message"] = f'{message} Player #{details["jersey"]} · {details["recorded_at"]}.'
+        if kind == "manual_replay_report":
+            details["message"] = f'Look at the last replay, something went wrong here. · {details["recorded_at"]}'
+        else:
+            message = MESSAGES[kind]
+            details["message"] = f'{message} Player #{details["jersey"]} · {details["recorded_at"]}.'
         print(json.dumps(details))
 
 
