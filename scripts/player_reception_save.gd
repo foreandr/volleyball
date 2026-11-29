@@ -15,6 +15,9 @@ var contact_time: float
 var start_time: float
 var start_yaw: float
 var turn_rate_limit := INF
+var root_speed_limit := INF
+var previous_root := Vector3.ZERO
+var previous_sample_time := 0.
 var travel_scale := 1.0
 var entry_blend := ENTRY_BLEND
 var tracks_platform := false
@@ -74,6 +77,8 @@ func plan(actor: Node3D, path: Callable, time: float, end: float, clip: Animatio
 		contact_time = high
 		start_time = time
 		start_yaw = actor.rotation.y
+		previous_root=start
+		previous_sample_time=time
 		tracks_platform = quick_save and not low_save
 		var reach_ahead := 0.72 if tracks_platform else 0.40
 		travel_scale = clampf((distance-reach_ahead)/(1.22 if low_save else 0.74),0.18,lerpf(1.18,2.65,momentum)) if quick_save else 1.0
@@ -99,6 +104,12 @@ func sample(actor: Node3D, time: float, release: float, intercept := Vector3.INF
 	var target := platform_aim if tracks_platform else aim
 	var yaw_limit := Vector2(start_yaw,maxf(0.,time-start_time)*turn_rate_limit) if is_finite(turn_rate_limit) else Vector2.INF
 	actor.pose_reception_dive(ready,clasp,start,heading,pose_time,target,release-contact_time+Dive.WINDUP,pancake,travel_scale,tracks_platform,wide_arm,(aim-start).slide(Vector3.UP).normalized(),yaw_limit)
+	if is_finite(root_speed_limit):
+		var displacement := actor.position-previous_root
+		var travel := displacement.slide(Vector3.UP).limit_length(root_speed_limit*maxf(0.,time-previous_sample_time))
+		actor.position=previous_root+travel+Vector3.UP*displacement.y
+		previous_root=actor.position
+		previous_sample_time=maxf(previous_sample_time,time)
 	var entry_weight := smoothstep(0.0,minf(entry_blend,contact_time-start_time),time-start_time)
 	if entry_weight < 1.0:
 		var rig: Skeleton3D = actor.skeleton

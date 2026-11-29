@@ -305,12 +305,12 @@ func check_first_touch_facing(page: Control) -> int:
 	var game = page.game
 	var failures := 0
 	for side in 2:
-		for situation: String in ["front","side"]:
+		for situation: String in ["front","side","long chase"]:
 			seed(937)
 			game.start_attack_plan(3,3,{"right":3},false)
 			var frame: Node3D = game.frames[side]
 			var defender: int = game.choose_setter(side,game.first_on(side)+game.lineup_roles[side].find(0))
-			var base := Vector3(2.6,.04,-2.1)
+			var base := Vector3(2.6,.04,.2 if situation=="long chase" else -2.1)
 			for i: int in game.slots_for(side):
 				game.players[i].position=Vector3(-3.75,.04,-4.6)
 			var actor: Node3D = game.players[defender]
@@ -322,10 +322,18 @@ func check_first_touch_facing(page: Control) -> int:
 			game.touches=3
 			var start := Vector3(2.,3.32,5.8) if situation=="front" else Vector3(-2.9,1.8,-.4)
 			var point := base+Vector3(0.,1.04,.40)
-			var velocity: Vector3 = (point-start)/.60+Vector3.UP*.30*game.Flight.GRAVITY
+			var flight_time := .60
+			if situation=="long chase":
+				start=Vector3(2.5,3.8,-.6)
+				point.z=-3.2
+				flight_time=.63
+			var velocity: Vector3 = (point-start)/flight_time+Vector3.UP*.50*game.Flight.GRAVITY*flight_time
 			game.launch(frame.to_global(start),frame.global_basis*velocity,"spike",game.first_on(1-side),0.,-1,Vector3.ZERO,Vector3.DOWN*game.Flight.GRAVITY)
 			var previous := actor.global_basis.z.normalized()
+			var previous_position := actor.global_position
+			var largest_step := 0.
 			var largest_turn := 0.
+			var chased := false
 			var received := false
 			var mapped := false
 			for tick in 130:
@@ -334,12 +342,17 @@ func check_first_touch_facing(page: Control) -> int:
 				var facing := actor.global_basis.z.normalized()
 				largest_turn=maxf(largest_turn,previous.angle_to(facing))
 				previous=facing
+				largest_step=maxf(largest_step,(actor.global_position-previous_position).slide(Vector3.UP).length())
+				previous_position=actor.global_position
+				chased=chased or game.rear_chaser==defender
 				mapped=mapped or not game.cpu_reception.motion.is_empty()
 				if game.flight_number!=flight or game.phase==game.Phase.DEAD:
 					received=game.flight_kind=="pass" and game.last_player==defender
 					break
-			print("FIRST TOUCH ",side," ",situation," step degrees ",rad_to_deg(largest_turn)," mapped ",mapped," contact ",received)
-			if largest_turn>deg_to_rad(4.) or not received or not mapped: failures+=1
+			print("FIRST TOUCH ",side," ",situation," turn degrees ",rad_to_deg(largest_turn)," travel m ",largest_step," mapped ",mapped," contact ",received)
+			if largest_turn>deg_to_rad(4.) or largest_step>game.FIRST_TOUCH_SPEED_LIMIT/60.+.001: failures+=1
+			if situation=="long chase" and not chased: failures+=1
+			if situation!="long chase" and (not received or not mapped): failures+=1
 	var square := Transform3D(Basis.IDENTITY,Vector3.ZERO)
 	var mirrored := Transform3D(Basis.from_scale(Vector3(-1.,1.,1.)),Vector3.RIGHT)
 	var midpoint: Transform3D = game.replay.interpolate_actor_root(square,mirrored,.5)

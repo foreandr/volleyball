@@ -128,6 +128,8 @@ func plan(g,previous:float,index:=0) -> void:
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
 func cpu_dig(g,index:int,previous:float) -> bool:
 	var actor:Node3D=g.players[index]
+	var before := actor.global_position
+	var step: float = g.elapsed-previous
 	var read_at:float=g.defense_read_time(index)
 	if g.elapsed<=read_at: return false
 	previous=maxf(previous,read_at)
@@ -142,6 +144,9 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var offset:float=g.elapsed-contact_at
 	var frame:float=motion.contact+offset*60.
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
+	var travel := actor.global_position-before
+	var horizontal := travel.slide(Vector3.UP).limit_length(g.FIRST_TOUCH_SPEED_LIMIT*step)
+	actor.global_position=before+horizontal+Vector3.UP*travel.y
 	g.animated[index]=true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position

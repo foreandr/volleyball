@@ -49,6 +49,8 @@ const PLAYER_GROUND_Y := 0.04
 const CPU_HAND_RECEIVE_MAX_SPEED := 16.0
 const RUSHED_RECEIVE_WINDOW := 0.35
 const CPU_SPRINT_SPEED := 6.05
+const FIRST_TOUCH_SPEED_LIMIT := 4.2
+const FIRST_TOUCH_SHUFFLE_SPEED := 3.3
 const CPU_SHUFFLE_SPEED_SCALE := 0.75
 const C_BALL_RUNWAY := 2.90
 const HAND_DIG_REACH := 0.46
@@ -2322,6 +2324,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		for joint in ["pelvis","spine_01","spine_02","spine_03","neck_01","head","thigh_l","thigh_r","calf_l","calf_r","foot_l","foot_r","ball_l","ball_r"]:
 			var bone := rig.find_bone(joint)
 			if bone >= 0: previous_body_pose[bone] = rig.get_bone_pose(bone)
+	var first_touch := index==cpu_choice and team(index)==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
 	var pace := shuffle_pace if shuffle_pace>0. else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
 	if backpedal and is_back_row_opposite(index): pace=maxf(pace,3.55)
 	if sprint:
@@ -2332,6 +2335,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if six_on_six() and not sprint and local.z>=2.9 and actor.position.z>=2.25 and flight_kind in ["pass","set"] and team(index)!=receiving_team and Formation.zone(lineup_role(index),setter_zones[team(index)]) in [2,3,4]:
 		block_scale=lerpf(1.,GroundMovement.block_shuffle_scale(actor),absf(heading.x))
 		pace*=block_scale
+	if first_touch:
+		pace=minf(pace,FIRST_TOUCH_SPEED_LIMIT if sprint else FIRST_TOUCH_SHUFFLE_SPEED)
 	if sprint: actor.stamina.spend(delta*actor.stamina.SPRINT_DRAIN,"Sprint")
 	var before := actor.position
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
@@ -2362,6 +2367,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 			var closing:float=(passer_velocity-velocity).dot(normal)
 			var allowed:=maxf(0.,gap-.62)/delta
 			if closing>allowed: velocity+=normal*(closing-allowed)
+	if first_touch: velocity=velocity.limit_length(FIRST_TOUCH_SPEED_LIMIT)
 	movement_times[index]=match_clock
 	court_velocities[index]=velocity
 	var world_step := frames[team(index)].global_basis*(velocity*delta).limit_length(distance)
@@ -2379,6 +2385,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	actor.animator.speed_scale = lerpf(1.60,1.92,smoothstep(5.85,8.4,pace)) if sprint else 1.0
 	if sprint and paced_run:
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
+	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
 	var reverse: bool=not block_stance and shuffle_pace<=0. and actor.backpedaling(travel)
 	if reverse: actor.play_travel_gait(travel)
@@ -2669,7 +2676,8 @@ func dig_intercept(index: int) -> float:
 		var body_target := point-approach*FOREARM_DIG_REACH
 		var offset := (body_target-actor.global_position).slide(Vector3.UP)
 		var aligned := offset.normalized().dot(actor.global_basis.z.normalized())
-		var pace := lerpf(4.35,7.2,smoothstep(0.50,0.85,aligned))
+		var run_weight := smoothstep(.50,.85,aligned)
+		var pace := lerpf(4.35,7.2,run_weight) if is_human(index) else lerpf(FIRST_TOUCH_SHUFFLE_SPEED,FIRST_TOUCH_SPEED_LIMIT,run_weight)
 		var cost := maxf(0.0,offset.length()-pace*maxf(0.0,at-read_at-0.06))+absf(height-0.86)*0.46
 		if cost < best_cost:
 			best = at
@@ -2918,7 +2926,7 @@ func tick_receive(delta: float, previous: float) -> void:
 			if not backshuffle and run_to_drop and drop_distance > 1.55: speed = CPU_SPRINT_SPEED
 			var plant := not backshuffle and not outside_lunge_range and is_finite(bump.pose_started_at) and lead < 0.16 and drop_distance < 1.05
 			var moving_laterally: bool = cpu_dig and not backshuffle and not run_to_drop and (drop_distance>.65 and absf(alignment)<.65)
-			if moving_laterally: speed=maxf(speed,4.8)
+			if moving_laterally: speed=maxf(speed,FIRST_TOUCH_SHUFFLE_SPEED)
 			var before_move := actor.position
 			# Leave the final step to the lunge when the receive pose can cover it.
 			if square_receive and technique == 0 and lead <= 0.16 and lead >= -0.035:
@@ -2936,7 +2944,7 @@ func tick_receive(delta: float, previous: float) -> void:
 					move_cpu(index,target,delta,pace,face,false,false,Bump.HandPose.CPU_SQUARE_RATE,false,0.,pace)
 			else:
 				var chase := (run_to_drop or free_ball) and not plant and not backshuffle
-				move_cpu(index,target,delta,speed,face,chase,run_to_drop and chase,12.5,false,0.,4.8 if moving_laterally else 0.)
+				move_cpu(index,target,delta,speed,face,chase,run_to_drop and chase,12.5,false,0.,FIRST_TOUCH_SHUFFLE_SPEED if moving_laterally else 0.)
 			bump.low_save_approach_velocity = (actor.position-before_move)/maxf(delta,0.001)
 			set_jump_plant_gap = (target-actor.global_position).slide(Vector3.UP).length()
 		if cpu_setting and not setter_chase:
@@ -3023,6 +3031,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	bump.fast_back_receive = backshuffle and technique == 0 and is_dig
 	if not is_human(index) and not cpu_setting and (is_dig or flight_kind=="serve"):
 		bump.low_save.turn_rate_limit=GymPaths.TURN_RATE*1.4
+		bump.low_save.root_speed_limit=FIRST_TOUCH_SPEED_LIMIT
 	bump.update_attempt(elapsed,previous,end,path,frame.global_basis.inverse()*motion,delta,timing_cue,spin,cue if is_dig else INF,true)
 	if cpu_dump and index==cpu_choice and not is_human(index) and technique!=0 and not is_finite(bump.touch_time):
 		var tip_load := smoothstep(0.,.14,.16-(cue-elapsed))
