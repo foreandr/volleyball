@@ -750,6 +750,45 @@ func check_long_zone_four_outlet(page: Control) -> int:
 		if first_forward>.50 or not struck or not clear: failures+=1
 	return failures
 
+func check_diving_outlet_flight(page: Control) -> int:
+	var game = page.game
+	var failures := 0
+	for variant in 2:
+		seed(1845+variant)
+		game.start_attack_plan(3,3,{"left":2},false)
+		var hitter := 0
+		var setter: int = game.lineup_roles[0].find(0)
+		var runner: Node3D = game.players[hitter]
+		runner.position=Vector3(5.12,.04,.55)
+		runner.rotation.y=0.
+		game.serve.moved_after_contact=true
+		game.phase=game.Phase.LIVE
+		game.possession_team=0
+		game.touches=2
+		var driver: Node3D = game.attackers[0]
+		game.size_attack_jump(driver,hitter)
+		game.last_set_apex=5.35
+		game.actual_tempo=2
+		var point := Vector3(1.42,.54,-.12) if variant==0 else Vector3(.55,.60,2.15)
+		var pin := Vector3(3.80,.065,game.Net.NET_Z-.85)
+		var motion: Vector3 = driver.set_toward_pin(point,pin,game.last_set_apex,driver.set_contact_height(game.last_set_apex))
+		game.launch(point,motion,"set",setter,0.,hitter,pin,Vector3.INF,Vector3.INF,false,true)
+		var cleared := false
+		var palm := false
+		var speed := 0.
+		for tick in 170:
+			var flight: int = game.flight_number
+			game.tick_match(1./60.,page.ground)
+			if game.flight_number!=flight and game.flight_kind=="spike" and game.last_player==hitter:
+				palm=driver.strike_sample.get("part",-1)==0
+				speed=game.velocity.length()*3.6
+				cleared=game.CpuShots.clears_tape(game.origin,game.velocity,game.Flight.spike_gravity(game.spin))
+				break
+			if game.phase==game.Phase.DEAD: break
+		print("DIVING OUTLET ",variant," roll ",driver.shot_plan," palm ",palm," speed ",speed," clears ",cleared," contact ",game.attack_decision.replace("\n"," "))
+		if not palm or not cleared or driver.shot_plan!="Roll shot": failures+=1
+	return failures
+
 func check_cpu_c_ball(page:Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -855,7 +894,7 @@ func run() -> void:
 	if field.text!="125": failures+=1
 	field.free()
 	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)+check_transition_movement(page)
-	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)+check_long_zone_four_outlet(page)
+	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)+check_long_zone_four_outlet(page)+check_diving_outlet_flight(page)
 	failures += check_first_touch_facing(page)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:

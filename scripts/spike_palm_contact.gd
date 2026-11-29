@@ -62,8 +62,12 @@ static func transfer(contact:Dictionary,aim:Vector3) -> float:
 	var in_front:=smoothstep(-.12,.10,Vector3(contact.reach).dot(aim.slide(Vector3.UP).normalized()))
 	return facing*direction*drive*in_front
 
-static func outgoing(contact:Dictionary,intended:Vector3) -> Vector3:
+static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false) -> Vector3:
 	var normal:Vector3=contact.outward
+	if controlled_roll and contact.part==PALM:
+		# The open palm redirects the descending set along its surface normal.
+		var palm: Vector3 = contact.normal
+		normal = normal.slerp(palm,smoothstep(.42,.72,normal.dot(palm)))
 	var arriving:Vector3=contact.incoming
 	var hand:Vector3=contact.hand_velocity
 	var closing:=maxf(0.,(hand-arriving).dot(normal))

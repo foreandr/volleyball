@@ -1223,7 +1223,7 @@ func reset_receives() -> void:
 	requested = -1
 	request_age = -INF
 
-func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false) -> void:
+func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false) -> void:
 	if kind=="spike":
 		previous_attacker=from
 		previous_attack_origin=point
@@ -1325,6 +1325,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].cpu_middle_attack=six_on_six() and not is_human(hitter) and hitter==front_middle(side)
 		var plan:Dictionary={}
 		attackers[side].off_net_shovel=false
+		attackers[side].controlled_outlet=diving_outlet and not is_human(hitter)
 		if six_on_six() and not is_human(hitter) and not drill_spike_target.is_finite():
 			var at:=frame.to_local(set_pin)
 			if at.y<1.: at.y=attackers[side].set_contact_height(last_set_apex)
@@ -1332,7 +1333,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			plan=choose_contact_attack(hitter,at,shot,Vector3.BACK*preload("res://scripts/swing_speed.gd").kmh(players[hitter])/3.6,8.)
 			shot=plan.get("target",shot)
 			var setter_contact := frame.to_local(origin)
-			if attackers[side].cpu_middle_attack and setter_contact.z<2.55 and (at-setter_contact).slide(Vector3.UP).length()<1.45:
+			if attackers[side].controlled_outlet:
+				shot=Vector3(clampf(-at.x*.32,-1.20,1.20),Flight.FLOOR,9.55)
+				plan={"type":"Roll shot"}
+				attackers[side].off_net_shovel=true
+			elif attackers[side].cpu_middle_attack and setter_contact.z<2.55 and (at-setter_contact).slide(Vector3.UP).length()<1.45:
 				shot=Vector3(clampf(at.x,-3.,3.),Flight.FLOOR,8.6)
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
@@ -1550,7 +1555,8 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var part: int=drive.strike_sample.get("part",0)
 		var drive_threshold := .44 if high_pin_attack(team(index),start) else .78
 		var clean:bool=drive.strike_sample.is_empty() or (part==0 and drive.release_transfer>=drive_threshold)
-		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean else {}
+		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean and not drive.controlled_outlet else {}
+		if drive.controlled_outlet: stroke="Roll shot"
 		if not tactic.is_empty():
 			local_motion = tactic.motion
 			drive.shot_plan=tactic.type
@@ -1558,7 +1564,8 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			if tactic.type=="Roll shot": stroke="Roll shot"
 			trace.write("cpu_attack_choice",match_clock,{"type":tactic.type,"contact":start,"target":tactic.target,"motion":local_motion})
 		var glancing_pin_palm: bool = absf(start.x)>2.5 and part==0 and drive.release_transfer>=.24
-		if clean or glancing_pin_palm or (part==0 and drive.release_transfer>=.48):
+		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
+		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
 		var surface:String=["Palm","Fingertip","Wrist"][part]
 		var gap_text:="moving away from net"
@@ -1994,6 +2001,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var carry: Vector3=set_jumps[index].horizontal_velocity() if airborne and set_jumps[index].active else Vector3.ZERO
 		var duration := (sqrt(2.*Flight.GRAVITY*maxf(0.,apex-point.y))+sqrt(2.*Flight.GRAVITY*maxf(0.,apex-contact_height)))/Flight.GRAVITY
 		pin=players[index].reachable_set(point,pin,airborne,carry,duration)
+		var controlled_outlet := diving_set and not is_human(hitter) and absf(pin.x)>2.5
+		if controlled_outlet:
+			pin.x=clampf(pin.x,-3.95,3.95)
+			pin.z=minf(pin.z,Net.NET_Z-.85)
 		if pin_depth_trial.get("hitter",-1)==hitter:
 			pin_depth_trial.offset=pin.z-float(pin_depth_trial.base)
 			var depth_offset:float=pin_depth_trial.offset
@@ -2024,7 +2035,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			last_set_apex=apex
 		if six_on_six() and not is_human(index):
 			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
-		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin))
+		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet)
 		if airborne_quick:
 			driver.pin_arrival=duration
 			driver.approach_expected_hit_at=driver.stage_start+duration

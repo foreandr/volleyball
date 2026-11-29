@@ -28,6 +28,7 @@ var off_net_shovel := false
 var chase_late_sets := false
 var decoy_swing := false
 var rally_shot := "spike"
+var controlled_outlet := false
 var shot_plan := "Drive"
 var drill_speed_mps := 0.
 var spike_strength := 1.0
@@ -403,7 +404,7 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 		rig.set_bone_pose_rotation(bone,rotation)
 
 func uses_precise_pin_contact() -> bool:
-	return not timed_human and (is_finite(jump.plant_limit) or cpu_long_left_outlet())
+	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet())
 
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
@@ -444,7 +445,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,cpu_long_left_outlet(),deg_to_rad(780.)*delta if cpu_middle_attack else INF)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet(),deg_to_rad(780.)*delta if cpu_middle_attack else INF)
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)
@@ -478,7 +479,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		spike_topspin_rps=2.
 	if not strike_sample.is_empty():
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion)
-		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion)
+		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet)
 		for modifier in rig.get_children():
 			if modifier.has_method("mark_spike_contact"):
 				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)
