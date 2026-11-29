@@ -365,7 +365,7 @@ func begin_block(slot: int,loaded := 0.,manual := false) -> void:
 	jump.jump_height=block_vertical*.0254*stamina.effectiveness()
 	jump.net_heading=PI
 	jump.aggressive_press=true
-	jump.begin(blockers[slot],loaded if manual else 0.)
+	jump.begin(blockers[slot],loaded if manual else 0.,-1.,shuffle_steps[blockers[slot]].squat_depth if shuffle_steps.has(blockers[slot]) else 0.)
 	if manual: jump.jump_height=Block.loaded_height(maxf(.10,jump.jump_height),loaded)
 	stamina.spend(5,"Block jump")
 	trace("block_takeoff",{"slot":slot,"vertical_m":jump.jump_height,"stamina":stamina.value})

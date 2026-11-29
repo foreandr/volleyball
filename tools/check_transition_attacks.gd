@@ -243,6 +243,15 @@ func check_pin_entry_angles(game:Node3D) -> int:
 		var stage:Vector3=game.pin_staging(hitter,lane)
 		var entry:Vector3=lane-stage
 		var angle:=rad_to_deg(atan2(absf(entry.x),entry.z))
+		var side:int=game.team(hitter)
+		game.transition_possession[side]=true
+		var transition:Vector3=game.pin_staging(hitter,lane)
+		var transition_entry:=lane-transition
+		if game.is_back_row_opposite(hitter):
+			if transition!=stage: failures+=1
+		elif absf(transition.x)<=4.5 or absf(transition.x)>5.5 or absf(transition_entry.x+transition_entry.z*signf(lane.x))>.01 or transition_entry.length()>=entry.length()-.9:
+			failures+=1
+		game.transition_possession[side]=false
 		var shot:Vector3=game.choose_shot(hitter)
 		if absf(stage.x)<=4.5 or absf(angle-45.)>.5 or shot.x*lane.x>=0. or shot.z<11.5: failures+=1
 		athlete.handedness=old_hand
@@ -390,6 +399,32 @@ func check_high_backset_shots() -> int:
 	var failures:=int(deep.get("type")!="Deep crosscourt")+int(sharp.get("type")!="Sharp crosscourt")
 	print("HIGH BACKSET failures ",failures," deep ",deep," sharp ",sharp)
 	return failures
+
+func check_single_block_crosscourt() -> int:
+	var shots:=preload("res://scripts/cpu_attack_shots.gd")
+	var failures := 0
+	for pin:float in [-1.,1.]:
+		var contact:=Vector3(pin*3.55,3.57,2.76)
+		var line:=Vector3(pin*3.60,.145,11.8)
+		var wall:Array[Vector3]=[Vector3(pin*3.74,3.05,4.16)]
+		var defenders:Array[Vector3]=[Vector3(pin*3.65,0.,10.),Vector3(pin*.50,0.,8.0)]
+		var plan:=shots.plan(contact,line,27.,8.,defenders,wall)
+		if plan.is_empty() or plan.target.x*pin>=-2. or plan.motion.length()<27.*.77 or not shots.clears_tape(contact,plan.motion,shots.Flight.spike_gravity(8.)): failures+=1
+		print("SINGLE BLOCK ",pin," ",plan)
+	return failures
+
+func check_ready_squat(game:Node3D) -> int:
+	var actor:Node3D=game.players[0]
+	var footwork:RefCounted=game.footwork[0]
+	for frame in 24:
+		actor.play_action("idle")
+		actor.animator.seek(0.,true)
+		footwork.step(Vector3.ZERO,1./60.,1.,true,true,true)
+	var depth:float=footwork.squat_depth
+	footwork.squat_depth=0.
+	footwork.weight=0.
+	print("BLOCK READY settled squat ",depth," m")
+	return int(absf(depth-.30)>.001)
 
 func check_emergency_setter(game:Node3D) -> int:
 	var failures := 0
@@ -708,7 +743,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_ready_squat(g)+check_single_block_crosscourt()+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

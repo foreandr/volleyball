@@ -1591,7 +1591,7 @@ func step_serve_wall(delta: float) -> void:
 			block.track_near_ball=true
 			block.net_heading=0.
 			block.jump_height=wall_vertical_inches*.0254*actor.stamina.effectiveness()
-			block.begin(actor)
+			block.begin(actor,0.,-1.,shuffle_steps[actor].squat_depth)
 			actor.stamina.spend(5,"Block")
 			wall_committed[i]=true
 			wall_jumps[i]=block

@@ -30,11 +30,15 @@ func _ready() -> void:
 	mapper.clips=JSON.parse_string(FileAccess.get_file_as_string("res://assets/reception_studio.json"))
 	boxes=mapper.assigned_boxes()
 
-func stop_pose() -> void:
+func owns_pose(actor: Node3D) -> bool:
+	return not motion.is_empty() and mapper.player==actor
+
+func stop_pose(keep_reflection:=false) -> void:
 	if not motion.is_empty():
 		var actor:Node3D=mapper.player
 		var facing:=actor.global_basis.z
-		actor.global_basis=Basis(Vector3.UP,atan2(facing.x,facing.z))*Basis.from_scale(mapper.athlete_scale)
+		if not keep_reflection:
+			actor.global_basis=Basis(Vector3.UP,atan2(facing.x,facing.z))*Basis.from_scale(mapper.athlete_scale)
 		if actor.position.y>.05:
 			landing_actor=actor
 			fall_speed=0.
@@ -135,7 +139,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var read_at:float=g.defense_read_time(index)
 	if g.elapsed<=read_at: return false
 	previous=maxf(previous,read_at)
-	if not motion.is_empty() and mapper.player!=actor: stop_pose()
+	if not motion.is_empty() and mapper.player!=actor: g.finish_cpu_dig_pose()
 	if motion.is_empty():
 		if g.elapsed<next_check: return false
 		next_check=g.elapsed+.035
@@ -154,7 +158,8 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var horizontal := travel.slide(Vector3.UP).limit_length(g.FIRST_TOUCH_SPEED_LIMIT*step)
 	actor.global_position=before+horizontal+Vector3.UP*travel.y
 	g.animated[index]=true
-	if offset>.12: return true
+	var follow_window := lerpf(.22,.12,smoothstep(30.,70.,mapper.feed_kmh))
+	if offset>follow_window: return true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
 	if mapper.segment_touch(motion,a,b):

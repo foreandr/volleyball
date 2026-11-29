@@ -296,7 +296,11 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
 	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
-	var target := ball_target-shot*forward_space-hitting_side*.32
+	var side_space := .32
+	if personalized_contact and not timed_human and not cpu_c_attack and not cpu_long_left_outlet() and absf(ball_target.x)>2.5:
+		forward_space = .30
+		side_space = .27
+	var target := ball_target-shot*forward_space-hitting_side*side_space
 	if cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
 	target.z = minf(target.z,jump.front_limit)
 	return target
