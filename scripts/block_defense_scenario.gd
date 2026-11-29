@@ -2,6 +2,7 @@ extends "res://scripts/offline_match.gd"
 
 const ScenarioMatch=preload("res://scripts/block_scenario_match.gd")
 var notes_path:="user://block_defense_positions.jsonl"
+var net_attack_directory:="user://net_attack_notifications"
 var defense:=OptionButton.new()
 var offense:=OptionButton.new()
 var quality:=OptionButton.new()
@@ -46,6 +47,7 @@ func _ready() -> void:
 	game.free()
 	game=ScenarioMatch.new()
 	game.external_point_reset=true
+	game.net_attack_detected.connect(pause_at_net_attack,CONNECT_DEFERRED)
 	game.roster.path=roster_path
 	StorySession.offline_roster=game.roster.load_starters(CareerSession.profile())
 	super._ready()
@@ -412,6 +414,20 @@ func toggle_match_replay() -> void:
 	replay_button.text="Return to rally" if game.replay.active else "Replay"
 	if game.replay.active: get_viewport().gui_release_focus()
 	elif not settings.visible: options_button.grab_focus()
+
+func pause_at_net_attack(details:Dictionary) -> void:
+	if not running or game.replay.active: return
+	toggle_match_replay()
+	if not game.replay.active:
+		show_settings(true)
+		push_error("Could not open the net attack replay. The Lab is paused.")
+	var frames_:Array[Dictionary]=[]
+	for sample in game.replay.frames:
+		if float(sample.time)>=float(details.time)-10.0: frames_.append(sample)
+	var record := game.review.replay_record(game,details,frames_)
+	var task_id := WorkerThreadPool.add_task(
+		game.review.store_net_attack.bind(record,net_attack_directory),false,"Save net attack replay")
+	game.highlight_writes.append(task_id)
 
 func open_highlight(path:String) -> void:
 	var file := FileAccess.open(path,FileAccess.READ)

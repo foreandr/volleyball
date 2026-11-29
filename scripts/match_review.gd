@@ -176,6 +176,27 @@ static func store_replay(record:Dictionary, directory:String) -> String:
 	if directory == DIRECTORY: cache_finding(path,finding_summary(record,path))
 	return path
 
+static func store_net_attack(record:Dictionary,directory:String) -> void:
+	var path := store_replay(record,directory)
+	if path.is_empty(): push_error("Failed to save the net attack replay.")
+	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
+		push_error("Failed to create the net attack notification directory.")
+		return
+	var details:Dictionary=record.evidence.duplicate()
+	details["replay"]=ProjectSettings.globalize_path(path) if not path.is_empty() else ""
+	details["frame_count"]=record.frames.size()
+	var id := "%d-%d"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()]
+	var manifest := directory.path_join(id+".json")
+	var file := FileAccess.open(manifest+".tmp",FileAccess.WRITE)
+	if file==null:
+		push_error("Failed to open the net attack notification.")
+		return
+	var written := file.store_string(JSON.stringify(details))
+	file.close()
+	if not written or DirAccess.rename_absolute(manifest+".tmp",manifest)!=OK:
+		DirAccess.remove_absolute(manifest+".tmp")
+		push_error("Failed to publish the net attack notification.")
+
 static func collect_findings(known: Dictionary, budget_ms := 0) -> void:
 	if not DirAccess.dir_exists_absolute(DIRECTORY): return
 	var names := DirAccess.get_files_at(DIRECTORY)

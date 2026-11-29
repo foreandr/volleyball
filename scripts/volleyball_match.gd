@@ -8,6 +8,7 @@ const Trace = preload("res://scripts/setting_trace.gd")
 const Replay = preload("res://scripts/match_replay.gd")
 const Review = preload("res://scripts/match_review.gd")
 signal review_flagged(caption: String)
+signal net_attack_detected(details: Dictionary)
 const Player = preload("res://scripts/volleyball_player.gd")
 const Bump = preload("res://scripts/bump_setting.gd")
 const Attack = preload("res://scripts/match_attack.gd")
@@ -1134,6 +1135,7 @@ func report_net_attack(reason:String) -> void:
 	GameRecording.show_net_attack_alert(jersey,reason)
 	trace.write("net_attack_alert",match_clock,details,true)
 	push_warning("Net attack alert · #%s · %s"%[jersey,reason])
+	net_attack_detected.emit(details)
 
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
@@ -4608,11 +4610,13 @@ func tick_match(delta: float, controls: RefCounted) -> void:
 	delta *= live_speed
 	var previous_rallies := rallies
 	var previous_flight:=flight_number
+	var previous_net_alert:=net_alert_flight
 	var defense_roots := save_defender_roots()
 	step_match(delta,controls)
 	limit_defender_roots(defense_roots,delta)
 	var strike_frame:=flight_number!=previous_flight and flight_kind=="spike"
-	if (phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or match_clock+0.0005 >= next_replay_sample):
+	var impact_frame:=net_alert_flight!=previous_net_alert and net_alert_flight==flight_number
+	if impact_frame or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or match_clock+0.0005 >= next_replay_sample)):
 		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
 		replay.record(self)
 		next_replay_sample = match_clock+1.0/60.0
