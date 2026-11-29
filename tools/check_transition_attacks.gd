@@ -150,6 +150,44 @@ func check_second_ball_takeover(game:Node3D) -> int:
 	print("MIDDLE TAKEOVER ",assigned," release ",lane," tempo ",game.actual_tempo)
 	return int(not assigned or lane not in ["left","right"] or game.actual_tempo<2)
 
+func check_middle_glance(game:Node3D) -> int:
+	var failures:=0
+	var spin:=.4
+	for sample in [
+		[1,Vector3(.86648,3.370491,3.35432),Vector3(-5.034104,4.132274,5.948197)],
+		[2,Vector3(.986766,3.168203,3.663561),Vector3(6.113312,-.333327,3.139422)],
+	]:
+		game.start_attack_plan(3,1,{"middle":1},true)
+		var hitter:int=game.front_middle(1)
+		var frame:Node3D=game.frames[1]
+		var contact:Vector3=sample[1]
+		var motion:Vector3=sample[2]
+		var gravity:float=game.Flight.spike_gravity(spin)
+		var original:Vector3=game.CpuShots.path(contact,motion,gravity,game.Flight.landing_time(contact,motion,gravity))
+		game.phase=game.Phase.LIVE
+		game.possession_team=1
+		game.receiving_team=1
+		game.touches=2
+		game.last_player=game.first_on(1)+game.lineup_roles[1].find(0)
+		game.flight_kind="set"
+		game.expected_hitter=hitter
+		var driver:Node3D=game.attackers[1]
+		driver.cpu_middle_attack=true
+		driver.shot_plan="Hard driven"
+		driver.strike_sample={"part":sample[0]}
+		game.on_spike(game.players[hitter],frame.to_global(contact),frame.global_basis*motion,spin)
+		var land:Vector3=frame.to_local(game.path_point(game.flight_end()))
+		var launched:Vector3=frame.global_basis.inverse()*game.velocity
+		var controlled:bool=game.stroke=="Controlled touch" and game.net_hit.is_empty() and absf(land.x)<4.5
+		var speed_kept:=launched.length()<=motion.length() and is_equal_approx(launched.y,motion.y) and is_equal_approx(launched.z,motion.z)
+		if absf(original.x)<=4.53 or not controlled or not speed_kept: failures+=1
+		print("MIDDLE GLANCE ",sample[0]," from ",original," to ",land," controlled ",controlled," launch no faster ",speed_kept)
+	var contact:=Vector3(0.,3.2,3.4)
+	for motion:Vector3 in [Vector3(2.,0.,6.),Vector3(12.,0.,3.),Vector3(2.,0.,20.),Vector3(4.,0.,-3.)]:
+		if not game.CpuShots.settle_middle_glance(contact,motion,game.Flight.GRAVITY).is_equal_approx(motion):
+			failures+=1
+	return failures
+
 func check_seam_choices() -> int:
 	var shots := preload("res://scripts/cpu_attack_shots.gd")
 	var blockers: Array[Vector3] = []
@@ -870,7 +908,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

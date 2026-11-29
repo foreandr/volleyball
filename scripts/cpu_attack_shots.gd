@@ -170,6 +170,19 @@ static func lift_over_tape(contact:Vector3,motion:Vector3,gravity:float) -> Vect
 		break
 	return motion
 
+static func settle_middle_glance(contact:Vector3,motion:Vector3,gravity:float) -> Vector3:
+	var time:=Flight.landing_time(contact,motion,gravity)
+	if time<=0. or motion.z<=0.: return motion
+	var landing:=contact+motion*time
+	if absf(landing.x)<=4.53 or landing.z<=Net.NET_Z or landing.z>Net.NET_Z+9.: return motion
+	var corrected:=motion
+	corrected.x=(signf(landing.x)*4.22-contact.x)/time
+	# Absorb the sideways glance within the hitter's control. Keep the
+	# measured forward speed and lift, and leave unrecoverable touches alone.
+	if corrected.x*motion.x<=0. or absf(corrected.x)<absf(motion.x)*.70 or absf(corrected.x)>=absf(motion.x):
+		return motion
+	return corrected if clears_tape(contact,corrected,gravity) else motion
+
 static func clears_tape(contact: Vector3, motion: Vector3, gravity: float) -> bool:
 	if motion.z<=.001: return false
 	for depth in [Net.NET_Z-0.12,Net.NET_Z,Net.NET_Z+0.12]:

@@ -1598,6 +1598,12 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
+		var original_plan:String=drive.shot_plan
+		if drive.cpu_middle_attack and part!=0:
+			var settled:=CpuShots.settle_middle_glance(start,local_motion,Flight.spike_gravity(spin_rate))
+			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
+			drive.shot_plan=stroke
+			local_motion=settled
 		var surface:String=["Palm","Fingertip","Wrist"][part]
 		var gap_text:="moving away from net"
 		if local_motion.z>.01:
@@ -1607,7 +1613,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			gap_text="falls %.2f m short of net"%(Net.NET_Z-start.z-local_motion.z*land) if t>land else "net clearance %+.2f m"%margin
 		var reason:="palm drive %d%%"%roundi(drive.release_transfer*100.) if part==0 else "off-center contact"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
-		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"surface":surface,"transfer":drive.release_transfer,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
+		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":drive.release_transfer,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
 		motion = frame.global_basis*local_motion
 	if not is_human(index):
 		wide_attack_miss.erase(index)
