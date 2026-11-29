@@ -33,6 +33,32 @@ func check_authored_plant(game: Node3D) -> int:
 	print("AUTHORED PLANT failures ",failures," rearward travel ",snappedf(deepest_draw,.01)," m")
 	return failures
 
+func check_pin_carry(game: Node3D) -> int:
+	var actor: Node3D = game.players[0]
+	var saved := actor.transform
+	var failures := 0
+	for side: float in [-1.,1.]:
+		var start := Vector3(side*2.95,.04,.30)
+		var target := Vector3(side*3.60,.04,.72)
+		var heading := (target-start).normalized()
+		var overshoot: Array[float] = []
+		for limited: bool in [false,true]:
+			actor.position = start
+			actor.rotation.y = atan2(heading.x,heading.z)
+			actor.play_action("idle",0.)
+			actor.animator.seek(0.,true)
+			var jump := preload("res://scripts/setter_jump.gd").new()
+			jump.front_limit = 3.42
+			jump.begin(actor,Vector2(-heading.x,heading.z),target,.21,.95,2,false,1.,false,.27,.36)
+			jump.carry_run_into_plant(heading*5.,target if limited else Vector3.INF)
+			if limited: jump.fit_spike_carry(target,.36)
+			for frame in 63: jump.step(actor,.01,Vector2.ZERO)
+			overshoot.append((actor.position-target).dot(heading))
+		if overshoot[0]<=.10 or overshoot[1]>.10 or overshoot[1]<-.18: failures+=1
+		print("PIN CARRY ",side," before and after overshoot metres ",overshoot)
+	actor.transform = saved
+	return failures
+
 func check_setter_dump(game: Node3D) -> int:
 	game.start_feed(1,3,1,true)
 	game.phase = game.Phase.LIVE
@@ -743,7 +769,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_ready_squat(g)+check_single_block_crosscourt()+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_ready_squat(g)+check_single_block_crosscourt()+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

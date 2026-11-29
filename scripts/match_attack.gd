@@ -35,6 +35,7 @@ var spike_strength := 1.0
 const JOG_LEFT_PLANT_PHASE := 0.025
 var run_into_plant := false
 var run_entry_velocity := Vector3.ZERO
+var planned_pin_plant := Vector3.INF
 
 func run_left_plant_distance() -> float:
 	var animator: AnimationPlayer = setter.animator
@@ -70,10 +71,14 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		capture_ground_stride()
 	if cpu_long_left_outlet() and approach_intercept.is_finite():
 		jump.front_limit=minf(jump.front_limit,approach_intercept.z-.10)
+	if personalized_contact and not timed_human and not cpu_c_attack and absf(approach_intercept.x)>2.5 and approach_intercept.is_finite():
+		planned_pin_plant = spike_body_target(approach_intercept)
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
 	if run_into_plant and jump.active:
 		setter.animator.speed_scale = 1.0
-		jump.carry_run_into_plant(run_entry_velocity)
+		jump.carry_run_into_plant(run_entry_velocity,planned_pin_plant)
+	if planned_pin_plant.is_finite() and jump.active and contact_air_time>0.:
+		jump.fit_spike_carry(planned_pin_plant,contact_air_time)
 
 func configure_for_match(actor: Node3D, readout: Label) -> void:
 	swing_practice = false
@@ -140,6 +145,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	bump.setter = actor
 	run_into_plant = false
 	run_entry_velocity = Vector3.ZERO
+	planned_pin_plant = Vector3.INF
 	var saved := actor.transform
 	super.reset_feed()
 	actor.transform = saved
@@ -297,11 +303,12 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	if setter.mirror_animation: hitting_side = -hitting_side
 	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
 	var side_space := .32
-	if personalized_contact and not timed_human and not cpu_c_attack and not cpu_long_left_outlet() and absf(ball_target.x)>2.5:
+	var front_pin := personalized_contact and not timed_human and not cpu_c_attack and absf(ball_target.x)>2.5
+	if front_pin and not cpu_long_left_outlet():
 		forward_space = .30
 		side_space = .27
 	var target := ball_target-shot*forward_space-hitting_side*side_space
-	if cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
+	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
 	target.z = minf(target.z,jump.front_limit)
 	return target
 
@@ -340,7 +347,8 @@ func step_jump(delta: float) -> void:
 	if stage == Stage.SET and jump.active and approach_intercept.is_finite() and jump.elapsed > jump.load_duration():
 		var air_age: float = jump.elapsed-jump.load_duration()
 		var predicted := setter.position+jump.horizontal_velocity()*0.10
-		var error := (spike_body_target(approach_intercept)-predicted).slide(Vector3.UP)
+		var body_target := planned_pin_plant if planned_pin_plant.is_finite() else spike_body_target(approach_intercept)
+		var error := (body_target-predicted).slide(Vector3.UP)
 		var gain := smootherstep(0.10,0.29,air_age)*0.92
 		var steering := error.limit_length(0.46)*gain/0.46
 		trace_input = original+Vector2(-steering.x,steering.z)

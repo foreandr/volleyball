@@ -196,7 +196,7 @@ func reserve_spike_carry(duration:float) -> void:
 	right_plant.z-=broad_backshift
 	left_plant.z-=broad_backshift
 
-func carry_run_into_plant(velocity: Vector3) -> void:
+func carry_run_into_plant(velocity: Vector3, contact_target:=Vector3.INF) -> void:
 	var entry_speed := velocity.dot(heading)
 	if entry_speed <= 0.0: return
 	# Reserve the longer stride for the right, then close through to the left.
@@ -215,6 +215,12 @@ func carry_run_into_plant(velocity: Vector3) -> void:
 		var fit := clampf(available/(right_step+left_step),0.0,1.0)
 		right_step *= fit
 		left_step *= fit
+	if contact_target.is_finite():
+		var runway := (contact_target-start).dot(heading)
+		var plant_room := maxf(0.,runway-.08-running_left)
+		var fit := minf(1.,plant_room/maxf(.001,right_step+left_step))
+		right_step *= fit
+		left_step *= fit
 	var right_distance := running_left+right_step
 	var left_distance := right_distance+left_step
 	right_plant = start+heading*right_distance+lateral
@@ -226,6 +232,23 @@ func carry_run_into_plant(velocity: Vector3) -> void:
 	incoming_plant_speed = minf(entry_speed,3.0*stride/load_duration())
 	approach_lunge = approach_lunge.move_toward(Vector3.ZERO,ground_advance*(1.0+AIR_TRAVEL_FRACTION))
 	if broad_contact_time>0.: reserve_spike_carry(flight_duration(assisted_height*takeoff_effectiveness,true))
+
+func fit_spike_carry(contact_target: Vector3, contact_air_time: float) -> void:
+	var duration := flight_duration(assisted_height*takeoff_effectiveness,true)
+	var time := clampf(contact_air_time+.06,0.,duration)
+	var flight := time/maxf(.001,duration)
+	var ground := stride+(entry_distance+lead_distance if incoming_plant_speed<=0. else 0.)
+	var runway := (contact_target-start).dot(heading)
+	var available := maxf(0.,runway+.08-ground-stride*AIR_TRAVEL_FRACTION*flight)
+	var glide := attack_glide*(air_glide_fraction(time)+AIR_TRAVEL_FRACTION*flight)
+	var lunge := maxf(0.,approach_lunge.dot(heading))*smoothstep(0.,air_glide_duration,time)
+	var fit := minf(1.,available/maxf(.001,glide+lunge))
+	attack_glide *= fit
+	approach_lunge -= heading*maxf(0.,approach_lunge.dot(heading))*(1.-fit)
+
+func air_glide_fraction(age: float) -> float:
+	var fade := clampf((age-.46)/.20,0.,1.)
+	return (minf(age,.46)+.20*(fade-fade**3+.5*fade**4))/.46
 
 func begin_set_jump(actor: Node3D, load: float, jump_height := 0.56) -> void:
 	if active: return
@@ -324,9 +347,7 @@ func step(actor: Node3D, delta: float, input: Vector2) -> void:
 	var lunge := approach_lunge*smoothstep(0.0,air_glide_duration,elapsed-load_time)
 	# Carry part of the approach stride through the air and ease it out after the strike.
 	var air_age := maxf(0.0,elapsed-load_time)
-	var fade := clampf((air_age-0.46)/0.20,0.0,1.0)
-	var glide_fraction := (minf(air_age,0.46)+0.20*(fade-fade**3+0.5*fade**4))/0.46
-	var glide := heading*attack_glide*(glide_fraction+AIR_TRAVEL_FRACTION*flight)
+	var glide := heading*attack_glide*(air_glide_fraction(air_age)+AIR_TRAVEL_FRACTION*flight)
 	var position := base+air_offset+lunge+glide
 	if broad_backshift>0.:
 		if air_age>0.:
