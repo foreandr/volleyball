@@ -1549,8 +1549,9 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 	var speed := motion.length()
 	var pin := signf(frames[defense].to_local(frame.to_global(contact)).x)
 	var seal_read: int = pin_tool_reads.get(Vector3i(defense,index,int(pin)),0)
+	var long_left_outlet:=six_on_six() and contact.x>2.5 and frame.to_local(origin).z<1.45
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read)
+		high_pin_attack(side,contact),.65*seal_read,.68 if long_left_outlet else 0.)
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])
@@ -2338,8 +2339,11 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
-	if shuffle_pace>0. and velocity.dot(heading)<0.:
+	var long_pin_run: bool = paced_run and expected_hitter==index and attackers[team(index)].cpu_long_left_outlet()
+	if (shuffle_pace>0. or long_pin_run) and velocity.dot(heading)<0.:
 		acceleration*=2.
+	if long_pin_run and sprint:
+		acceleration=maxf(acceleration,9.0)
 	if roster_active and exhibition: acceleration*=lerpf(.82,1.15,float(actor.attributes.Athleticism)/100.)
 	velocity=velocity.move_toward(heading*minf(pace,sqrt(2.*acceleration*distance)),acceleration*delta)
 	if delta>0.:
@@ -3488,7 +3492,8 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 		var plant:Vector3=driver.spike_body_target(pin)
 		var inward:Vector3=(plant-actor.position).slide(Vector3.UP).normalized()
 		var runway:float=(plant-actor.position).slide(Vector3.UP).length()
-		if time_left<=.98+plant_extension and runway<=2.55:
+		var early_entry:bool=driver.cpu_long_left_outlet()
+		if time_left<=(1.08 if early_entry else 1.)+plant_extension and runway<=(2.70 if early_entry else 2.55):
 			var stride:Vector3=court_velocities.get(hitter,Vector3.ZERO)
 			if stride.dot(inward)>1.4: driver.queue_run_plant(stride)
 			if not driver.approach_jump_queued: driver.try_queue_approach(false)
@@ -3496,7 +3501,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 				driver.approach_space_held=true
 				show_key(hitter,"Space")
 				return
-		move_cpu_to_approach(hitter,plant-inward*.65,delta,6.2)
+		move_cpu_to_approach(hitter,plant-inward*(.43 if early_entry else .65),delta,6.5 if early_entry else 6.2)
 		return
 	if follow_run_into_plant(hitter,driver,staging,time_left,delta): return
 	var peeling: bool = not driver.cpu_c_attack and actor.position.z > pin.z-1.70 and time_left > 0.82+plant_extension
@@ -3509,7 +3514,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 		return
 	if not driver.approach_space_held:
 		var run_up_gap := (staging-actor.position).slide(Vector3.UP).length()
-		var commit_time:=.80 if six_on_six() and absf(pin.x)>2.5 else .68
+		var commit_time:=.82 if six_on_six() and absf(pin.x)>2.5 else .70
 		if (time_left <= 0.88+plant_extension and gap <= 2.40 and run_up_gap <= 0.35) or time_left <= commit_time+plant_extension:
 			# Use the same shortest feasible approach as the player input path.
 			driver.try_queue_approach(false)
@@ -3535,14 +3540,15 @@ func follow_run_into_plant(hitter: int, driver: Node3D, staging: Vector3, time_l
 	var before := animator.current_animation_position
 	var length := animator.current_animation_length
 	var until_left: float = driver.run_left_plant_distance()
-	var window := clampf(time_left-0.89-plant_extension,0.09,0.36)
+	var early_entry:bool=driver.cpu_long_left_outlet()
+	var window := clampf(time_left-(.97 if early_entry else .89)-plant_extension,.09,.36)
 	var cadence := move_toward(animator.speed_scale,clampf(until_left/window,1.4,1.85),delta*6.0)
 	var speed := clampf(offset.length()/maxf(window,until_left/maxf(cadence,0.1)),1.45,4.6)
 	var before_position := actor.position
 	var run_target := entry_target+Vector3.BACK*0.75
 	move_cpu(hitter,frames[team(hitter)].to_global(run_target),delta,speed,Vector3.INF,true,true,17.0,true,cadence)
 	if animator.current_animation != run: return true
-	if driver.record_run_footfalls(before,animator.current_animation_position,length) and time_left <= 1.03+plant_extension:
+	if driver.record_run_footfalls(before,animator.current_animation_position,length) and time_left <= (1.10 if early_entry else 1.03)+plant_extension:
 		driver.queue_run_plant((actor.position-before_position)/delta)
 		if driver.approach_jump_queued: show_key(hitter,"Space")
 	return true

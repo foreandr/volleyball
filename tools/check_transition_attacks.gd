@@ -347,6 +347,48 @@ func check_transition_movement(page: Control) -> int:
 	print("TRANSITION MOVEMENT failures ",failures," backpedal frames ",back_steps," retreat metres ",retreat," setters sprinting ",sprints," block speed ratio ",Vector3(touch.velocity).length()/incoming.length())
 	return failures
 
+func check_long_zone_four_outlet(page: Control) -> int:
+	var game = page.game
+	var failures := 0
+	for variant in 3:
+		seed(1820)
+		game.start_attack_plan(3,3,{"right":3},false)
+		var hitter := 0
+		var setter: int = game.lineup_roles[0].find(0)
+		var runner: Node3D = game.players[hitter]
+		runner.position=Vector3(5.4,.04,.35) if variant==1 else Vector3(5.22,.04,.65)
+		runner.rotation.y=0.
+		game.serve.moved_after_contact=true
+		game.court_velocities[hitter]=Vector3(.6,0.,-1.10)
+		game.movement_times[hitter]=game.match_clock
+		game.phase=game.Phase.LIVE
+		game.possession_team=0
+		game.touches=2
+		var driver: Node3D = game.attackers[0]
+		game.size_attack_jump(driver,hitter)
+		game.last_set_apex=5.6648
+		game.actual_tempo=3
+		var point := Vector3(1.469,1.65,-.128)
+		var pin := Vector3(3.45 if variant==2 else 3.7469,.065,3.1891)
+		var motion: Vector3 = driver.set_toward_pin(point,pin,game.last_set_apex,driver.set_contact_height(game.last_set_apex))
+		game.launch(point,motion,"set",setter,0.,hitter,pin)
+		var first_forward := INF
+		var struck := false
+		var clear := false
+		for tick in 150:
+			var depth := runner.position.z
+			var flight: int = game.flight_number
+			game.tick_match(1./60.,page.ground)
+			if runner.position.z-depth>.030 and not is_finite(first_forward): first_forward=game.elapsed
+			if game.flight_number!=flight and game.flight_kind=="spike" and game.last_player==hitter:
+				struck=driver.strike_sample.get("part",-1)==0
+				clear=game.net_hit.is_empty() and game.velocity.z>0.
+				break
+			if game.phase==game.Phase.DEAD: break
+		print("ZONE FOUR OUTLET ",variant," forward at ",first_forward," palm ",struck," clear ",clear)
+		if first_forward>.50 or not struck or not clear: failures+=1
+	return failures
+
 func check_cpu_c_ball(page:Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -449,7 +491,7 @@ func run() -> void:
 	if field.text!="125": failures+=1
 	field.free()
 	failures += check_high_backset_shots()+check_defense_reflexes(g)+check_emergency_setter(g)+check_transition_movement(page)
-	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)
+	failures += check_backup_set_contacts(page)+check_c_passer_retreat(page)+check_long_zone_four_outlet(page)
 	print("CONTACT RULES failures ",failures)
 	for lane:String in ["left","middle","right"]:
 		var hits:=0

@@ -4,7 +4,7 @@ const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0.) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0.) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -29,7 +29,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if cut and (depth>7.35 or absf(x-contact.x)<2.): continue
 				var duration := Flight.strike_time(offset,Vector3.DOWN*gravity,speed*pace)
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,duration,speed*pace)
-				if not accepts_release(committed_motion,motion): continue
+				if motion.normalized().z<forward_share or not accepts_release(committed_motion,motion): continue
 				if path(contact,motion,gravity,duration).distance_to(target)>.05 or not clears_tape(contact,motion,gravity):
 					continue
 				var height_over_block := -INF

@@ -15,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -218,6 +218,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var receding := (ball_world-source).dot(hitter.get_parent_node_3d().global_basis.z)<0.
 			# Hold the draw a little longer when the set is moving away from the net.
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
+			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
 		var desired:=rig.to_local(ball_world-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
 		var wrist_at:Vector3=author.point(pose,"hand_r")
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
@@ -239,7 +240,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var hand_edge:Vector3=author.point(pose,"pinky_01_r")-author.point(pose,"index_01_r")
 		var palm_face:Vector3=loaded_fingers.cross(hand_edge).normalized()
 		# Lay the fingers behind the pad on a descending pin set.
-		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.55 if pin_contact else .17))).normalized()
+		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.82 if early_palm else (.55 if pin_contact else .17)))).normalized()
 		var tilt:=palm_face.cross(face_goal)
 		if precise_pad_contact:
 			var hand_id_r := rig.find_bone("hand_r")
@@ -256,7 +257,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 				var finger: Vector3 = author.point(pose,digit+"_01_r").direction_to(author.point(pose,digit+"_02_r"))
 				var layback := finger.cross(-face_goal)
 				if layback.length_squared()>.001:
-					author.rotate_world(pose,digit+"_01_r",layback.normalized(),deg_to_rad(24.)*weight)
+					author.rotate_world(pose,digit+"_01_r",layback.normalized(),deg_to_rad(38. if early_palm else 24.)*weight)
 		elif tilt.length_squared()>.0001:
 			author.rotate_world(pose,"hand_r",tilt.normalized(),minf(1.35 if pin_contact else .92,palm_face.angle_to(face_goal))*weight)
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
