@@ -200,7 +200,7 @@ func build_gallery(steel: Material,paint: Material) -> void:
 		rim.position = Vector3(x,3.05,18.6)
 		add_child(rim)
 
-static func light_gym(world: Node3D) -> void:
+static func light_gym(world: Node3D, skip_volumetric_fog := false) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("34434c")
@@ -222,7 +222,7 @@ static func light_gym(world: Node3D) -> void:
 		env.glow_enabled = true
 		env.glow_intensity = 0.38
 		env.glow_strength = 0.7
-		env.volumetric_fog_enabled = true
+		env.volumetric_fog_enabled = not skip_volumetric_fog
 		env.volumetric_fog_density = 0.0025
 		env.volumetric_fog_length = 32
 		env.volumetric_fog_anisotropy = 0.55

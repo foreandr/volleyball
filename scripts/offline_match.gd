@@ -34,7 +34,8 @@ func _ready() -> void:
 	add_child(world)
 	var where:=clampi(config.get("venue",0),0,2)
 	if StorySession.career_scrimmage: where=0
-	var court=Venue.build(world,where,clampi(config.get("crowd",16),0,96))
+	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
+	var court=Venue.build(world,where,clampi(config.get("crowd",16),0,96),full_match)
 	build_officials(court)
 	world.add_child(camera)
 	camera.current=true

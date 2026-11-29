@@ -70,6 +70,38 @@ func check_setter_dump(game: Node3D) -> int:
 	print("SETTER DUMP failures ",failures," left tip ",tipped," commit ignored ",skips_block)
 	return failures
 
+func check_diving_set_and_block_landing(game: Node3D) -> int:
+	var failures := 0
+	for diving in [false,true]:
+		game.start_attack_plan(3,1,{"middle":1},true)
+		const SIDE := 1
+		var middle: int = game.front_middle(SIDE)
+		var setter: int = game.first_on(SIDE)+game.lineup_roles[SIDE].find(0)
+		var passer: int = game.first_on(SIDE)+game.lineup_roles[SIDE].find(3)
+		var frame: Node3D = game.frames[SIDE]
+		var point := Vector3(.55,.54 if diving else 2.06,2.15)
+		game.phase = game.Phase.LIVE
+		game.possession_team = SIDE
+		game.touches = 1
+		game.launch(frame.to_global(point),Vector3.UP*2.,"pass",passer)
+		game.rally_hitter = middle
+		game.platforms[setter].low_save.active = diving
+		game.receive_contact(setter,frame.to_global(point),Vector3.UP*3.,0 if diving else 1)
+		var hitter: int = game.expected_hitter
+		var route: String = game.Formation.attack_route(game.lineup_role(hitter),game.setter_zones[SIDE]) if hitter>=0 else "none"
+		if game.flight_kind!="set" or (diving and (route not in ["left","right"] or game.actual_tempo<2)) or (not diving and hitter!=middle): failures+=1
+		print("SECOND BALL diving ",diving," route ",route," tempo ",game.actual_tempo)
+	game.launch(Vector3(1.,2.,2.),Vector3(2.,-3.,-.5),"block",1)
+	game.begin_ball_bounce()
+	var block_played: bool = game.floor_audio.playing
+	game.set_ball_sound(false)
+	game.begin_ball_bounce()
+	var mute_respected: bool = not game.floor_audio.playing
+	game.set_ball_sound(true)
+	if not block_played or not mute_respected: failures+=1
+	print("BLOCK LANDING cue ",block_played," mute respected ",mute_respected)
+	return failures
+
 func check_set_arrival(game: Node3D) -> int:
 	var driver: Node3D = game.attackers[0]
 	var gap := Vector3(3.,.8,.4)
@@ -352,7 +384,7 @@ func check_first_touch_facing(page: Control) -> int:
 			print("FIRST TOUCH ",side," ",situation," turn degrees ",rad_to_deg(largest_turn)," travel m ",largest_step," mapped ",mapped," contact ",received)
 			if largest_turn>deg_to_rad(4.) or largest_step>game.FIRST_TOUCH_SPEED_LIMIT/60.+.001: failures+=1
 			if situation=="long chase" and not chased: failures+=1
-			if situation!="long chase" and (not received or not mapped): failures+=1
+			if situation!="long chase" and (not received or not mapped or game.recoveries.get(defender,{}).get("hold",0.)<.18): failures+=1
 	var square := Transform3D(Basis.IDENTITY,Vector3.ZERO)
 	var mirrored := Transform3D(Basis.from_scale(Vector3(-1.,1.,1.)),Vector3.RIGHT)
 	var midpoint: Transform3D = game.replay.interpolate_actor_root(square,mirrored,.5)
@@ -499,7 +531,7 @@ func run() -> void:
 	var page=current_scene
 	page.set_process(false)
 	var g=page.game
-	var failures := check_authored_plant(g)+check_setter_dump(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)

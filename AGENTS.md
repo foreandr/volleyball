@@ -5,7 +5,7 @@
 - Share applicable drill behavior across all drills through common code. Fix shared camera, replay, editing, setup persistence, and diagnostics at their source. Keep each drill's saved setup independent.
 
 - Godot 4.6 / GDScript, Compatibility renderer. Keep character assets and saves independent from FightLab and Alien Optimization.
-- Implement the requested change, run a focused check, commit, and launch a fresh maximized game window at the exact scene and state most recently changed. Verify the playable handoff before sending the GitHub commit. Preserve the real career save when jumping to a review checkpoint. Close only previous Volleyball game windows. Defer broad tests and documentation until requested.
+- Implement the requested change, run a focused check, commit, and launch a fresh maximized game window at the exact scene and state most recently changed. Verify the playable handoff before sending the GitHub commit. Preserve the real career save when jumping to a review checkpoint. For a Block Defense Lab handoff, load the player's saved setup through the normal scenario controls, including rotations, pass quality, attack tempos and repeat. Keep benchmark presets in separate test launches. Close only previous Volleyball game windows. Defer broad tests and documentation until requested.
 - Use in-game captures, licensed photography or artist-made art for imagery. Do not use AI-generated images.
 - Keep the UI minimal. No unsolicited instructions, explanatory copy, view buttons or metadata.
 - Use the user-supplied Goalkeeper Idle animation as the default ready stance.

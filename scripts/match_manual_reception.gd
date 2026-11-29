@@ -129,6 +129,8 @@ func plan(g,previous:float,index:=0) -> void:
 func cpu_dig(g,index:int,previous:float) -> bool:
 	var actor:Node3D=g.players[index]
 	var before := actor.global_position
+	var before_facing := actor.global_basis.z
+	var before_yaw := atan2(before_facing.x,before_facing.z)
 	var step: float = g.elapsed-previous
 	var read_at:float=g.defense_read_time(index)
 	if g.elapsed<=read_at: return false
@@ -144,10 +146,15 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var offset:float=g.elapsed-contact_at
 	var frame:float=motion.contact+offset*60.
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
+	var facing := actor.global_basis.z
+	var target_yaw := atan2(facing.x,facing.z)
+	var yaw := rotate_toward(before_yaw,target_yaw,g.GymPaths.TURN_RATE*step)
+	actor.global_basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*actor.global_basis
 	var travel := actor.global_position-before
 	var horizontal := travel.slide(Vector3.UP).limit_length(g.FIRST_TOUCH_SPEED_LIMIT*step)
 	actor.global_position=before+horizontal+Vector3.UP*travel.y
 	g.animated[index]=true
+	if offset>.12: return true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
 	if mapper.segment_touch(motion,a,b):
@@ -165,10 +172,6 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 		g.platforms[index].touch_time=g.elapsed
 		g.receive_contact(index,b,(goal-b).slide(Vector3.UP)/duration+Vector3.UP*lift,int(hands))
 		return true
-	if offset>.12:
-		stop_pose()
-		next_check=g.flight_end()
-		return false
 	return true
 
 func step(g,previous:float,delta:float,controls) -> bool:
@@ -234,5 +237,7 @@ func step(g,previous:float,delta:float,controls) -> bool:
 		var state:=meter(g,b).duplicate()
 		state.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":false,"grade":"Held at contact"},true)
 		g.manual.report("Dig" if g.defensive_ball() else "Pass",0.,state)
+	var flight: int = g.flight_number
 	g.receive_contact(0,b,outgoing,1 if hands else 0)
+	if g.flight_number!=flight: stop_pose()
 	return true

@@ -608,17 +608,19 @@ func read_pipe(side:int) -> void:
 			pipe_gap[side]=gap
 	pipe_open[side]=best>=1.05
 
-func libero_outlet(setter:int) -> int:
+func libero_outlet(setter:int, preferred := -1) -> int:
 	var side:=team(setter)
+	if preferred<0: preferred=rally_hitter
 	var best:=-1
 	var best_score:=-INF
 	for i in slots_for(side):
+		if i==setter: continue
 		var role:=lineup_role(i)
 		var lane:=Formation.attack_route(role,setter_zones[side])
 		if lane not in ["left","right"] or not attack_lane_for(i).is_finite(): continue
 		var score:float=-float(last_set_to.get(i,-1))
 		if interrupted_hitters.has(i): score-=100000.
-		if i==rally_hitter and not interrupted_hitters.has(i): return i
+		if i==preferred and not interrupted_hitters.has(i): return i
 		if score>best_score:
 			best=i
 			best_score=score
@@ -1791,12 +1793,11 @@ func set_height_error(error:float) -> float:
 	return error
 
 func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=-1) -> float:
-	var target:=hitter_for_set(index)
-	var hitter:=players[target]
 	if six_on_six():
-		if tempo<0: tempo=six_set_tempo(target,point)
+		if tempo<0: tempo=six_set_tempo(hitter_for_set(index),point)
 		var rise:float=[.18,.47,1.12,2.65][tempo]
 		return maxf(point.y,attackers[team(index)].set_contact_height())+rise
+	var hitter := players[hitter_for_set(index)]
 	var tight := smoothstep(0.40,1.35,point.z)
 	var distance := (pin-hitter.position).slide(Vector3.UP).length()
 	var ready := 1.0-smoothstep(2.15,3.80,distance)
@@ -1827,6 +1828,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	var frame := frames[side]
 	var point := frame.to_local(world_point)
 	var bump := platforms[index]
+	var diving_set: bool = six_on_six() and touches==2 and bump.low_save.active
 	stroke = ["Forearm","Hands","Jump set"][technique]
 	if touches == 1 and not is_human(index):
 		cpu_policy.used(side,"pass depth")
@@ -1839,36 +1841,46 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	if technique==0 and not bump.low_save.active and sample_after>sample_before:
 		bend=ForearmDrive.forearm_bend_degrees(path_point(sample_before).distance_to(path_point(sample_after))/(sample_after-sample_before))
 	begin_recovery(index)
+	if touches==1 and defensive_ball():
+		if recoveries[index].has("save"):
+			recoveries[index]["save_follow_rate"] = .8
+		else:
+			recoveries[index]["hold"] = maxf(.18,recoveries[index].get("hold",0.))
+			recoveries[index]["rise"] = maxf(.42,recoveries[index].get("rise",0.))
 	if bend>0.:
 		recoveries[index]["elbow_bend"] = bend
 		if bump.knee_bend_depth > 0.001:
 			recoveries[index]["hold"] = FAST_DIG_ELBOW_DURATION
-	var cpu_dump_attempt := touches == 2 and cpu_dump and index == cpu_choice and not is_human(index)
+	var cpu_dump_attempt := touches == 2 and not diving_set and cpu_dump and index == cpu_choice and not is_human(index)
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
 	var called_set:=side==0 and called_this_pass and rally_hitter==0 and index==rally_setter and flight_kind=="pass"
-	if touches == 2 and (assigned_cpu_set or called_set or cpu_dump_attempt or (not (cpu_dump and index == cpu_choice) and (bump.destination.y < 4.0 or (is_human(index) and technique != 0)))):
+	if touches == 2 and (diving_set or assigned_cpu_set or called_set or cpu_dump_attempt or (not (cpu_dump and index == cpu_choice) and (bump.destination.y < 4.0 or (is_human(index) and technique != 0)))):
 		var setter_x := players[index].position.x
-		if six_on_six() and not is_human(index):
+		if diving_set:
+			setter_can_run_middle[side] = false
+			rally_hitter = libero_outlet(index,hitter_for_set(index))
+		elif six_on_six() and not is_human(index):
 			choose_at_set_contact(index,point)
-		var pin := set_pin_for(index,setter_x)
+		var hitter := rally_hitter if diving_set else hitter_for_set(index)
+		var pin := attack_lane_for(hitter) if diving_set else set_pin_for(index,setter_x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]
-		var hitter:=hitter_for_set(index)
 		if exhibition and roster_active: size_attack_jump(driver,hitter)
 		driver.planned_jump_effectiveness = players[hitter].stamina.effectiveness()
 		var minimum := maxf((driver.set_contact_height()+0.22) if is_human(index) else 2.96,point.y+0.18)
-		var tempo:=six_set_tempo(hitter,point) if six_on_six() and not is_human(index) else -1
+		var tempo := 2 if diving_set else (six_set_tempo(hitter,point) if six_on_six() and not is_human(index) else -1)
 		if tempo>=0:
 			set_decision="middle approach" if hitter==front_middle(side) else "pipe approach"
 			tempo=pin_tempo(index,hitter,point,tempo)
+			if diving_set: set_decision="diving outlet"
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and not middle_showing_quick(side) and (tempo<=1 or point.z<2.55):
 				pin=setter_relative_quick(point,middle_31[side])
 			set_decision="%s · tempo %d · %s"%[Formation.attack_route(lineup_role(hitter),setter_zones[side]).capitalize(),tempo,set_decision]
 			attack_decision=""
-		var apex: float = bump.height if is_human(index) else cpu_set_apex(index,point,pin,incoming.length(),tempo)
-		if six_on_six() and is_human(index) and absf(pin.x)>2.5:
+		var apex: float = bump.height if is_human(index) and not diving_set else cpu_set_apex(index,point,pin,incoming.length(),tempo)
+		if six_on_six() and is_human(index) and absf(pin.x)>2.5 and not diving_set:
 			apex=manual_pin_apex(index,point,apex)
 		apex = maxf(minimum,apex)
 		var timing_error:=0.
@@ -2109,7 +2121,7 @@ func advance_recoveries(delta: float) -> void:
 		var recovery: Dictionary = recoveries[index]
 		var age := match_clock-float(recovery.started)
 		if recovery.has("save"):
-			var time := float(recovery.save_time)+age
+			var time := float(recovery.save_time)+age*float(recovery.get("save_follow_rate",1.))
 			if not recovery.save.finished(time):
 				recovery.save.sample(players[index],time,recovery.save_release)
 				animated[index] = true
@@ -2790,10 +2802,10 @@ func tick_receive(delta: float, previous: float) -> void:
 		if lead>0. and lead<=.35:
 			key_labels[index].text="LT"
 			key_until[index]=match_clock+.12
-	if not is_human(index) and defensive_ball() and not recoveries.has(index) and not set_jumps[index].active and not bump.low_save.active:
+	if not is_human(index) and defensive_ball() and not recoveries.has(index) and not set_jumps[index].active and not bump.low_save.active and not is_finite(bump.pose_started_at):
 		if cpu_reception.cpu_dig(self,index,previous): return
 	var force_forearms := drill_force_forearm_serve_receive and flight_kind == "serve"
-	if not force_forearms and not is_human(index) and (defensive_ball() or flight_kind == "serve") and is_finite(bump.pressed_at) and not is_finite(bump.touch_time) and not bump.low_save.active and elapsed-dig_switch_at > 0.16:
+	if not force_forearms and not is_human(index) and (defensive_ball() or flight_kind == "serve") and is_finite(bump.pressed_at) and not is_finite(bump.pose_started_at) and not is_finite(bump.touch_time) and not bump.low_save.active and elapsed-dig_switch_at > 0.16:
 		var hands_at := arrival(hand_contact_height(1))
 		var hands_lead := hands_at-elapsed
 		var alternate := technique
@@ -4286,16 +4298,15 @@ func begin_ball_bounce() -> void:
 	bounce_origin.y = Flight.FLOOR
 	var before_impact := path_point(maxf(0.0,flight_end()-0.015))
 	var impact_velocity := (bounce_origin-before_impact)/0.015
-	if flight_kind=="spike" and velocity.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED:
-		play_floor_impact(impact_velocity.length())
+	play_floor_impact(impact_velocity.length())
 	bounce_velocity = impact_velocity.slide(Vector3.UP)*0.37
 	bounce_velocity.y = maxf(absf(impact_velocity.y)*0.64,2.10)*sqrt(1.25)
 	bounce_end = Flight.landing_time(bounce_origin,bounce_velocity)
 
-func play_floor_impact(speed: float, rebound := false) -> void:
-	if rebound or speed<preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED or not ball_sound_enabled: return
-	var strength := smoothstep(2.0,11.0,speed)
-	floor_audio.volume_db = lerpf(-10.0,1.5,strength)-(6.0 if rebound else 0.0)
+func play_floor_impact(speed: float) -> void:
+	if not ball_sound_enabled: return
+	var strength := smoothstep(2.0,16.0,speed)
+	floor_audio.volume_db = lerpf(-8.0,1.5,strength)
 	floor_audio.pitch_scale = 1.0
 	floor_audio.play()
 
@@ -4447,8 +4458,6 @@ func step_match(delta: float, controls: RefCounted) -> void:
 				var second_lift:=bounce_velocity.y*.44
 				var second_time:=clampf(dead_age-bounce_start-bounce_end,0.,2.*second_lift/Flight.GRAVITY)
 				ball.global_position+=bounce_velocity.slide(Vector3.UP)*.55*second_time+Vector3.UP*(second_lift*second_time-.5*Flight.GRAVITY*second_time*second_time)
-			if time >= bounce_end and dead_age-delta < bounce_start+bounce_end:
-				play_floor_impact(absf(bounce_velocity.y-Flight.GRAVITY*bounce_end),true)
 		if not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(0.85,bounce_start+bounce_end+0.15):
 			var settling := false
 			for index in players.size(): settling = settling or owns_action(index)

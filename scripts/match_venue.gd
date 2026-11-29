@@ -5,10 +5,20 @@ const Gym = preload("res://scripts/tryout_gym.gd")
 var sand:=false
 var stadium := false
 
-static func build(world: Node3D, venue: int, attendance: int) -> Node3D:
+static func build(world: Node3D, venue: int, attendance: int, full_indoor_match := false) -> Node3D:
 	var court
 	if venue == 0:
-		Gym.light_gym(world)
+		var match_rendering := full_indoor_match and RenderingServer.get_current_rendering_method()=="forward_plus"
+		Gym.light_gym(world,match_rendering)
+		if match_rendering:
+			var viewport := world.get_viewport()
+			var original_mode := viewport.scaling_3d_mode
+			var original_scale := viewport.scaling_3d_scale
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+			viewport.scaling_3d_scale = .8
+			world.tree_exiting.connect(func() -> void:
+				viewport.scaling_3d_mode = original_mode
+				viewport.scaling_3d_scale = original_scale)
 		court = Gym.new()
 	else:
 		court = new()
