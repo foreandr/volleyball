@@ -404,6 +404,10 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
 		rig.set_bone_pose_rotation(bone,rotation)
 
+func deep_c_outlet() -> bool:
+	# Present the palm while the C ball is still in front of the hitting shoulder.
+	return cpu_c_attack and feed_origin.z<1.45 and rally_set_target.z<2.55
+
 func uses_precise_pin_contact() -> bool:
 	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet())
 
@@ -446,7 +450,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet(),deg_to_rad(780.)*delta if cpu_middle_attack else INF)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet(),deg_to_rad(780.)*delta if cpu_middle_attack else INF)
 
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)

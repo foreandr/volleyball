@@ -922,6 +922,41 @@ func check_long_zone_four_outlet(page: Control) -> int:
 		if first_forward>.50 or not struck or not clear: failures+=1
 	return failures
 
+func check_deep_right_outlet(page: Control) -> int:
+	var game = page.game
+	seed(504)
+	game.start_attack_plan(3,1,{"middle":1},false)
+	var hitter: int = game.lineup_roles[0].find(3)
+	var setter: int = game.lineup_roles[0].find(0)
+	var runner: Node3D = game.players[hitter]
+	runner.handedness = "Right"
+	runner.set_animation_mirror(false)
+	# Replay #504: right-side transition set from a dig off the net.
+	runner.position = Vector3(-4.15485,.04,-1.15430)
+	runner.rotation.y = 0.
+	game.serve.moved_after_contact = true
+	game.phase = game.Phase.LIVE
+	game.possession_team = 0
+	game.touches = 2
+	game.actual_tempo = 3
+	game.last_set_apex = 5.451176
+	var driver: Node3D = game.attackers[0]
+	game.size_attack_jump(driver,hitter)
+	var release := Vector3(-3.426666,2.183058,-.248142)
+	var pin := Vector3(-4.251016,.065,1.827647)
+	var motion: Vector3 = driver.set_toward_pin(release,pin,game.last_set_apex,driver.set_contact_height(game.last_set_apex))
+	game.launch(release,motion,"set",setter,0.,hitter,pin)
+	for tick in 124:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_kind == "spike" and game.last_player == hitter:
+			var palm: bool = driver.strike_sample.get("part",-1) == 0
+			var clears: bool = game.CpuShots.clears_tape(game.origin,game.velocity,game.Flight.spike_gravity(game.spin))
+			print("DEEP RIGHT OUTLET palm ",palm," clears ",clears)
+			return int(not (palm and clears))
+		if game.phase == game.Phase.DEAD: break
+	print("DEEP RIGHT OUTLET missed")
+	return 1
+
 func check_diving_outlet_flight(page: Control) -> int:
 	var game = page.game
 	var failures := 0
@@ -1107,7 +1142,11 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	if "--deep-c-outlet" in OS.get_cmdline_user_args():
+		g.lab_incidents = false
+		quit(check_deep_right_outlet(page))
+		return
+	var failures := check_deep_right_outlet(page)+check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)
