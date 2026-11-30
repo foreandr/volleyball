@@ -3949,29 +3949,36 @@ func release_setter_for_cover(side:int,first_contact:int,delta:float) -> void:
 	var run:bool=(goal-players[setter].global_position).slide(Vector3.UP).length()>1.
 	move_cpu(setter,goal,delta,GroundMovement.speed(not run,run),toward_incoming(setter,goal),run,run)
 
-func cover_pin_attack(hitter:int,delta:float) -> void:
+func libero_cover_pocket(cover:int,target:Vector3) -> Vector3:
+	# Stay inside a pin approach or to one side of a middle or pipe approach.
+	var flank:=signf(formation_home(cover,true).x-target.x)
+	if absf(target.x)>=2.5: flank=-signf(target.x)
+	return Vector3(target.x+(flank if flank!=0. else 1.)*1.6,PLAYER_GROUND_Y,target.z-2.5)
+
+func cover_released_set(hitter:int,delta:float) -> void:
 	var side:=team(hitter)
+	var cover:=-1
+	for index in slots_for(side):
+		if active_identities.get(index,-1)==6:
+			cover=index
+			break
+	if cover<0 or is_human(cover) or animated[cover]: return
 	var target:Vector3=attackers[side].rally_set_target
-	if absf(target.x)<2.5 or Formation.zone(lineup_role(hitter),setter_zones[side]) not in [2,3,4]: return
-	var back_middle:=2 if Formation.back_row_libero(2,setter_zones[side]) else 5
-	var cover:=first_on(side)+lineup_roles[side].find(back_middle)
-	if is_human(cover) or cover==last_player or owns_action(cover): return
-	var home:=formation_home(cover,true)
-	# Cover a deflection behind and inside the hitter while leaving the approach clear.
-	var pocket:=Vector3(target.x-signf(target.x)*1.6,PLAYER_GROUND_Y,target.z-2.5)
-	var support:=home.move_toward(pocket,2.6)
-	var goal:=frames[side].to_global(open_cover_spot(cover,support))
-	move_cpu(cover,goal,delta,4.1,GroundMovement.forward_sight(frames[side].to_local(ball.global_position)-players[cover].position))
+	var goal:=frames[side].to_global(open_cover_spot(cover,libero_cover_pocket(cover,target)))
+	var run:bool=(goal-players[cover].global_position).slide(Vector3.UP).length()>1.
+	move_cpu(cover,goal,delta,GroundMovement.speed(not run,run),toward_incoming(cover,players[cover].global_position),run,run)
 
 func position_attack(delta: float) -> void:
 	yielding.clear()
 	if six_on_six() and flight_kind=="set" and expected_hitter>=0:
-		cover_pin_attack(expected_hitter,delta)
+		cover_released_set(expected_hitter,delta)
 		for i in slots_for(receiving_team):
-			if i==expected_hitter or is_human(i) or owns_action(i) or animated[i]: continue
+			if i==expected_hitter or is_human(i) or owns_action(i) or animated[i] or active_identities.get(i,-1)==6: continue
 			var lane:=attack_lane_for(i)
 			if lane.is_finite() and absf(lane.x)>2.5 and (is_back_row_opposite(i) or Formation.zone(lineup_role(i),setter_zones[receiving_team]) in [2,3,4]):
 				peel_cpu_off_net(i,pin_staging(i,lane),delta)
+	elif six_on_six() and flight_kind=="spike" and last_player>=0 and last_set_to.get(last_player,-1)==flight_number-1:
+		cover_released_set(last_player,delta)
 	if six_on_six() and flight_kind=="pass": clear_setter_lane(receiving_team,delta)
 	if six_on_six() and flight_kind in ["set","spike"] and last_player>=0:
 		release_setter_for_cover(team(last_player),expected_hitter if flight_kind=="set" else last_player,delta)

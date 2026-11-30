@@ -219,6 +219,66 @@ func check_pin_line_cover(game:Node3D) -> int:
 		print("PIN LINE COVER ",side," narrow base ",shallow," wide base ",deep)
 	return failures
 
+func check_libero_cover_after_set(game:Node3D) -> int:
+	var failures:=0
+	var step:=1./60.
+	for sample in [["left",1,2],["middle",2,1],["pipe",4,1],["right",3,2]]:
+		var route:String=sample[0]
+		var tempo:int=sample[2]
+		game.start_attack_plan(3,sample[1],{route:tempo},true)
+		var hitter:int=game.feed_hitter
+		var setter:int=game.first_on(1)+game.lineup_roles[1].find(0)
+		var libero:int=game.choose_setter(1,setter)
+		var actor:Node3D=game.players[libero]
+		var frame:Node3D=game.frames[1]
+		var initial:Vector3=game.formation_home(libero,true)
+		var lane:Vector3=game.attack_lane_for(hitter)
+		actor.position=initial
+		game.phase=game.Phase.LIVE
+		game.serve.moved_after_contact=true
+		game.receiving_team=1
+		game.possession_team=1
+		game.touches=1
+		game.flight_kind="pass"
+		game.cpu_choice=setter
+		game.rally_setter=setter
+		game.expected_hitter=hitter
+		game.attackers[1].rally_set_target=lane
+		game.animated.fill(false)
+		game.position_attack(step)
+		var held_base:=actor.position.is_equal_approx(initial)
+		var release:=Vector3(-1.4,2.7,2.8)
+		var target:=Vector3(lane.x,3.4,lane.z)
+		game.actual_tempo=tempo
+		var set_by_libero:=route=="left"
+		var second_contact:=libero if set_by_libero else setter
+		game.launch(frame.to_global(release),frame.global_basis*((target-release)*2.+Vector3.UP*2.4),"set",second_contact,0.,hitter,frame.to_global(target))
+		var finished_set_first:=true
+		if set_by_libero:
+			game.set_jumps[libero].active=true
+			game.animated.fill(false)
+			game.position_attack(step)
+			finished_set_first=actor.position.is_equal_approx(initial)
+			game.set_jumps[libero].active=false
+		var pocket:Vector3=game.open_cover_spot(libero,game.libero_cover_pocket(libero,target))
+		var used_run:=false
+		for tick in 30:
+			game.match_clock+=step
+			game.animated.fill(false)
+			game.position_attack(step)
+			used_run=used_run or actor.animator.current_animation==actor.animation_slots["run"]
+		var moved:Vector3=actor.position-initial
+		var advanced:bool=initial.distance_to(pocket)-actor.position.distance_to(pocket)>.25
+		game.launch(frame.to_global(target),frame.global_basis*Vector3(0.,-3.,16.),"spike",hitter)
+		game.match_clock+=step
+		game.animated.fill(false)
+		game.position_attack(step)
+		var continued:bool=game.animated[libero]
+		var needs_run:=route in ["left","right"]
+		if not (held_base and finished_set_first and (used_run or not needs_run) and advanced and continued): failures+=1
+		print("LIBERO COVER ",route," base before release ",held_base," respected set pose ",finished_set_first," run clip ",used_run," closed distance ",advanced," movement ",moved," through swing ",continued)
+	return failures
+
 func check_seam_choices() -> int:
 	var shots := preload("res://scripts/cpu_attack_shots.gd")
 	var blockers: Array[Vector3] = []
@@ -1047,7 +1107,7 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
-	var failures := check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)
