@@ -973,6 +973,72 @@ func check_cpu_c_ball(page:Control) -> int:
 func _initialize() -> void:
 	run.call_deferred()
 
+func check_adaptive_floor_defense(page: Control) -> int:
+	var game = page.game
+	game.start_attack_plan(3,1,{"right":2},true)
+	var hitter: int = game.feed_hitter
+	var attack_side: int = game.team(hitter)
+	var side := 1-attack_side
+	var frame: Node3D = game.frames[side]
+	var lane: Vector3 = game.attack_lane_for(hitter)
+	var world_lane: Vector3 = game.frames[attack_side].to_global(lane)
+	var attack_x := frame.to_local(world_lane).x
+	# Repeated untouched crosscourt winner in the saved Lab session.
+	var landing := Vector3(-4.35,.145,-4.10)
+	var driver: Node3D = game.attackers[attack_side]
+	var shifts: Array[Vector3] = []
+	var primary := -1
+	var failures := 0
+	for sample in 4:
+		game.start_attack_plan(3,1,{"right":2},true,true)
+		game.phase=game.Phase.LIVE
+		game.expected_hitter=hitter
+		game.flight_kind="set"
+		driver.rally_set_target=lane
+		var start: Vector3 = game.frames[attack_side].to_global(Vector3(lane.x,3.8,lane.z))
+		var goal := frame.to_global(landing if sample<3 else Vector3(3.2,.145,-3.85))
+		var motion: Vector3 = (goal-start)/.7+Vector3.UP*.35*game.Flight.GRAVITY
+		game.launch(start,motion,"spike",hitter,0.,-1,Vector3.ZERO,Vector3.DOWN*game.Flight.GRAVITY,Vector3.INF,true)
+		game.elapsed=game.flight_end()
+		game.check_floor(0.)
+		# Read the same rotation even if the winning attack earned a side-out.
+		game.setter_zones[attack_side]=1
+		var read: Vector3 = game.repeat_shot_read(side,hitter,attack_x)
+		print("BACKCOURT LEARN sample ",sample," landing ",frame.to_local(game.bounce_origin)," read ",read," key ",game.released_coverage_key)
+		if sample==0 and read!=Vector3.ZERO: failures+=1
+		if sample>=1 and Vector2(read.x,read.z).distance_to(Vector2(landing.x,landing.z))>.04: failures+=1
+	var read: Vector3 = game.repeat_shot_read(side,hitter,attack_x)
+	primary=game.back_row_cover_player(side,read)
+	if primary<0: return failures+1
+	var primary_home: Vector3 = game.formation_home(primary,true)
+	var adjacent := primary_home+Vector3.LEFT*2.3
+	var nearby: Vector3 = game.shift_backcourt_cover(-1,adjacent,read,primary)
+	var far := primary_home+Vector3.LEFT*5.
+	if nearby==adjacent or nearby.distance_to(adjacent)>.40 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
+	for trained in [false,true]:
+		game.start_attack_plan(3,1,{"right":2},true,true)
+		game.phase=game.Phase.LIVE
+		game.flight_kind="set"
+		game.receiving_team=attack_side
+		game.expected_hitter=hitter
+		driver.rally_set_target=lane
+		driver.pin_arrival=3.
+		var history: Dictionary = game.repeated_shot_landings[side]
+		if not trained: game.repeated_shot_landings[side]={}
+		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
+		for step in 70: game.position_defense(1./60.)
+		shifts.append(game.players[primary].position)
+		game.repeated_shot_landings[side]=history
+	var change := shifts[0].distance_to(shifts[1])
+	if change<.18 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
+	var other: int = game.first_on(attack_side)+game.lineup_roles[attack_side].find(0)
+	if game.repeat_shot_read(side,other,attack_x)!=Vector3.ZERO: failures+=1
+	if game.repeat_shot_read(side,hitter,-attack_x)!=Vector3.ZERO: failures+=1
+	game.reset_match()
+	if game.repeat_shot_read(side,hitter,attack_x)!=Vector3.ZERO: failures+=1
+	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, failures ",failures)
+	return failures
+
 func run() -> void:
 	change_scene_to_file("res://scenes/block_defense_scenario.tscn")
 	await scene_changed
@@ -1097,6 +1163,7 @@ func run() -> void:
 		print("GROUND APPROACH ",lane," seconds ",ground_times)
 		var minimum_crossings:=8 if lane=="left" else 5
 		if hits!=8 or clears<minimum_crossings or hard<1 or worst_turn>(90. if lane=="middle" else 165.): failures+=1
+	failures+=check_adaptive_floor_defense(page)
 	failures+=check_opposite_runway(g)
 	failures+=check_cpu_c_ball(page)
 	print("TRANSITION CHECK failures ",failures)

@@ -53,6 +53,7 @@ const CPU_HAND_RECEIVE_MAX_SPEED := 16.0
 const RUSHED_RECEIVE_WINDOW := 0.35
 const CPU_SPRINT_SPEED := 6.05
 const FIRST_TOUCH_SPEED_LIMIT := 4.2
+const DEFENSE_ADJUSTMENT_RADIUS := sqrt(2./PI)
 const FIRST_TOUCH_SHUFFLE_SPEED := 3.3
 const CPU_SHUFFLE_SPEED_SCALE := 0.75
 const OPPOSITE_RUNWAY := 3.0
@@ -159,6 +160,7 @@ var trace := Trace.new()
 var block_lane_flight := [-1,-1]
 var opponent_shot_reads: Array[Dictionary] = [{},{}]
 var repeated_shot_landings: Array[Dictionary] = [{},{}]
+var released_coverage_key := Vector3i(-1,0,0)
 var carried_shot_reads: Array[Dictionary] = [{},{}]
 var completed_read_matches := 0
 var cpu_policy := CpuPolicy.new()
@@ -701,7 +703,6 @@ func set_spectator(value: bool) -> void:
 	spectator = value
 	update_indicator_participants()
 	carried_shot_reads = [{},{}]
-	repeated_shot_landings = [{},{}]
 	completed_read_matches = 0
 	reset_match()
 
@@ -827,6 +828,7 @@ func starting_lane(index: int) -> float:
 func reset_match() -> void:
 	save_pending_highlight()
 	pin_tool_reads.clear()
+	repeated_shot_landings = [{},{}]
 	wide_attack_miss.clear()
 	pin_depth_reads.reset_players()
 	pin_depth_trial.clear()
@@ -1275,6 +1277,10 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if kind=="spike":
 		previous_attacker=from
 		previous_attack_origin=point
+		if from>=0:
+			var attack_side := team(from)
+			var threat := frames[attack_side].to_global(attackers[attack_side].rally_set_target) if flight_kind=="set" and expected_hitter==from else point
+			released_coverage_key=shot_coverage_key(1-attack_side,from,frames[1-attack_side].to_local(threat).x)
 	elif not last_was_block: previous_attacker=-1
 	if six_on_six() and kind=="spike" and from>=0:
 		var side:=team(from)
@@ -1699,26 +1705,63 @@ func learned_cover(side: int, attack_x: float, base_cover: float) -> float:
 	var limit := 1.10+0.11*mini(completed_read_matches,5)
 	return base_cover+clampf(read.x-base_cover,-limit,limit)*confidence
 
-func record_uncovered_shot(side: int, point: Vector3) -> void:
-	var frame := frames[side]
-	var zone := shot_read_zone(frame.to_local(origin).x)
-	var landing := frame.to_local(point)
-	var recent: Array = repeated_shot_landings[side].get_or_add(zone,[])
-	recent.append(Vector2(landing.x,landing.z))
-	if recent.size() > 6: recent.pop_front()
+func shot_coverage_key(side: int, hitter: int, attack_x: float) -> Vector3i:
+	var lane := shot_read_zone(attack_x)
+	var back_row := six_on_six() and Formation.zone(lineup_role(hitter),setter_zones[1-side]) in [1,5,6]
+	var identity: int = active_identities.get(hitter,lineup_role(hitter)) if six_on_six() else hitter
+	return Vector3i(identity,lane,int(back_row))
 
-func repeat_shot_read(side: int, attack_x: float) -> Vector3:
-	var recent: Array = repeated_shot_landings[side].get(shot_read_zone(attack_x),[])
-	if recent.size() < 2: return Vector3.ZERO
-	var latest: Vector2 = recent.back()
-	var total := Vector2.ZERO
-	var count := 0
-	for landing: Vector2 in recent:
-		if landing.distance_to(latest) <= 1.65:
-			total += landing
-			count += 1
-	var center := total/maxf(count,1)
-	return Vector3(center.x,smoothstep(1.0,4.0,count),center.y)
+func record_uncovered_shot(side: int, point: Vector3) -> void:
+	var landing := frames[side].to_local(point)
+	var sample: Dictionary = repeated_shot_landings[side].get_or_add(released_coverage_key,{"landings":[],"read":Vector3.ZERO})
+	var recent: Array = sample.landings
+	recent.append(Vector2(landing.x,landing.z))
+	if recent.size()>6: recent.pop_front()
+	var best := 1
+	var read := Vector3.ZERO
+	for i in range(recent.size()-1,-1,-1):
+		var total := Vector2.ZERO
+		var count := 0
+		for hit: Vector2 in recent:
+			if hit.distance_squared_to(recent[i])>1.65*1.65: continue
+			total+=hit
+			count+=1
+		if count<=best: continue
+		best=count
+		var center:=total/count
+		read=Vector3(center.x,smoothstep(1.,4.,count),center.y)
+	sample.read=read
+	if read.y>0.:
+		trace.write("floor_defense_read",match_clock,{"hitter":last_player,"side":side,"route":released_coverage_key,"landing":Vector2(read.x,read.z),"confidence":read.y})
+
+func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
+	if hitter<0: return Vector3.ZERO
+	var sample: Dictionary = repeated_shot_landings[side].get(shot_coverage_key(side,hitter,attack_x),{})
+	return sample.get("read",Vector3.ZERO)
+
+func back_row_cover_player(side: int, read: Vector3) -> int:
+	if read.y<=0.: return -1
+	var best := INF
+	var chosen := -1
+	for i in slots_for(side):
+		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or owns_action(i): continue
+		var home := formation_home(i,true)
+		var distance := Vector2(home.x-read.x,home.z-read.z).length_squared()
+		if distance<best:
+			best=distance
+			chosen=i
+	return chosen
+
+func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: int) -> Vector3:
+	if primary<0: return home
+	var lane := Vector3(read.x,home.y,minf(2.10,read.z+.45))
+	var primary_home := formation_home(primary,true)
+	if index==primary:
+		return home.move_toward(lane,DEFENSE_ADJUSTMENT_RADIUS*read.y)
+	var support := 1.-smoothstep(2.25,4.7,home.distance_to(primary_home))
+	# Keep a separate passing lane while the nearest defender takes the main step.
+	var separation := (home-primary_home).slide(Vector3.UP).limit_length(1.8)
+	return home.move_toward(lane+separation,DEFENSE_ADJUSTMENT_RADIUS*.5*support*read.y)
 
 func remember_opponent_reads() -> void:
 	completed_read_matches += 1
@@ -4136,7 +4179,9 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
-	var trap:bool=(manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]) or repeat_shot_read(side,attack_x).y>=.65
+	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
+	var primary := back_row_cover_player(side,repeated)
+	var trap:bool=(manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]) or repeated.y>=.65
 	for i in slots_for(side):
 		if is_human(i) or blocks.has(i) or set_jumps[i].active: continue
 		var target:=formation_home(i,true)
@@ -4162,6 +4207,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			elif Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]:
 				# The far pin covers short balls while the double block closes.
 				target.z=minf(target.z,2.10)
+			target=shift_backcourt_cover(i,target,repeated,primary)
 			var facing:=GroundMovement.forward_sight(sight) if i==line else sight
 			var retreating: bool = i==line and target.z<players[i].position.z-.08
 			move_cpu(i,frame.to_global(target),delta,4.8,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
@@ -4200,6 +4246,8 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
+	var repeated := repeat_shot_read(side,expected_hitter,x)
+	var primary := back_row_cover_player(side,repeated)
 	for i in slots_for(side):
 		if is_human(i) or owns_action(i): continue
 		var home:=formation_home(i,true)
@@ -4210,6 +4258,8 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 			if i!=middle:
 				if flank>0.: home.x=maxf(home.x,players[middle].position.x+.64)
 				else: home.x=minf(home.x,players[middle].position.x-.64)
+		else:
+			home=shift_backcourt_cover(i,home,repeated,primary)
 		move_cpu(i,frames[side].to_global(home),delta,7.6,toward_incoming(i,players[i].global_position),false,false,9.,false,0.,4.8)
 		if front and eta>=-.04 and eta<=.41 and absf(players[i].position.x-home.x)<.48:
 			start_block(i,eta)
@@ -4224,11 +4274,18 @@ func position_defense(delta: float) -> void:
 	var ordered:bool=manual!=null and defense_side==0 and manual.block_call!=manual.BlockCall.AUTO
 	if six_on_six():
 		var read_attack:=flight_kind=="set" or (flight_kind=="pass" and possession_team==hitter_side and touches==1)
-		for i in range(first_on(defense_side),first_on(defense_side)+6):
-			if is_human(i) or blocks.has(i) or set_jumps[i].active: continue
-			if read_attack and not (ordered and manual.block_call==manual.BlockCall.OFF): continue
-			move_cpu(i,frame.to_global(formation_home(i,true)),delta,5.3,toward_incoming(i,players[i].global_position))
-		if not read_attack or (ordered and manual.block_call==manual.BlockCall.OFF): return
+		var block_off: bool = ordered and manual.block_call==manual.BlockCall.OFF
+		if not read_attack or block_off:
+			var floor_read := Vector3.ZERO
+			if block_off and flight_kind=="set" and expected_hitter>=0:
+				var threat_x := frame.to_local(frames[hitter_side].to_global(attackers[hitter_side].rally_set_target)).x
+				floor_read=repeat_shot_read(defense_side,expected_hitter,threat_x)
+			var primary := back_row_cover_player(defense_side,floor_read)
+			for i in slots_for(defense_side):
+				if is_human(i) or blocks.has(i) or set_jumps[i].active: continue
+				var home := shift_backcourt_cover(i,formation_home(i,true),floor_read,primary)
+				move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position))
+			return
 	if ordered and manual.block_call==manual.BlockCall.OFF:
 		defender_assignment[0]=-1
 		for i in range(1,team_size):
@@ -4342,9 +4399,10 @@ func position_defense(delta: float) -> void:
 			deep_defenders[defense_side] = deep
 			support_lanes[defense_side] = 3.6 if cover < 0.0 else -3.6
 	var remaining := INF
+	var repeated := Vector3.ZERO
 	if tracking_set:
 		var attack := frame.to_local(threat)
-		var repeated := repeat_shot_read(defense_side,attack.x)
+		repeated = repeat_shot_read(defense_side,expected_hitter,attack.x)
 		var line_goal := Vector3(attack.x,0.0,depth)
 		var cross_goal := Vector3(clampf(-attack.x*0.80,-3.7,3.7),0.0,depth)
 		var sideline := signf(attack.x) if absf(attack.x) > 0.20 else (1.0 if players[near].position.x >= 0.0 else -1.0)
@@ -4376,7 +4434,7 @@ func position_defense(delta: float) -> void:
 			if not pattern.history.is_empty():
 				x+=clampf(attack.x+pattern.shade(attack.z-Net.NET_Z,driver.approach_expected_hit_at-driver.clock)-x,-1.55,1.55)*lerpf(.70,1.,pattern.confidence)
 		cover = cross_goal.x if take_line else line_goal.x
-		if not is_human(deep):
+		if not six_on_six() and not is_human(deep):
 			cover = learned_cover(defense_side,attack.x,cover)
 			if repeated.y > 0.0:
 				var intercept := attack.lerp(Vector3(repeated.x,0.0,repeated.z),0.80)
@@ -4440,6 +4498,7 @@ func position_defense(delta: float) -> void:
 				blocks[near].square_block=true
 				if late_quick and lane_gap>.70: blocks[near].late_quick_x=target.x
 	if six_on_six():
+		var primary := back_row_cover_player(defense_side,repeated)
 		var middle:=front_middle(defense_side)
 		var quick_lane:=shadow_x if shadow_middle==middle else INF
 		if middle_set:
@@ -4465,6 +4524,8 @@ func position_defense(delta: float) -> void:
 				home.z=3.42
 			elif middle_set and flank!=0.:
 				home.z=minf(home.z,2.10)
+			if not close_quick and flank==0.:
+				home=shift_backcourt_cover(i,home,repeated,primary)
 			move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position),false,false,12.5,false,0.,4.7 if flank!=0. else 0.,flank,shoulder_x)
 			var seam_gap:=absf(players[i].position.x-(quick_lane+flank*.68))
 			if close_quick and remaining>=-.03 and remaining<=.39 and (seam_gap<.57 or remaining<=.29):
