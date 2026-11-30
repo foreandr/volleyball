@@ -3976,6 +3976,18 @@ func cover_released_set(hitter:int,delta:float) -> void:
 	var run:bool=(goal-players[cover].global_position).slide(Vector3.UP).length()>1.
 	move_cpu(cover,goal,delta,GroundMovement.speed(not run,run),toward_incoming(cover,players[cover].global_position),run,run)
 
+func stage_grounded_middle(hitter: int, delta: float) -> void:
+	if owns_action(hitter) or interrupted_hitters.has(hitter): return
+	var side := team(hitter)
+	var receive_at := arrival(hand_contact_height(1))
+	var meet := frames[side].to_local(path_point(receive_at))
+	var lane := setter_relative_quick(meet,middle_31[side])
+	var approach_side := signf(lane.x-meet.x)
+	# Give the runner room to step in on an angle as the pass comes down.
+	var retreat := smoothstep(.25,1.10,receive_at-elapsed)
+	var staging := lane-Vector3(approach_side*lerpf(.42,.85,retreat),0.,lerpf(.64,1.05,retreat))
+	move_cpu_to_approach(hitter,staging,delta,3.7)
+
 func position_attack(delta: float) -> void:
 	yielding.clear()
 	if six_on_six() and flight_kind=="set" and expected_hitter>=0:
@@ -4026,8 +4038,10 @@ func position_attack(delta: float) -> void:
 	if flight_kind != "pass" or possession_team != receiving_team or touches != 1: return
 	var setter := setter_for_pass(last_player)
 	var hitter := hitter_for_set(setter)
-	if six_on_six() and setter_can_run_middle[receiving_team] and hitter==front_middle(receiving_team): return
 	if yielding.has(hitter) or is_human(hitter) or blocks.has(hitter) or set_jumps[hitter].active: return
+	if six_on_six() and hitter==front_middle(receiving_team):
+		if not setter_can_run_middle[receiving_team]: stage_grounded_middle(hitter,delta)
+		return
 	var receive_at := arrival(1.55)
 	var lane := set_pin_for(setter)
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
@@ -5094,6 +5108,9 @@ func player_decision(index: int) -> Dictionary:
 			read.action = "Receive"
 	elif yielding.has(index):
 		read.action = "Clear setter lane"
+	elif (six_on_six() and flight_kind=="pass" and index==rally_hitter
+		and index==front_middle(side) and side==receiving_team and not setter_can_run_middle[side]):
+		read.action = "Set up middle approach"
 	elif expected_hitter>=0 and side==receiving_team and flight_kind=="set":
 		read.action = "Cover hitter" if active_identities.get(index,-1)==6 else "Support the attack"
 	elif side!=receiving_team and flight_kind in ["serve","pass","set"]:
