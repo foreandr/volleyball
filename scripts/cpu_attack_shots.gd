@@ -100,6 +100,9 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if c_ball and line_shot:
 					score += 2.0*smoothstep(1.65 if diagonal_entry else 1.1,3.1 if diagonal_entry else 2.7,gap)
 					if type!="High line": type="C ball line"
+				if not committed and forward_share>.52 and absf(contact.x)<2.5 and depth>=9.75 and absf(x-line)<.40:
+					score+=.65+.95*open_floor
+					type="Deep straight drive"
 				if missed_wide!=0.:
 					var same_edge:=smoothstep(2.25,3.95,x*missed_wide)
 					score-=2.3*same_edge

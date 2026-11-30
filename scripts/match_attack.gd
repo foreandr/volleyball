@@ -492,7 +492,9 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
 	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))
 	var hit := stage==Stage.HIT
-	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.030 if not inherited_quick_jump else 0.))
+	# Fast crossing balls reach the striking shoulder before their nominal target.
+	var quick_lead := .018*smoothstep(4.9,5.28,absf(pass_motion.x)) if inherited_quick_jump else 0.
+	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.030 if not inherited_quick_jump else quick_lead))
 	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor
 	if not hit:
 		var nominal_start := drive_at-(.13-FIRST_AIR_PHASE)/factor
