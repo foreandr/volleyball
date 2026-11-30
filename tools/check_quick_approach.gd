@@ -52,8 +52,29 @@ func check() -> void:
 	assert(depth[0]-depth[1]>.015)
 	print("PASS plant hips lower by %.1f cm at peak load" % ((depth[0]-depth[1])*100.))
 	check_crossing_quick(page)
+	check_lab_pass_and_quick_lane(g)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
+
+func check_lab_pass_and_quick_lane(game: Node) -> void:
+	# The recorded #506 quick came from a dig off the net with a lateral run-in.
+	var shoulder := Vector3(2.15,2.62,1.66)
+	var lateral := Vector3(.94,0.,.34).normalized()
+	var lead: Vector3 = game.quick_shoulder_target(shoulder,lateral,1.)-shoulder
+	assert(lead.z>=.44 and lead.dot(lateral)>0.)
+	assert(is_equal_approx(float(game.quick_shoulder_target(shoulder,lateral,0.).z-shoulder.z),.34))
+	game.pass_random.seed=223042
+	for in_system: bool in [true,false]:
+		var min_x := INF
+		var max_x := -INF
+		for sample in 64:
+			var target: Vector3 = game.scenario_pass_target(in_system,true)
+			min_x=minf(min_x,target.x)
+			max_x=maxf(max_x,target.x)
+			assert(absf(target.x)<game.CourtDimensions.HALF_WIDTH)
+			assert((target.z>game.Net.NET_Z-3.)==in_system)
+		assert(min_x<-2.60 and max_x>.80)
+	print("PASS forward quick target and both Lab pass bands from zone 2 toward 3.5")
 
 func check_crossing_quick(page: Node) -> void:
 	var game=page.game

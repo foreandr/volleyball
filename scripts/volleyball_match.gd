@@ -2019,6 +2019,12 @@ func aim_receive(index: int) -> void:
 
 const MAX_QUICK_SET_SPEED := 5.25
 
+static func quick_shoulder_target(shoulder: Vector3, forward: Vector3, off_net: float) -> Vector3:
+	var lead := Vector3.BACK.lerp(forward.slide(Vector3.UP).normalized(),off_net)
+	var target := shoulder+lead*.34
+	target.z=maxf(target.z,shoulder.z+lerpf(.34,.45,off_net))
+	return target
+
 static func quick_set_minimum_time(offset: Vector3, hitter_velocity: Vector3) -> float:
 	var gap := offset.slide(Vector3.UP)
 	var carry := hitter_velocity.slide(Vector3.UP)
@@ -2240,8 +2246,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var rig: Skeleton3D = runner.skeleton
 			var shoulder := frame.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin))
 			var nominal := clampf(jump.air_time*hit_phase-air_age,.13,minf(latest,.40 if tempo==0 else .46))
-			var forward := runner.basis.z.slide(Vector3.UP).normalized() if point.z<2.55 else Vector3.BACK
-			var target := shoulder+forward*.34
+			var off_net := 1.-smoothstep(2.40,2.75,point.z)
+			var target := quick_shoulder_target(shoulder,runner.basis.z,off_net)
 			var carry_at_hit:Vector3=jump.projected_air_carry(nominal)
 			duration = clampf(quick_set_minimum_time(target-point,carry_at_hit/nominal),nominal,latest)
 			var phase_at_hit := clampf((air_age+duration)/jump.air_time,0.,1.)
@@ -2249,7 +2255,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var projected:Vector3=runner.position+jump.projected_air_carry(duration)
 			projected.z=minf(projected.z,jump.front_limit)
 			pin=target+(projected-runner.position).slide(Vector3.UP)
+			pin.z=minf(maxf(pin.z,projected.z+.36*off_net),Net.NET_Z-.28)
 			pin.y = root_y+shoulder.y-runner.position.y+runner.height_cm*.00285
+			pin.y += .04*off_net
 			motion=(pin-point)/duration+Vector3.UP*(.5*Flight.GRAVITY*duration)
 			apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
 			last_set_apex=apex
