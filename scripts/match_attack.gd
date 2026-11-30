@@ -78,7 +78,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		# Keep the ball in front of the shoulder when the high outlet drifts toward the pin.
 		var shoulder_space := .22 if rally_set_target.z>=2.55 else .10
 		jump.front_limit=minf(jump.front_limit,approach_intercept.z-shoulder_space)
-	if personalized_contact and not timed_human and not cpu_c_attack and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
+	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
 	jump.attack_plant_depth=ATTACK_PLANT_DEPTH
@@ -86,7 +86,10 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity,planned_attack_plant)
 	if planned_attack_plant.is_finite() and jump.active and contact_air_time>0.:
-		jump.fit_spike_carry(planned_attack_plant,contact_air_time)
+		if cpu_c_attack:
+			jump.fit_back_row_contact(planned_attack_plant,contact_air_time)
+		else:
+			jump.fit_spike_carry(planned_attack_plant,contact_air_time)
 
 func configure_for_match(actor: Node3D, readout: Label) -> void:
 	swing_practice = false
@@ -144,6 +147,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	intended_release_speed = 0.
 	setter = actor
 	planned_jump_effectiveness = actor.stamina.effectiveness()
+	c_rig_reach = c_ball_rig_reach(actor) if cpu_c_attack and personalized_contact else INF
 	stride_pose.clear()
 	if chase_late_sets and actor.has_meta("approach_velocity"): capture_ground_stride()
 	entry_velocity=actor.get_parent_node_3d().global_basis.inverse()*Vector3(actor.get_meta("approach_velocity",Vector3.ZERO))
@@ -179,10 +183,24 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 var standing_contact := 2.22
 var personalized_contact := false
 var diagonal_entry := false
+var deferred_shot_read := false
+var c_rig_reach := INF
 var planned_jump_effectiveness := 1.
 
+static func c_ball_rig_reach(actor: Node3D) -> float:
+	var rig: Skeleton3D=actor.skeleton
+	var shoulder := rig.find_bone("upperarm_r")
+	var joints := [shoulder,rig.find_bone("lowerarm_r"),rig.find_bone("hand_r"),rig.find_bone("middle_01_r")]
+	var length := 0.
+	for i in range(1,joints.size()):
+		var a := rig.to_global(rig.get_bone_global_pose(joints[i-1]).origin)
+		var b := rig.to_global(rig.get_bone_global_pose(joints[i]).origin)
+		length+=a.distance_to(b)
+	var shoulder_height := rig.to_global(rig.get_bone_global_rest(shoulder).origin).y-actor.global_position.y
+	return shoulder_height+length-.055
+
 func approach_hand_height() -> float:
-	return standing_contact
+	return minf(standing_contact,c_rig_reach)
 
 func extra_spike_reach() -> float:
 	if not personalized_contact: return 0.
@@ -190,6 +208,9 @@ func extra_spike_reach() -> float:
 	return maxf(0.,standing_contact+jump_rise-3.78)
 
 func approach_reach_height() -> float:
+	if cpu_c_attack and is_finite(c_rig_reach):
+		var jump_rise:float=approach_jump_height()*planned_jump_effectiveness*jump.COURT_VERTICAL_SCALE
+		return approach_hand_height()+jump_rise*.98-.06
 	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91+.40*extra_spike_reach()
 
 func set_contact_height(apex := INF) -> float:
@@ -309,11 +330,15 @@ func approach_jump_effectiveness() -> float:
 
 func spike_body_target(ball_target: Vector3) -> Vector3:
 	# A grounded middle plants behind the set even if the shot goes across the body.
-	var shot := Vector3.BACK if grounded_middle_contact() else (swing_aim-ball_target).slide(Vector3.UP).normalized()
+	var shot := Vector3.BACK if grounded_middle_contact() or deferred_shot_read else (swing_aim-ball_target).slide(Vector3.UP).normalized()
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
 	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
 	var side_space := .32
+	if cpu_c_attack and personalized_contact:
+		var reach := float(setter.attributes.wingspan_in)*.0254
+		side_space=clampf(reach*.10,.17,.28)
+		forward_space=clampf(reach*.13,.25,.36)
 	var front_pin := personalized_contact and not timed_human and not cpu_c_attack and absf(ball_target.x)>2.5
 	if front_pin and not cpu_long_left_outlet():
 		forward_space = .30
@@ -359,6 +384,9 @@ func step_jump(delta: float) -> void:
 	if stage == Stage.SET and jump.active and approach_intercept.is_finite() and jump.elapsed > jump.load_duration():
 		var air_age: float = jump.elapsed-jump.load_duration()
 		var predicted := setter.position+jump.horizontal_velocity()*0.10
+		if cpu_c_attack:
+			var until_contact := maxf(0.,approach_expected_hit_at-clock)
+			predicted=setter.position+jump.projected_air_carry(until_contact)
 		var body_target := planned_attack_plant if planned_attack_plant.is_finite() else spike_body_target(approach_intercept)
 		var error := (body_target-predicted).slide(Vector3.UP)
 		var gain := smootherstep(0.10,0.29,air_age)*0.92
@@ -427,7 +455,7 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 		if draw>0. and joint in [&"upperarm_l",&"upperarm_r",&"spine_01",&"spine_02"]:
 			var entry := SPIKE_CLIP.rotation_track_interpolate(track,SPIKE_CLIP.length*.41)
 			var sweep := entry.inverse()*rotation
-			var emphasis := .30 if joint.begins_with("upperarm") else .20
+			var emphasis := .54 if joint.begins_with("upperarm") else .25
 			rotation=(rotation*Quaternion.IDENTITY.slerp(sweep,draw*emphasis)).normalized()
 		if entry_blend < 1.:
 			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
@@ -448,7 +476,7 @@ func grounded_middle_contact() -> bool:
 	return cpu_middle_attack and not inherited_quick_jump
 
 func uses_precise_contact() -> bool:
-	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or grounded_middle_contact())
+	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack)
 
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
@@ -489,7 +517,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or grounded_middle_contact(),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_middle_attack,deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

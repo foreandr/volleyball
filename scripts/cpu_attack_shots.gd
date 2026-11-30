@@ -90,7 +90,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					type = "Sharp crosscourt" if high_pin_ball and sharp_cross else "Sharp cut"
 				elif not near_block and depth <= 6.35 and pace >= 0.8 and steepness >= 0.25:
 					score += 1.6*open_floor+steepness*0.85
-					if type!="Sharp crosscourt": type = "Steep hammer"
+					if type!="Sharp crosscourt": type = "Steep drive"
 				elif near_block and depth >= 9.75 and absf(x-line) < 0.40:
 					score += (.20 if committed else .48)+minf(height_over_block,.55)*(.32 if committed else .48)
 					type = "High line"

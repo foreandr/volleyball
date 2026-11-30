@@ -1,0 +1,112 @@
+extends SceneTree
+
+func _initialize() -> void:
+	check.call_deferred()
+
+func check() -> void:
+	seed(504)
+	var page=load("res://scenes/block_defense_scenario.tscn").instantiate()
+	page.roster_path="user://dig-and-block-test-%d-%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
+	root.add_child(page)
+	page.set_process(false)
+	await process_frame
+	var game=page.game
+	game.lab_incidents=false
+	game.dig_incidents=false
+	seed(504)
+	game.start_attack_plan(3,1,{"right":2},true)
+	var hitter:int=game.lineup_roles[0].find(3)
+	var setter:int=game.lineup_roles[0].find(0)
+	var actor:Node3D=game.players[hitter]
+	var profile:Dictionary=game.roster.profile(0,3).duplicate(true)
+	profile.height_cm=62.*2.54
+	profile.vertical_in=40
+	profile.wingspan_in=93
+	profile.reach_in=88.5
+	profile.handedness="Right"
+	actor.apply_build(profile)
+	actor.position=Vector3(-4.15,.04,-1.12)
+	actor.rotation.y=0.
+	game.serve.moved_after_contact=true
+	game.phase=game.Phase.LIVE
+	game.possession_team=0
+	game.touches=2
+	game.actual_tempo=2
+	game.last_set_apex=4.89
+	var release:=Vector3(-.01103,2.067273,1.007328)
+	var motion:=Vector3(-3.086381,7.443925,.594977)
+	game.launch(release,motion,"set",setter,0.,hitter,Vector3(-4.143083,.065,1.803885))
+	var driver=game.attackers[0]
+	assert(driver.cpu_c_attack and driver.shot_plan=="")
+	var legal:=true
+	var air_read:=false
+	var palm:=false
+	var clears:=false
+	for frame in 132:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_kind=="set" and driver.jump.active:
+			if driver.jump.elapsed<=driver.jump.load_duration():
+				legal=legal and actor.position.z<game.Net.NET_Z-3. and driver.shot_plan==""
+			else:
+				air_read=air_read or not driver.shot_plan.is_empty()
+		if game.flight_kind=="spike" and game.last_player==hitter:
+			palm=driver.strike_sample.get("part",-1)==0
+			clears=game.CpuShots.clears_tape(game.origin,game.velocity,game.Flight.spike_gravity(game.spin))
+			break
+		if game.phase==game.Phase.DEAD: break
+	print("REPORTED #504 C BALL legal ",legal," airborne call ",air_read," palm ",palm," clears ",clears," shot ",game.attack_decision," root ",actor.position)
+	assert(legal and air_read and palm and clears)
+
+	game.start_attack_plan(3,1,{"left":3},true)
+	game.phase=game.Phase.LIVE
+	game.flight_kind="set"
+	game.expected_hitter=game.first_on(1)
+	game.receiving_team=1
+	var hold=game.attackers[1]
+	hold.pin_arrival=1.10
+	hold.stage_start=hold.clock
+	hold.approach_expected_hit_at=INF
+	hold.swing_drive_started=-INF
+	var front: Array[int]=[]
+	for i in game.slots_for(0):
+		if game.Formation.zone(game.lineup_role(i),game.setter_zones[0]) in [2,3,4]: front.append(i)
+	var middle:int=game.front_middle(0)
+	var wings:=front.duplicate()
+	wings.erase(middle)
+	var pin:int=wings[0] if game.formation_home(wings[0],true).x>game.formation_home(wings[1],true).x else wings[1]
+	var far:int=wings[1] if pin==wings[0] else wings[0]
+	game.players[pin].position=Vector3(3.,.04,3.42)
+	game.players[middle].position=Vector3(2.32,.04,3.42)
+	game.players[far].position=Vector3(1.64,.04,3.42)
+	game.defend_pin_set(0,3.,hold,1./60.)
+	assert(game.triple_block_flight[0]==game.flight_number)
+	hold.pin_arrival=.29
+	game.defend_pin_set(0,3.,hold,1./60.)
+	assert(game.blocks.has(pin) and game.blocks.has(middle) and game.blocks.has(far))
+	print("PASS three front-row players block a reachable high pin set")
+
+	game.start_attack_plan(3,1,{"left":3},true)
+	game.phase=game.Phase.LIVE
+	game.possession_team=1
+	game.touches=3
+	game.serve.moved_after_contact=true
+	for i in game.slots_for(0):
+		game.players[i].position=Vector3(4.,.04,-3.)
+		game.players[i].rotation.y=0.
+	game.players[0].position=Vector3(-.8,.04,1.2)
+	game.players[1].position=Vector3(.8,.04,1.05)
+	game.launch(Vector3(0.,3.15,4.25),Vector3(0.,1.5,-3.2),"spike",game.first_on(1),1.)
+	var flight:int=game.flight_number
+	var two:=false
+	var saved:=false
+	for frame in 85:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_number!=flight:
+			saved=game.touches==1 and game.flight_kind=="pass" and game.backup_digger<0
+			break
+		two=two or game.backup_digger>=0 and game.backup_digger!=game.cpu_choice
+		if game.phase==game.Phase.DEAD: break
+	print("SHORT TIP backup pursued ",two," saved with one legal contact ",saved)
+	assert(two and saved)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
+	quit()

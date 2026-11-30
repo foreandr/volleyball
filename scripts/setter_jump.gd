@@ -247,6 +247,28 @@ func fit_spike_carry(contact_target: Vector3, contact_air_time: float) -> void:
 	attack_glide *= fit
 	approach_lunge -= heading*maxf(0.,approach_lunge.dot(heading))*(1.-fit)
 
+func fit_back_row_contact(contact_target: Vector3, contact_air_time: float) -> void:
+	var duration := flight_duration(assisted_height*takeoff_effectiveness,true)
+	var contact_age := clampf(contact_air_time,0.,duration)
+	var fraction := contact_age/maxf(.001,duration)
+	var ground_distance := stride+(entry_distance+lead_distance if incoming_plant_speed<=0. else 0.)
+	var takeoff := start+heading*ground_distance-Vector3.BACK*broad_backshift
+	# The plant and the planned body path must obey the same attack-line clearance.
+	var latest_ground := minf(plant_limit,front_limit)-.015
+	if takeoff.z>latest_ground:
+		var retreat := takeoff.z-latest_ground
+		broad_backshift+=retreat
+		right_plant.z-=retreat
+		left_plant.z-=retreat
+		takeoff.z=latest_ground
+	if broad_contact_time<=.18: broad_contact_time=maxf(.20,contact_age)
+	var lunge_weight := smoothstep(0.,air_glide_duration,contact_age)
+	var glide := attack_glide*(air_glide_fraction(contact_age)+AIR_TRAVEL_FRACTION*fraction)
+	var forward_shift := broad_backshift*smoothstep(0.,broad_contact_time*.90,contact_age)
+	var predicted := takeoff+heading*(stride*AIR_TRAVEL_FRACTION*fraction+glide)+approach_lunge*lunge_weight+Vector3.BACK*forward_shift
+	var error := (contact_target-predicted).slide(Vector3.UP)
+	approach_lunge+=error.limit_length(.45)/maxf(.30,lunge_weight)
+
 func air_glide_fraction(age: float) -> float:
 	var fade := clampf((age-.46)/.20,0.,1.)
 	return (minf(age,.46)+.20*(fade-fade**3+.5*fade**4))/.46

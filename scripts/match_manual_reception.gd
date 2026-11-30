@@ -155,7 +155,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var read_at:float=g.defense_read_time(index)
 	if g.elapsed<=read_at: return false
 	previous=maxf(previous,read_at)
-	if not motion.is_empty() and mapper.player!=actor: g.finish_cpu_dig_pose()
+	if not motion.is_empty() and mapper.player!=actor: g.finish_cpu_dig_pose(self)
 	if motion.is_empty():
 		if g.elapsed<next_check: return false
 		next_check=g.elapsed+.035
