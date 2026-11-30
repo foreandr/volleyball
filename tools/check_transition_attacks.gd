@@ -22,12 +22,27 @@ func check_authored_plant(game: Node3D) -> int:
 		var shoulder_position := actor.to_local(rig.to_global(rig.get_bone_global_pose(shoulder).origin))
 		deepest_draw = maxf(deepest_draw,shoulder_position.z-right.z)
 		actor.set_animation_mirror(true)
-		approach.assisted_load_time = .115
+		approach.assisted_load_time = .48
 		approach.elapsed = phase*approach.load_duration()
 		driver.play_authored_plant(actor,approach)
 		var left := actor.to_local(rig.to_global(rig.get_bone_global_pose(hand).origin))
 		if standard.angle_to(rig.get_bone_pose_rotation(shoulder)) > .002: failures += 1
 		if not left.is_equal_approx(Vector3(-right.x,right.y,right.z)): failures += 1
+	var draws: Array[int] = []
+	for left_handed in [false,true]:
+		actor.set_animation_mirror(left_handed)
+		approach.assisted_load_time = .115
+		var rearward_frames := 0
+		for frame in range(1,7):
+			approach.elapsed = frame/60.
+			driver.play_authored_plant(actor,approach)
+			var suffix := "l" if left_handed else "r"
+			var wrist := actor.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("hand_"+suffix)).origin))
+			var upper_arm := actor.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_"+suffix)).origin))
+			if upper_arm.z-wrist.z >= .16: rearward_frames += 1
+		draws.append(rearward_frames)
+		if rearward_frames < 2: failures += 1
+	print("RUSHED AUTHORED BACKSWING right/left at 60 Hz ",draws)
 	actor.set_animation_mirror(original_mirror)
 	if deepest_draw < .25: failures += 1
 	print("AUTHORED PLANT failures ",failures," rearward travel ",snappedf(deepest_draw,.01)," m")

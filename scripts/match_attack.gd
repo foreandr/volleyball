@@ -394,9 +394,20 @@ func attack_arm_turn_rate() -> float:
 func spike_speed_multiplier() -> float:
 	return spike_strength
 
+static func authored_plant_phase(phase: float, duration: float) -> float:
+	# The full clip includes a lead step. On a rushed plant give its rearward sweep
+	# more of the available frames, keeping the original poses and takeoff frame.
+	var rushed := 1.-smoothstep(.12,.28,duration)
+	var draw_start := lerpf(.44,.29,rushed)
+	var draw_end := lerpf(.65,.76,rushed)
+	if phase < draw_start: return remap(phase,0.,draw_start,0.,.44)
+	if phase < draw_end: return remap(phase,draw_start,draw_end,.44,.65)
+	return remap(phase,draw_end,1.,.65,1.)
+
 func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
-	var phase := clampf(approach.elapsed/maxf(approach.load_duration(),.001),0.,1.)
-	var sample := SPIKE_CLIP.length*phase
+	var duration: float = approach.load_duration()
+	var phase := clampf(approach.elapsed/maxf(duration,.001),0.,1.)
+	var sample := SPIKE_CLIP.length*authored_plant_phase(phase,duration)
 	var entry_blend := smoothstep(0.,.17,phase)
 	var rig: Skeleton3D = actor.skeleton
 	for track in spike_pose_bones.size():

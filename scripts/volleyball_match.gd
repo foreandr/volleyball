@@ -2453,7 +2453,7 @@ func advance_set_jumps(delta: float) -> void:
 				if leaves_floor and not libero_feet_behind_line(index):
 					jump.active=false
 					players[index].position.y=jump.start.y
-					cancel_cpu_jump_set(index)
+					cancel_cpu_jump_set(index,"Libero takeoff crossed the attack line")
 					continue
 			jump.step(players[index],delta,Vector2.ZERO)
 			var side:=team(index)
@@ -2635,7 +2635,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
-	if sprint and setter_chasing==index and flight_kind=="pass" and touches==1:
+	if setter_chasing==index and cpu_is_setting(index):
 		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
@@ -2806,11 +2806,17 @@ func second_ball_reach(index:int,opportunities:Array[Vector2]) -> float:
 		var at := chance.x
 		var point := path_point(at)
 		if frames[team(index)].to_local(point).z>Net.NET_Z+.03: continue
-		var gap := (point-actor.global_position).slide(Vector3.UP).length()
+		var lane := frames[team(index)].to_local(point)-actor.position
+		lane.y = 0.
 		var reserve := maxf(recovery_delay,.22 if chance.y>1.5 else .11)
 		if at-elapsed<recovery_delay: continue
-		var budget := .68+maxf(0.,at-elapsed-reserve)*speed
-		best=maxf(best,budget-gap)
+		var travel_time := maxf(0.,at-elapsed-reserve)
+		var approach: Vector3 = court_velocities.get(index,Vector3.ZERO)
+		var initial_speed := clampf(approach.dot(lane.normalized()),-speed,speed)
+		var acceleration := 8.0
+		var speeding_up := minf(travel_time,(speed-initial_speed)/acceleration)
+		var travel := initial_speed*speeding_up+.5*acceleration*speeding_up**2+speed*(travel_time-speeding_up)
+		best=maxf(best,.68+travel-lane.length())
 	return best
 
 func forearm_set_cue(index: int) -> float:
@@ -2934,20 +2940,29 @@ func libero_feet_behind_line(index:int) -> bool:
 		if frames[team(index)].to_local(foot).z+.07>=Net.NET_Z-3.: return false
 	return true
 
-func cancel_cpu_jump_set(index:int) -> void:
+func cpu_set_contact_height(index: int, technique: int) -> float:
+	var height := hand_contact_height(technique)
+	if technique!=2 or not six_on_six() or cpu_dump or active_identities.get(index,-1)==6: return height
+	if rally_hitter==front_middle(team(index)): return height
+	return minf(height,float(players[index].height_cm)*.0108+.88)
+
+func cancel_cpu_jump_set(index: int, reason: String, plant_gap := INF) -> void:
+	var previous := cpu_technique
+	var remaining := next_touch_cue-elapsed
 	platforms[index].reset()
 	jump_set_started[index]=false
-	cpu_technique=1 if overhead_available(index,1) else 0
+	cpu_technique=1 if previous==2 and overhead_available(index,1) else 0
 	cpu_fake_dump=false
 	cpu_dump=cpu_dump and cpu_technique==1
 	next_touch_cue=INF
 	queue_receive(index,cpu_technique)
+	trace.write("cpu_set_fallback",match_clock,{"setter":index,"reason":reason,"from":previous,"to":cpu_technique,"lead":remaining,"plant_gap":plant_gap})
 
 func overhead_available(index: int, technique: int) -> bool:
 	if not is_human(index) and flight_kind == "serve" and not drill_feed_acceleration.is_finite() and serve.get_script() == SERVES[TOPSPIN_SERVE]: return false
 	var first_contact := technique == 1 and (defensive_ball() or flight_kind == "serve")
 	var setting := cpu_is_setting(index)
-	var height := hand_contact_height(technique)
+	var height := cpu_set_contact_height(index,technique) if setting and not is_human(index) else hand_contact_height(technique)
 	var at := arrival(height)
 	var read_at := maxf(elapsed,defense_read_time(index)) if first_contact and defensive_ball() else elapsed
 	if first_contact and (at<read_at or (not is_human(index) and cpu_prefers_fast_forearms(index,at))): return false
@@ -2956,7 +2971,7 @@ func overhead_available(index: int, technique: int) -> bool:
 	var actor := players[index]
 	if setting and six_on_six() and active_identities.get(index,-1)==6:
 		if technique!=2 or actor.position.z>=Net.NET_Z-3.: return false
-		var stance:=point-toward_incoming(index,path_point(at))*hand_receive_reach(index)
+		var stance:=point-Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)*hand_receive_reach(index)
 		var plant:=libero_plant(stance)
 		var runway:=(plant-actor.position).slide(Vector3.UP).length()
 		var drift:=(stance-plant).slide(Vector3.UP)
@@ -2971,6 +2986,7 @@ func overhead_available(index: int, technique: int) -> bool:
 	if first_contact or setting:
 		var approach := frame.global_basis.inverse()*(path_point(maxf(elapsed,at-0.08))-path_point(at))
 		var forward := approach.slide(Vector3.UP).normalized()
+		if setting and not is_human(index): forward=Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)
 		if forward.is_zero_approx(): forward = actor.basis.z
 		offset -= forward*hand_receive_reach(index)
 		var reserve := 0.32 if technique == 2 else 0.10
@@ -3151,11 +3167,9 @@ func tick_receive(delta: float, previous: float) -> void:
 	if is_human(index) and technique < 0: return
 	if is_human(index) and not is_finite(bump.pressed_at) and elapsed-request_age < 0.44: queue_receive(0,technique)
 	if technique == 0 and not can_play_forearms(index): return
-	var height := 1.10 if technique == 0 else hand_contact_height(technique)
+	var height := 1.10 if technique == 0 else (cpu_set_contact_height(index,technique) if cpu_setting else hand_contact_height(technique))
 	var compact_set_jump: bool = six_on_six() and cpu_setting and technique==2 and not cpu_dump and active_identities.get(index,-1)!=6
 	var quick_target := compact_set_jump and rally_hitter==front_middle(team(index))
-	if compact_set_jump and not quick_target:
-		height=minf(height,float(players[index].height_cm)*.0108+.88)
 	var hand_pass := technique == 1 and flight_kind == "serve"
 	var forearm_dig := technique == 0 and is_dig
 	var cpu_dig := forearm_dig and not is_human(index)
@@ -3166,7 +3180,7 @@ func tick_receive(delta: float, previous: float) -> void:
 			next_touch_cue = dig_intercept(index) if cpu_dig else arrival(height)
 	if cpu_setting and assigned_second and not is_finite(bump.touch_time):
 		if technique != 0 and elapsed>next_touch_cue+.035 and not set_jumps[index].active:
-			cancel_cpu_jump_set(index)
+			cancel_cpu_jump_set(index,"Standing contact window passed" if technique==1 else "Jump-set contact window passed")
 			return
 		if technique==0 and elapsed>next_touch_cue+.025:
 			next_touch_cue=forearm_set_cue(index)
@@ -3254,10 +3268,11 @@ func tick_receive(delta: float, previous: float) -> void:
 			if cpu_setting:
 				var gap := .62 if setter_chasing==index else 1.15
 				var gather := .25 if technique==2 else .14
-				setter_chase=set_travel>gap and (lead>gather or set_travel>1.55)
-				setter_chasing=index if setter_chase else -1
 				var gait:=setter_gait(set_travel)
 				var pace:=GroundMovement.speed(true,gait!=0)
+				var needs_quick_steps := set_travel>.32 and set_travel-.30>pace*maxf(0.,lead-gather)
+				setter_chase=(set_travel>gap or needs_quick_steps) and (lead>gather or set_travel>1.55)
+				setter_chasing=index if setter_chase else -1
 				if setter_chase:
 					move_cpu(index,target,delta,CPU_SPRINT_SPEED,face,true,true,GymPaths.TURN_RATE)
 				else:
@@ -3285,7 +3300,7 @@ func tick_receive(delta: float, previous: float) -> void:
 		if not is_human(index) and (set_jump_plant_gap > 0.38 or not legal_takeoff):
 			if cue-elapsed > set_jump_rise+0.045:
 				return
-			cancel_cpu_jump_set(index)
+			cancel_cpu_jump_set(index,"Plant still out of reach" if legal_takeoff else "Libero takeoff unavailable",set_jump_plant_gap)
 			return
 		jump_set_started[index] = true
 		set_jumps[index].front_limit = 3.35
@@ -3367,7 +3382,7 @@ func tick_receive(delta: float, previous: float) -> void:
 		if bump.low_save.active:
 			animation = "Pancake" if bump.low_save.pancake else ("One-arm dive" if not bump.low_save.wide_arm.is_empty() else "Two-arm dive")
 		elif technique != 0:
-			animation = "Jump set" if technique == 2 else ("Overhead dig" if is_dig else "Hands receive")
+			animation = "Jump set" if technique == 2 else ("Standing set" if cpu_setting else ("Overhead dig" if is_dig else "Hands receive"))
 		elif bump.deep_squat:
 			animation = "Deep squat"
 		elif bump.reach.get("deep_side",false):
