@@ -2687,6 +2687,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
+	if sprint and index==backup_digger and flight_kind=="block":
+		acceleration=maxf(acceleration,7.2)
 	if setter_chasing==index and cpu_is_setting(index):
 		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
@@ -4174,9 +4176,16 @@ func step_backup_digger(delta: float, previous: float) -> void:
 			var at := dig_intercept(index)
 			if at>=flight_end()-.025 or Flight.reads_out(landing,line_read_error,players[index].effective_rating("Forearm reception")): continue
 			var read_at := maxf(elapsed,defense_read_time(index))
-			var gap := (players[index].global_position-path_point(at)).slide(Vector3.UP).length()
-			var cost := gap-maxf(0.,at-read_at-.08)*FIRST_TOUCH_SHUFFLE_SPEED
-			if cost<minf(best_cost,1.12):
+			var actor := players[index]
+			if actor.position.y>PLAYER_GROUND_Y+.16: continue
+			var offset := (path_point(at)-actor.global_position).slide(Vector3.UP)
+			var forward := actor.global_basis.z.slide(Vector3.UP).normalized()
+			var run_weight := smoothstep(.50,.85,forward.dot(offset.normalized()))
+			var pace := lerpf(FIRST_TOUCH_SHUFFLE_SPEED,FIRST_TOUCH_SPEED_LIMIT,run_weight)
+			var cost := offset.length()-maxf(0.,at-read_at-.08)*pace
+			# A deflected ball can still be playable below standing platform height.
+			var reach := 1.48 if flight_kind=="block" else 1.12
+			if cost<minf(best_cost,reach):
 				backup_digger=index
 				backup_contact_at=at
 				best_cost=cost

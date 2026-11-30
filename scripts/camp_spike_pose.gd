@@ -152,6 +152,12 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var shot_axis := (rig.global_basis.inverse()*origin.direction_to(landing)).normalized()
 	var hip_drive := smoothstep(.06,.80,reach) if phase!="spike" else 1.
 	var chest_drive := smoothstep(.24,.96,reach) if phase!="spike" else 1.
+	var drive_through_torso := track_contact and precise_pad_contact and not (roll_shot or tip_shot or shovel)
+	if drive_through_torso:
+		# Lead the hard swing with the hips and ribs so the arm can extend in front of the chest.
+		var turn_in := smoothstep(.12,.65,reach)
+		hip_drive=maxf(hip_drive,.96*turn_in)
+		chest_drive=maxf(chest_drive,turn_in)
 	Swing.turn_into_shot(pose,author,shot_axis,.88*hip_drive*airborne,chest_drive*airborne)
 	var arm_target := rig.to_local(ball_world)
 	if phase=="spike":
