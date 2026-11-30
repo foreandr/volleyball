@@ -4,15 +4,19 @@ var match_game: Node3D
 var athlete := OptionButton.new()
 var pass_area := OptionButton.new()
 var route := OptionButton.new()
+var defending := OptionButton.new()
+var counts_toggle := CheckButton.new()
+var diagram := preload("res://scripts/match_plan_court.gd").new()
 var summary := RichTextLabel.new()
 var table := GridContainer.new()
 var player_ids: Array[String]=[]
-var lineup_count := 0
+var player_sides: Array[int]=[]
+var rotations: Array[int]=[]
 var revision := -1
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	offset_left=-440
+	offset_left=-510
 	offset_right=-16
 	offset_top=74
 	offset_bottom=-95
@@ -30,11 +34,13 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(athlete)
-	athlete.item_selected.connect(func(_index: int): refresh())
+	athlete.item_selected.connect(func(_index: int): select_athlete())
 	var filters := HBoxContainer.new()
 	column.add_child(filters)
+	filters.add_child(defending)
 	filters.add_child(pass_area)
 	filters.add_child(route)
+	defending.item_selected.connect(func(_index: int): refresh())
 	pass_area.add_item("All pass locations",0)
 	route.add_item("All attacks",0)
 	pass_area.item_selected.connect(func(_index: int): refresh())
@@ -43,6 +49,10 @@ func _ready() -> void:
 	summary.scroll_active=false
 	summary.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	column.add_child(summary)
+	column.add_child(diagram)
+	counts_toggle.text="Shot totals"
+	column.add_child(counts_toggle)
+	counts_toggle.toggled.connect(func(_on: bool): refresh())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -56,13 +66,17 @@ func _ready() -> void:
 func display(game: Node3D, selected := -1) -> void:
 	match_game=game
 	athlete.clear()
-	athlete.add_item("Both teams · Game plan")
+	athlete.add_item("Opponent routes")
 	player_ids.assign([""])
+	player_sides.assign([-1])
+	defending.clear()
+	for side in 2: defending.add_item("Defend "+str(game.side_names[side]))
 	for index in game.players.size():
 		var actor: Node3D=game.players[index]
 		var id: String=game.scouting_id(index)
 		if id in player_ids: continue
 		player_ids.append(id)
+		player_sides.append(game.team(index))
 		athlete.add_item("%s · #%s %s"%[game.side_names[game.team(index)],actor.get_meta("school_jersey_number",index),actor.display_name])
 	for side in game.middle_profiles.size():
 		for identity in game.middle_profiles[side]:
@@ -70,11 +84,12 @@ func display(game: Node3D, selected := -1) -> void:
 			var id: String=game.scouting_profile_id(side,profile.name,profile.get("jersey_number",90+identity))
 			if id in player_ids: continue
 			player_ids.append(id)
+			player_sides.append(side)
 			athlete.add_item("%s · #%d %s"%[game.side_names[side],profile.get("jersey_number",90+identity),profile.name])
-	lineup_count=player_ids.size()
 	for id: String in game.scouting.players:
 		if id in player_ids or id.begins_with("career:"): continue
 		player_ids.append(id)
+		player_sides.append(-1)
 		athlete.add_item(id)
 	while pass_area.item_count>1: pass_area.remove_item(1)
 	while route.item_count>1: route.remove_item(1)
@@ -82,34 +97,38 @@ func display(game: Node3D, selected := -1) -> void:
 	for caption: String in game.Scouting.ROUTES: route.add_item(caption)
 	pass_area.select(0)
 	route.select(0)
+	counts_toggle.set_pressed_no_signal(false)
 	athlete.select(0 if selected<0 else maxi(0,player_ids.find(game.scouting_id(selected))))
-	refresh()
+	select_athlete()
 	show()
 	athlete.grab_focus()
 
 func _process(_delta: float) -> void:
-	if visible and is_instance_valid(match_game) and revision!=match_game.scouting.revision: refresh()
+	if visible and is_instance_valid(match_game) and (revision!=match_game.scouting.revision or rotations!=match_game.setter_zones): refresh()
+
+func select_athlete() -> void:
+	var side := player_sides[athlete.selected]
+	defending.disabled=side>=0
+	if side>=0: defending.select(1-side)
+	refresh()
 
 func refresh() -> void:
 	if not is_instance_valid(match_game): return
 	revision=match_game.scouting.revision
+	rotations.assign(match_game.setter_zones)
 	for label in table.get_children():
 		table.remove_child(label)
 		label.queue_free()
 	var show_chart := athlete.selected>0
-	summary.fit_content=show_chart
-	summary.scroll_active=not show_chart
-	summary.size_flags_vertical=Control.SIZE_FILL if show_chart else Control.SIZE_EXPAND_FILL
-	table.get_parent().visible=show_chart
-	pass_area.get_parent().visible=show_chart
-	table.visible=show_chart
+	var side := maxi(0,defending.selected)
+	var rotation: int=rotations[1-side]
+	diagram.display(match_game,side,player_ids[athlete.selected],pass_area.selected-1,route.selected-1)
+	var show_totals := show_chart and counts_toggle.button_pressed
+	table.get_parent().visible=show_totals
+	diagram.visible=not show_totals
+	counts_toggle.visible=show_chart
 	if not show_chart:
-		var notes := PackedStringArray(["Base coverage","The pin takes the hitter, the middle closes, and the back row covers its assigned lanes."])
-		for index in range(1,lineup_count):
-			var read := plan_entry(player_ids[index])
-			if not read.is_empty(): notes.append(athlete.get_item_text(index)+"\n"+read)
-		if notes.size()==2: notes.append("No established attack tendencies.")
-		summary.text="\n\n".join(notes)
+		summary.text="%s setter in %d · %s defending"%[match_game.side_names[1-side],rotation,match_game.side_names[side]]
 		return
 	var records: Dictionary=match_game.scouting.rows(player_ids[athlete.selected])
 	var count := 0
@@ -121,33 +140,13 @@ func refresh() -> void:
 		for result in 5:
 			totals[key.z][result]+=int(records[key][result])
 			count+=int(records[key][result])
-	summary.text="%d swings · %s"%[count,"Practice history" if match_game.external_point_reset else "Match history"]
+	summary.text="%d swings · %s · Opponent setter in %d"%[count,"Practice history" if match_game.external_point_reset else "Match history",rotation]
+	if not show_totals: return
 	for caption in ["Target","Kills","Wipes","Block","Error","In play"]: add_cell(str(caption))
 	for zone in [1,2,3,4,5,6,7,8,9,0]:
 		var label: String = "Out / Net" if zone==0 else ("Zone %d"%zone if zone<7 else ["Mid right","Mid six","Mid left"][zone-7])
 		add_cell(label)
 		for result in totals[zone]: add_cell(str(result))
-
-func plan_entry(id: String) -> String:
-	var strongest := 0.
-	var description := ""
-	var checked := {}
-	for key: Vector3i in match_game.scouting.rows(id):
-		var context := Vector2i(key.x,key.y)
-		if checked.has(context): continue
-		checked[context]=true
-		var read: Vector3=match_game.scouting.read(id,key.x,key.y)
-		if read.y<=strongest: continue
-		strongest=read.y
-		var zone: int=match_game.Scouting.landing_zone(Vector3(read.x,.15,read.z))
-		description="%s · %s → %s"%[match_game.Scouting.PASS_LABELS[key.x],match_game.Scouting.ROUTES[key.y], "zone %d"%zone if zone<=6 else "midcourt"]
-	var serve: Vector3=match_game.scouting.serve_read(id)
-	if serve.y>=.24:
-		var zone: int=match_game.Scouting.landing_zone(Vector3(serve.x,.145,serve.z))
-		if zone>0:
-			if not description.is_empty(): description+="\n"
-			description+="Serve receive → %s"%("zone %d"%zone if zone<=6 else "midcourt")
-	return description
 
 func add_cell(caption: String) -> void:
 	var label := Label.new()

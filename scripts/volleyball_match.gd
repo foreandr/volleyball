@@ -1914,12 +1914,12 @@ func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
 	var destination := frames[side].to_local(frames[1-side].to_global(Vector3(history.x,.04,history.z)))
 	return Vector3(destination.x,history.y,destination.z)
 
-func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0.) -> int:
+func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0., planning := false) -> int:
 	if read.y<=0.: return -1
 	var best := INF
 	var chosen := -1
 	for i in slots_for(side):
-		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or owns_action(i): continue
+		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or (not planning and owns_action(i)): continue
 		var home := formation_home(i,true)
 		if i==line: home=pin_line_cover(home,attack_x)
 		var distance := Vector2(home.x-read.x,home.z-read.z).length_squared()
@@ -1928,14 +1928,14 @@ func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0.)
 			chosen=i
 	return chosen
 
-func adjacent_back_row(side: int, primary: int, line: int, attack_x: float) -> int:
+func adjacent_back_row(side: int, primary: int, line: int, attack_x: float, planning := false) -> int:
 	if primary<0: return -1
 	var base := formation_home(primary,true)
 	if primary==line: base=pin_line_cover(base,attack_x)
 	var closest := -1
 	var best := INF
 	for i in slots_for(side):
-		if i==primary or Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or owns_action(i): continue
+		if i==primary or Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or (not planning and owns_action(i)): continue
 		var home := formation_home(i,true)
 		if i==line: home=pin_line_cover(home,attack_x)
 		var distance := home.distance_squared_to(base)
@@ -4492,7 +4492,7 @@ func repeated_pin_block_x(attack: Vector3, read: Vector3) -> float:
 	var lane := lane_at_depth(attack,Vector3(read.x,.04,read.z),3.42)
 	return clampf(lane-attack.x,-.60,.60)*read.y
 
-func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
+func pin_coverage_roles(side: int, attack_x: float) -> Vector3i:
 	var outward:=signf(attack_x)
 	var pin:=-1
 	var middle:=-1
@@ -4503,6 +4503,20 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 		elif front:
 			if pin<0 or outward*formation_home(i,true).x>outward*formation_home(pin,true).x: pin=i
 		elif line<0 or outward*formation_home(i,true).x>outward*formation_home(line,true).x: line=i
+	return Vector3i(pin,middle,line)
+
+func pin_coverage_x(attack: Vector3, read: Vector3, tools: float) -> float:
+	var seal := minf(1.,.44+.14*tools) if tools>0. else 0.
+	var shift := signf(attack.x)*.38*seal if tools>0. else repeated_pin_block_x(attack,read)
+	var limit := CourtDimensions.HALF_WIDTH-.35
+	return clampf(clampf(attack.x,-limit,limit)+shift,-limit,limit)
+
+func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
+	var outward:=signf(attack_x)
+	var roles := pin_coverage_roles(side,attack_x)
+	var pin := roles.x
+	var middle := roles.y
+	var line := roles.z
 	if pin<0 or middle<0 or line<0: return
 	var far := -1
 	for i in slots_for(side):
@@ -4514,11 +4528,9 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var seal_strength := minf(1.,.44+.14*tools) if tools>0. else 0.
 	var frame:=frames[side]
 	var attack := frame.to_local(frames[1-side].to_global(driver.rally_set_target))
+	attack.x=attack_x
 	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
-	var block_shift := outward*.38*seal_strength if tools>0. else repeated_pin_block_x(attack,repeated)
-	var pin_limit := CourtDimensions.HALF_WIDTH-.35
-	var pin_base := clampf(attack_x,-pin_limit,pin_limit)
-	var pin_x:=clampf(pin_base+block_shift,-pin_limit,pin_limit)
+	var pin_x:=pin_coverage_x(attack,repeated,tools)
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045

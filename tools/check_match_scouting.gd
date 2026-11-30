@@ -76,6 +76,13 @@ func run() -> void:
 	if game.action_stamina_state().y!=0.: failures+=1
 	page.open_game_plan(hitter)
 	if not page.game_plan.visible or page.game_plan.athlete.selected<=0 or not page.game_plan.summary.text.contains("swings"): failures+=1
+	var diagram=page.game_plan.diagram
+	if diagram.kills.size()!=2 or diagram.positions.size()!=6 or diagram.sets.size()!=1: failures+=1
+	else:
+		if diagram.kills[0].count!=2 or diagram.kills[0].to.x>-4.30: failures+=1
+		if not diagram.positions.any(func(spot: Dictionary): return spot.base.distance_to(spot.target)>.15): failures+=1
+	page.game_plan.counts_toggle.button_pressed=true
+	if diagram.visible or not page.game_plan.table.is_visible_in_tree(): failures+=1
 	print("ACTION STAMINA after pass ",held," faded ",game.action_stamina_state().y," chart ",page.game_plan.summary.text)
 	game.scouting.flush()
 	for file in [page.roster_path,test_path+".cfg"]:
