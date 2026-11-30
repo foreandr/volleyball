@@ -335,6 +335,9 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		# Leave the ball in front of the hitting shoulder for a crosscourt swing.
 		# This is a body position, and the shot itself is still chosen in the air.
 		shot=Vector3(-signf(ball_target.x)*.78,0.,.63).normalized()
+	if inherited_quick_jump:
+		var crossing_axis := Vector3(signf(pass_motion.x)*.70,0.,.71).normalized()
+		shot=shot.lerp(crossing_axis,quick_crossing()).normalized()
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
 	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
@@ -482,6 +485,9 @@ func grounded_middle_contact() -> bool:
 func uses_precise_contact() -> bool:
 	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack)
 
+func quick_crossing() -> float:
+	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
+
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
 	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))
@@ -518,10 +524,12 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		# Track the moving set as the palm accelerates. An interception fixed in space
 		# lets a cross-body set run into the side of a stationary hand.
 		var ahead:=clampf(contact_time-(clock-stage_start),0.,.055)
+		# Leading a fast lateral feed puts the pad on the far side of the ball.
+		ahead*=1.-quick_crossing()
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_middle_attack,deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing())
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

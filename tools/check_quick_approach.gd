@@ -6,6 +6,7 @@ func _initialize() -> void:
 	check.call_deferred()
 
 func check() -> void:
+	seed(509)
 	var page=load("res://scenes/block_defense_scenario.tscn").instantiate()
 	page.roster_path="user://quick-approach-test-%d-%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
 	root.add_child(page)
@@ -50,5 +51,26 @@ func check() -> void:
 		depth.append(rig.to_global(rig.get_bone_global_pose(hip).origin).y)
 	assert(depth[0]-depth[1]>.015)
 	print("PASS plant hips lower by %.1f cm at peak load" % ((depth[0]-depth[1])*100.))
+	check_crossing_quick(page)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
+
+func check_crossing_quick(page: Node) -> void:
+	var game=page.game
+	game.lab_incidents=false
+	game.dig_incidents=false
+	seed(1822)
+	game.start_attack_plan(3,1,{"middle":0},true)
+	var hitter: int=game.front_middle(1)
+	var driver=game.attackers[1]
+	for tick in 380:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_kind=="spike" or game.phase==game.Phase.DEAD: break
+	assert(game.flight_kind=="spike" and game.last_player==hitter)
+	assert(driver.inherited_quick_jump and driver.quick_crossing()>.70)
+	assert(driver.strike_sample.get("part",-1)==Palm.PALM)
+	var start: Vector3=game.frames[1].to_local(game.origin)
+	var motion: Vector3=game.frames[1].global_basis.inverse()*game.velocity
+	assert(game.CpuShots.clears_tape(start,motion,game.Flight.spike_gravity(game.spin)))
+	assert(motion.length()*3.6>=45.)
+	print("PASS crossing tempo-zero quick, palm drive at %.1f km/h" % (motion.length()*3.6))

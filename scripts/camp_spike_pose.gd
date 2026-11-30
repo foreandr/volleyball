@@ -15,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0.) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0.) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -219,7 +219,9 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			# Hold the draw a little longer when the set is moving away from the net.
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
 			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
-		var desired:=rig.to_local(ball_world-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
+		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
+		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
+		var desired:=rig.to_local(ball_world+crossing_offset-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
 		var wrist_at:Vector3=author.point(pose,"hand_r")
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
 		var pad:=wrist_at.lerp(knuckle,.64)

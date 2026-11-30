@@ -1701,6 +1701,9 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
 			drive.shot_plan=stroke
 			local_motion=settled
+		if part==0 and not clean and tactic.is_empty() and stroke!="Roll shot":
+			stroke="Palm graze"
+			drive.shot_plan=stroke
 		var surface:String=["Palm","Fingertip","Wrist"][part]
 		var gap_text:="moving away from net"
 		if local_motion.z>.01:
@@ -1708,9 +1711,12 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			var margin:float=start.y+local_motion.y*t-.5*Flight.spike_gravity(spin_rate)*t*t-Net.NET_TOP-Net.RADIUS
 			var land:=Flight.landing_time(start,local_motion,Flight.spike_gravity(spin_rate))
 			gap_text="falls %.2f m short of net"%(Net.NET_Z-start.z-local_motion.z*land) if t>land else "net clearance %+.2f m"%margin
-		var reason:="palm drive %d%%"%roundi(drive.release_transfer*100.) if part==0 else "off-center contact"
+		var actual_transfer: float=drive.release_transfer
+		if reaimed:
+			actual_transfer=CpuShots.Palm.transfer(drive.strike_sample,local_motion)
+		var reason:="palm drive %d%%"%roundi(actual_transfer*100.) if part==0 else "off-center contact"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
-		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
+		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":actual_transfer,"planned_transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
 		motion = frame.global_basis*local_motion
 	if not is_human(index):
 		wide_attack_miss.erase(index)
