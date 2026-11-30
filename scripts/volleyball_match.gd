@@ -2114,6 +2114,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				var staging_z := pin_staging(hitter,pin).z
 				var retreat_left:=maxf(0.,players[hitter].position.z-(staging_z+.18))
 				minimum_flight=maxf(minimum_flight,1.04+retreat_left/3.55)
+			# A fast lateral outlet can reach the pin before the hitter squares the palm.
+			if not is_human(index) and not is_human(hitter) and not c_outlet and pin.z<Net.NET_Z-1.25:
+				var cross_court_span := absf(pin.x-point.x)
+				if cross_court_span>5.5: minimum_flight=maxf(minimum_flight,cross_court_span/4.1)
 			minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
 			if diagonal_pin_entry(hitter,pin):
 				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
