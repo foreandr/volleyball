@@ -922,6 +922,46 @@ func check_long_zone_four_outlet(page: Control) -> int:
 		if first_forward>.50 or not struck or not clear: failures+=1
 	return failures
 
+func check_grounded_middle_cross_body(page: Control) -> int:
+	var g = page.game
+	g.lab_incidents=false
+	g.dig_incidents=false
+	seed(509)
+	g.start_attack_plan(3,1,{"middle":1},false)
+	var hitter: int = g.feed_hitter
+	var side := 1
+	var setter: int = g.first_on(side)+g.lineup_roles[side].find(0)
+	var runner: Node3D=g.players[hitter]
+	var frame: Node3D=g.frames[side]
+	runner.position=Vector3(1.235971,.04,.925156)
+	runner.rotation.y = -.965765
+	runner.set_animation_mirror(false)
+	runner.stamina.value = runner.stamina.capacity()*.976792
+	g.serve.moved_after_contact=true
+	g.phase=g.Phase.LIVE
+	g.possession_team=side
+	g.touches=2
+	g.last_set_apex=3.784594
+	g.actual_tempo=1
+	var driver: Node3D=g.attackers[side]
+	g.size_attack_jump(driver,hitter)
+	var point := Vector3(-.692842,2.892026,.135825)
+	var pin := Vector3(1.614398,.065,1.631703)
+	var motion:=Vector3(3.108759,sqrt(2.*9.81*(g.last_set_apex-point.y)),2.015533)
+	g.launch(frame.to_global(point),frame.global_basis*motion,"set",setter,0.,hitter,frame.to_global(pin))
+	driver.swing_aim=Vector3(-4.58,.145,12.35)
+	driver.shot_plan="Hard driven"
+	for tick in 150:
+		g.tick_match(1./60.,page.ground)
+		if g.flight_kind=="spike" and g.last_player==hitter:
+			var palm: bool = driver.strike_sample.get("part",-1)==0
+			var clears: bool = g.CpuShots.clears_tape(frame.to_local(g.origin),frame.global_basis.inverse()*g.velocity,g.Flight.spike_gravity(g.spin))
+			print("REPORTED MIDDLE ",g.attack_decision.replace("\n"," | ")," root ",runner.position," plant ",driver.planned_attack_plant," ball ",frame.to_local(g.origin)," hand ",driver.strike_sample.part," palm ",palm," clears ",clears)
+			return int(not (palm and clears))
+		if g.phase==g.Phase.DEAD: break
+	print("REPORTED MIDDLE missed")
+	return 1
+
 func check_deep_right_outlet(page: Control) -> int:
 	var game = page.game
 	seed(504)
@@ -1142,6 +1182,9 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
+	if "--grounded-middle-contact" in OS.get_cmdline_user_args():
+		quit(check_grounded_middle_cross_body(page))
+		return
 	if "--deep-c-outlet" in OS.get_cmdline_user_args():
 		g.lab_incidents = false
 		quit(check_deep_right_outlet(page))
