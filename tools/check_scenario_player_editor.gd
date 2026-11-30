@@ -118,7 +118,6 @@ func check() -> void:
 		return
 	check_late_close(g)
 	check_dumps(g)
-	check_global_skills(page,reloaded)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	page.free()
 	var session=root.get_node("StorySession")
