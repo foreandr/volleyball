@@ -99,15 +99,20 @@ func freeze_here(match_:Node3D) -> void:
 	if active:
 		toggle(match_,false)
 		return
-	var recent:Array[Dictionary]=previous.duplicate()
-	recent.append_array(current)
-	var now:=capture(match_)
-	now["trace"]=match_.trace_snapshot()
-	if recent.is_empty() or recent.back().time<now.time: recent.append(now)
+	var recent:=recent_through_now(match_)
 	if recent.size()<2: return
 	toggle(match_,true,recent)
 	playing=false
 	seek(match_,duration())
+
+func recent_through_now(match_: Node3D) -> Array[Dictionary]:
+	var recent: Array[Dictionary]=previous.duplicate()
+	recent.append_array(current)
+	if recent.is_empty() or recent.back().time<match_.match_clock:
+		var now:=capture(match_)
+		now["trace"]=match_.trace_snapshot()
+		recent.append(now)
+	return recent
 
 func seek(match_: Node3D, value: float) -> void:
 	if not active: return

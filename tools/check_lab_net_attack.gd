@@ -88,11 +88,15 @@ func check_incident(page, directory:String, kind:String) -> void:
 			game.track_dig_near_miss(game.first_on(1),.012,.09,true)
 			game.begin_ball_bounce()
 			game.award(0,"Ball down")
+	var pauses := kind!="missed_perfect_dig"
+	var before: float=game.match_clock
 	for step in 130:
 		game.tick_match(1./120.,page.ground)
 		await process_frame
-		if game.replay.active: break
-	assert(game.replay.active and not game.replay.playing,kind)
+		if game.replay.active or not pauses: break
+	assert(game.replay.active==pauses and not game.replay.playing,kind)
+	if not pauses:
+		assert(not paused and game.match_clock>before,kind)
 	for task in game.highlight_writes: WorkerThreadPool.wait_for_task_completion(task)
 	game.highlight_writes.clear()
 	var files := DirAccess.get_files_at(directory)
@@ -104,5 +108,5 @@ func check_incident(page, directory:String, kind:String) -> void:
 			assert(details.frame_count>=2 and FileAccess.file_exists(details.replay),kind)
 	for entry in files: DirAccess.remove_absolute(directory.path_join(entry))
 	DirAccess.remove_absolute(directory)
-	page.toggle_match_replay()
-	print("PASS incident ",kind)
+	if pauses: page.toggle_match_replay()
+	print("PASS incident ",kind," auto replay: ",pauses)

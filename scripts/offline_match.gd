@@ -56,7 +56,7 @@ func _ready() -> void:
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
 	game.dig_incidents=game.lab_incidents or not game.spectator
-	if game.dig_incidents: game.incident_detected.connect(pause_at_incident,CONNECT_DEFERRED)
+	if game.dig_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
 	game.gym_wall_contacts=where==0
@@ -380,9 +380,12 @@ func _notification(what:int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_PAUSED] and is_instance_valid(game) and game.manual:
 		game.manual.clear_input()
 
-func pause_at_incident(details:Dictionary) -> void:
+func handle_incident(details:Dictionary) -> void:
 	if DisplayServer.get_name()=="headless" and incident_directory==INCIDENT_DIRECTORY: return
 	if details.type in ["hit_net","under_net"] and not game.lab_incidents: return
+	if details.type=="missed_perfect_dig":
+		queue_replay_incident(details,game.replay.recent_through_now(game))
+		return
 	if not game.replay.active: toggle_match_replay()
 	replay_notice=details.reason
 	replay_notice_until=Time.get_ticks_msec()+4500
