@@ -5,6 +5,7 @@ var athlete := OptionButton.new()
 var pass_area := OptionButton.new()
 var route := OptionButton.new()
 var defending := OptionButton.new()
+var rotation_picker := OptionButton.new()
 var counts_toggle := CheckButton.new()
 var diagram := preload("res://scripts/match_plan_court.gd").new()
 var summary := RichTextLabel.new()
@@ -35,9 +36,16 @@ func _ready() -> void:
 	header.add_child(close)
 	column.add_child(athlete)
 	athlete.item_selected.connect(func(_index: int): select_athlete())
+	var sides := HBoxContainer.new()
+	column.add_child(sides)
+	sides.add_child(defending)
+	sides.add_child(rotation_picker)
+	rotation_picker.add_item("Live rotation",7)
+	rotation_picker.add_item("All rotation totals",0)
+	for rotation in range(1,7): rotation_picker.add_item("Setter in %d"%rotation,rotation)
+	rotation_picker.item_selected.connect(func(_index: int): refresh())
 	var filters := HBoxContainer.new()
 	column.add_child(filters)
-	filters.add_child(defending)
 	filters.add_child(pass_area)
 	filters.add_child(route)
 	defending.item_selected.connect(func(_index: int): refresh())
@@ -70,6 +78,7 @@ func display(game: Node3D, selected := -1) -> void:
 	player_ids.assign([""])
 	player_sides.assign([-1])
 	defending.clear()
+	rotation_picker.select(0)
 	for side in 2: defending.add_item("Defend "+str(game.side_names[side]))
 	for index in game.players.size():
 		var actor: Node3D=game.players[index]
@@ -81,7 +90,8 @@ func display(game: Node3D, selected := -1) -> void:
 	for side in game.middle_profiles.size():
 		for identity in game.middle_profiles[side]:
 			var profile: Dictionary=game.middle_profiles[side][identity]
-			var id: String=game.scouting_profile_id(side,profile.name,profile.get("jersey_number",90+identity))
+			var id: String=profile.get("scouting_id","")
+			if id.is_empty(): id=game.scouting_profile_id(side,profile.name,profile.get("jersey_number",90+identity))
 			if id in player_ids: continue
 			player_ids.append(id)
 			player_sides.append(side)
@@ -121,16 +131,20 @@ func refresh() -> void:
 		label.queue_free()
 	var show_chart := athlete.selected>0
 	var side := maxi(0,defending.selected)
-	var rotation: int=rotations[1-side]
-	diagram.display(match_game,side,player_ids[athlete.selected],pass_area.selected-1,route.selected-1)
+	var rotation_filter := rotation_picker.get_selected_id()
+	if rotation_filter==7: rotation_filter=-1
+	var rotation: int=rotation_filter if rotation_filter>0 else rotations[1-side]
+	var statistics_rotation := 0 if rotation_filter==0 else rotation
+	var rotation_label := "All rotations" if rotation_filter==0 else "Opponent setter in %d"%rotation
+	diagram.display(match_game,side,player_ids[athlete.selected],pass_area.selected-1,route.selected-1,rotation_filter)
 	var show_totals := show_chart and counts_toggle.button_pressed
 	table.get_parent().visible=show_totals
 	diagram.visible=not show_totals
 	counts_toggle.visible=show_chart
 	if not show_chart:
-		summary.text="%s setter in %d · %s defending"%[match_game.side_names[1-side],rotation,match_game.side_names[side]]
+		summary.text="%s · %s"%[match_game.side_names[1-side],rotation_label]
 		return
-	var records: Dictionary=match_game.scouting.rows(player_ids[athlete.selected])
+	var records: Dictionary=match_game.scouting.rows(player_ids[athlete.selected],statistics_rotation)
 	var count := 0
 	var totals := []
 	for zone in range(10): totals.append([0,0,0,0,0])
@@ -140,7 +154,7 @@ func refresh() -> void:
 		for result in 5:
 			totals[key.z][result]+=int(records[key][result])
 			count+=int(records[key][result])
-	summary.text="%d swings · %s · Opponent setter in %d"%[count,"Practice history" if match_game.external_point_reset else "Match history",rotation]
+	summary.text="%d swings · %s · %s"%[count,"Practice history" if match_game.external_point_reset else "Match history",rotation_label]
 	if not show_totals: return
 	for caption in ["Target","Kills","Wipes","Block","Error","In play"]: add_cell(str(caption))
 	for zone in [1,2,3,4,5,6,7,8,9,0]:

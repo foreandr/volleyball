@@ -500,9 +500,9 @@ func excluded_from_attack(index:int) -> bool:
 func is_back_row_opposite(index: int) -> bool:
 	return six_on_six() and lineup_role(index)==3 and Formation.zone(3,setter_zones[team(index)]) in [1,5,6]
 
-func attack_lane_for(index:int) -> Vector3:
+func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	var role:=lineup_role(index)
-	var rotation:=setter_zones[team(index)]
+	var rotation:=setter_zones[team(index)] if preview_rotation==0 else preview_rotation
 	var front:=Formation.zone(role,rotation) in [2,3,4]
 	match Formation.attack_route(role,rotation):
 		"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,ZONE_FOUR.y,ZONE_FOUR.z)
@@ -918,7 +918,19 @@ func scouting_id(index: int) -> String:
 	if StorySession.career_scrimmage and is_human(index):
 		return "career:"+CareerSession.athlete_id
 	var actor := players[index]
+	var saved: String=actor.attributes.get("scouting_id","")
+	if not saved.is_empty(): return saved
 	return scouting_profile_id(team(index),actor.display_name,actor.get_meta("school_jersey_number",index))
+
+func scouting_attack_route(index: int, lane: Vector3i, rotation: int) -> int:
+	if rotation<=0: return Scouting.route(lane)
+	var front := Formation.zone(lineup_role(index),rotation) in [2,3,4]
+	match Formation.attack_route(lineup_role(index),rotation):
+		"middle": return 0
+		"pipe": return 3
+		"left": return Scouting.route(lane) if lane.y!=0 else (1 if front else 4)
+		"right": return Scouting.route(lane) if lane.y!=0 else (2 if front else 5)
+	return Scouting.route(lane)
 
 func scouting_profile_id(side: int, athlete_name: String, number: int) -> String:
 	var prefix := "%d:"%side if external_point_reset else ""
@@ -930,16 +942,17 @@ func scouting_pass_area(side: int) -> int:
 func finish_scouted_attack(result: int, landing := Vector3.INF) -> void:
 	if scouted_attack.is_empty(): return
 	var destination: Vector3 = frames[scouted_attack.side].to_local(landing) if landing.is_finite() else scouted_attack.target
-	scouting.record(scouted_attack.player,scouted_attack.pass_area,scouted_attack.route,destination,result)
+	scouting.record(scouted_attack.player,scouted_attack.pass_area,scouted_attack.route,destination,result,scouted_attack.rotation)
 	scouted_attack.clear()
 
 func scout_missed_attack(index: int, driver: Node3D) -> void:
-	if not six_on_six() or scouted_miss_flight==flight_number: return
+	if not (exhibition or six_on_six()) or scouted_miss_flight==flight_number: return
 	scouted_miss_flight=flight_number
 	var side:=team(index)
 	var threat:=frames[1-side].to_local(frames[side].to_global(driver.rally_set_target))
 	var lane:=shot_coverage_key(1-side,index,threat.x)
-	scouting.record(scouting_id(index),scouting_pass_area(side),Scouting.route(lane),Vector3.INF,3)
+	var rotation := setter_zones[side] if six_on_six() else 0
+	scouting.record(scouting_id(index),scouting_pass_area(side),scouting_attack_route(index,lane,rotation),Vector3.INF,3,rotation)
 
 func set_player_blocks(value: bool) -> void:
 	player_blocks = value
@@ -1383,7 +1396,7 @@ func reset_receives() -> void:
 	request_age = -INF
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false) -> void:
-	var pass_area := scouting_pass_area(team(from)) if six_on_six() and kind=="spike" and from>=0 else 0
+	var pass_area := scouting_pass_area(team(from)) if kind=="spike" and from>=0 else 0
 	if not scouted_attack.is_empty():
 		if last_was_block and kind in ["block","free"] and from>=0 and team(from)!=scouted_attack.side:
 			scouted_attack.blocked=true
@@ -1443,6 +1456,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	interrupted_hitters.clear()
 	flight_number += 1
 	if six_on_six() and kind=="set" and hitter>=0: last_set_to[hitter]=flight_number
+	if six_on_six() and kind=="set" and hitter>=0:
+		var side := team(hitter)
+		var rotation := setter_zones[side]
+		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
+		scouting.record_set(scouting_id(hitter),rotation,Scouting.pass_zone(frames[side].to_local(point)),scouting_attack_route(hitter,lane,rotation))
 	line_read_error=randf_range(-1.,1.)
 	origin = point
 	velocity = motion
@@ -1457,11 +1475,13 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	touched_tape = false
 	duration = Flight.landing_time(origin,velocity,flight_gravity())
 	net_hit = Net.first_hit(flight_point,0.0,duration)
-	if six_on_six() and kind=="spike" and from>=0:
+	if (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
+		var rotation := setter_zones[side] if six_on_six() else 0
 		var target := frames[side].to_local(point+motion*duration) if net_hit.is_empty() else Vector3.INF
 		scouted_attack={"player":scouting_id(from),"side":side,"pass_area":pass_area,
-			"route":Scouting.route(released_coverage_key),"target":target,"blocked":false,"dig_attempt":false}
+			"route":scouting_attack_route(from,released_coverage_key,rotation),"rotation":rotation,
+			"target":target,"blocked":false,"dig_attempt":false}
 	last_player = from
 	receiving_team = team(from)
 	reset_receives()
@@ -1909,7 +1929,11 @@ func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
 	var key := shot_coverage_key(side,hitter,attack_x)
 	var sample: Dictionary = repeated_shot_landings[side].get(key,{})
 	if not six_on_six(): return sample.get("read",Vector3.ZERO)
-	var history := scouting.read(scouting_id(hitter),scouting_pass_area(1-side),Scouting.route(key))
+	var rotation := setter_zones[1-side]
+	var route := scouting_attack_route(hitter,key,rotation)
+	var history := scouting.read(scouting_id(hitter),scouting_pass_area(1-side),route,rotation)
+	if history.y<=0. and not scouting.has_rotation_history(scouting_id(hitter)):
+		history=scouting.read(scouting_id(hitter),scouting_pass_area(1-side),route)
 	if history.y==0.: return Vector3.ZERO
 	var destination := frames[side].to_local(frames[1-side].to_global(Vector3(history.x,.04,history.z)))
 	return Vector3(destination.x,history.y,destination.z)

@@ -50,7 +50,9 @@ func configure(launch: Callable, exit_page: Callable) -> void:
 		athletes.append(Profile.load_profile())
 		if CareerSession.data.has_section("athletes"):
 			for id in CareerSession.data.get_section_keys("athletes"):
-				athletes.append(Profile.clean(CareerSession.data.get_value("athletes",id)))
+				var career_player: Dictionary=Profile.clean(CareerSession.data.get_value("athletes",id))
+				career_player.scouting_id="career:"+id
+				athletes.append(career_player)
 		var used_names: Array=athletes.map(func(p): return p.name)
 		while athletes.size()<48:
 			var p:=Profile.generate()
@@ -58,7 +60,10 @@ func configure(launch: Callable, exit_page: Callable) -> void:
 			used_names.append(p.name)
 			p.jersey_number=athletes.size()+1
 			athletes.append(p)
-	for i in athletes.size(): athletes[i]=Profile.clean(athletes[i])
+	for i in athletes.size():
+		athletes[i]=Profile.clean(athletes[i])
+		if not athletes[i].has("scouting_id"):
+			athletes[i].scouting_id=CareerSession.scouting_identity(athletes[i])
 	if lineups[0].is_empty() or lineups[1].is_empty():
 		lineups=[range(6),range(6,12)]
 	render("Count0Next")

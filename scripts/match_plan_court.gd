@@ -13,6 +13,7 @@ var kills: Array[Dictionary]=[]
 var positions: Array[Dictionary]=[]
 var court_box := Rect2()
 var serve_target := Vector3.INF
+var set_share_caption := "Set share"
 
 func _ready() -> void:
 	custom_minimum_size.y=245
@@ -20,65 +21,76 @@ func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
-func display(game: Node3D, side: int, player: String, area: int, route_filter: int) -> void:
+func display(game: Node3D, side: int, player: String, area: int, route_filter: int, rotation_filter := -1) -> void:
 	sets.clear()
 	kills.clear()
 	positions.clear()
 	serve_target=Vector3.INF
 	var serve_strength := .24
-	var rotation: int=game.setter_zones[1-side]
+	var live_rotation: int=game.setter_zones[1-side]
+	var rotation := rotation_filter if rotation_filter>0 else live_rotation
+	var statistics_rotation := 0 if rotation_filter==0 else rotation
+	set_share_caption="Set share S%d"%rotation if statistics_rotation==0 else "Set share"
 	var candidates := {}
+	var total_sets := 0
 	var scripted_routes: Dictionary=game.attack_options if game.external_point_reset and side==0 else {}
 	for index in game.slots_for(1-side):
 		var id: String=game.scouting_id(index)
+		var jersey: int=game.players[index].get_meta("school_jersey_number",index)
+		var role: int=game.lineup_role(index)
+		if role in [2,5] and game.active_identities.get(index,-1)==6 and Formation.zone(role,rotation) in [2,3,4]:
+			var profile: Dictionary=game.middle_profiles[1-side][role]
+			jersey=int(profile.get("jersey_number",90+role))
+			id=profile.get("scouting_id","")
+			if id.is_empty(): id=game.scouting_profile_id(1-side,profile.name,jersey)
 		if player.is_empty() or player==id:
 			var serve: Vector3=game.scouting.serve_read(id)
 			if serve.y>=serve_strength:
 				serve_strength=serve.y
 				serve_target=opponent_point(Vector3(serve.x,.04,serve.z))
-		var route_name := Formation.attack_route(game.lineup_role(index),rotation)
+		var route_name := Formation.attack_route(role,rotation)
 		if route_name.is_empty() or (not scripted_routes.is_empty() and not scripted_routes.has(route_name)): continue
-		var lane: Vector3=game.attack_lane_for(index)
+		var lane: Vector3=game.attack_lane_for(index,rotation)
 		if not lane.is_finite(): continue
 		var point := opponent_point(lane)
 		var key: Vector3i=game.shot_coverage_key(side,index,point.x)
-		var plan_route := Scouting.route(key)
+		var plan_route: int=game.scouting_attack_route(index,key,rotation)
+		var count: int=game.scouting.sets_for(id,rotation,area,plan_route)
+		total_sets+=count
 		if id not in candidates: candidates[id]={}
 		candidates[id][plan_route]=point
 		if (player.is_empty() or id==player) and (route_filter<0 or route_filter==plan_route):
-			var count := 0
-			for record: Vector3i in game.scouting.rows(id):
-				if record.y==plan_route and (area<0 or record.x==area):
-					var values: Array=game.scouting.rows(id)[record]
-					for result in Scouting.OUTCOMES.size(): count+=values[result]
-			var jersey: int=game.players[index].get_meta("school_jersey_number",index)
 			var label := "#%d %s"%[jersey,route_name.capitalize()]
 			if scripted_routes.has(route_name): label+=" T%d"%scripted_routes[route_name]
 			sets.append({"point":point,"label":label,"count":count})
+	for option in sets: option["total"]=total_sets
 	var sheet_players: Array = candidates.keys() if player.is_empty() else [player]
 	var strongest := 0.
 	var focus := Vector3.INF
 	var read := Vector3.ZERO
 	var wipes := 0
 	var scoring_lanes := {}
+	var swings := {}
 	for id: String in sheet_players:
 		var contexts := {}
-		var records: Dictionary=game.scouting.rows(id)
+		var records: Dictionary=game.scouting.rows(id,statistics_rotation)
 		for key: Vector3i in records:
 			if (area>=0 and key.x!=area) or (route_filter>=0 and key.y!=route_filter): continue
 			var lanes: Dictionary=candidates.get(id,{})
 			var source: Vector3=lanes.get(key.y,route_point(key.y))
 			var row: Array=records[key]
+			for result in Scouting.OUTCOMES.size():
+				swings[key.y]=int(swings.get(key.y,0))+int(row[result])
 			if key.z>0 and row[0]>0:
 				var scoring: Dictionary=scoring_lanes.get_or_add(Vector2i(key.y,key.z),
-					{"from":source,"sum":Vector2.ZERO,"count":0})
+					{"from":source,"sum":Vector2.ZERO,"count":0,"route":key.y})
 				scoring["sum"]+=row[5]
 				scoring["count"]+=row[0]
 			var context := Vector2i(key.x,key.y)
 			if contexts.has(context) or not lanes.has(key.y): continue
 			contexts[context]=true
-			var learned: Vector3=game.scouting.read(id,key.x,key.y)
-			var tools: int=game.scouting.wipes(id,key.x,key.y)
+			var learned: Vector3=game.scouting.read(id,key.x,key.y,statistics_rotation)
+			var tools: int=game.scouting.wipes(id,key.x,key.y,statistics_rotation)
 			var priority := maxf(learned.y, .22*tools)
 			if priority<=strongest: continue
 			strongest=priority
@@ -90,7 +102,7 @@ func display(game: Node3D, side: int, player: String, area: int, route_filter: i
 	ranked.sort_custom(func(a: Dictionary,b: Dictionary): return a.count>b.count)
 	for shot: Dictionary in ranked.slice(0,5):
 		var average: Vector2=shot.sum/float(shot.count)
-		kills.append({"from":shot.from,"to":opponent_point(Vector3(average.x,.04,average.y)),"count":shot.count})
+		kills.append({"from":shot.from,"to":opponent_point(Vector3(average.x,.04,average.y)),"count":shot.count,"total":swings[shot.route]})
 	if not focus.is_finite() and sets.size()==1: focus=sets[0].point
 	build_positions(game,side,focus,read,wipes)
 	var setter_x := 1.4 if area<1 or area>5 else (3-area)*1.4
@@ -152,16 +164,19 @@ func _draw() -> void:
 		var edge := (finish-start).normalized().orthogonal()*spread
 		draw_colored_polygon(PackedVector2Array([start,finish+edge,finish-edge]),Color(KILL,.13))
 		arrow(start,finish,Color(KILL,.75),true)
-		draw_circle(finish,clampf(9.+sqrt(float(shot.count))*2.,11.,21.),Color(KILL,.91),true,-1.,true)
-		caption(finish,str(shot.count),Color("#29171b"))
+		draw_circle(finish,clampf(14.+sqrt(float(shot.count))*2.,16.,23.),Color(KILL,.94),true,-1.,true)
+		caption(finish-Vector2(0.,4.),rate(shot.count,shot.total),Color("#29171b"))
+		caption(finish+Vector2(0.,8.),"%d/%d"%[shot.count,shot.total],Color("#29171b"))
 	draw_line(Vector2(top.x,net),Vector2(court_box.end.x,net),INK,2.,true)
 	var source := court_point(get_meta("set_source",Vector3(1.4,.04,4.85)))
 	for option in sets:
 		var end := court_point(option.point)
 		arrow(source,end,SET,option.count==0)
-		var label: String=option.label+(" · %d"%option.count if option.count>0 else "")
+		var label: String=option.label
 		var x := clampf(end.x,top.x+58.,court_box.end.x-58.)
-		caption(Vector2(x,end.y-18.),label,SET)
+		caption(Vector2(x,end.y-28.),label,SET)
+		if option.total>0:
+			caption(Vector2(x,end.y-15.),"%s · %d/%d"%[rate(option.count,option.total),option.count,option.total],SET)
 	draw_circle(source,5.,SET,true,-1.,true)
 	if serve_target.is_finite():
 		var at := court_point(serve_target)
@@ -175,8 +190,8 @@ func _draw() -> void:
 		draw_circle(target,12.,Color("#103843"),true,-1.,true)
 		draw_circle(target,12.,SHIFT,false,1.4,true)
 		caption(target,position.label,SHIFT)
-	draw_string(font,Vector2(top.x,court_box.end.y+20.),"Set routes",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SET)
-	draw_string(font,Vector2(top.x+94.,court_box.end.y+20.),"Top scoring lanes",HORIZONTAL_ALIGNMENT_LEFT,-1,13,KILL)
+	draw_string(font,Vector2(top.x,court_box.end.y+20.),set_share_caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13,SET)
+	draw_string(font,Vector2(top.x+94.,court_box.end.y+20.),"Kills per swing",HORIZONTAL_ALIGNMENT_LEFT,-1,13,KILL)
 	draw_string(font,Vector2(top.x+233.,court_box.end.y+20.),"Block / defense",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SHIFT)
 	if serve_target.is_finite():
 		draw_string(font,Vector2(top.x+350.,court_box.end.y+20.),"Serve pressure",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SERVE)
@@ -193,3 +208,6 @@ func caption(at: Vector2, value: String, color: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var width := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
 	draw_string(font,at+Vector2(-width*.5,4.),value,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+
+static func rate(hits: int, samples: int) -> String:
+	return "%d%%"%roundi(100.*hits/samples) if samples>0 else "—"

@@ -61,11 +61,13 @@ func _ready() -> void:
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
 	game.gym_wall_contacts=where==0
-	if full_match and DisplayServer.get_name()!="headless":
-		var history := "exhibition"
-		if game.external_point_reset: history="lab"
-		elif StorySession.career_scrimmage: history="career_"+CareerSession.athlete_id
-		game.scouting.open("user://scouting_%s.cfg"%history)
+	if DisplayServer.get_name()!="headless":
+		game.scouting.open("user://scouting_lab.cfg" if game.external_point_reset else "user://scouting_matches.cfg")
+		if not game.external_point_reset:
+			game.scouting.import_previous("user://scouting_exhibition.cfg")
+			for file in DirAccess.get_files_at("user://"):
+				if file.begins_with("scouting_career_") and file.ends_with(".cfg"):
+					game.scouting.import_previous("user://"+file)
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)

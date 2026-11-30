@@ -6,6 +6,9 @@ const PASS_LABELS := ["Other ball","Zone 2","2.5","Zone 3","3.5","Zone 4","Off n
 const ROUTES := ["Middle","Net left","Net right","Pipe","Back left","Back right"]
 var path := ""
 var players := {}
+var rotations := {}
+var set_counts := {}
+var imports := []
 var serves := {}
 var dirty := false
 var revision := 0
@@ -15,12 +18,35 @@ func open(file: String) -> void:
 	var data:=ConfigFile.new()
 	if not path.is_empty() and data.load(path)==OK:
 		players=data.get_value("scouting","players",{})
+		rotations=data.get_value("scouting","rotations",{})
+		set_counts=data.get_value("scouting","sets",{})
+		imports=data.get_value("scouting","imports",[])
 		serves=data.get_value("scouting","serves",{})
+
+func import_previous(file: String) -> void:
+	if file in imports: return
+	var old:=ConfigFile.new()
+	if old.load(file)!=OK: return
+	var history: Dictionary=old.get_value("scouting","players",{})
+	for athlete: String in history:
+		var sheet: Dictionary=players.get_or_add(athlete,{})
+		for key: Vector3i in history[athlete]:
+			var row: Array=sheet.get_or_add(key,[0,0,0,0,0,Vector2.ZERO])
+			for column in row.size(): row[column]+=history[athlete][key][column]
+	var old_serves: Dictionary=old.get_value("scouting","serves",{})
+	for athlete: String in old_serves:
+		if not serves.has(athlete) or old_serves[athlete][2]>serves[athlete][2]:
+			serves[athlete]=old_serves[athlete]
+	imports.append(file)
+	dirty=true
 
 func flush() -> void:
 	if not dirty or path.is_empty(): return
 	var data:=ConfigFile.new()
 	data.set_value("scouting","players",players)
+	data.set_value("scouting","rotations",rotations)
+	data.set_value("scouting","sets",set_counts)
+	data.set_value("scouting","imports",imports)
 	data.set_value("scouting","serves",serves)
 	var temporary:=path+".tmp"
 	if data.save(temporary)==OK and DirAccess.rename_absolute(temporary,path)==OK: dirty=false
@@ -40,21 +66,49 @@ static func landing_zone(point: Vector3) -> int:
 	var depth := 0 if point.z<Court.NET_Z+3. else (2 if point.z>Court.NET_Z+6. else 1)
 	return [2,3,4,7,8,9,1,6,5][depth*3+lane]
 
-func record(player: String, pass_area: int, attack_route: int, landing: Vector3, result: int) -> void:
+func record(player: String, pass_area: int, attack_route: int, landing: Vector3, result: int, rotation := 0) -> void:
 	var zone := landing_zone(landing)
 	var sheet: Dictionary=players.get_or_add(player,{})
 	var key := Vector3i(pass_area,attack_route,zone)
-	var row: Array=sheet.get_or_add(key,[0,0,0,0,0,Vector2.ZERO])
-	row[result]+=1
-	if result==0 and zone>0: row[5]+=Vector2(landing.x,landing.z)
+	add_result(sheet,key,landing,result)
+	if rotation>0:
+		var by_rotation: Dictionary=rotations.get_or_add(rotation,{})
+		add_result(by_rotation.get_or_add(player,{}),key,landing,result)
 	dirty=true
 	revision+=1
 
-func rows(player: String) -> Dictionary:
+static func add_result(sheet: Dictionary, key: Vector3i, landing: Vector3, result: int) -> void:
+	var row: Array=sheet.get_or_add(key,[0,0,0,0,0,Vector2.ZERO])
+	row[result]+=1
+	if result==0 and key.z>0: row[5]+=Vector2(landing.x,landing.z)
+
+func record_set(player: String, rotation: int, pass_area: int, route: int) -> void:
+	var sheet: Dictionary=set_counts.get_or_add(player,{})
+	var key := Vector3i(rotation,pass_area,route)
+	sheet[key]=int(sheet.get(key,0))+1
+	dirty=true
+	revision+=1
+
+func sets_for(player: String, rotation: int, pass_area: int, route: int) -> int:
+	var sheet: Dictionary=set_counts.get(player,{})
+	if pass_area>=0: return int(sheet.get(Vector3i(rotation,pass_area,route),0))
+	var total := 0
+	for area in PASS_LABELS.size(): total+=int(sheet.get(Vector3i(rotation,area,route),0))
+	return total
+
+func rows(player: String, rotation := 0) -> Dictionary:
+	if rotation>0:
+		var by_rotation: Dictionary=rotations.get(rotation,{})
+		return by_rotation.get(player,{})
 	return players.get(player,{})
 
-func read(player: String, pass_area: int, attack_route: int) -> Vector3:
-	var sheet:=rows(player)
+func has_rotation_history(player: String) -> bool:
+	for by_rotation: Dictionary in rotations.values():
+		if by_rotation.has(player): return true
+	return false
+
+func read(player: String, pass_area: int, attack_route: int, rotation := 0) -> Vector3:
+	var sheet:=rows(player,rotation)
 	var strongest := 1
 	var attempts := 0
 	var landing := Vector2.ZERO
@@ -69,10 +123,10 @@ func read(player: String, pass_area: int, attack_route: int) -> Vector3:
 	var share := minf(1.,2.*strongest/maxi(1,attempts))
 	return Vector3(landing.x,minf(1.,.65+.175*(strongest-2))*share,landing.y)
 
-func wipes(player: String, pass_area: int, attack_route: int) -> int:
+func wipes(player: String, pass_area: int, attack_route: int, rotation := 0) -> int:
 	var total := 0
 	for zone in range(10):
-		var row: Array=rows(player).get(Vector3i(pass_area,attack_route,zone),[])
+		var row: Array=rows(player,rotation).get(Vector3i(pass_area,attack_route,zone),[])
 		if not row.is_empty(): total+=row[1]
 	return mini(total,4)
 

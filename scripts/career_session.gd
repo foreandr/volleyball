@@ -212,6 +212,15 @@ func persist() -> bool:
 func profile() -> Dictionary:
 	return data.get_value("athletes",athlete_id,{})
 
+func scouting_identity(player: Dictionary) -> String:
+	var matches := PackedStringArray()
+	if data.has_section("athletes"):
+		for id in data.get_section_keys("athletes"):
+			var saved := Profile.clean(data.get_value("athletes",id))
+			if saved.name==player.name and saved.hometown==player.hometown:
+				matches.append(id)
+	return "career:"+matches[0] if matches.size()==1 else ""
+
 func key() -> String:
 	return "indoor_setter_6v6_"+athlete_id
 
@@ -257,6 +266,7 @@ func open_scrimmage(role:String,teammates:Array) -> void:
 	StorySession.offline_size=6
 	StorySession.offline_away_size=6
 	var athlete:=profile().duplicate(true)
+	athlete.scouting_id="career:"+athlete_id
 	athlete.position=role
 	var member:=0
 	StorySession.offline_roster.clear()

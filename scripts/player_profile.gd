@@ -149,6 +149,7 @@ static func load_profile() -> Dictionary:
 
 static func clean(profile: Dictionary) -> Dictionary:
 	var result := {"name":str(profile.get("name",DEFAULTS.name)).strip_edges().left(32),"height_cm":clampf(float(profile.get("height_cm",DEFAULTS.height_cm)),152.4,213.36),"handedness":"Left" if profile.get("handedness","Right") == "Left" else "Right"}
+	if profile.has("scouting_id"): result.scouting_id=str(profile.scouting_id).left(96)
 	result["Skin tone"]=profile.get("Skin tone","Light") if SKIN_TONES.has(profile.get("Skin tone","Light")) else "Light"
 	result.heritage=str(profile.get("heritage","")).left(64)
 	result.country=str(profile.get("country","")).to_upper().left(2)

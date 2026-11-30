@@ -81,6 +81,14 @@ func run() -> void:
 	else:
 		if diagram.kills[0].count!=2 or diagram.kills[0].to.x>-4.30: failures+=1
 		if not diagram.positions.any(func(spot: Dictionary): return spot.base.distance_to(spot.target)>.15): failures+=1
+	game.scouting.record_set(identity,1,2,2)
+	game.scouting.record(identity,2,2,Vector3.INF,3,1)
+	game.scouting.record(identity,2,2,Vector3(-2.5,.145,11.5),0,2)
+	page.game_plan._process(0.)
+	if diagram.sets[0].count!=1 or diagram.sets[0].total!=1 or diagram.rate(diagram.sets[0].count,diagram.sets[0].total)!="100%": failures+=1
+	if diagram.kills[0].count!=2 or diagram.kills[0].total!=5 or diagram.rate(2,5)!="40%": failures+=1
+	var separate: Dictionary=game.scouting.rows(identity,2)
+	if separate.size()!=1 or game.scouting.rows(identity,1)==separate: failures+=1
 	page.game_plan.counts_toggle.button_pressed=true
 	if diagram.visible or not page.game_plan.table.is_visible_in_tree(): failures+=1
 	print("ACTION STAMINA after pass ",held," faded ",game.action_stamina_state().y," chart ",page.game_plan.summary.text)

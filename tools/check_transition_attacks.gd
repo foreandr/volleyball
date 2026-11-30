@@ -1182,7 +1182,10 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		driver.rally_set_target=lane
 		driver.pin_arrival=3.
 		var history: Dictionary = game.scouting.players
-		if not trained: game.scouting.players={}
+		var rotation_history: Dictionary = game.scouting.rotations
+		if not trained:
+			game.scouting.players={}
+			game.scouting.rotations={}
 		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
 		for step in 70: game.position_defense(1./60.)
 		shifts.append(game.players[primary].position)
@@ -1193,6 +1196,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		support_samples.append(support_positions)
 		block_shifts.append(game.players[game.defender_assignment[side]].position.x)
 		game.scouting.players=history
+		game.scouting.rotations=rotation_history
 	var change := shifts[0].distance_to(shifts[1])
 	if change<.18 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
 	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
