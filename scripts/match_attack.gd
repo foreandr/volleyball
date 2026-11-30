@@ -16,6 +16,9 @@ var live_swing_phase := 0.
 var first_air_pose := -INF
 var air_pose_rate := 1.
 const FIRST_AIR_PHASE := -.07
+const CPU_ARM_DRAW := .13
+const ATTACK_PLANT_DEPTH := .095
+var quick_entry_arm := {}
 const CPU_PIN_PLANT_EXTENSION := .40
 var contact_arm := {}
 var finish_speed := 0.
@@ -78,6 +81,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 	if personalized_contact and not timed_human and not cpu_c_attack and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
+	jump.attack_plant_depth=ATTACK_PLANT_DEPTH
 	if run_into_plant and jump.active:
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity,planned_attack_plant)
@@ -128,6 +132,7 @@ func blend_ground_stride(delta: float) -> void:
 
 func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector3, shot: Vector3, age: float, held: bool) -> void:
 	inherited_quick_jump=false
+	quick_entry_arm.clear()
 	contact_arm.clear()
 	finish_speed=0.
 	live_swing_phase=-INF
@@ -418,13 +423,22 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 		var bone := spike_pose_bones[track]
 		if bone < 0: continue
 		var rotation := SPIKE_CLIP.rotation_track_interpolate(track,sample)
-		if draw>0. and rig.get_bone_name(bone) in [&"upperarm_l",&"upperarm_r"]:
+		var joint := rig.get_bone_name(bone)
+		if draw>0. and joint in [&"upperarm_l",&"upperarm_r",&"spine_01",&"spine_02"]:
 			var entry := SPIKE_CLIP.rotation_track_interpolate(track,SPIKE_CLIP.length*.41)
 			var sweep := entry.inverse()*rotation
-			rotation=(rotation*Quaternion.IDENTITY.slerp(sweep,draw*.13)).normalized()
+			var emphasis := .30 if joint.begins_with("upperarm") else .20
+			rotation=(rotation*Quaternion.IDENTITY.slerp(sweep,draw*emphasis)).normalized()
 		if entry_blend < 1.:
 			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
 		rig.set_bone_pose_rotation(bone,rotation)
+
+func inherit_quick_windup(swing_phase: float) -> void:
+	var rig: Skeleton3D=setter.skeleton
+	for joint in ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]:
+		var bone:=rig.find_bone(joint)
+		quick_entry_arm[bone]=rig.get_bone_pose_rotation(bone)
+	live_swing_phase=maxf(live_swing_phase,swing_phase)
 
 func deep_c_outlet() -> bool:
 	# Present the palm while the C ball is still in front of the hitting shoulder.
@@ -475,8 +489,17 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		intercept=to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		to_global(feed_origin),to_global(rally_set_target),to_global(swing_contact) if hit else ball.global_position,
-		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or grounded_middle_contact(),deg_to_rad(780.)*delta if cpu_middle_attack else INF)
+		to_global(swing_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or grounded_middle_contact(),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.)
 
+	# Run the visible arm at spike speed before palm contact correction is needed.
+	if hit or swing_age*factor>.015:
+		setter.skeleton.set_meta("spike_arm_frame",Engine.get_process_frames())
+	if not hit and not quick_entry_arm.is_empty():
+		var blend := smoothstep(0.,minf(.10,pin_arrival*.40),clock-stage_start)
+		var rig: Skeleton3D=setter.skeleton
+		for bone:int in quick_entry_arm:
+			rig.set_bone_pose_rotation(bone,Quaternion(quick_entry_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))
+		if blend>=1.: quick_entry_arm.clear()
 	if hit and not contact_arm.is_empty():
 		var blend:=smoothstep(0.,.095,clock-stage_start)
 		var rig:Skeleton3D=setter.skeleton

@@ -1,0 +1,54 @@
+extends SceneTree
+
+const Palm=preload("res://scripts/spike_palm_contact.gd")
+
+func _initialize() -> void:
+	check.call_deferred()
+
+func check() -> void:
+	var page=load("res://scenes/block_defense_scenario.tscn").instantiate()
+	page.roster_path="user://quick-approach-test-%d-%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()]
+	root.add_child(page)
+	page.set_process(false)
+	await process_frame
+	var g=page.game
+	var side:=1
+	var actor:Node3D=g.players[g.front_middle(side)]
+	var rig:Skeleton3D=actor.skeleton
+	var limiter:SkeletonModifier3D
+	for modifier in rig.get_children():
+		if modifier.has_method("mark_spike_contact"): limiter=modifier
+	assert(limiter!=null)
+	limiter._process_modification()
+	var upper:=rig.find_bone("upperarm_r")
+	var elbow:=rig.find_bone("lowerarm_r")
+	var prior: Array[Quaternion]=limiter.previous.duplicate()
+	var sample:=Palm.sample(rig,actor)
+	var hand:Vector3=sample.points[Palm.PALM]
+	var surface:=actor.to_global(hand)+actor.global_basis.z.normalized()*.23+Vector3.UP*.30
+	limiter.mark_spike_contact(actor.get_pose_author(),surface+Vector3.UP*(Palm.BALL_RADIUS+float(Palm.PAD_RADII[Palm.PALM])),Vector3.UP,Palm.PALM)
+	limiter.finish_contact_pose(rig,prior,1./60.)
+	var upper_step:=rad_to_deg(prior[limiter.joints.find(upper)].angle_to(rig.get_bone_pose_rotation(upper)))
+	var elbow_step:=rad_to_deg(prior[limiter.joints.find(elbow)].angle_to(rig.get_bone_pose_rotation(elbow)))
+	assert(upper_step<=16.01 and elbow_step<=18.01)
+	assert(maxf(upper_step,elbow_step)>2.)
+	print("PASS contact solve shoulder %.1f°, elbow %.1f°" % [upper_step,elbow_step])
+
+	var driver=g.attackers[side]
+	var depth: Array[float]=[]
+	var saved:Transform3D=actor.transform
+	for extra:float in [0.,driver.ATTACK_PLANT_DEPTH]:
+		var jump=preload("res://scripts/setter_jump.gd").new()
+		actor.transform=saved
+		actor.play_action("idle",0.)
+		actor.animator.seek(0.,true)
+		jump.begin(actor,Vector2(0.,1.),actor.position+Vector3.BACK,.18,1.1,2)
+		jump.attack_plant_depth=extra
+		jump.release()
+		for frame in 6: jump.step(actor,1./60.,Vector2.ZERO)
+		var hip:=rig.find_bone("pelvis")
+		depth.append(rig.to_global(rig.get_bone_global_pose(hip).origin).y)
+	assert(depth[0]-depth[1]>.015)
+	print("PASS plant hips lower by %.1f cm at peak load" % ((depth[0]-depth[1])*100.))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
+	quit()

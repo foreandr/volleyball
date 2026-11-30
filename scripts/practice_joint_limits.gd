@@ -35,10 +35,15 @@ func contact_pad(pose:Array) -> Vector3:
 	var across:Vector3=strike_author.point(pose,"pinky_01_r")-strike_author.point(pose,"index_01_r")
 	return wrist.lerp(knuckle,.64)+(knuckle-wrist).cross(across).normalized()*.014
 
-func finish_contact_pose(rig: Skeleton3D) -> void:
+static func contact_rotation(previous_pose: Quaternion, target: Quaternion, budget: float) -> Quaternion:
+	var turn := previous_pose.angle_to(target)
+	return previous_pose.slerp(target,budget/turn) if turn>budget else target
+
+func finish_contact_pose(rig: Skeleton3D, prior: Array[Quaternion], delta: float) -> void:
 	var pose: Array[Transform3D]=[]
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 	var target:=rig.to_local(strike_center-strike_outward*(StrikePalm.BALL_RADIUS+float(StrikePalm.PAD_RADII[strike_part])))
+	var rates := {"spine_02":420.,"upperarm_r":960.,"lowerarm_r":1080.}
 	for iteration in 5:
 		var pad:=contact_pad(pose)
 		var error:=target-pad
@@ -52,6 +57,11 @@ func finish_contact_pose(rig: Skeleton3D) -> void:
 			var axis:=lever.cross(target-pivot)
 			if axis.length_squared()>.000001:
 				strike_author.rotate_world(pose,"spine_02",axis.normalized(),minf(deg_to_rad(3.),lever.angle_to(target-pivot)))
+		# Constrain the contact solve to the previous displayed frame on every iteration.
+		for joint: String in rates:
+			var id := rig.find_bone(joint)
+			var rotation := pose[id].basis.orthonormalized().get_rotation_quaternion()
+			pose[id].basis=Basis(contact_rotation(prior[joints.find(id)],rotation,deg_to_rad(rates[joint])*delta))
 	var residual:=target-contact_pad(pose)
 	var clavicle:=rig.find_bone("clavicle_r")
 	var parent:Transform3D=strike_author.world_pose(pose,rig.get_bone_parent(clavicle))
@@ -84,12 +94,17 @@ func _process_modification() -> void:
 			excursion.append(deg_to_rad(cone))
 			max_rate.append(deg_to_rad(rate))
 	var dt := clampf(get_process_delta_time(),0.,.05)
+	var before_contact: Array[Quaternion] = []
+	if strike_center.is_finite(): before_contact.assign(previous)
+	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
 	for j in joints.size():
 		var q := rig.get_bone_pose_rotation(joints[j]).normalized()
 		var span := neutral[j].angle_to(q)
 		if span>excursion[j]: q=neutral[j].slerp(q,excursion[j]/span)
 		var change := previous[j].angle_to(q)
 		var rate := deg_to_rad(1800.) if push_arm[j] and rig.get_meta("fast_set_push",false) else max_rate[j]
+		if spike_arm and push_arm[j] and rig.get_bone_name(joints[j]).ends_with("_r"):
+			rate=deg_to_rad(1800.)
 		if change>rate*dt: q=previous[j].slerp(q,rate*dt/change)
 		rig.set_bone_pose_rotation(joints[j],q)
 		previous[j]=q
@@ -105,7 +120,7 @@ func _process_modification() -> void:
 			for side in ["l","r"]:
 				orient_back_palm(rig,side,back_grip,rig.get_meta("back_extension",0.))
 	enforce_court_floor(rig)
-	if strike_center.is_finite(): finish_contact_pose(rig)
+	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
 	if not editor_bones.is_empty():

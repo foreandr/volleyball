@@ -545,6 +545,9 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var steps:=3 if remaining>.34 else 2
 	var lead:=.19 if steps==3 else 0.
 	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.10,.08,.21),height,steps,false,.80,false,.38)
+	jump.attack_plant_depth=attackers[side].ATTACK_PLANT_DEPTH
+	quick_swing[side].last_shoulder_time=-1.
+	quick_swing[side].reach_assist=Vector3.ZERO
 	jump.release()
 	quick_actor[side]=i
 	quick_lanes[side]=lane
@@ -1433,6 +1436,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			quick_actor[side]=-1
 			driver.jump=set_jumps[hitter]
 			driver.inherited_quick_jump=true
+			if driver.jump.elapsed>driver.jump.load_duration(): driver.inherit_quick_windup(quick_swing[side].last_shoulder_time)
 			# The middle already loaded the swing during the pass, before the setter released it.
 			driver.approach_pressed_at=driver.stage_start
 			driver.approach_space_held=true
@@ -2500,7 +2504,7 @@ func advance_set_jumps(delta: float) -> void:
 						var t:=minf(age-swing_at+.11,.025)
 						var rig:Skeleton3D=players[index].skeleton
 						var strike_offset:=rig.to_local(goal)-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.)
+						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,attackers[side].CPU_ARM_DRAW)
 			animated[index] = true
 
 # In team-local space +Z is straight across the net on either court.
@@ -2708,7 +2712,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
 	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
-	var reverse: bool=not block_stance and (backpedal or shuffle_pace<=0.) and actor.backpedaling(travel)
+	var reverse: bool=not block_stance and (backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	actor.animator.advance(delta)
@@ -3824,8 +3828,10 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
 
 func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: float) -> void:
 	staging=route_around_passer(hitter,staging)
-	var offset := (staging-players[hitter].position).slide(Vector3.UP)
-	var running := offset.z > 0.12 and offset.length() > 0.18
+	var actor:=players[hitter]
+	var offset := (staging-actor.position).slide(Vector3.UP)
+	var running_already:bool=actor.animator.current_animation==actor.animation_slots["run"]
+	var running := offset.z>(-.04 if running_already else .12) and offset.length()>.18
 	move_cpu(hitter,frames[team(hitter)].to_global(staging),delta,speed,Vector3.INF,running,running,17.0,true)
 
 static func zone_four_flight_time(span:float) -> float:

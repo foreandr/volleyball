@@ -15,6 +15,7 @@ const AIR_STEER_SPEED := 1.00
 const AIR_STEER_ACCELERATION := 5.0
 var active := false
 var load_bend_extra := 0.0
+var attack_plant_depth := 0.0
 var reserve_two_step_runway := false
 var attack_arm_lift := false
 var load_arm_extra := 0.0
@@ -436,7 +437,9 @@ func pose_jump(actor: Node3D, first: float, second: float, load: float, impact: 
 	var lead_plant_load := 0.0
 	if lead_time > 0.0:
 		lead_plant_load = smoothstep(lead_step_duration*0.38,lead_step_duration*0.82,lead_age)*(1.0-smoothstep(0.0,0.135,pose_time))
-	pose[pelvis].origin -= hips.basis.inverse()*Vector3.UP*(0.15*load+0.14*impact+0.035*lead_plant_load)/scale_
+	var load_phase := clampf(elapsed/maxf(.001,load_duration()),0.,1.)
+	var plant_depth := attack_plant_depth*smoothstep(.18,.50,load_phase)*(1.-smoothstep(.69,1.,load_phase)) if approach_plant and not setting_jump else 0.
+	pose[pelvis].origin -= hips.basis.inverse()*Vector3.UP*(0.15*load+0.14*impact+0.035*lead_plant_load+plant_depth)/scale_
 	author.rotate_world(pose,"spine_02",Vector3.RIGHT,(0.16+load_bend_extra)*load+0.13*impact-0.22*arm_drive)
 	if approach_plant and not setting_jump:
 		var penultimate_plant := 0.135 if lead_time > 0.0 else 0.105
