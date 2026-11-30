@@ -509,6 +509,18 @@ static func setter_relative_quick(meet: Vector3, slide: bool) -> Vector3:
 	if lead_x>2.75: lead_x=meet.x-spacing
 	return Vector3(clampf(lead_x,-2.75,2.75),.065,clampf(meet.z+.90,1.65,3.30))
 
+const MIDDLE_RUNWAY_DISTANCE := 2.0
+var grounded_middle_run_in: Array[int] = [-1,-1]
+
+static func middle_runway_start(meet: Vector3, lane: Vector3, plant: Vector3) -> Vector3:
+	var offset := (plant-meet).slide(Vector3.UP)
+	if offset.length()>=MIDDLE_RUNWAY_DISTANCE and offset.z<-.25: return plant
+	offset.x = signf(lane.x-meet.x)*maxf(.80,absf(offset.x))
+	offset.z = minf(offset.z,-.95)
+	var start := meet+offset.normalized()*maxf(MIDDLE_RUNWAY_DISTANCE+.10,offset.length())
+	start.y = PLAYER_GROUND_Y
+	return start
+
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if not setter_can_run_middle[side] or quick_flight[side]==flight_number: return
 	var i:=front_middle(side)
@@ -518,9 +530,10 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var remaining:=cue-elapsed
 	var meet:=frames[side].to_local(path_point(cue))
 	var lane := setter_relative_quick(meet,middle_31[side])
-	var plant:=lane-Vector3.BACK*1.65
-	var gap:=(plant-actor.position).slide(Vector3.UP).length()
-	if remaining>.55 or gap>1.45:
+	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
+	var gap := (plant-actor.position).slide(Vector3.UP).length()
+	var separation := (meet-actor.position).slide(Vector3.UP).length()
+	if remaining>.55 or (remaining>.30 and (gap>.60 or separation<MIDDLE_RUNWAY_DISTANCE)):
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
 	if remaining<-.05: return
@@ -918,6 +931,7 @@ func begin_point() -> void:
 			pipe_gap[side]=0.
 			pipe_open[side]=false
 			setter_can_run_middle[side]=true
+			grounded_middle_run_in[side]=-1
 			receive_marks.append(Formation.layout(StorySession.game_options,setter_zones[side],false))
 			var defense:=Formation.layout(StorySession.game_options,setter_zones[side],true)
 			# In setter one the two pin hitters stay reversed through the rally.
@@ -3983,10 +3997,19 @@ func stage_grounded_middle(hitter: int, delta: float) -> void:
 	var meet := frames[side].to_local(path_point(receive_at))
 	var lane := setter_relative_quick(meet,middle_31[side])
 	var approach_side := signf(lane.x-meet.x)
-	# Give the runner room to step in on an angle as the pass comes down.
-	var retreat := smoothstep(.25,1.10,receive_at-elapsed)
-	var staging := lane-Vector3(approach_side*lerpf(.42,.85,retreat),0.,lerpf(.64,1.05,retreat))
-	move_cpu_to_approach(hitter,staging,delta,3.7)
+	var staging := lane-Vector3(approach_side*.42,0.,.64)
+	var remaining := receive_at-elapsed
+	if grounded_middle_run_in[side]!=flight_number:
+		var separation := (players[hitter].position-meet).slide(Vector3.UP).length()
+		if remaining<=.52 or (remaining<=.90 and separation>=MIDDLE_RUNWAY_DISTANCE):
+			grounded_middle_run_in[side]=flight_number
+		else:
+			var depth := staging.z-meet.z
+			var width := sqrt(maxf(.64,(MIDDLE_RUNWAY_DISTANCE+.10)**2-depth*depth))
+			var start := Vector3(meet.x+approach_side*width,PLAYER_GROUND_Y,staging.z)
+			move_cpu_to_approach(hitter,start,delta,4.7)
+			return
+	move_cpu_to_approach(hitter,staging,delta,4.7)
 
 func position_attack(delta: float) -> void:
 	yielding.clear()
