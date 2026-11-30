@@ -1632,24 +1632,39 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var frame := frames[team(index)]
 		var start := frame.to_local(point)
 		var local_motion := frame.global_basis.inverse()*motion*float(actor.stamina.effectiveness())
+		var planned_motion := local_motion
 		var shot: Vector3 = attackers[team(index)].swing_aim
 		var drive:=attackers[team(index)]
+		var original_plan:String=drive.shot_plan
 		var part: int=drive.strike_sample.get("part",0)
 		var drive_threshold := .44 if high_pin_attack(team(index),start) else .78
 		var clean:bool=drive.strike_sample.is_empty() or (part==0 and drive.release_transfer>=drive_threshold)
 		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean and not drive.controlled_outlet else {}
+		var reaimed := false
+		var needs_alternative: bool = tactic.get("type","")=="Roll shot"
+		if tactic.is_empty():
+			needs_alternative=not clean or not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate))
+		var can_reaim:bool=part==0 and not drive.strike_sample.is_empty() and not drive.off_net_shovel and not drive.controlled_outlet and drive.rally_shot!="tip"
+		if needs_alternative and can_reaim:
+			var stamina:float=actor.stamina.effectiveness()
+			var intended_speed:float=drive.intended_release_speed
+			var palm := {"sample":drive.strike_sample,"speed":intended_speed,"stamina":stamina}
+			var speed_limit := maxf(local_motion.length(),intended_speed*stamina)
+			var alternative := choose_contact_attack(index,start,shot,Vector3.BACK*speed_limit,spin_rate,true,-1,INF,palm)
+			if not alternative.is_empty():
+				tactic=alternative
+				reaimed=true
 		if drive.controlled_outlet: stroke="Roll shot"
 		if not tactic.is_empty():
 			local_motion = tactic.motion
 			drive.shot_plan=tactic.type
 			spin_rate=tactic.get("spin",spin_rate)
 			if tactic.type=="Roll shot": stroke="Roll shot"
-			trace.write("cpu_attack_choice",match_clock,{"type":tactic.type,"contact":start,"target":tactic.target,"motion":local_motion})
+			trace.write("cpu_attack_choice",match_clock,{"type":tactic.type,"contact":start,"target":tactic.target,"motion":local_motion,"reaimed_from_palm":reaimed})
 		var glancing_pin_palm: bool = absf(start.x)>2.5 and part==0 and drive.release_transfer>=.24
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
-		var original_plan:String=drive.shot_plan
 		if six_on_six() and part==0 and not clean and not CpuShots.clears_tape(start,local_motion,Flight.spike_gravity(spin_rate)):
 			var soft_spin := 2.
 			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(soft_spin))
@@ -1676,7 +1691,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			gap_text="falls %.2f m short of net"%(Net.NET_Z-start.z-local_motion.z*land) if t>land else "net clearance %+.2f m"%margin
 		var reason:="palm drive %d%%"%roundi(drive.release_transfer*100.) if part==0 else "off-center contact"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
-		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":drive.release_transfer,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
+		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
 		motion = frame.global_basis*local_motion
 	if not is_human(index):
 		wide_attack_miss.erase(index)
@@ -1686,7 +1701,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 	observe_opponent_shot(1-team(index),point,motion,spin_rate,index)
 	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,not is_human(index))
 
-func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, motion: Vector3, spin_rate: float, committed:=false, planned_blocker:=-1, planned_block_x:=INF) -> Dictionary:
+func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, motion: Vector3, spin_rate: float, committed:=false, planned_blocker:=-1, planned_block_x:=INF, palm: Dictionary = {}) -> Dictionary:
 	var side := team(index)
 	var frame := frames[side]
 	var defense := 1-side
@@ -1711,7 +1726,7 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 	var seal_read: int = pin_tool_reads.get(Vector3i(defense,index,int(pin)),0)
 	var long_left_outlet:=six_on_six() and contact.x>2.5 and frame.to_local(origin).z<1.45
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,.68 if long_left_outlet else 0.,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)))
+		high_pin_attack(side,contact),.65*seal_read,.68 if long_left_outlet else 0.,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm)
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])

@@ -4,22 +4,25 @@ const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
 const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
+const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0.) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
 	var best := {}
 	var best_score := -INF
 	var open_single_block_cross := false
-	var committed := not committed_motion.is_zero_approx()
+	var reaiming := not palm.is_empty()
+	var committed := reaiming or not committed_motion.is_zero_approx()
 	var edge_limit := CourtDimensions.HALF_WIDTH-(.65 if committed else .42)
 	var line_limit := 3.65 if committed else 4.08
 	var line := clampf(contact.x,-line_limit,line_limit)
 	var lanes := [line,-edge_limit,-2.35,0.0,2.35,edge_limit]
 	if read_seams: lanes.append_array([-1.20,1.20])
 	var depths := [4.95,5.55,6.35,7.35,9.75,12.10 if committed else 12.35]
+	var palm_paces := [1.0,.78,.58,.42,.30,.22] if reaiming else []
 	for x: float in lanes:
 		for depth: float in depths:
 			var target := Vector3(x,Flight.FLOOR,depth)
@@ -31,13 +34,16 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 			var seam := read_seams and absf(x)<=1.20 and (depth>7.35 or (shallow_seams and contact.y>=Net.NET_TOP+.85)) and seam_at(target,defenders)
 			if absf(x)==1.20 and not seam: continue
 			var high_cross := deep_cross and (high_pin_ball or walls.size()==1)
-			var paces := [1.0,.78,.58] if high_cross or (c_ball and (line_shot or seam)) else [1.0,.58]
+			var paces := palm_paces if reaiming else ([1.0,.78,.58] if high_cross or (c_ball and (line_shot or seam)) else [1.0,.58])
 			for pace: float in paces:
 				var cut := pace<.65 and not high_cross
-				if cut and (depth>7.35 or absf(x-contact.x)<2.): continue
+				if cut and (depth>7.35 or absf(x-contact.x)<2.):
+					if not reaiming: continue
+					cut=false
 				var duration := Flight.strike_time(offset,Vector3.DOWN*gravity,speed*pace)
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,duration,speed*pace)
-				if motion.normalized().z<forward_share or not accepts_release(committed_motion,motion): continue
+				if motion.normalized().z<forward_share: continue
+				if not can_release(committed_motion,motion,palm): continue
 				if path(contact,motion,gravity,duration).distance_to(target)>.05 or not clears_tape(contact,motion,gravity):
 					continue
 				var height_over_block := -INF
@@ -103,23 +109,26 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
 	for wall in walls:
-		if open_single_block_cross or c_ball or absf(wall.x) < 3.25 or wall.y < Net.NET_TOP+Net.RADIUS:
+		if open_single_block_cross or (not reaiming and (c_ball or absf(wall.x)<3.25)) or wall.y<Net.NET_TOP+Net.RADIUS:
 			continue
 		var outside := signf(wall.x)
-		var edge := wall+Vector3(outside*(.25 if committed else .41),-.05,0)
-		var offset := edge-contact
-		var time := Flight.strike_time(offset,Vector3.DOWN*gravity,speed)
-		if time < 0.025 or time > 0.19 or offset.z <= 0.1:
-			continue
-		var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,time,speed)
-		if not accepts_release(committed_motion,motion) or not clears_tape(contact,motion,gravity):
-			continue
-		var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
-		score-=wipe_penalty+(.35 if high_pin_ball else 0.)
-		if score > best_score:
-			best_score = score
-			best = {"type":"Wipe block","target":edge,"motion":motion}
-	if not best.is_empty(): return best
+		var offsets := [-.32,.32] if reaiming else [outside*(.25 if committed else .41)]
+		var paces := palm_paces if reaiming else [1.]
+		for edge_offset: float in offsets:
+			var edge := wall+Vector3(edge_offset,-.05,0)
+			var offset := edge-contact
+			for pace: float in paces:
+				var time := Flight.strike_time(offset,Vector3.DOWN*gravity,speed*pace)
+				if time<.025 or time>.19 or offset.z<=.1: continue
+				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,time,speed*pace)
+				if reaiming and path(contact,motion,gravity,time).distance_to(edge)>.05: continue
+				if not can_release(committed_motion,motion,palm) or not clears_tape(contact,motion,gravity): continue
+				var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
+				score-=wipe_penalty+(.35 if high_pin_ball else 0.)+(1.-pace)*.25
+				if score>best_score:
+					best_score=score
+					best={"type":"Wipe block","target":edge,"motion":motion}
+	if reaiming or not best.is_empty(): return best
 	# A low pipe can leave no driven lane. Lift a controlled ball into open court.
 	var roll_spin:=2.
 	gravity=Flight.spike_gravity(roll_spin)
@@ -148,6 +157,12 @@ static func seam_at(target:Vector3,defenders:Array[Vector3]) -> bool:
 		left = left or defender.x<target.x-.65
 		right = right or defender.x>target.x+.65
 	return left and right
+
+static func can_release(committed: Vector3, motion: Vector3, palm: Dictionary) -> bool:
+	if palm.is_empty(): return accepts_release(committed,motion)
+	var intended := motion.normalized()*float(palm.speed)
+	var possible := Palm.outgoing(palm.sample,intended)*float(palm.stamina)
+	return possible.length_squared()>.0001 and accepts_release(possible,motion)
 
 static func accepts_release(committed:Vector3,motion:Vector3) -> bool:
 	return committed.is_zero_approx() or (committed.angle_to(motion)<=deg_to_rad(20.) and motion.length()<=committed.length()+.02)
@@ -197,6 +212,11 @@ static func short_palm_return(contact: Vector3, motion: Vector3, gravity: float)
 				var release := (target-contact)/time+Vector3.UP*.5*gravity*time
 				if release.length_squared()<=speed_squared and clears_tape(contact,release,gravity): return release
 	return Vector3.ZERO
+
+static func playable_drive(contact: Vector3, motion: Vector3, gravity: float) -> bool:
+	if not clears_tape(contact,motion,gravity): return false
+	var landing := contact+motion*Flight.landing_time(contact,motion,gravity)
+	return absf(landing.x)<=CourtDimensions.HALF_WIDTH and landing.z>Net.NET_Z and landing.z<=Net.NET_Z+CourtDimensions.HALF_LENGTH
 
 static func clears_tape(contact: Vector3, motion: Vector3, gravity: float) -> bool:
 	if motion.z<=.001: return false

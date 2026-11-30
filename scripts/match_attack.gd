@@ -20,6 +20,7 @@ const CPU_PIN_PLANT_EXTENSION := .40
 var contact_arm := {}
 var finish_speed := 0.
 var release_transfer := 0.
+var intended_release_speed := 0.
 var fast_pin_set := false
 var cpu_c_attack := false
 var inherited_quick_jump := false
@@ -135,6 +136,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	camp_swing.last_shoulder_time = -1.
 	camp_swing.reach_assist = Vector3.ZERO
 	release_transfer = 0.
+	intended_release_speed = 0.
 	setter = actor
 	planned_jump_effectiveness = actor.stamina.effectiveness()
 	stride_pose.clear()
@@ -505,6 +507,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if off_net_shovel:
 		pass_motion=shovel_velocity(point)
 		spike_topspin_rps=2.
+	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion)
 		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet)
