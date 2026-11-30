@@ -1137,16 +1137,18 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	var landing := Vector3(-4.35,.145,-4.10)
 	var driver: Node3D = game.attackers[attack_side]
 	var shifts: Array[Vector3] = []
+	var block_shifts: Array[float] = []
+	var support_samples: Array[Dictionary] = []
 	var primary := -1
 	var failures := 0
-	for sample in 4:
+	for sample in 3:
 		game.start_attack_plan(3,1,{"right":2},true,true)
 		game.phase=game.Phase.LIVE
 		game.expected_hitter=hitter
 		game.flight_kind="set"
 		driver.rally_set_target=lane
 		var start: Vector3 = game.frames[attack_side].to_global(Vector3(lane.x,3.8,lane.z))
-		var goal := frame.to_global(landing if sample<3 else Vector3(3.2,.145,-3.85))
+		var goal := frame.to_global(landing if sample<2 else Vector3(3.2,.145,-3.85))
 		var motion: Vector3 = (goal-start)/.7+Vector3.UP*.35*game.Flight.GRAVITY
 		game.launch(start,motion,"spike",hitter,0.,-1,Vector3.ZERO,Vector3.DOWN*game.Flight.GRAVITY,Vector3.INF,true)
 		game.elapsed=game.flight_end()
@@ -1157,6 +1159,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		print("BACKCOURT LEARN sample ",sample," landing ",frame.to_local(game.bounce_origin)," read ",read," key ",game.released_coverage_key)
 		if sample==0 and read!=Vector3.ZERO: failures+=1
 		if sample>=1 and Vector2(read.x,read.z).distance_to(Vector2(landing.x,landing.z))>.04: failures+=1
+		if sample>=1 and not is_equal_approx(read.y,.65): failures+=1
 	var read: Vector3 = game.repeat_shot_read(side,hitter,attack_x)
 	primary=game.back_row_cover_player(side,read)
 	if primary<0: return failures+1
@@ -1178,15 +1181,26 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
 		for step in 70: game.position_defense(1./60.)
 		shifts.append(game.players[primary].position)
+		var support_positions := {}
+		for i in game.slots_for(side):
+			if i!=primary and game.Formation.zone(game.lineup_role(i),game.setter_zones[side]) in [1,5,6]:
+				support_positions[i]=game.players[i].position
+		support_samples.append(support_positions)
+		block_shifts.append(game.players[game.defender_assignment[side]].position.x)
 		game.repeated_shot_landings[side]=history
 	var change := shifts[0].distance_to(shifts[1])
 	if change<.18 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
+	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
+	var support_change := 0.
+	for i in support_samples[0]:
+		support_change=maxf(support_change,support_samples[0][i].distance_to(support_samples[1][i]))
+	if cross_shade<.20 or cross_shade>.45 or support_change<.10 or support_change>.45: failures+=1
 	var other: int = game.first_on(attack_side)+game.lineup_roles[attack_side].find(0)
 	if game.repeat_shot_read(side,other,attack_x)!=Vector3.ZERO: failures+=1
 	if game.repeat_shot_read(side,hitter,-attack_x)!=Vector3.ZERO: failures+=1
 	game.reset_match()
 	if game.repeat_shot_read(side,hitter,attack_x)!=Vector3.ZERO: failures+=1
-	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, failures ",failures)
+	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, support ",support_change," m, block shade ",cross_shade," m, failures ",failures)
 	return failures
 
 func run() -> void:

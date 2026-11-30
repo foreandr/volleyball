@@ -1810,7 +1810,7 @@ func record_uncovered_shot(side: int, point: Vector3) -> void:
 		if count<=best: continue
 		best=count
 		var center:=total/count
-		read=Vector3(center.x,smoothstep(1.,4.,count),center.y)
+		read=Vector3(center.x,minf(1.,.65+.175*(count-2)),center.y)
 	sample.read=read
 	if read.y>0.:
 		trace.write("floor_defense_read",match_clock,{"hitter":last_player,"side":side,"route":released_coverage_key,"landing":Vector2(read.x,read.z),"confidence":read.y})
@@ -1820,29 +1820,53 @@ func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
 	var sample: Dictionary = repeated_shot_landings[side].get(shot_coverage_key(side,hitter,attack_x),{})
 	return sample.get("read",Vector3.ZERO)
 
-func back_row_cover_player(side: int, read: Vector3) -> int:
+func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0.) -> int:
 	if read.y<=0.: return -1
 	var best := INF
 	var chosen := -1
 	for i in slots_for(side):
-		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or owns_action(i): continue
+		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or owns_action(i): continue
 		var home := formation_home(i,true)
+		if i==line: home=pin_line_cover(home,attack_x)
 		var distance := Vector2(home.x-read.x,home.z-read.z).length_squared()
 		if distance<best:
 			best=distance
 			chosen=i
 	return chosen
 
-func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: int) -> Vector3:
+func adjacent_back_row(side: int, primary: int, line: int, attack_x: float) -> int:
+	if primary<0: return -1
+	var base := formation_home(primary,true)
+	if primary==line: base=pin_line_cover(base,attack_x)
+	var closest := -1
+	var best := INF
+	for i in slots_for(side):
+		if i==primary or Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or owns_action(i): continue
+		var home := formation_home(i,true)
+		if i==line: home=pin_line_cover(home,attack_x)
+		var distance := home.distance_squared_to(base)
+		if distance<best:
+			best=distance
+			closest=i
+	return closest
+
+func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: int, line := -1, attack_x := 0., neighbor := -1) -> Vector3:
 	if primary<0: return home
-	var lane := Vector3(read.x,home.y,minf(2.10,read.z+.45))
+	var lane := Vector3(clampf(read.x,-CourtDimensions.HALF_WIDTH+.25,CourtDimensions.HALF_WIDTH-.25),
+		home.y,clampf(read.z+.45,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25,2.10))
 	var primary_home := formation_home(primary,true)
+	if primary==line: primary_home=pin_line_cover(primary_home,attack_x)
 	if index==primary:
 		return home.move_toward(lane,DEFENSE_ADJUSTMENT_RADIUS*read.y)
-	var support := 1.-smoothstep(2.25,4.7,home.distance_to(primary_home))
-	# Keep a separate passing lane while the nearest defender takes the main step.
-	var separation := (home-primary_home).slide(Vector3.UP).limit_length(1.8)
-	return home.move_toward(lane+separation,DEFENSE_ADJUSTMENT_RADIUS*.5*support*read.y)
+	var support := 1.-smoothstep(3.,5.,home.distance_to(primary_home))
+	if neighbor>=0 and index==neighbor: support=maxf(.70,support)
+	# Slide the adjacent lane with the lead defender while leaving space between them.
+	var shift := (lane-primary_home).slide(Vector3.UP)
+	var target := home+(shift*support).limit_length(DEFENSE_ADJUSTMENT_RADIUS*.55*support*read.y)
+	var width := CourtDimensions.HALF_WIDTH-.25
+	target.x=clampf(target.x,minf(home.x,-width),maxf(home.x,width))
+	target.z=maxf(target.z,minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25))
+	return target
 
 func remember_opponent_reads() -> void:
 	completed_read_matches += 1
@@ -4356,6 +4380,10 @@ static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
 	home.z=maxf(-4.94,home.z-2.95)
 	return home
 
+func repeated_pin_block_x(attack: Vector3, read: Vector3) -> float:
+	var lane := lane_at_depth(attack,Vector3(read.x,.04,read.z),3.42)
+	return clampf(lane-attack.x,-.60,.60)*read.y
+
 func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var outward:=signf(attack_x)
 	var pin:=-1
@@ -4376,14 +4404,19 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	defender_assignment[side]=pin
 	var tools := pin_tool_adjustment(pin,expected_hitter,outward)
 	var seal_strength := minf(1.,.44+.14*tools) if tools>0. else 0.
-	var pin_x:=clampf(attack_x+outward*.38*seal_strength,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 	var frame:=frames[side]
+	var attack := frame.to_local(frames[1-side].to_global(driver.rally_set_target))
+	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
+	var block_shift := outward*.38*seal_strength if tools>0. else repeated_pin_block_x(attack,repeated)
+	var pin_limit := CourtDimensions.HALF_WIDTH-.35
+	var pin_base := clampf(attack_x,-pin_limit,pin_limit)
+	var pin_x:=clampf(pin_base+block_shift,-pin_limit,pin_limit)
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
-	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
-	var primary := back_row_cover_player(side,repeated)
-	var trap:bool=(manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]) or repeated.y>=.65
+	var primary := back_row_cover_player(side,repeated,line,attack_x)
+	var neighbor := adjacent_back_row(side,primary,line,attack_x)
+	var trap:bool=manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]
 	var third_x := pin_x-outward*1.36
 	if far>=0 and not is_human(far) and eta>.35:
 		var closing_distance := Vector2(players[far].position.x-third_x,players[far].position.z-3.42).length()
@@ -4412,13 +4445,18 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 					blocks[i].edge_seal=seal_strength
 					blocks[i].net_heading=0.
 		else:
+			var back_row := Formation.zone(lineup_role(i),setter_zones[side]) in [1,5,6]
 			if i==line:
 				target=pin_line_cover(target,attack_x)
-			elif Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]:
+			elif not back_row:
 				# The far pin covers short balls while the double block closes.
 				target.z=minf(target.z,2.10)
-			target=shift_backcourt_cover(i,target,repeated,primary)
+			if back_row: target=shift_backcourt_cover(i,target,repeated,primary,line,attack_x,neighbor)
 			var facing:=GroundMovement.forward_sight(sight) if i==line else sight
+			if back_row:
+				# Open the stance to the incoming hitter during the retreat and hold the assignment.
+				var toward_hitter := (attack-players[i].position).slide(Vector3.UP).normalized()
+				facing=sight.slerp(toward_hitter,.70)
 			var retreating: bool = i==line and target.z<players[i].position.z-.08
 			move_cpu(i,frame.to_global(target),delta,4.8,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
 
