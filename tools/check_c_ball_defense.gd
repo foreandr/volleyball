@@ -113,6 +113,8 @@ func check_c_ball(page: Node, tempo: int, runner: Vector3, yaw: float, apex: flo
 			else:
 				air_read=air_read or not driver.shot_plan.is_empty()
 		if game.flight_kind=="spike" and game.last_player==hitter:
+			var launch_axis: Vector3=game.frames[0].global_basis.inverse()*game.velocity.normalized()
+			assert(driver.swing_contact.direction_to(driver.swing_contact_aim).dot(launch_axis)>.9999)
 			palm=driver.strike_sample.get("part",-1)==0
 			clears=game.CpuShots.clears_tape(game.origin,game.velocity,game.Flight.spike_gravity(game.spin))
 			break

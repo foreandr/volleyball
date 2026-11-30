@@ -1717,6 +1717,9 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var reason:="palm drive %d%%"%roundi(actual_transfer*100.) if part==0 else "off-center contact"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
 		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":actual_transfer,"planned_transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
+		# Contact can re-aim a swing. Drive the visible recovery from the actual release.
+		if not local_motion.is_zero_approx():
+			drive.swing_contact_aim=drive.swing_contact+local_motion.normalized()*4.
 		motion = frame.global_basis*local_motion
 	if not is_human(index):
 		wide_attack_miss.erase(index)
