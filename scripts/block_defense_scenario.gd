@@ -23,6 +23,8 @@ var inspected_player := -1
 var decision_bubble := PanelContainer.new()
 var decision_text := Label.new()
 var spike_hand_toggle:=CheckButton.new()
+var defense_hitbox_toggle := CheckButton.new()
+var defense_hitbox_meshes: Array[MeshInstance3D] = []
 var spike_hand_meshes: Array[MeshInstance3D] = []
 const SpikeHand = preload("res://scripts/spike_palm_contact.gd")
 var panel:=PanelContainer.new()
@@ -180,6 +182,13 @@ func _ready() -> void:
 		StorySession.game_options.set_value("block_defense","spike_hand_hitboxes",on)
 		StorySession.save_options()
 		update_spike_hand_hitboxes())
+	column.add_child(defense_hitbox_toggle)
+	defense_hitbox_toggle.text="Defense hitboxes"
+	defense_hitbox_toggle.button_pressed=StorySession.game_options.get_value("block_defense","defense_hitboxes",false)
+	defense_hitbox_toggle.toggled.connect(func(on:bool):
+		StorySession.game_options.set_value("block_defense","defense_hitboxes",on)
+		StorySession.save_options()
+		show_defense_hitboxes())
 	column.add_child(player_decision_toggle)
 	player_decision_toggle.text = "Player decisions"
 	player_decision_toggle.button_pressed = StorySession.game_options.get_value("block_defense","player_decisions",true)
@@ -366,8 +375,10 @@ func update_player_decision() -> void:
 	var x := clampf(anchor.x,half_width+8.,maxf(half_width+8.,visible_area.size.x-half_width-8.))
 	decision_bubble.position = Vector2(x-half_width,maxf(8.,anchor.y-decision_bubble.size.y-8.))
 
-func change_player_stat(side:int,identity:int,field:String,value:Variant) -> void:
-	var result:Error=game.edit_player(side,identity,field,value)
+func change_player_stat(side:int,identity:int,field:String,value:Variant,globally:bool) -> void:
+	var result:Error
+	if globally: result=game.adjust_roster_skill(field,int(value))
+	else: result=game.edit_player(side,identity,field,value)
 	var profile:Dictionary=game.roster.profile(side,identity)
 	var jersey:int=profile.get("jersey_number",502+side*6+posmod(identity-1,6))
 	player_panel.display(side,identity,jersey,profile)
@@ -397,6 +408,7 @@ func _process(delta:float) -> void:
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
 		ReplayControls.move_camera(camera,-1,delta)
 	if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
+	if defense_hitbox_toggle.button_pressed: show_defense_hitboxes()
 	if (not running and not game.replay.active) or editing or settings.visible:
 		update_player_decision()
 		return
@@ -417,6 +429,41 @@ func _process(delta:float) -> void:
 		set_tempo=trace.get("lab_tempo",-1)
 	update_decision_label()
 	result_label.text="Waiting for set" if route.is_empty() else "%s  ·  Tempo %d"%[route_label(route),set_tempo]
+
+func show_defense_hitboxes() -> void:
+	var shapes: Array = []
+	if defense_hitbox_toggle.button_pressed:
+		shapes=game.replay.frames[game.replay.index].get("defense_shapes",[]) if game.replay.active else game.defense_contact_shapes()
+	while defense_hitbox_meshes.size()<shapes.size()/2:
+		var marker := MeshInstance3D.new()
+		var capsule := CapsuleMesh.new()
+		capsule.radial_segments=10
+		capsule.rings=5
+		marker.mesh=capsule
+		var ink := StandardMaterial3D.new()
+		ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		ink.no_depth_test=true
+		ink.albedo_color=Color(.25,.92,1.,.43)
+		marker.material_override=ink
+		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(marker)
+		defense_hitbox_meshes.append(marker)
+	for i in defense_hitbox_meshes.size():
+		var marker := defense_hitbox_meshes[i]
+		marker.visible=i*2<shapes.size()
+		if not marker.visible: continue
+		var start: Vector4=shapes[i*2]
+		var finish: Vector4=shapes[i*2+1]
+		var a := Vector3(start.x,start.y,start.z)
+		var b := Vector3(finish.x,finish.y,finish.z)
+		var axis := b-a
+		var capsule := marker.mesh as CapsuleMesh
+		var height := axis.length()+2.*start.w
+		if not is_equal_approx(capsule.radius,start.w): capsule.radius=start.w
+		if not is_equal_approx(capsule.height,height): capsule.height=height
+		var basis := Basis(Quaternion(Vector3.UP,axis.normalized())) if axis.length_squared()>.000001 else Basis.IDENTITY
+		marker.global_transform=Transform3D(basis,(a+b)*.5)
 
 func update_spike_hand_hitboxes() -> void:
 	var points: Array = []

@@ -185,6 +185,19 @@ static func settle_middle_glance(contact:Vector3,motion:Vector3,gravity:float) -
 		return motion
 	return corrected if clears_tape(contact,corrected,gravity) else motion
 
+# A weak palm can send a short control ball if its measured speed can clear the tape.
+static func short_palm_return(contact: Vector3, motion: Vector3, gravity: float) -> Vector3:
+	if contact.z>=Net.NET_Z-0.04 or motion.z<=0.: return Vector3.ZERO
+	var speed_squared := motion.length_squared()
+	for depth: float in [2.2,1.5,.85]:
+		for x: float in [clampf(contact.x*.65,-3.4,3.4),clampf(contact.x,-3.9,3.9)]:
+			var target := Vector3(x,Flight.FLOOR,Net.NET_Z+depth)
+			for step in 17:
+				var time := .60+step*.05
+				var release := (target-contact)/time+Vector3.UP*.5*gravity*time
+				if release.length_squared()<=speed_squared and clears_tape(contact,release,gravity): return release
+	return Vector3.ZERO
+
 static func clears_tape(contact: Vector3, motion: Vector3, gravity: float) -> bool:
 	if motion.z<=.001: return false
 	for depth in [Net.NET_Z-0.12,Net.NET_Z,Net.NET_Z+0.12]:

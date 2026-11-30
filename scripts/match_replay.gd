@@ -43,6 +43,8 @@ func record(match_: Node3D) -> void:
 	sample["trace"] = match_.trace_snapshot()
 	var hands: Array[Vector3] = match_.spike_hand_points()
 	if not hands.is_empty(): sample["spike_hands"] = hands
+	var defense: Array[Vector4] = match_.defense_contact_shapes()
+	if not defense.is_empty(): sample["defense_shapes"] = defense
 	current.append(sample)
 
 func finish_point() -> void:

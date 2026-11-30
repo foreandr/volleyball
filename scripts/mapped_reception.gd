@@ -29,6 +29,9 @@ const RECEPTION_CAPSULES := [
 ]
 const BALL_RADIUS := .105
 const FOREARM_CONTACT_GRACE := .02
+const DIG_LIMB_RADIUS_SCALE := .88
+const DIG_HAND_RADIUS := .17
+var defensive_contact := false
 var incoming_lead_seconds := 0.
 var set_intercept := Vector3.ZERO
 var approach_plant := preload("res://scripts/setter_jump.gd").new()
@@ -804,16 +807,35 @@ func segment_gap(actor:Node3D,motion:Dictionary,previous:Vector3,end:Vector3) ->
 	var gap := INF
 	if motion.get("kind","")=="overhead":
 		var hands := HandPass.contact_center(actor)
-		gap=point_gap(hands,previous,end,HAND_RADIUS)
+		gap=point_gap(hands,previous,end,DIG_HAND_RADIUS if defensive_contact else HAND_RADIUS)
 		for side in ["l","r"]:
 			gap=minf(gap,point_gap(Contact.palm(actor,side),previous,end,.09))
 	else:
 		for shape in RECEPTION_CAPSULES:
 			var seg := reception_segment(actor.skeleton,shape)
 			var points := Geometry3D.get_closest_points_between_segments(previous,end,seg[0],seg[1])
-			gap=minf(gap,points[0].distance_to(points[1])-BALL_RADIUS-float(shape[2])-FOREARM_CONTACT_GRACE)
+			gap=minf(gap,points[0].distance_to(points[1])-BALL_RADIUS-limb_contact_radius(shape))
 			if gap<=0.: return 0.
 	return maxf(0.,gap)
+
+func limb_contact_radius(shape: Array) -> float:
+	return float(shape[2])*DIG_LIMB_RADIUS_SCALE if defensive_contact else float(shape[2])+FOREARM_CONTACT_GRACE
+
+func defense_shapes(actor: Node3D, motion: Dictionary) -> Array[Vector4]:
+	var shapes: Array[Vector4] = []
+	if motion.get("kind","")=="overhead":
+		var center := HandPass.contact_center(actor)
+		shapes.append_array([Vector4(center.x,center.y,center.z,DIG_HAND_RADIUS),Vector4(center.x,center.y,center.z,0.)])
+		for side in ["l","r"]:
+			var palm := Contact.palm(actor,side)
+			shapes.append_array([Vector4(palm.x,palm.y,palm.z,.09),Vector4(palm.x,palm.y,palm.z,0.)])
+	else:
+		for shape in RECEPTION_CAPSULES:
+			var segment := reception_segment(actor.skeleton,shape)
+			var first := segment[0]
+			var second := segment[1]
+			shapes.append_array([Vector4(first.x,first.y,first.z,limb_contact_radius(shape)),Vector4(second.x,second.y,second.z,0.)])
+	return shapes
 
 func point_gap(center:Vector3,start:Vector3,end:Vector3,radius:float) -> float:
 	var nearest := start if start==end else Geometry3D.get_closest_point_to_segment(center,start,end)

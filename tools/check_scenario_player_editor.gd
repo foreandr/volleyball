@@ -111,8 +111,14 @@ func check() -> void:
 	assert(reloaded.profile(1,identity).height_cm==77.*2.54)
 	print("PASS court click, live build and skill edits, stamina, saved roster, replay/placement reset and libero swap")
 	print("PASS changing hitting hand mirrors the physical spike palm; replay controls fit 800, 1280 and 1920 widths")
+	if "--global-skills" in OS.get_cmdline_user_args():
+		check_global_skills(page,reloaded)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
+		quit()
+		return
 	check_late_close(g)
 	check_dumps(g)
+	check_global_skills(page,reloaded)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	page.free()
 	var session=root.get_node("StorySession")
@@ -124,6 +130,51 @@ func check() -> void:
 	current_scene.set_process(false)
 	check_dumps(current_scene.game)
 	quit()
+
+func check_global_skills(page, reloaded) -> void:
+	var game=page.game
+	var panel=page.player_panel
+	var selected:int=game.front_middle(0)
+	page.inspect_player(selected)
+	panel.tabs.current_tab=1
+	assert(panel.global_scope.visible and not panel.global_scope.button_pressed)
+	var arm_swing:= []
+	var blocking:= []
+	var attack_jump:= []
+	for side in 2:
+		for identity in 7:
+			var profile:Dictionary=game.roster.profile(side,identity)
+			arm_swing.append(int(profile["Arm swing"]))
+			blocking.append(int(profile.Blocking))
+			attack_jump.append(int(profile["Attack jump"]))
+	panel.global_scope.button_pressed=true
+	assert(panel.controls.Blocking.value==0.)
+	panel.controls["Arm swing"].value=12
+	panel.controls.Blocking.value=-9
+	assert(panel.controls.Blocking.value==0.)
+	var actor=game.players[selected]
+	var previous:float=actor.effective_rating("Attack jump")
+	page.toggle_match_replay()
+	assert(game.replay.active)
+	panel.controls["Attack jump"].value=8
+	assert(actor.effective_rating("Attack jump")==previous)
+	page.toggle_match_replay()
+	assert(not game.replay.active)
+	assert(reloaded.data.load(page.roster_path)==OK)
+	for side in 2:
+		for identity in 7:
+			var i:int=side*7+identity
+			var profile:Dictionary=reloaded.profile(side,identity)
+			assert(profile["Arm swing"]==mini(arm_swing[i]+12,100+2*int(profile.prestige["Arm swing"])))
+			assert(profile.Blocking==maxi(0,blocking[i]-9))
+			assert(profile["Attack jump"]==mini(attack_jump[i]+8,100+2*int(profile.prestige["Attack jump"])))
+		for index in game.slots_for(side):
+			var profile:Dictionary=reloaded.profile(side,game.player_identity(index))
+			assert(game.players[index].attributes["Attack jump"]==game.Player.Profile.effective_skill(profile,"Attack jump",game.Player.Profile.build_rules(profile)))
+	panel.global_scope.button_pressed=false
+	var profile:Dictionary=game.roster.profile(panel.side,panel.identity)
+	assert(panel.controls.Blocking.value==float(profile.Blocking))
+	print("PASS global +/− skill point controls, all 14 profiles saved, current actors refreshed, replay pose preserved and Local values restored")
 
 func check_dumps(g) -> void:
 	for side in 2:

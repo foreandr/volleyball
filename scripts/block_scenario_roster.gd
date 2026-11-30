@@ -42,10 +42,20 @@ func load_starters(created:Dictionary) -> Array[Dictionary]:
 func profile(side:int,identity:int) -> Dictionary:
 	return data.get_value(str(side),str(identity))
 
-func save_player(side:int,identity:int,values:Dictionary) -> Error:
+func save_players(edits: Dictionary) -> Error:
 	if read_error!=OK: return read_error
-	var previous:=profile(side,identity)
-	data.set_value(str(side),str(identity),values)
-	var result:=data.save(path)
-	if result!=OK: data.set_value(str(side),str(identity),previous)
+	var updated := ConfigFile.new()
+	var result := updated.parse(data.encode_to_text())
+	if result!=OK: return result
+	for side:int in edits:
+		for identity:int in edits[side]:
+			updated.set_value(str(side),str(identity),edits[side][identity])
+	var temporary := path+".tmp"
+	result=updated.save(temporary)
+	if result==OK:
+		result=DirAccess.rename_absolute(temporary,path)
+	if result==OK:
+		data=updated
+	elif FileAccess.file_exists(temporary):
+		DirAccess.remove_absolute(temporary)
 	return result

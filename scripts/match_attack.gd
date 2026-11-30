@@ -407,13 +407,19 @@ static func authored_plant_phase(phase: float, duration: float) -> float:
 func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 	var duration: float = approach.load_duration()
 	var phase := clampf(approach.elapsed/maxf(duration,.001),0.,1.)
-	var sample := SPIKE_CLIP.length*authored_plant_phase(phase,duration)
+	var authored_phase := authored_plant_phase(phase,duration)
+	var sample := SPIKE_CLIP.length*authored_phase
+	var draw := smoothstep(.42,.57,authored_phase)*(1.-smoothstep(.60,.72,authored_phase))
 	var entry_blend := smoothstep(0.,.17,phase)
 	var rig: Skeleton3D = actor.skeleton
 	for track in spike_pose_bones.size():
 		var bone := spike_pose_bones[track]
 		if bone < 0: continue
 		var rotation := SPIKE_CLIP.rotation_track_interpolate(track,sample)
+		if draw>0. and rig.get_bone_name(bone) in [&"upperarm_l",&"upperarm_r"]:
+			var entry := SPIKE_CLIP.rotation_track_interpolate(track,SPIKE_CLIP.length*.41)
+			var sweep := entry.inverse()*rotation
+			rotation=(rotation*Quaternion.IDENTITY.slerp(sweep,draw*.13)).normalized()
 		if entry_blend < 1.:
 			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
 		rig.set_bone_pose_rotation(bone,rotation)

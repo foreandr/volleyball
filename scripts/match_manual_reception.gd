@@ -146,6 +146,7 @@ static func cpu_dig_frame(contact_frame: float, now: float, contact: float, dive
 
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
 func cpu_dig(g,index:int,previous:float) -> bool:
+	mapper.defensive_contact=true
 	var actor:Node3D=g.players[index]
 	var before := actor.global_position
 	var before_facing := actor.global_basis.z
@@ -203,6 +204,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	return true
 
 func step(g,previous:float,delta:float,controls) -> bool:
+	mapper.defensive_contact=g.defensive_ball()
 	if not eligible(g):
 		prepare_weight=0.
 		return false

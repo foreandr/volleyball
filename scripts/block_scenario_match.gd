@@ -37,14 +37,36 @@ func edit_player(side:int,identity:int,field:String,value:Variant) -> Error:
 		var new_natural:=Player.Profile.natural_reach(float(values.height_cm)/2.54,values.wingspan_in)
 		values.reach_in=float(values.reach_in)+new_natural-old_natural
 	values=Player.Profile.clean(values)
-	var result:=roster.save_player(side,identity,values)
+	return commit_roster_edits({side:{identity:values}})
+
+func adjust_roster_skill(field: String, points: int) -> Error:
+	if field not in Player.Profile.RATINGS: return ERR_INVALID_PARAMETER
+	if points==0: return OK
+	var edits := {}
+	for side in 2:
+		var team_edits := {}
+		for identity in 7:
+			var values := roster.profile(side,identity).duplicate(true)
+			var rating := clampi(int(values[field])+points,0,100+2*int(values.prestige.get(field,0)))
+			if rating==int(values[field]): continue
+			values[field]=rating
+			team_edits[identity]=values
+		if not team_edits.is_empty(): edits[side]=team_edits
+	return commit_roster_edits(edits)
+
+func commit_roster_edits(edits: Dictionary) -> Error:
+	if edits.is_empty(): return OK
+	var result := roster.save_players(edits)
 	if result!=OK: return result
-	if identity in [2,5,6]: middle_profiles[side][identity]=values
-	for i in slots_for(side):
-		if player_identity(i)==identity:
+	for side:int in edits:
+		var team_edits: Dictionary=edits[side]
+		for identity:int in [2,5,6]:
+			if team_edits.has(identity): middle_profiles[side][identity]=team_edits[identity]
+		for i in slots_for(side):
+			var identity := player_identity(i)
+			if not team_edits.has(identity): continue
 			if replay.active: replay_edits[i]=true
-			else: players[i].apply_build(values)
-			break
+			else: players[i].apply_build(team_edits[identity])
 	return OK
 
 func apply_replay_edits() -> void:

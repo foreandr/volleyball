@@ -1650,6 +1650,17 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
 		var original_plan:String=drive.shot_plan
+		if six_on_six() and part==0 and not clean and not CpuShots.clears_tape(start,local_motion,Flight.spike_gravity(spin_rate)):
+			var soft_spin := 2.
+			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(soft_spin))
+			if not controlled.is_zero_approx():
+				local_motion=controlled
+				spin_rate=soft_spin
+				stroke="Roll shot"
+				drive.shot_plan=stroke
+		elif stroke=="Roll shot" and not CpuShots.clears_tape(start,local_motion,Flight.spike_gravity(spin_rate)):
+			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(spin_rate))
+			if not controlled.is_zero_approx(): local_motion=controlled
 		attack_plan_at_contact = original_plan
 		if drive.cpu_middle_attack and part!=0:
 			var settled:=CpuShots.settle_middle_glance(start,local_motion,Flight.spike_gravity(spin_rate))
@@ -4781,6 +4792,14 @@ func check_floor(previous: float) -> void:
 			attack_alert_flight=flight_number
 			report_incident("soft_middle_wide","Soft middle attack wide",last_player,point,"soft_middle_wide_alert",{"wide_by_m":absf(point.x)-CourtDimensions.HALF_WIDTH})
 		award(1-team(last_player),"Out")
+
+func defense_contact_shapes() -> Array[Vector4]:
+	if not defensive_ball() or cpu_choice<0: return []
+	if cpu_reception.owns_pose(players[cpu_choice]):
+		return cpu_reception.mapper.defense_shapes(players[cpu_choice],cpu_reception.motion)
+	if manual and manual.reception.owns_pose(human):
+		return manual.reception.mapper.defense_shapes(human,manual.reception.motion)
+	return platforms[cpu_choice].defense_shapes()
 
 func spike_hand_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []

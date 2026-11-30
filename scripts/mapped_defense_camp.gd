@@ -16,6 +16,7 @@ var dig_reach := .12
 var boxes: Array[Dictionary]=[]
 
 func start_drill() -> void:
+	defense_map.defensive_contact=true
 	world.add_child(defense_map)
 	world.add_child(defense_anchor)
 	defense_map.defenders.append(defense_anchor)

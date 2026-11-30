@@ -429,29 +429,50 @@ func dig_bones() -> PackedVector3Array:
 			points.append(to_local(rig.to_global(rig.get_bone_global_pose(bone).origin)))
 	return points
 
+func dig_radius(pancake: bool, near_dive_contact: bool) -> float:
+	var radius := .036 if hand_setting or pancake else .045
+	if near_dive_contact and low_save.wide_arm.is_empty(): radius+=.015
+	return radius
+
+func dig_joints(pancake: bool) -> Array[int]:
+	var joints: Array[int] = []
+	for side in range(1 if pancake else 0,2):
+		if low_save.active and not low_save.wide_arm.is_empty() and side!=(0 if low_save.wide_arm=="l" else 1): continue
+		for index in range(1 if hand_setting or pancake else 0,2): joints.append(side*3+index)
+	return joints
+
+func defense_shapes() -> Array[Vector4]:
+	var shapes: Array[Vector4] = []
+	if previous_dig_pose.is_empty() or not is_finite(pressed_at): return shapes
+	var pancake := low_save.active and low_save.pancake
+	var radius := maxf(0.,float(contact_check.get("radius",Net.RADIUS+dig_radius(pancake,false)))-Net.RADIUS)
+	for joint in dig_joints(pancake):
+		var a := to_global(previous_dig_pose[joint])
+		var b := to_global(previous_dig_pose[joint+1])
+		shapes.append_array([Vector4(a.x,a.y,a.z,radius),Vector4(b.x,b.y,b.z,0.)])
+	return shapes
+
 func dig_contact_segment(first: Vector3, last: Vector3, pancake := false, start_pose := PackedVector3Array(), end_pose := PackedVector3Array()) -> PackedVector3Array:
 	if end_pose.is_empty(): end_pose = dig_bones()
 	if start_pose.is_empty(): start_pose = end_pose
 	var closest := PackedVector3Array([first,Vector3.INF])
 	var gap := INF
 	var samples := 1 if start_pose == end_pose else 5
+	var joints := dig_joints(pancake)
 	for sample in samples:
 		var start := float(sample)/samples
 		var finish := float(sample+1)/samples
 		var phase := (start+finish)*0.5
 		var before := first.lerp(last,start)
 		var after := first.lerp(last,finish)
-		for side in range(1 if pancake else 0,2):
-			if low_save.active and not low_save.wide_arm.is_empty() and side != (0 if low_save.wide_arm == "l" else 1): continue
-			for index in range(1 if hand_setting or pancake else 0,2):
-				var joint := side*3+index
-				var from := start_pose[joint].lerp(end_pose[joint],phase)
-				var to := start_pose[joint+1].lerp(end_pose[joint+1],phase)
-				var pair := Geometry3D.get_closest_points_between_segments(before,after,from,to)
-				var distance := pair[0].distance_squared_to(pair[1])
-				if distance < gap:
-					gap = distance
-					closest = pair
+		for joint in joints:
+			var from := start_pose[joint].lerp(end_pose[joint],phase)
+			var to := start_pose[joint+1].lerp(end_pose[joint+1],phase)
+			var pair := Geometry3D.get_closest_points_between_segments(before,after,from,to)
+			var distance := pair[0].distance_squared_to(pair[1])
+			if distance < gap:
+				gap = distance
+				closest = pair
 	return closest
 
 func begin_dig_transition(time: float, duration := 0.065) -> void:
@@ -577,8 +598,7 @@ func update_attempt(time: float, previous: float, end: float, path: Callable, in
 				var contact := dig_contact_segment(first,last,pancake,initial_pose,previous_dig_pose)
 				point = contact[0]
 				center = contact[1]
-				cutoff = Net.RADIUS+(0.04 if hand_setting or pancake else 0.05)
-				if near_dive_contact and low_save.wide_arm.is_empty(): cutoff += 0.015
+				cutoff = Net.RADIUS+dig_radius(pancake,near_dive_contact)
 				if not hand_setting and not low_save.active and arm_hold < 1.0:
 					# Bring the platform toward the approaching ball, then test the posed bones again.
 					var preview: Vector3 = path.call(minf(end,sweep_end+(0.025 if rushed_cpu_receive else 0.070)))

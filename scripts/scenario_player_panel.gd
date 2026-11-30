@@ -1,7 +1,7 @@
 extends PanelContainer
 
 const Profile = preload("res://scripts/player_profile.gd")
-signal changed(side:int, identity:int, field:String, value:Variant)
+signal changed(side:int, identity:int, field:String, value:Variant, globally:bool)
 
 var side := -1
 var identity := -1
@@ -14,6 +14,8 @@ var effective_labels := {}
 var hand := OptionButton.new()
 var message := Label.new()
 var updating := false
+var global_scope := CheckBox.new()
+var current_profile := {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
@@ -35,7 +37,13 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(subtitle)
+	global_scope.text="Global · both teams"
+	global_scope.tooltip_text="Apply a signed point adjustment to every athlete, including both liberos."
+	column.add_child(global_scope)
+	global_scope.hide()
+	global_scope.toggled.connect(func(_enabled:bool): refresh_skill_controls())
 	column.add_child(tabs)
+	tabs.tab_changed.connect(func(tab:int): global_scope.visible=tab==1)
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var body:=make_tab("Body")
 	add_number(body,"Height (in)","height_cm",60,84)
@@ -51,7 +59,7 @@ func _ready() -> void:
 	body.add_child(hand)
 	hand.add_item("Right")
 	hand.add_item("Left")
-	hand.item_selected.connect(func(i:int): changed.emit(side,identity,"handedness",hand.get_item_text(i)))
+	hand.item_selected.connect(func(i:int): changed.emit(side,identity,"handedness",hand.get_item_text(i),false))
 	var skills:=make_tab("Skills")
 	for field:String in Profile.RATINGS: add_number(skills,field,field,0,100)
 	column.add_child(message)
@@ -88,11 +96,15 @@ func add_number(grid:GridContainer,caption:String,field:String,low:float,high:fl
 	spin.custom_minimum_size.x=78
 	var field_edit := spin.get_line_edit()
 	field_edit.select_all_on_focus=true
-	field_edit.text_changed.connect(filter_number.bind(field_edit,step_size<1.,low<0.))
+	field_edit.text_changed.connect(func(value:String):
+		filter_number(value,field_edit,step_size<1.,low<0. or (global_scope.button_pressed and field in Profile.RATINGS)))
 	grid.add_child(spin)
 	controls[field]=spin
 	spin.value_changed.connect(func(v:float):
-		if not updating: changed.emit(side,identity,field,v*2.54 if field=="height_cm" else v))
+		if updating: return
+		var globally := global_scope.button_pressed and field in Profile.RATINGS
+		if globally and is_zero_approx(v): return
+		changed.emit(side,identity,field,v*2.54 if field=="height_cm" else v,globally))
 
 static func filter_number(value:String,field_edit:LineEdit,decimal:bool,negative:bool) -> void:
 	var valid := ""
@@ -115,19 +127,32 @@ func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 	var metres := Profile.spike_touch(profile)
 	var inches := roundi(metres/.0254)
 	spike_reach.text="%d′%d″  ·  %.2f m"%[floori(inches/12.),inches%12,metres]
+	current_profile=profile
 	updating=true
-	var rules:=Profile.build_rules(profile)
 	for field:String in controls:
+		if effective_labels.has(field): continue
 		var spin:SpinBox=controls[field]
 		if field=="vertical_in":
 			spin.min_value=0 if profile.prestige.vertical_in else 30
 			spin.max_value=60+2*int(profile.prestige.vertical_in)
-		elif effective_labels.has(field):
-			spin.max_value=100+2*int(profile.prestige.get(field,0))
-			var effective:=Profile.effective_skill(profile,field,rules)
-			effective_labels[field].text=field if effective==int(profile[field]) else "%s (%d in play)"%[field,effective]
 		spin.set_value_no_signal(float(profile.height_cm)/2.54 if field=="height_cm" else float(profile[field]))
 	hand.select(1 if profile.handedness=="Left" else 0)
 	updating=false
+	refresh_skill_controls()
 	message.hide()
 	show()
+
+func refresh_skill_controls() -> void:
+	if current_profile.is_empty(): return
+	updating=true
+	var globally := global_scope.button_pressed
+	var rules := Profile.build_rules(current_profile)
+	for field:String in effective_labels:
+		var spin:SpinBox=controls[field]
+		spin.min_value=-110 if globally else 0
+		spin.max_value=110 if globally else 100+2*int(current_profile.prestige.get(field,0))
+		spin.suffix="pts" if globally else ""
+		var effective:=Profile.effective_skill(current_profile,field,rules)
+		effective_labels[field].text=field if globally or effective==int(current_profile[field]) else "%s (%d in play)"%[field,effective]
+		spin.set_value_no_signal(0. if globally else float(current_profile[field]))
+	updating=false
