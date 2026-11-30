@@ -83,7 +83,7 @@ The four practice carts each have four rolling casters. Balls are stored in cart
 When a request begins with “game notes,” record the idea here for future consideration. Implementation waits for a separate request.
 
 - **Future scenario simulations.** Recreate individual rally situations with a specified rotation, controlled player, ball and starting positions. Start with P1 in setter-three receiving a libero pass, releasing from the net, and calling for the second ball.
-- **Adding a replay to the montage.** Preserve the source rally, then enter replay mode, frame the relevant action and capture a cinematic cut in the existing montage style. For a block-out, show the approach, hand contact, deflection and landing. Review the cut before adding it.
+- **Adding a replay to the montage.** Use Save for montage beside the clock to keep the current rally or the open replay. Find the editable candidate in Saved highlights. Frame the relevant action and capture a cinematic cut in the existing montage style. For a block-out, show the approach, hand contact, deflection and landing. Review the cut before adding it.
 
 - **Uneven matchups.** Let each side choose its own team size. Examples include 2v3, 2v4, and 1v6. One possible variation has one side playing one-contact volleys while the other plays regular volleyball.
 

@@ -2,7 +2,7 @@
 
 Use this index when tuning a rep. Each row identifies the inputs to inspect and where they enter play.
 
-In shared sixes the opposite uses up to 3 m of horizontal approach runway measured from the expected set. A C-ball plant stays behind the attack line. The shared top-left clock copies its displayed timestamp on click. The adjacent Report replay button queues the latest match play or active replay position for the chat relay.
+In shared sixes the opposite uses up to 3 m of horizontal approach runway measured from the expected set. A C-ball plant stays behind the attack line. The shared top-left clock copies its displayed timestamp on click. The adjacent Report replay button queues the latest match play or active replay position for the chat relay. Save for montage stores an editable rally under Saved highlights, with the selected frame, camera and speed when reviewing a replay. Saving during play keeps the match running.
 
 | Mechanic | Interacting inputs and result | Implementation |
 |---|---|---|

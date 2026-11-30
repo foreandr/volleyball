@@ -394,6 +394,9 @@ func handle_incident(details:Dictionary) -> void:
 		push_error("Could not open the incident replay. The match is paused.")
 	queue_replay_incident(details,game.replay.frames)
 
+func save_replay_for_montage() -> String:
+	return game.save_reviewed_rep("Match",game.rallies,camera,Vector3(0,.9,.4),true)
+
 func queue_replay_report(timestamp: String) -> bool:
 	var replay = game.replay
 	var samples: Array[Dictionary] = replay.frames if replay.active else replay.current

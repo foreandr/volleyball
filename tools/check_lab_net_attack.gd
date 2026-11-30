@@ -39,8 +39,10 @@ func check() -> void:
 	assert(incident.frame_count>=2 and FileAccess.file_exists(incident.replay))
 	var saved:Dictionary=FileAccess.open(incident.replay,FileAccess.READ).get_var()
 	assert(saved.frames.back().time==frozen and saved.evidence.flight=="spike")
+	check_montage_save(page,true)
 	page.toggle_match_replay()
 	assert(not game.replay.active)
+	check_montage_save(page,false)
 	game.tick_match(tick,page.ground)
 	assert(game.match_clock>frozen)
 	await process_frame
@@ -110,3 +112,16 @@ func check_incident(page, directory:String, kind:String) -> void:
 	DirAccess.remove_absolute(directory)
 	if pauses: page.toggle_match_replay()
 	print("PASS incident ",kind," auto replay: ",pauses)
+
+func check_montage_save(page: Node, reviewing: bool) -> void:
+	var game=page.game
+	var saved_frame: int=game.replay.index if reviewing else game.replay.current.size()-1
+	var path: String=page.save_replay_for_montage()
+	assert(not path.is_empty() and game.replay.active==reviewing)
+	var file:=FileAccess.open(path,FileAccess.READ)
+	var recording: Dictionary=file.get_var()
+	file.close()
+	DirAccess.remove_absolute(path)
+	assert(recording.frames.size()>=2 and recording.evidence.highlight=="montage candidate")
+	assert(recording.evidence.frame==saved_frame and recording.evidence.camera==page.camera.global_transform)
+	print("PASS montage candidate via ", "replay" if reviewing else "live match")
