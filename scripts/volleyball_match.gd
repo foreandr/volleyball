@@ -4847,6 +4847,7 @@ func begin_ball_bounce() -> void:
 	var before_impact := path_point(maxf(0.0,flight_end()-0.015))
 	var impact_velocity := (bounce_origin-before_impact)/0.015
 	play_floor_impact(impact_velocity.length())
+	ball_spin*=.88
 	bounce_velocity = impact_velocity.slide(Vector3.UP)*0.37
 	bounce_velocity.y = maxf(absf(impact_velocity.y)*0.64,2.10)*sqrt(1.25)
 	bounce_end = Flight.landing_time(bounce_origin,bounce_velocity)
@@ -5138,6 +5139,11 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			advance_wall_rebound(delta)
 		elif not wall_rebound:
 			check_gym_wall(before_ball,ball.global_position,delta)
+		if ball.visible:
+			advance_ball_spin(delta)
+			if bounce_end>0. or wall_rebound:
+				var damping := 6.0 if ball.global_position.y<=Flight.FLOOR+.004 else .6
+				ball_spin*=exp(-damping*delta)
 		if not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(0.85,bounce_start+bounce_end+0.15):
 			var settling := false
 			for index in players.size(): settling = settling or owns_action(index)

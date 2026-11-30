@@ -55,6 +55,7 @@ func check() -> void:
 	await check_incident(page,directory,"defender_180")
 	await check_incident(page,directory,"missed_perfect_dig")
 	await check_incident(page,directory,"missed_set_attack")
+	check_floor_spin(page)
 	quit()
 
 func check_incident(page, directory:String, kind:String) -> void:
@@ -125,3 +126,21 @@ func check_montage_save(page: Node, reviewing: bool) -> void:
 	assert(recording.frames.size()>=2 and recording.evidence.highlight=="montage candidate")
 	assert(recording.evidence.frame==saved_frame and recording.evidence.camera==page.camera.global_transform)
 	print("PASS montage candidate via ", "replay" if reviewing else "live match")
+
+func check_floor_spin(page: Node) -> void:
+	var game=page.game
+	assert(game.start_attack_plan(3,1,{"left":2},true))
+	game.lab_incidents=false
+	game.dig_incidents=false
+	game.phase=game.Phase.LIVE
+	game.launch(Vector3(0.,2.,6.),Vector3(0.,-5.,6.),"spike",0,4.)
+	var before: float=game.ball_spin.length()
+	game.begin_ball_bounce()
+	game.award(0,"Ball down")
+	var floor_pose: Basis=game.ball.global_basis
+	assert(game.ball_spin.length()>0. and game.ball_spin.length()<before)
+	game.tick_match(1./60.,page.ground)
+	assert(not floor_pose.is_equal_approx(game.ball.global_basis))
+	assert(game.replay.current.back().match_ball.basis.is_equal_approx(game.ball.global_basis))
+	assert(game.ball_spin.length()>0. and game.ball_spin.length()<before)
+	print("PASS floor rebound preserves spin and records ball rotation in replay")
