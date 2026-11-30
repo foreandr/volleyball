@@ -1750,8 +1750,13 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 	var pin := signf(frames[defense].to_local(frame.to_global(contact)).x)
 	var seal_read: int = pin_tool_reads.get(Vector3i(defense,index,int(pin)),0)
 	var long_left_outlet:=six_on_six() and contact.x>2.5 and frame.to_local(origin).z<1.45
+	var forward_share := .68 if long_left_outlet else 0.
+	if not committed and attackers[side].inherited_quick_jump:
+		# On a fast middle feed, keep the drive in front of the hitting shoulder.
+		var crossing_speed := absf(attackers[side].pass_motion.x)
+		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,.68 if long_left_outlet else 0.,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm)
+		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm)
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])
@@ -1985,7 +1990,7 @@ func aim_receive(index: int) -> void:
 	bump.receive_target_y=players[setter_for_pass(index)].height_cm*.0118 if not is_human(index) and not cpu_is_setting(index) and destination==cpu_pass_target(index) else Flight.FLOOR
 
 
-const MAX_QUICK_SET_SPEED := 7.0
+const MAX_QUICK_SET_SPEED := 5.25
 
 static func quick_set_minimum_time(offset: Vector3, hitter_velocity: Vector3) -> float:
 	var gap := offset.slide(Vector3.UP)

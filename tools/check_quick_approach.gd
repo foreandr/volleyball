@@ -63,11 +63,15 @@ func check_crossing_quick(page: Node) -> void:
 	game.start_attack_plan(3,1,{"middle":0},true)
 	var hitter: int=game.front_middle(1)
 	var driver=game.attackers[1]
+	var set_velocity := Vector3.ZERO
 	for tick in 380:
 		game.tick_match(1./60.,page.ground)
+		if game.flight_kind=="set" and game.expected_hitter==hitter: set_velocity=driver.pass_motion
 		if game.flight_kind=="spike" or game.phase==game.Phase.DEAD: break
 	assert(game.flight_kind=="spike" and game.last_player==hitter)
-	assert(driver.inherited_quick_jump and driver.quick_crossing()>.70)
+	var set_pace := set_velocity.slide(Vector3.UP).length()
+	print("Crossing set %.2f m/s across the court, %.2f m/s horizontal" % [absf(set_velocity.x),set_pace])
+	assert(driver.inherited_quick_jump and absf(set_velocity.x)>3.0 and set_pace<=5.30)
 	assert(driver.strike_sample.get("part",-1)==Palm.PALM)
 	var start: Vector3=game.frames[1].to_local(game.origin)
 	var motion: Vector3=game.frames[1].global_basis.inverse()*game.velocity
