@@ -451,7 +451,7 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 	var phase := clampf(approach.elapsed/maxf(duration,.001),0.,1.)
 	var authored_phase := authored_plant_phase(phase,duration)
 	var sample := SPIKE_CLIP.length*authored_phase
-	var draw := smoothstep(.42,.57,authored_phase)*(1.-smoothstep(.60,.72,authored_phase))
+	var draw := smoothstep(.40,.55,authored_phase)*(1.-smoothstep(.62,.76,authored_phase))
 	var entry_blend := smoothstep(0.,.17,phase)
 	var rig: Skeleton3D = actor.skeleton
 	for track in spike_pose_bones.size():
@@ -462,11 +462,21 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 		if draw>0. and joint in [&"upperarm_l",&"upperarm_r",&"spine_01",&"spine_02"]:
 			var entry := SPIKE_CLIP.rotation_track_interpolate(track,SPIKE_CLIP.length*.41)
 			var sweep := entry.inverse()*rotation
-			var emphasis := .54 if joint.begins_with("upperarm") else .25
+			var emphasis := .96 if joint.begins_with("upperarm") else .32
 			rotation=(rotation*Quaternion.IDENTITY.slerp(sweep,draw*emphasis)).normalized()
 		if entry_blend < 1.:
 			rotation = rig.get_bone_pose_rotation(bone).slerp(rotation,entry_blend)
 		rig.set_bone_pose_rotation(bone,rotation)
+	if draw>0.:
+		var rear := (rig.global_basis.inverse()*-actor.global_basis.z).normalized()
+		for side in ["l","r"]:
+			var upper := rig.find_bone("upperarm_"+side)
+			var wrist := rig.find_bone("hand_"+side)
+			var extension := rig.get_bone_global_pose(wrist).origin-rig.get_bone_global_pose(upper).origin
+			var parent := rig.get_bone_global_pose(rig.get_bone_parent(upper)).basis.orthonormalized().inverse()
+			var from := parent*extension.normalized()
+			var swept := parent*(extension.normalized()+rear*draw*.62).normalized()
+			rig.set_bone_pose_rotation(upper,(Quaternion(from,swept)*rig.get_bone_pose_rotation(upper)).normalized())
 
 func inherit_quick_windup(swing_phase: float) -> void:
 	var rig: Skeleton3D=setter.skeleton

@@ -124,6 +124,9 @@ var triple_block_flight := [-1,-1]
 var manual: Node3D
 var replay_meter:Dictionary={}
 var replay_action_stamina := Vector3(-1,0,0)
+var replay_stamina_name := ""
+var stamina_name := ""
+const PlayerRing := preload("res://scripts/tryout_player_ring.gd")
 var stamina_actor := -1
 var stamina_action_at := -INF
 var indicators: Control
@@ -425,14 +428,15 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	if learn_from_demo or six_on_six(): reset_match()
 	else: begin_point()
 
-	indicators = preload("res://scripts/tryout_player_ring.gd").new()
+	indicators = PlayerRing.new()
 	update_indicator_participants()
 	if manual: indicators.match_meter=func(): return replay_meter if replay.active else manual.timing()
 	indicators.match_action_ring=func():
 		var state := replay_action_stamina if replay.active else action_stamina_state()
 		var index := int(state.x)
 		if index<0 or index>=players.size(): return {}
-		return {"actor":players[index],"alpha":state.y,"fraction":state.z}
+		return {"actor":players[index],"alpha":state.y,"fraction":state.z,
+			"surname":replay_stamina_name if replay.active else stamina_name}
 	add_child(indicators)
 
 func update_indicator_participants() -> void:
@@ -1058,6 +1062,7 @@ func begin_point() -> void:
 	trajectory_node.hide()
 	var server := server_index()
 	stamina_actor=server
+	stamina_name=PlayerRing.surname(players[server])
 	stamina_action_at=match_clock
 	var style := serve_style
 	if not is_human(server):
@@ -1220,8 +1225,7 @@ func start_serve() -> void:
 func action_stamina_state() -> Vector3:
 	if stamina_actor<0 or stamina_actor>=players.size(): return Vector3(-1,0,0)
 	var age := maxf(0.,match_clock-stamina_action_at)
-	var alpha := smoothstep(0.,.12,age)
-	if phase!=Phase.READY: alpha*=1.-smoothstep(.8,1.30,age)
+	var alpha := PlayerRing.action_opacity(age,phase==Phase.READY)
 	return Vector3(stamina_actor,alpha,players[stamina_actor].stamina.fraction())
 
 func update_score() -> void:
@@ -1441,6 +1445,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		athlete.stamina.spend(5. if kind in ["serve","spike","block"] else 2.)
 		if stamina_actor!=from or not is_equal_approx(stamina_action_at,match_clock):
 			stamina_actor=from
+			stamina_name=PlayerRing.surname(athlete)
 			stamina_action_at=match_clock-(.12 if kind=="serve" else 0.)
 	soft_middle_flight=(
 		lab_incidents and kind=="spike" and flight_kind=="set" and six_on_six()

@@ -10,6 +10,8 @@ var displayed_timing := {}
 var match_meter:Callable
 var match_action_ring:Callable
 var active_action_ring: MeshInstance3D
+var action_label := {}
+var named_actors := {}
 var pulse_actor: Node3D
 var pulse_at := 0
 var ring_mesh := ImmediateMesh.new()
@@ -62,6 +64,14 @@ func pulse_stamina(actor: Node3D) -> void:
 	pulse_actor=actor
 	pulse_at=Time.get_ticks_msec()
 
+static func action_opacity(age: float, held := false) -> float:
+	var fade_in := smoothstep(0.,.12,age)
+	return fade_in if held else fade_in*(1.-smoothstep(1.55,2.15,age))
+
+static func surname(actor: Node3D) -> String:
+	var full_name: String=actor.display_name.strip_edges()
+	return full_name.get_slice(" ",full_name.count(" ")).to_upper()
+
 func draw_action_stamina(state: Dictionary) -> void:
 	if state.is_empty() or state.alpha<=.01 or not is_instance_valid(state.actor): return
 	if not is_instance_valid(active_action_ring):
@@ -72,9 +82,19 @@ func draw_action_stamina(state: Dictionary) -> void:
 	active_action_ring.set_fraction(snappedf(state.fraction,.01))
 	active_action_ring.set_opacity(state.alpha)
 	active_action_ring.show()
+	action_label=state
 
 func _draw() -> void:
 	if is_instance_valid(active_action_ring): active_action_ring.hide()
+	action_label={}
+	named_actors.clear()
+	draw_indicators()
+	if not action_label.is_empty() and active_action_ring.visible and not named_actors.has(action_label.actor):
+		var label: String=action_label.get("surname","")
+		if label.is_empty(): label=surname(action_label.actor)
+		draw_player_name(action_label.actor,label,Color.WHITE,action_label.alpha)
+
+func draw_indicators() -> void:
 	if game!=null and "replay_inspector" in game and game.replay_inspector.active: return
 	displayed_timing.clear()
 	for ring in floor_rings.values():
@@ -92,9 +112,9 @@ func _draw() -> void:
 		return
 	if not game.is_node_ready() or game.settings.visible or game.phase in ["intro","net_guide","complete"]: return
 	var age := (Time.get_ticks_msec()-pulse_at)*.001
-	if is_instance_valid(pulse_actor) and age<1.30:
+	if is_instance_valid(pulse_actor):
 		draw_action_stamina({"actor":pulse_actor,"fraction":pulse_actor.stamina.fraction(),
-			"alpha":smoothstep(0.,.12,age)*(1.-smoothstep(.8,1.30,age))})
+			"alpha":action_opacity(age)})
 	if "receive_held" in game and not game.passers.is_empty():
 		var passer: Node3D=game.controlled_passer()
 		draw_player(passer,true,true)
@@ -175,10 +195,7 @@ func draw_player(actor: Node3D,human: bool,action_only := false) -> void:
 	if not camera: return
 	var foot := Vector3(actor.global_position.x,.08,actor.global_position.z)
 	if camera.is_position_behind(foot): return
-	var at:=camera.unproject_position(foot)
 	var is_setter: bool=game!=null and actor==game.setter
-	var radius := Vector2(clampf(at.distance_to(camera.unproject_position(foot+camera.global_basis.x*.67)),25,77),0)
-	radius.y=radius.x*.35
 	position_floor_ring(actor)
 	if game and game.has_method("attacking_receive_meter") and actor==game.hitter:
 		var reception:Dictionary=game.attacking_receive_meter()
@@ -206,16 +223,25 @@ func draw_player(actor: Node3D,human: bool,action_only := false) -> void:
 				var band: Vector2=game.timing_band() if pressing else game.grade_band
 				var contact: Vector2=game.contact_band() if pressing else game.grade_contact
 				timing_arc(actor,timing_fill,band.x,band.y,contact)
-	var label: String=actor.display_name.strip_edges().get_slice(" ",actor.display_name.strip_edges().count(" ")).to_upper()
 	if game!=null and "automatic_block" in game and not game.automatic_block and actor==game.blockers[game.manual_slot]:
 		if game.block_held or game.clock<game.meter_until:
 			timing_arc(actor,game.block_meter(),.38,.62,Vector2(.10,.90),Color("14191d"),not game.block_held)
 	if action_only:
 		if not displayed_timing.has(actor): floor_rings[actor].hide()
 		elif pulse_actor==actor and is_instance_valid(active_action_ring): active_action_ring.hide()
-	var origin := at+Vector2(-80,radius.y+19)
-	draw_string_outline(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,4,Color("10191f"))
-	draw_string(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,Color("ffce75") if is_setter else Color.WHITE)
+	draw_player_name(actor,surname(actor),Color("ffce75") if is_setter else Color.WHITE,1.)
+
+func draw_player_name(actor: Node3D, label: String, tint: Color, opacity: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or label.is_empty() or named_actors.has(actor): return
+	var foot := Vector3(actor.global_position.x,.08,actor.global_position.z)
+	if camera.is_position_behind(foot): return
+	var at := camera.unproject_position(foot)
+	var radius := clampf(at.distance_to(camera.unproject_position(foot+camera.global_basis.x*.67)),25.,77.)
+	var origin := at+Vector2(-80.,radius*.35+19.)
+	draw_string_outline(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,4,Color(Color("#10191f"),opacity))
+	draw_string(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,Color(tint,opacity))
+	named_actors[actor]=true
 
 func draw_defense_timing(actor:Node3D,is_setter:bool) -> void:
 	if is_setter and "defense_at" in game and game.phase in ["serve_return","server_dig"] and is_finite(game.defense_at) and (not "dig_held" in game or game.dig_held or is_finite(game.dig_platforms[actor].pressed_at)):

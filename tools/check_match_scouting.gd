@@ -71,8 +71,14 @@ func run() -> void:
 	game.match_clock+=.25
 	var held: Vector3=game.action_stamina_state()
 	var replay: Dictionary=game.replay.capture(game)
-	if int(held.x)!=contact_player or held.y<.95 or replay.action_stamina!=held: failures+=1
-	game.match_clock+=1.30
+	var surname: String=game.PlayerRing.surname(game.players[contact_player])
+	if int(held.x)!=contact_player or held.y<.95 or replay.action_stamina!=held or replay.stamina_name!=surname: failures+=1
+	game.match_clock+=1.10
+	if game.action_stamina_state().y<.99: failures+=1
+	game.match_clock+=.50
+	var fading: float=game.action_stamina_state().y
+	if fading<=0. or fading>=1.: failures+=1
+	game.match_clock+=.35
 	if game.action_stamina_state().y!=0.: failures+=1
 	page.open_game_plan(hitter)
 	if not page.game_plan.visible or page.game_plan.athlete.selected<=0 or not page.game_plan.summary.text.contains("swings"): failures+=1
