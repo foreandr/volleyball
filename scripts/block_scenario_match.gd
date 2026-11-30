@@ -64,6 +64,10 @@ func phase_key() -> String:
 
 func trace_snapshot() -> Dictionary:
 	var snapshot:=super.trace_snapshot()
+	for index in players.size():
+		var player: Dictionary = snapshot.players[index]
+		player["decision"] = player_decision(index)
+		player["jersey"] = players[index].get_meta("school_jersey_number",index)
 	snapshot["scenario_phase"]=phase_key()
 	snapshot["lab_route"]=released_route
 	snapshot["lab_tempo"]=released_tempo

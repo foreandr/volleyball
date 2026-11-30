@@ -86,6 +86,10 @@ var previous_attacker := -1
 var previous_attack_origin := Vector3.INF
 var pin_tool_reads := {}
 var attack_decision := ""
+var attack_plan_at_contact := ""
+var setter_option_read := {}
+var setter_option_player := -1
+var setter_option_flight := -1
 var set_decision := ""
 var actual_tempo := -1
 var human: Node3D
@@ -545,6 +549,9 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 	var rate := rate_set_options(setter,point)
 	if not rate.is_empty():
 		rally_hitter = rate.hitter
+		setter_option_read = rate.options
+		setter_option_player = setter
+		setter_option_flight = flight_number
 		trace.write("setter_read",match_clock,rate)
 		return
 	setter_can_run_middle[side] = setter_can_run_middle[side] and point.z>=Net.NET_Z-3.
@@ -1629,6 +1636,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
 		var original_plan:String=drive.shot_plan
+		attack_plan_at_contact = original_plan
 		if drive.cpu_middle_attack and part!=0:
 			var settled:=CpuShots.settle_middle_glance(start,local_motion,Flight.spike_gravity(spin_rate))
 			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
@@ -5037,6 +5045,60 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			cue = PromptControls.hint("Time the attack","Hold J / I / L to attack" if manual else "Hold Space to attack") if expected_hitter == 0 else ("Set to your teammate" if possession_team == 0 and touches == 1 and human_can_set() else "Receive or cover")
 		elif flight_kind == "set": cue = PromptControls.hint("Move up to block","Move up to block | Space") if player_blocks or (manual and manual.context()=="block") else "Teammate blocking | Cover the court"
 		info.text = "%s | %s" % [stroke,cue]
+
+func player_decision(index: int) -> Dictionary:
+	var side := team(index)
+	var driver := attackers[side]
+	var attack_contact := last_player==index and flight_kind=="spike" and not attack_decision.is_empty()
+	var set_contact := last_player==index and flight_kind=="set"
+	var read := {"action":"Hold position"}
+	if is_human(index):
+		read.action = "Player controlled"
+	elif attack_contact:
+		read.action = "Attack contact"
+		read.plan = attack_plan_at_contact
+		read.detail = attack_decision
+	elif set_contact:
+		read.action = "Set released"
+		read.detail = set_decision
+		if setter_option_player==index and setter_option_flight==flight_number-1:
+			read.options = setter_option_read
+	elif phase==Phase.READY:
+		read.action = "Serve" if index==server_index() else "Get into formation"
+	elif phase!=Phase.LIVE:
+		read.action = "Point over"
+	elif blocks.has(index):
+		read.action = "Load for block" if blocks[index].age<Block.START else "Block"
+	elif driver.enabled and driver.setter==players[index]:
+		read.plan = driver.shot_plan
+		if driver.stage==driver.Stage.HIT:
+			read.action = "Follow through"
+		elif driver.stage==driver.Stage.MISS:
+			read.action = "Swing missed"
+		elif is_finite(driver.swing_drive_started):
+			read.action = "Swing at set"
+		elif driver.jump.active:
+			read.action = "Jump and load swing" if driver.jump.elapsed>driver.jump.load_duration() else "Plant for attack"
+		else:
+			read.action = "Approach set"
+	elif quick_actor[side]==index:
+		read.action = "Show middle quick"
+	elif recoveries.has(index):
+		read.action = "Recover after contact"
+	elif index==cpu_choice and side==receiving_team:
+		if flight_kind=="pass" and touches==1:
+			read.action = "Get to second ball"
+		elif defensive_ball():
+			read.action = "Read the attack" if elapsed<defense_read_time(index) else "Dig"
+		else:
+			read.action = "Receive"
+	elif yielding.has(index):
+		read.action = "Clear setter lane"
+	elif expected_hitter>=0 and side==receiving_team and flight_kind=="set":
+		read.action = "Cover hitter" if active_identities.get(index,-1)==6 else "Support the attack"
+	elif side!=receiving_team and flight_kind in ["serve","pass","set"]:
+		read.action = "Close block" if guarding_net(index,players[index].position.z) else "Cover backcourt"
+	return read
 
 func trace_snapshot() -> Dictionary:
 	var actors: Array = []

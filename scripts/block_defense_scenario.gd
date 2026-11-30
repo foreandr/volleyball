@@ -18,6 +18,8 @@ var selected_tempos:Dictionary={}
 var result_label:=Label.new()
 var decision_label:=Label.new()
 var decision_toggle:=CheckButton.new()
+var player_decision_toggle := CheckButton.new()
+var inspected_player := -1
 var spike_hand_toggle:=CheckButton.new()
 var spike_hand_meshes: Array[MeshInstance3D] = []
 const SpikeHand = preload("res://scripts/spike_palm_contact.gd")
@@ -176,6 +178,13 @@ func _ready() -> void:
 		StorySession.game_options.set_value("block_defense","spike_hand_hitboxes",on)
 		StorySession.save_options()
 		update_spike_hand_hitboxes())
+	column.add_child(player_decision_toggle)
+	player_decision_toggle.text = "Player decisions"
+	player_decision_toggle.button_pressed = StorySession.game_options.get_value("block_defense","player_decisions",true)
+	player_decision_toggle.toggled.connect(func(on: bool):
+		StorySession.game_options.set_value("block_defense","player_decisions",on)
+		StorySession.save_options()
+		update_player_decision())
 	column.add_child(decision_label)
 	decision_label.custom_minimum_size.x=300
 	decision_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -279,9 +288,48 @@ func pick_player(mouse:Vector2) -> int:
 	return picked
 
 func inspect_player(i:int) -> void:
+	inspected_player = i
 	var side:int=game.team(i)
 	var identity:int=game.player_identity(i)
 	player_panel.display(side,identity,game.players[i].get_meta("school_jersey_number"),game.roster.profile(side,identity))
+	update_player_decision()
+
+static func recorded_player_decision(sample: Dictionary, index: int, jersey: int) -> Dictionary:
+	var players: Array = sample.get("players",[])
+	if index>=players.size(): return {}
+	var player: Dictionary = players[index]
+	if player.has("decision"): return player.decision
+	# Older captures have animation and contact, but did not store per-player reads.
+	if sample.get("last_touch",-1)==index:
+		var swing: String = sample.get("attack_decision","")
+		if sample.get("flight","")=="spike" and swing.begins_with("#%d ·"%jersey):
+			return {"action":"Attack contact","detail":swing}
+		if sample.get("flight","")=="set" and not sample.get("set_decision","").is_empty():
+			return {"action":"Set released","detail":sample.set_decision}
+	var animation: String = player.get("animation","")
+	return {"action":"Decision unavailable in this replay","detail":animation}
+
+func update_player_decision() -> void:
+	var i := inspected_player
+	player_panel.decision.visible = player_decision_toggle.button_pressed and i>=0 and i<game.players.size()
+	if not player_panel.visible or not player_panel.decision.visible: return
+	var jersey: int = game.players[i].get_meta("school_jersey_number",i)
+	var read: Dictionary
+	if game.replay.active:
+		var sample: Dictionary = game.replay.frames[game.replay.index].get("trace",{})
+		read = recorded_player_decision(sample,i,jersey)
+	else:
+		read = game.player_decision(i)
+	var lines := PackedStringArray([read.get("action","Decision unavailable in this replay")])
+	if not read.get("plan","").is_empty(): lines.append("Planned shot · "+str(read.plan))
+	if not read.get("detail","").is_empty(): lines.append(read.detail)
+	var options: Dictionary = read.get("options",{})
+	if not options.is_empty():
+		var scores := PackedStringArray()
+		for route: String in options: scores.append("%s %.2f"%[route.capitalize(),float(options[route])])
+		lines.append("Set ratings · "+"  /  ".join(scores))
+	var detail := "\n".join(lines)
+	if player_panel.decision.text!=detail: player_panel.decision.text = detail
 
 func change_player_stat(side:int,identity:int,field:String,value:Variant) -> void:
 	var result:Error=game.edit_player(side,identity,field,value)
@@ -314,7 +362,9 @@ func _process(delta:float) -> void:
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
 		ReplayControls.move_camera(camera,-1,delta)
 	if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
-	if (not running and not game.replay.active) or editing or settings.visible: return
+	if (not running and not game.replay.active) or editing or settings.visible:
+		update_player_decision()
+		return
 	if not game.replay.active and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		# Keep the physical flight and bounce running before the next serve.
 		var holding:bool=(is_finite(game.dead_flight_from) and game.bounce_end<=0.) or game.dead_age<game.bounce_start+1.5
@@ -360,6 +410,7 @@ func update_spike_hand_hitboxes() -> void:
 		if marker.visible: marker.global_position=points[i]
 
 func update_decision_label() -> void:
+	update_player_decision()
 	decision_label.visible=running and decision_toggle.button_pressed
 	if not decision_label.visible:
 		result_label.visible=running and not settings.visible
