@@ -1813,6 +1813,10 @@ func play_touch(strong := false) -> void:
 	if strong: StorySession.play_hand_contact(SPIKE_SOUND,2.)
 	else: touch_audio.play()
 
+func attackable_diving_outlet(hitter: int, pin: Vector3, contact_height: float, duration: float) -> bool:
+	return (duration>=1.25 and contact_height>=Net.NET_TOP+.30 and pin.z>=Net.NET_Z-1.45
+		and (pin-players[hitter].position).slide(Vector3.UP).length()<=3.)
+
 func set_pin_for(index: int, setter_x := INF) -> Vector3:
 	if active_identities.get(index,-1)==6: return attack_lane_for(libero_outlet(index))
 	if manual and is_human(index) and manual.lane>=0: return manual.aim_set()
@@ -2132,8 +2136,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var carry: Vector3=set_jumps[index].horizontal_velocity() if airborne and set_jumps[index].active else Vector3.ZERO
 		var duration := (sqrt(2.*Flight.GRAVITY*maxf(0.,apex-point.y))+sqrt(2.*Flight.GRAVITY*maxf(0.,apex-contact_height)))/Flight.GRAVITY
 		pin=players[index].reachable_set(point,pin,airborne,carry,duration)
-		var controlled_outlet := diving_set and not is_human(hitter) and absf(pin.x)>2.5
-		if controlled_outlet:
+		var diving_pin := diving_set and not is_human(hitter) and absf(pin.x)>2.5
+		if diving_pin:
 			pin.x=clampf(pin.x,-CourtDimensions.HALF_WIDTH+.55,CourtDimensions.HALF_WIDTH-.55)
 			pin.z=minf(pin.z,Net.NET_Z-.85)
 		if pin_depth_trial.get("hitter",-1)==hitter:
@@ -2142,6 +2146,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if absf(depth_offset)>=.08:
 				set_decision+=" · %d cm %s"%[absi(roundi(depth_offset*100.)),"tighter" if depth_offset>0. else "off"]
 		var motion: Vector3 = driver.set_toward_pin(point,pin,apex,contact_height)
+		var controlled_outlet := diving_pin and not attackable_diving_outlet(hitter,pin,contact_height,duration)
 		var airborne_quick:=six_on_six() and not is_human(index) and not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side)
 		if airborne_quick:
 			var runner:=players[hitter]
@@ -2630,6 +2635,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
+	if sprint and setter_chasing==index and flight_kind=="pass" and touches==1:
+		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
 	var long_pin_run: bool = paced_run and expected_hitter==index and attackers[team(index)].cpu_long_left_outlet()
@@ -3209,11 +3216,7 @@ func tick_receive(delta: float, previous: float) -> void:
 		var run_to_drop := turning_chase or forward_chase or lateral_chase
 		var setter_chase := false
 		if cpu_setting:
-			var gap := .88 if setter_chasing==index else 1.40
-			var gather := .25 if technique==2 else .14
-			setter_chase=drop_distance>gap and (lead>gather or drop_distance>2.20)
-			setter_chasing=index if setter_chase else -1
-		if setter_chase: backshuffle = false
+			backshuffle = false
 		if backshuffle: face = Vector3.BACK
 		elif run_to_drop: face=drop_heading
 		elif rear_chaser==index: face=actor.basis.z.normalized()
@@ -3249,6 +3252,10 @@ func tick_receive(delta: float, previous: float) -> void:
 					target = actor.global_position
 			var set_travel := (target-actor.global_position).slide(Vector3.UP).length()
 			if cpu_setting:
+				var gap := .62 if setter_chasing==index else 1.15
+				var gather := .25 if technique==2 else .14
+				setter_chase=set_travel>gap and (lead>gather or set_travel>1.55)
+				setter_chasing=index if setter_chase else -1
 				var gait:=setter_gait(set_travel)
 				var pace:=GroundMovement.speed(true,gait!=0)
 				if setter_chase:
@@ -5098,6 +5105,7 @@ func player_decision(index: int) -> Dictionary:
 	elif attack_contact:
 		read.action = "Attack contact"
 		read.plan = attack_plan_at_contact
+		if driver.controlled_outlet: read.reason = "Controlled return off a diving set"
 		read.detail = attack_decision
 	elif set_contact:
 		read.action = "Set released"
@@ -5112,6 +5120,7 @@ func player_decision(index: int) -> Dictionary:
 		read.action = "Load for block" if blocks[index].age<Block.START else "Block"
 	elif driver.enabled and driver.setter==players[index]:
 		read.plan = driver.shot_plan
+		if driver.controlled_outlet: read.reason = "Controlled return off a diving set"
 		if driver.stage==driver.Stage.HIT:
 			read.action = "Follow through"
 		elif driver.stage==driver.Stage.MISS:
@@ -5128,7 +5137,10 @@ func player_decision(index: int) -> Dictionary:
 		read.action = "Recover after contact"
 	elif index==cpu_choice and side==receiving_team:
 		if flight_kind=="pass" and touches==1:
-			read.action = "Get to second ball"
+			if platforms[index].low_save.active:
+				read.action = "Dive for second ball"
+			else:
+				read.action = "Sprint to setting spot" if setter_chasing==index else "Get to second ball"
 		elif defensive_ball():
 			read.action = "Read the attack" if elapsed<defense_read_time(index) else "Dig"
 		else:

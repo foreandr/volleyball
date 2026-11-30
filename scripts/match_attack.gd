@@ -71,7 +71,9 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 	if chase_late_sets and setter.has_meta("approach_velocity"):
 		capture_ground_stride()
 	if cpu_long_left_outlet() and approach_intercept.is_finite():
-		jump.front_limit=minf(jump.front_limit,approach_intercept.z-.10)
+		# Keep the ball in front of the shoulder when the high outlet drifts toward the pin.
+		var shoulder_space := .22 if rally_set_target.z>=2.55 else .10
+		jump.front_limit=minf(jump.front_limit,approach_intercept.z-shoulder_space)
 	if personalized_contact and not timed_human and not cpu_c_attack and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)

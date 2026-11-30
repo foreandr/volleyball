@@ -20,6 +20,8 @@ var decision_label:=Label.new()
 var decision_toggle:=CheckButton.new()
 var player_decision_toggle := CheckButton.new()
 var inspected_player := -1
+var decision_bubble := PanelContainer.new()
+var decision_text := Label.new()
 var spike_hand_toggle:=CheckButton.new()
 var spike_hand_meshes: Array[MeshInstance3D] = []
 const SpikeHand = preload("res://scripts/spike_palm_contact.gd")
@@ -197,6 +199,17 @@ func _ready() -> void:
 	board.hide()
 	status.hide()
 	add_child(player_panel)
+	add_child(decision_bubble)
+	decision_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	decision_bubble.z_index = 2
+	decision_bubble.add_theme_stylebox_override("panel",MenuPresentation.box(Color("f8f3e8"),Color("355266"),2))
+	decision_bubble.add_child(decision_text)
+	decision_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	decision_text.custom_minimum_size.x = 228
+	decision_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	decision_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	decision_text.add_theme_color_override("font_color",Color("142836"))
+	decision_bubble.hide()
 	player_panel.changed.connect(change_player_stat)
 
 static func route_label(route:String) -> String:
@@ -298,7 +311,12 @@ static func recorded_player_decision(sample: Dictionary, index: int, jersey: int
 	var players: Array = sample.get("players",[])
 	if index>=players.size(): return {}
 	var player: Dictionary = players[index]
-	if player.has("decision"): return player.decision
+	if player.has("decision"):
+		var read: Dictionary = player.decision
+		if read.get("plan","")=="Roll shot" and not read.has("reason") and "diving outlet" in sample.get("set_decision",""):
+			read = read.duplicate()
+			read.reason = "Controlled return off a diving set"
+		return read
 	# Older captures have animation and contact, but did not store per-player reads.
 	if sample.get("last_touch",-1)==index:
 		var swing: String = sample.get("attack_decision","")
@@ -311,17 +329,28 @@ static func recorded_player_decision(sample: Dictionary, index: int, jersey: int
 
 func update_player_decision() -> void:
 	var i := inspected_player
-	player_panel.decision.visible = player_decision_toggle.button_pressed and i>=0 and i<game.players.size()
-	if not player_panel.visible or not player_panel.decision.visible: return
-	var jersey: int = game.players[i].get_meta("school_jersey_number",i)
+	if not player_decision_toggle.button_pressed or i<0 or i>=game.players.size():
+		decision_bubble.hide()
+		return
+	var actor: Node3D = game.players[i]
+	var height: float = actor.height_cm*.01
+	var head := actor.global_position+Vector3.UP*(height+.16)
+	var visible_area := get_viewport_rect()
+	var anchor := camera.unproject_position(head)
+	if camera.is_position_behind(head) or not visible_area.has_point(anchor):
+		decision_bubble.hide()
+		return
+	var jersey: int = actor.get_meta("school_jersey_number",i)
 	var read: Dictionary
 	if game.replay.active:
 		var sample: Dictionary = game.replay.frames[game.replay.index].get("trace",{})
 		read = recorded_player_decision(sample,i,jersey)
 	else:
 		read = game.player_decision(i)
-	var lines := PackedStringArray([read.get("action","Decision unavailable in this replay")])
+	var action: String = read.get("action","Decision unavailable in this replay")
+	var lines := PackedStringArray(["#%s · %s"%[jersey,action]])
 	if not read.get("plan","").is_empty(): lines.append("Planned shot · "+str(read.plan))
+	if not read.get("reason","").is_empty(): lines.append(read.reason)
 	if not read.get("detail","").is_empty(): lines.append(read.detail)
 	var options: Dictionary = read.get("options",{})
 	if not options.is_empty():
@@ -329,7 +358,13 @@ func update_player_decision() -> void:
 		for route: String in options: scores.append("%s %.2f"%[route.capitalize(),float(options[route])])
 		lines.append("Set ratings · "+"  /  ".join(scores))
 	var detail := "\n".join(lines)
-	if player_panel.decision.text!=detail: player_panel.decision.text = detail
+	if decision_text.text!=detail:
+		decision_text.text = detail
+		decision_bubble.reset_size()
+	decision_bubble.show()
+	var half_width := decision_bubble.size.x*.5
+	var x := clampf(anchor.x,half_width+8.,maxf(half_width+8.,visible_area.size.x-half_width-8.))
+	decision_bubble.position = Vector2(x-half_width,maxf(8.,anchor.y-decision_bubble.size.y-8.))
 
 func change_player_stat(side:int,identity:int,field:String,value:Variant) -> void:
 	var result:Error=game.edit_player(side,identity,field,value)
@@ -490,6 +525,8 @@ func _unhandled_input(event:InputEvent) -> void:
 			inspect_player(i)
 			get_viewport().set_input_as_handled()
 			return
+		inspected_player = -1
+		update_player_decision()
 	if settings.visible: return
 	if editing and ((event is InputEventKey and event.keycode==KEY_R and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK and event.pressed)):
 		toggle_match_replay()

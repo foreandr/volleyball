@@ -7,7 +7,6 @@ var side := -1
 var identity := -1
 var heading := Label.new()
 var subtitle := Label.new()
-var decision := Label.new()
 var spike_reach := Label.new()
 var tabs := TabContainer.new()
 var controls := {}
@@ -36,9 +35,6 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(subtitle)
-	column.add_child(decision)
-	decision.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	decision.hide()
 	column.add_child(tabs)
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var body:=make_tab("Body")
