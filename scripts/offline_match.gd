@@ -30,6 +30,7 @@ var signaled_rally := -1
 var last_prompt := ""
 var banner := Label.new()
 var rally_end_menu := HBoxContainer.new()
+var game_plan: PanelContainer
 
 func _ready() -> void:
 	add_to_group("gameplay_pause")
@@ -60,6 +61,11 @@ func _ready() -> void:
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
 	game.gym_wall_contacts=where==0
+	if full_match and DisplayServer.get_name()!="headless":
+		var history := "exhibition"
+		if game.external_point_reset: history="lab"
+		elif StorySession.career_scrimmage: history="career_"+CareerSession.athlete_id
+		game.scouting.open("user://scouting_%s.cfg"%history)
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)
@@ -112,6 +118,20 @@ func official(pos:Vector3,yaw:float) -> Node3D:
 	return person
 
 func build_hud() -> void:
+	if StorySession.offline_size==6 and StorySession.offline_away_size==6:
+		var plan_button := Button.new()
+		plan_button.text="Game plan"
+		add_child(plan_button)
+		plan_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		plan_button.offset_left=-124
+		plan_button.offset_right=-16
+		plan_button.offset_top=44
+		plan_button.offset_bottom=72
+		game_plan=preload("res://scripts/match_game_plan.gd").new()
+		add_child(game_plan)
+		plan_button.pressed.connect(func():
+			if game_plan.visible: game_plan.hide()
+			else: open_game_plan())
 	var plate:=PanelContainer.new()
 	plate.position=Vector2(22,48)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -445,8 +465,42 @@ func _input(event:InputEvent) -> void:
 	if game.phase in [game.Phase.READY,game.Phase.LIVE] and game.manual.handle(event):
 		get_viewport().set_input_as_handled()
 
+func open_game_plan(selected := -1) -> void:
+	game_plan.display(game,selected)
+
+func pick_player(mouse:Vector2) -> int:
+	var picked:=-1
+	var best:=INF
+	var front:=INF
+	for i in game.players.size():
+		var actor=game.players[i]
+		var feet:Vector3=actor.global_position
+		if camera.is_position_behind(feet): continue
+		var base:=camera.unproject_position(feet)
+		var head:=camera.unproject_position(feet+Vector3.UP*actor.height_cm*.01)
+		var radius:=clampf(head.distance_to(base)*.19,10.,36.)
+		var gap:=Geometry2D.get_closest_point_to_segment(mouse,base,head).distance_to(mouse)/radius
+		var depth:=camera.global_position.distance_to(feet)
+		if gap<=1. and (gap<best-.08 or (absf(gap-best)<=.08 and depth<front)):
+			picked=i
+			best=gap
+			front=depth
+	return picked
+
 func _unhandled_input(event:InputEvent) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if game.six_on_six():
+		if event is InputEventKey and event.keycode==KEY_F3 and event.pressed and not event.echo:
+			if game_plan.visible: game_plan.hide()
+			else: open_game_plan()
+			get_viewport().set_input_as_handled()
+			return
+		if not game.external_point_reset and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			var picked := pick_player(event.position)
+			if picked>=0:
+				open_game_plan(picked)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventMouseMotion and not game.spectator and not game.replay.active:
 		var src:=camera.project_ray_origin(event.position)
 		var dir:=camera.project_ray_normal(event.position)

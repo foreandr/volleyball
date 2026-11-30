@@ -1185,6 +1185,7 @@ func play_bump(previous: Vector3, incoming: Vector3, dt: float) -> void:
 	success=placement_error<targets[target].mouth_radius-.10
 	feedback="Bump set   /   Target made" if success else "Bump set   /   Off target"
 	energy[setter].spend(2)
+	rings.pulse_stamina(setter)
 	sampler.bump_playback_rate=.75 if target==2 else .94
 	sampler.capture_bump_contact()
 	sampler.touch=source
@@ -1881,6 +1882,7 @@ func release(index: int) -> void:
 		endpoint.z += 1.5*late
 	endpoint=set_destination(source,endpoint,tempo)
 	energy[setter].spend(2)
+	rings.pulse_stamina(setter)
 	placement_error=endpoint.distance_to(PINS[target])
 	success = target==called() and endpoint.distance_to(PINS[target])<targets[target].mouth_radius-0.10
 	feedback = TARGETS[target]+"   /   Target made" if success else "Missed the called target. Try it again."

@@ -148,6 +148,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 	var timing_error := dig_contact_error(previous)
 	if timing_error<0.: return false
 	last_digger=dig_defender()
+	rings.pulse_stamina(last_digger)
 	dig_incoming=drop_velocity
 	var bounds: Vector2=PassAccuracy.spread(timing_error,drop_velocity.length(),received_spin_rps,last_digger.effective_rating("Forearm reception"),false)
 	var miss: Vector3=PassAccuracy.sample_offset(bounds)

@@ -1003,6 +1003,7 @@ func miss_attack() -> bool:
 func spend_swing_stamina() -> void:
 	if swing_time>=0.:
 		hitter.stamina.spend(TIP_STAMINA_COST if tip_shot else ROLL_STAMINA_COST if roll_shot else SPIKE_STAMINA_COST,"Tip" if tip_shot else "Roll shot" if roll_shot else "Spike")
+		rings.pulse_stamina(hitter)
 
 func striking_palm_offset() -> Vector3:
 	if tip_shot:

@@ -23,6 +23,10 @@ func _ready() -> void:
 func set_airborne_lift(lift: float) -> void:
 	position.y = FLOOR_OFFSET-lift/get_parent().scale.y
 
+func set_opacity(value: float) -> void:
+	style.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	style.albedo_color=Color(1.,1.,1.,value)
+
 func set_fraction(fraction: float) -> void:
 	if is_equal_approx(shown_fraction,fraction): return
 	shown_fraction = fraction

@@ -788,6 +788,7 @@ func _process(delta: float) -> void:
 				phase="serve_flight"
 				message.text=("Perfect" if absf(error)<=SERVE_PERFECT else ("Early" if error<0. else "Late"))+" / "+SPIN_LABELS[spin_selection]
 				if "receive_held" in self: message.text="CPU serve / "+SPIN_LABELS[spin_selection]
+				rings.pulse_stamina(hitter)
 				if toss_style<2:
 					StorySession.play_hand_contact(StorySession.SPIKE_SOUND,-6.)
 					hitter.stamina.spend(SPIKE_STAMINA_COST,"Serve")
@@ -995,6 +996,7 @@ func begin_offense(passer: Node3D,platform: Reception) -> void:
 	pass_clock=0.
 	ball.position=pass_start
 	passer.stamina.spend(passer.stamina.DIVE_COST if platform.low_save.active else 1.,"Receive")
+	rings.pulse_stamina(passer)
 	phase="serve_pass"
 
 func ready_weight_for_routes() -> bool:
@@ -1247,6 +1249,7 @@ func step_reception_rally(delta: float) -> void:
 			pin_attack.approach_expected_hit_at=pin_attack.stage_start+duration
 			for slot in recent_set_share.size(): recent_set_share[slot]*=.75
 			recent_set_share[attack_slot]+=.25
+			rings.pulse_stamina(second_contact_player())
 			trace("serve_attack_set",{"slot":attack_slot,"duration":duration,"hitter_gap_m":ready_gap,"stamina":selected.stamina.fraction(),"contact_height":pass_end.y,"approach_started":prepared,"release_depth_m":pass_start.z-BallNet.NET_Z,"in_system":pass_in_system,"middle_commit":middle_commit})
 			aim_read=false
 			closest_attack_gap=INF
@@ -1354,6 +1357,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 		if not is_finite(platform.touch_time): continue
 		defense_read.covered()
 		last_digger=defender
+		rings.pulse_stamina(defender)
 		dig_incoming=drop_velocity
 		ball.position=platform.touch
 		drop_velocity=platform.outgoing
@@ -1485,6 +1489,7 @@ func choose_rally_attack(origin: Vector3) -> void:
 
 func return_struck(_actor: Node3D,point: Vector3,velocity: Vector3,_spin: float) -> void:
 	if phase!="serve_attack": return
+	rings.pulse_stamina(_actor)
 	return_line_error=randf_range(-1.,1.)
 	received_spin_rps=absf(_spin)
 	var goal := pin_frame.to_global(pin_attack.swing_aim)

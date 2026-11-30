@@ -123,6 +123,9 @@ var backup_contact_at := INF
 var triple_block_flight := [-1,-1]
 var manual: Node3D
 var replay_meter:Dictionary={}
+var replay_action_stamina := Vector3(-1,0,0)
+var stamina_actor := -1
+var stamina_action_at := -INF
 var indicators: Control
 var serve: Node3D
 var ball_sound_enabled := true
@@ -171,6 +174,10 @@ var block_lane_flight := [-1,-1]
 var opponent_shot_reads: Array[Dictionary] = [{},{}]
 var repeated_shot_landings: Array[Dictionary] = [{},{}]
 var released_coverage_key := Vector3i(-1,0,0)
+const Scouting := preload("res://scripts/match_scouting.gd")
+var scouting := Scouting.new()
+var scouted_attack := {}
+var scouted_miss_flight := -1
 var carried_shot_reads: Array[Dictionary] = [{},{}]
 var completed_read_matches := 0
 var cpu_policy := CpuPolicy.new()
@@ -421,6 +428,11 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	indicators = preload("res://scripts/tryout_player_ring.gd").new()
 	update_indicator_participants()
 	if manual: indicators.match_meter=func(): return replay_meter if replay.active else manual.timing()
+	indicators.match_action_ring=func():
+		var state := replay_action_stamina if replay.active else action_stamina_state()
+		var index := int(state.x)
+		if index<0 or index>=players.size(): return {}
+		return {"actor":players[index],"alpha":state.y,"fraction":state.z}
 	add_child(indicators)
 
 func update_indicator_participants() -> void:
@@ -857,6 +869,8 @@ func starting_lane(index: int) -> float:
 
 func reset_match() -> void:
 	save_pending_highlight()
+	scouting.flush()
+	scouted_attack.clear()
 	pin_tool_reads.clear()
 	repeated_shot_landings = [{},{}]
 	wide_attack_miss.clear()
@@ -899,6 +913,33 @@ func reset_match() -> void:
 			server_slot[side]=rotation_server(side)
 	rallies = 0
 	begin_point()
+
+func scouting_id(index: int) -> String:
+	if StorySession.career_scrimmage and is_human(index):
+		return "career:"+CareerSession.athlete_id
+	var actor := players[index]
+	return scouting_profile_id(team(index),actor.display_name,actor.get_meta("school_jersey_number",index))
+
+func scouting_profile_id(side: int, athlete_name: String, number: int) -> String:
+	var prefix := "%d:"%side if external_point_reset else ""
+	return "%s%s:%d"%[prefix,athlete_name,number]
+
+func scouting_pass_area(side: int) -> int:
+	return Scouting.pass_zone(frames[side].to_local(origin)) if flight_kind=="set" else 0
+
+func finish_scouted_attack(result: int, landing := Vector3.INF) -> void:
+	if scouted_attack.is_empty(): return
+	var destination: Vector3 = frames[scouted_attack.side].to_local(landing) if landing.is_finite() else scouted_attack.target
+	scouting.record(scouted_attack.player,scouted_attack.pass_area,scouted_attack.route,destination,result)
+	scouted_attack.clear()
+
+func scout_missed_attack(index: int, driver: Node3D) -> void:
+	if not six_on_six() or scouted_miss_flight==flight_number: return
+	scouted_miss_flight=flight_number
+	var side:=team(index)
+	var threat:=frames[1-side].to_local(frames[side].to_global(driver.rally_set_target))
+	var lane:=shot_coverage_key(1-side,index,threat.x)
+	scouting.record(scouting_id(index),scouting_pass_area(side),Scouting.route(lane),Vector3.INF,3)
 
 func set_player_blocks(value: bool) -> void:
 	player_blocks = value
@@ -959,7 +1000,18 @@ func begin_point() -> void:
 		var slot := formation_slot(index)
 		var front_row:=slot>=3 or (count_for(team(index))==3 and slot==2)
 		actor.position=Vector3(2.1*starting_lane(index),.04,.70) if front_row else Vector3(GroundMovement.BACK_ROW_SPACING*starting_lane(index),.04,GroundMovement.BACK_ROW_DEPTH)
-		if six_on_six(): actor.position=formation_home(index,team(index)==service_team)
+		if six_on_six():
+			actor.position=formation_home(index,team(index)==service_team)
+			if team(index)!=service_team and not is_human(index) and lineup_role(index)!=0 and actor.position.z<Net.NET_Z-3.:
+				var serve_read := scouting.serve_read(scouting_id(server_index()))
+				if serve_read.y>0.:
+					var world := frames[service_team].to_global(Vector3(serve_read.x,actor.position.y,serve_read.z))
+					var approach := frames[team(index)].to_local(world)
+					var marked := Formation.from_court(actor.position.move_toward(approach,.65*serve_read.y))
+					var bounds := Formation.receive_bounds(receive_marks[team(index)],lineup_role(index),Formation.receive_edges(setter_zones[team(index)]))
+					var original := Formation.from_court(actor.position)
+					marked=marked.clamp(original.lerp(bounds.position,.48),original.lerp(bounds.end,.48))
+					actor.position=Formation.on_court(marked)
 		elif team(index)!=service_team and not is_human(index):
 			actor.position=serve_coverage[team(index)].position_for(actor.position)
 		actor.rotation.y = 0.0
@@ -992,6 +1044,8 @@ func begin_point() -> void:
 	aim_ring.hide()
 	trajectory_node.hide()
 	var server := server_index()
+	stamina_actor=server
+	stamina_action_at=match_clock
 	var style := serve_style
 	if not is_human(server):
 		style = cpu_serve_override if cpu_serve_override >= 0 else cpu_policy.choose_serve(team(server))
@@ -1150,6 +1204,13 @@ func start_serve() -> void:
 	if not exhibition: show_key(server_index(),"Space")
 	serve.serve()
 
+func action_stamina_state() -> Vector3:
+	if stamina_actor<0 or stamina_actor>=players.size(): return Vector3(-1,0,0)
+	var age := maxf(0.,match_clock-stamina_action_at)
+	var alpha := smoothstep(0.,.12,age)
+	if phase!=Phase.READY: alpha*=1.-smoothstep(.8,1.30,age)
+	return Vector3(stamina_actor,alpha,players[stamina_actor].stamina.fraction())
+
 func update_score() -> void:
 	score_label.text = "%s   %d   -   %d   %s" % [str(side_names[0]).to_upper(),score[0],score[1],str(side_names[1]).to_upper()]
 	if not players.is_empty():
@@ -1221,11 +1282,21 @@ func award(side: int, reason: String) -> void:
 	if reason in ["Out","Outside the antenna"] and last_was_block:
 		remember_pin_tool(last_player,previous_attacker,origin)
 		reason = "Block out"
+	if not scouted_attack.is_empty():
+		var won := side==int(scouted_attack.side)
+		if reason=="Block out" and won: finish_scouted_attack(1)
+		elif scouted_attack.blocked: finish_scouted_attack(2)
+		elif won and scouted_attack.dig_attempt and reason in ["Ball down","Out","Outside the antenna"]: finish_scouted_attack(0)
+		elif won and reason in ["Ball down","Wall"]: finish_scouted_attack(0,bounce_origin if bounce_end>0. else Vector3.INF)
+		elif not won: finish_scouted_attack(3)
+		else: finish_scouted_attack(4)
 	if not pin_depth_trial.is_empty():
 		var won := side==team(pin_depth_trial.hitter) and reason in ["Ball down","Block out"]
 		finish_pin_depth(1. if won and pin_depth_trial.struck else 0.)
 	if attacking_31_side==side: scored_31[side]+=1
 	if reason=="Ball down" and last_player>=0 and side!=team(last_player):
+		if set_attack_hitter>=0 and is_finite(attackers[team(set_attack_hitter)].swing_drive_started):
+			scout_missed_attack(set_attack_hitter,attackers[team(set_attack_hitter)])
 		report_missed_set(set_attack_hitter,"Set landed without an attack touch")
 	if reason=="Ball down" and dig_incidents and defensive_ball() and side!=receiving_team and not near_dig.is_empty():
 		report_incident("missed_perfect_dig","Close dig missed on perfect timing",near_dig.player,bounce_origin,"perfect_dig_miss_alert",near_dig)
@@ -1245,6 +1316,7 @@ func award(side: int, reason: String) -> void:
 			server_slot[side]=rotation_server(side)
 		elif rallies > 0: server_slot[side] = (int(server_slot[side])+1)%count_for(side)
 	rallies += 1
+	if rallies%8==0: scouting.flush()
 	dead_age = 0.0
 	if manual: attackers[0].swing_target.hide()
 	if bounce_end <= 0.0 and elapsed < flight_end(): dead_flight_from = elapsed
@@ -1268,6 +1340,7 @@ func award(side: int, reason: String) -> void:
 	update_score()
 	if score[side] >= win_score and score[side]-score[1-side] >= 2:
 		phase = Phase.FINISHED
+		scouting.flush()
 		remember_opponent_reads()
 		if cpu_policy.demo_recording:
 			var error: Error = cpu_policy.save_demo(team_size,spectator,carried_shot_reads)
@@ -1310,6 +1383,14 @@ func reset_receives() -> void:
 	request_age = -INF
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false) -> void:
+	var pass_area := scouting_pass_area(team(from)) if six_on_six() and kind=="spike" and from>=0 else 0
+	if not scouted_attack.is_empty():
+		if last_was_block and kind in ["block","free"] and from>=0 and team(from)!=scouted_attack.side:
+			scouted_attack.blocked=true
+		elif kind=="pass" and flight_kind=="spike" and from>=0 and team(from)!=scouted_attack.side:
+			scouted_attack.dig_attempt=true
+		else:
+			finish_scouted_attack(2 if scouted_attack.blocked else 4)
 	if kind=="spike":
 		previous_attacker=from
 		previous_attack_origin=point
@@ -1345,6 +1426,9 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			else:
 				ContactTiming.launch_speed(motion,details)
 		athlete.stamina.spend(5. if kind in ["serve","spike","block"] else 2.)
+		if stamina_actor!=from or not is_equal_approx(stamina_action_at,match_clock):
+			stamina_actor=from
+			stamina_action_at=match_clock-(.12 if kind=="serve" else 0.)
 	soft_middle_flight=(
 		lab_incidents and kind=="spike" and flight_kind=="set" and six_on_six()
 		and from>=0 and expected_hitter==from and from==front_middle(team(from))
@@ -1373,6 +1457,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	touched_tape = false
 	duration = Flight.landing_time(origin,velocity,flight_gravity())
 	net_hit = Net.first_hit(flight_point,0.0,duration)
+	if six_on_six() and kind=="spike" and from>=0:
+		var side := team(from)
+		var target := frames[side].to_local(point+motion*duration) if net_hit.is_empty() else Vector3.INF
+		scouted_attack={"player":scouting_id(from),"side":side,"pass_area":pass_area,
+			"route":Scouting.route(released_coverage_key),"target":target,"blocked":false,"dig_attempt":false}
 	last_player = from
 	receiving_team = team(from)
 	reset_receives()
@@ -1817,8 +1906,13 @@ func record_uncovered_shot(side: int, point: Vector3) -> void:
 
 func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
 	if hitter<0: return Vector3.ZERO
-	var sample: Dictionary = repeated_shot_landings[side].get(shot_coverage_key(side,hitter,attack_x),{})
-	return sample.get("read",Vector3.ZERO)
+	var key := shot_coverage_key(side,hitter,attack_x)
+	var sample: Dictionary = repeated_shot_landings[side].get(key,{})
+	if not six_on_six(): return sample.get("read",Vector3.ZERO)
+	var history := scouting.read(scouting_id(hitter),scouting_pass_area(1-side),Scouting.route(key))
+	if history.y==0.: return Vector3.ZERO
+	var destination := frames[side].to_local(frames[1-side].to_global(Vector3(history.x,.04,history.z)))
+	return Vector3(destination.x,history.y,destination.z)
 
 func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0.) -> int:
 	if read.y<=0.: return -1
@@ -2094,6 +2188,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
 	var assigned_cpu_set := six_on_six() and not is_human(index) and index==rally_setter and cpu_is_setting(index)
 	if not can_touch(index): return
+	if six_on_six() and flight_kind=="serve" and last_player>=0:
+		scouting.record_serve(scouting_id(last_player),Vector3.ZERO,false)
 	if not pin_depth_trial.is_empty():
 		if pin_depth_trial.struck:
 			finish_pin_depth(.35 if team(index)!=team(pin_depth_trial.hitter) else .20)
@@ -2604,7 +2700,8 @@ func advance_attackers(delta: float) -> void:
 		if not driver.enabled: continue
 		var index := players.find(driver.setter)
 		driver.tick_attack(delta)
-		if lab_incidents and flight_kind=="set" and index==set_attack_hitter and is_finite(driver.swing_drive_started):
+		if flight_kind=="set" and index>=0 and index==set_attack_hitter and is_finite(driver.swing_drive_started):
+			if driver.stage==driver.Stage.MISS: scout_missed_attack(index,driver)
 			if driver.stage==driver.Stage.MISS or (driver.stage==driver.Stage.SET and driver.clock>=driver.swing_drive_started+driver.swing_drive_duration+.12):
 				report_missed_set(index,"Attack swing missed the set")
 		if not driver.enabled and index >= 0:
@@ -4378,6 +4475,9 @@ func remember_pin_tool(blocker: int, hitter: int, contact: Vector3) -> void:
 
 func pin_tool_adjustment(blocker: int, hitter: int, outward: float) -> float:
 	var count: int = pin_tool_reads.get(Vector3i(team(blocker),hitter,int(outward)),0)
+	if six_on_six() and hitter>=0:
+		var lane := shot_coverage_key(team(blocker),hitter,outward*3.)
+		count=maxi(count,scouting.wipes(scouting_id(hitter),scouting_pass_area(team(hitter)),Scouting.route(lane)))
 	return float(count)
 
 static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
@@ -4973,7 +5073,9 @@ func check_floor(previous: float) -> void:
 		var reason := "Into the net" if not net_hit.is_empty() and not net_hit.rollover else "Ball down"
 		if reason=="Ball down" and flight_kind=="serve" and court_side!=service_team:
 			serve_coverage[court_side].beaten(frames[court_side].to_local(point))
-		if reason == "Ball down" and flight_kind == "spike" and last_player >= 0 and court_side != team(last_player):
+			if six_on_six() and last_player>=0:
+				scouting.record_serve(scouting_id(last_player),frames[service_team].to_local(point),true)
+		if not six_on_six() and reason == "Ball down" and flight_kind == "spike" and last_player >= 0 and court_side != team(last_player):
 			record_uncovered_shot(court_side,point)
 		award(1-court_side,reason)
 	else:
@@ -5443,6 +5545,7 @@ func mark_trace() -> bool:
 	return true
 
 func _exit_tree() -> void:
+	scouting.flush()
 	pin_depth_reads.flush()
 	save_pending_highlight()
 	for task_id in highlight_writes: WorkerThreadPool.wait_for_task_completion(task_id)

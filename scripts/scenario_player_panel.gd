@@ -2,6 +2,7 @@ extends PanelContainer
 
 const Profile = preload("res://scripts/player_profile.gd")
 signal changed(side:int, identity:int, field:String, value:Variant, globally:bool)
+signal chart_requested
 
 var side := -1
 var identity := -1
@@ -37,6 +38,10 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(subtitle)
+	var chart := Button.new()
+	chart.text="Shot chart"
+	chart.pressed.connect(func(): chart_requested.emit())
+	column.add_child(chart)
 	global_scope.text="Global · both teams"
 	global_scope.tooltip_text="Apply a signed point adjustment to every athlete, including both liberos."
 	column.add_child(global_scope)

@@ -220,6 +220,7 @@ func _ready() -> void:
 	decision_text.add_theme_color_override("font_color",Color("142836"))
 	decision_bubble.hide()
 	player_panel.changed.connect(change_player_stat)
+	player_panel.chart_requested.connect(func(): open_game_plan(inspected_player))
 
 static func route_label(route:String) -> String:
 	return route.capitalize()+" side" if route in ["left","right"] else route.capitalize()
@@ -290,31 +291,17 @@ func reset_scenario() -> void:
 	if settings.visible: show_settings(false)
 	run_feed(false)
 
-func pick_player(mouse:Vector2) -> int:
-	var picked:=-1
-	var best:=INF
-	var front:=INF
-	for i in game.players.size():
-		var actor=game.players[i]
-		var feet:Vector3=actor.global_position
-		if camera.is_position_behind(feet): continue
-		var base:=camera.unproject_position(feet)
-		var head:=camera.unproject_position(feet+Vector3.UP*actor.height_cm*.01)
-		var radius:=clampf(head.distance_to(base)*.19,10.,36.)
-		var gap:=Geometry2D.get_closest_point_to_segment(mouse,base,head).distance_to(mouse)/radius
-		var depth:=camera.global_position.distance_to(feet)
-		if gap<=1. and (gap<best-.08 or (absf(gap-best)<=.08 and depth<front)):
-			picked=i
-			best=gap
-			front=depth
-	return picked
-
 func inspect_player(i:int) -> void:
+	game_plan.hide()
 	inspected_player = i
 	var side:int=game.team(i)
 	var identity:int=game.player_identity(i)
 	player_panel.display(side,identity,game.players[i].get_meta("school_jersey_number"),game.roster.profile(side,identity))
 	update_player_decision()
+
+func open_game_plan(selected := -1) -> void:
+	player_panel.hide()
+	super.open_game_plan(selected)
 
 static func recorded_player_decision(sample: Dictionary, index: int, jersey: int) -> Dictionary:
 	var players: Array = sample.get("players",[])

@@ -1136,6 +1136,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	# Repeated untouched crosscourt winner in the saved Lab session.
 	var landing := Vector3(-4.35,.145,-4.10)
 	var driver: Node3D = game.attackers[attack_side]
+	var set_origin: Vector3 = game.frames[attack_side].to_global(Vector3(-1.4,2.1,3.10))
 	var shifts: Array[Vector3] = []
 	var block_shifts: Array[float] = []
 	var support_samples: Array[Dictionary] = []
@@ -1146,6 +1147,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		game.phase=game.Phase.LIVE
 		game.expected_hitter=hitter
 		game.flight_kind="set"
+		game.origin=set_origin
 		driver.rally_set_target=lane
 		var start: Vector3 = game.frames[attack_side].to_global(Vector3(lane.x,3.8,lane.z))
 		var goal := frame.to_global(landing if sample<2 else Vector3(3.2,.145,-3.85))
@@ -1155,6 +1157,8 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		game.check_floor(0.)
 		# Read the same rotation even if the winning attack earned a side-out.
 		game.setter_zones[attack_side]=1
+		game.flight_kind="set"
+		game.origin=set_origin
 		var read: Vector3 = game.repeat_shot_read(side,hitter,attack_x)
 		print("BACKCOURT LEARN sample ",sample," landing ",frame.to_local(game.bounce_origin)," read ",read," key ",game.released_coverage_key)
 		if sample==0 and read!=Vector3.ZERO: failures+=1
@@ -1172,12 +1176,13 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		game.start_attack_plan(3,1,{"right":2},true,true)
 		game.phase=game.Phase.LIVE
 		game.flight_kind="set"
+		game.origin=set_origin
 		game.receiving_team=attack_side
 		game.expected_hitter=hitter
 		driver.rally_set_target=lane
 		driver.pin_arrival=3.
-		var history: Dictionary = game.repeated_shot_landings[side]
-		if not trained: game.repeated_shot_landings[side]={}
+		var history: Dictionary = game.scouting.players
+		if not trained: game.scouting.players={}
 		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
 		for step in 70: game.position_defense(1./60.)
 		shifts.append(game.players[primary].position)
@@ -1187,7 +1192,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 				support_positions[i]=game.players[i].position
 		support_samples.append(support_positions)
 		block_shifts.append(game.players[game.defender_assignment[side]].position.x)
-		game.repeated_shot_landings[side]=history
+		game.scouting.players=history
 	var change := shifts[0].distance_to(shifts[1])
 	if change<.18 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
 	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
@@ -1199,6 +1204,10 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	if game.repeat_shot_read(side,other,attack_x)!=Vector3.ZERO: failures+=1
 	if game.repeat_shot_read(side,hitter,-attack_x)!=Vector3.ZERO: failures+=1
 	game.reset_match()
+	game.flight_kind="set"
+	game.origin=set_origin
+	if game.repeat_shot_read(side,hitter,attack_x)!=read: failures+=1
+	game.origin=game.frames[attack_side].to_global(Vector3(0.,2.1,3.10))
 	if game.repeat_shot_read(side,hitter,attack_x)!=Vector3.ZERO: failures+=1
 	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, support ",support_change," m, block shade ",cross_shade," m, failures ",failures)
 	return failures

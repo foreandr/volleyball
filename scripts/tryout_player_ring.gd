@@ -8,6 +8,10 @@ var setting_cues := true
 var floor_rings := {}
 var displayed_timing := {}
 var match_meter:Callable
+var match_action_ring:Callable
+var active_action_ring: MeshInstance3D
+var pulse_actor: Node3D
+var pulse_at := 0
 var ring_mesh := ImmediateMesh.new()
 
 func make_ring_mesh() -> void:
@@ -54,32 +58,59 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	queue_redraw()
 
+func pulse_stamina(actor: Node3D) -> void:
+	pulse_actor=actor
+	pulse_at=Time.get_ticks_msec()
+
+func draw_action_stamina(state: Dictionary) -> void:
+	if state.is_empty() or state.alpha<=.01 or not is_instance_valid(state.actor): return
+	if not is_instance_valid(active_action_ring):
+		active_action_ring=preload("res://scripts/player_stamina_ring.gd").new()
+		add_child(active_action_ring)
+	var at: Vector3=state.actor.global_position
+	active_action_ring.global_position=Vector3(at.x,.058,at.z)
+	active_action_ring.set_fraction(snappedf(state.fraction,.01))
+	active_action_ring.set_opacity(state.alpha)
+	active_action_ring.show()
 
 func _draw() -> void:
+	if is_instance_valid(active_action_ring): active_action_ring.hide()
 	if game!=null and "replay_inspector" in game and game.replay_inspector.active: return
 	displayed_timing.clear()
 	for ring in floor_rings.values():
 		if is_instance_valid(ring): ring.hide()
 	if game==null:
+		if match_action_ring.is_valid():
+			var action: Dictionary=match_action_ring.call()
+			draw_action_stamina(action)
+			if match_meter.is_valid() and not participants.is_empty() and not match_meter.call().is_empty():
+				draw_player(participants[0],true)
+				if action.get("actor")==participants[0] and is_instance_valid(active_action_ring): active_action_ring.hide()
+			return
 		for actor in participants:
 			if is_instance_valid(actor) and actor.is_visible_in_tree(): draw_player(actor,true)
 		return
 	if not game.is_node_ready() or game.settings.visible or game.phase in ["intro","net_guide","complete"]: return
+	var age := (Time.get_ticks_msec()-pulse_at)*.001
+	if is_instance_valid(pulse_actor) and age<1.30:
+		draw_action_stamina({"actor":pulse_actor,"fraction":pulse_actor.stamina.fraction(),
+			"alpha":smoothstep(0.,.12,age)*(1.-smoothstep(.8,1.30,age))})
 	if "receive_held" in game and not game.passers.is_empty():
 		var passer: Node3D=game.controlled_passer()
-		draw_player(passer,true)
+		draw_player(passer,true,true)
 		if not game.reception_release.is_empty() or (game.phase==("serve_return" if game.control_digger else "serve_flight") and game.pass_timing_ready):
 			var meter: Dictionary=game.pass_meter()
 			timing_arc(passer,meter.value,.33,.67,Vector2(.08,.90),Color("14191d"),not game.reception_release.is_empty(),not game.receive_held)
+			floor_rings[passer].show()
+			if pulse_actor==passer and is_instance_valid(active_action_ring): active_action_ring.hide()
 		return
 	var human: Node3D=game.rotation_drill.roster[0]
 	if "automatic_block" in game:
 		if not game.automatic_block and game.blockers.size()>game.manual_slot:
-			draw_player(game.blockers[game.manual_slot],true)
+			draw_player(game.blockers[game.manual_slot],true,true)
 		return
-	for actor in extra_jumps: draw_player(actor,true)
-	draw_player(human,true)
-	if game.setter!=human: draw_player(game.setter,false)
+	for actor in extra_jumps: draw_player(actor,true,true)
+	draw_player(human,true,true)
 	if not setting_cues:
 		if not extra_jumps.is_empty() and not game.cpu_hitter and game.phase=="set" and game.aim_center.is_finite() and game.manual_shot>=0:
 			var center := Vector3(game.aim_center.x,.06,game.aim_center.y)
@@ -139,7 +170,7 @@ func draw_set_path(actor: Node3D) -> void:
 			draw_circle(pt,2.9,Color("122420aa"))
 			draw_circle(pt,1.8,Color("87f4ddee"))
 
-func draw_player(actor: Node3D,human: bool) -> void:
+func draw_player(actor: Node3D,human: bool,action_only := false) -> void:
 	var camera: Camera3D=actor.get_viewport().get_camera_3d()
 	if not camera: return
 	var foot := Vector3(actor.global_position.x,.08,actor.global_position.z)
@@ -179,6 +210,9 @@ func draw_player(actor: Node3D,human: bool) -> void:
 	if game!=null and "automatic_block" in game and not game.automatic_block and actor==game.blockers[game.manual_slot]:
 		if game.block_held or game.clock<game.meter_until:
 			timing_arc(actor,game.block_meter(),.38,.62,Vector2(.10,.90),Color("14191d"),not game.block_held)
+	if action_only:
+		if not displayed_timing.has(actor): floor_rings[actor].hide()
+		elif pulse_actor==actor and is_instance_valid(active_action_ring): active_action_ring.hide()
 	var origin := at+Vector2(-80,radius.y+19)
 	draw_string_outline(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,4,Color("10191f"))
 	draw_string(ThemeDB.fallback_font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,160,14,Color("ffce75") if is_setter else Color.WHITE)
