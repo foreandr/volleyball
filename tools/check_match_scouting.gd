@@ -174,7 +174,78 @@ func run() -> void:
 			game.advance_recoveries(1./60.)
 			if rig.get_bone_pose_rotation(arm).angle_to(overhead)>.01: failures+=1
 	print("SET eligibility, simultaneous hitter/blocker ring, one dig and pose handoff check, total failures ",failures)
+	failures+=check_grounded_dig_recovery(page)
+	failures+=check_off_center_pin_return(game)
 	game.scouting.flush()
 	for file in [page.roster_path,test_path+".cfg"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	quit(failures)
+
+func check_grounded_dig_recovery(page: Node) -> int:
+	var game=page.game
+	game.start_attack_plan(3,1,{"right":2},true)
+	game.phase=game.Phase.LIVE
+	game.possession_team=0
+	game.touches=3
+	var defender := 9
+	var actor: Node3D=game.players[defender]
+	actor.position=Vector3(-.70,.04,-2.)
+	var rig: Skeleton3D=actor.skeleton
+	var knee := rig.find_bone("calf_r")
+	var point: Vector3=actor.global_position+Vector3.UP*.65
+	game.launch(Vector3(.5,3.,2.),Vector3.BACK*8.,"spike",4)
+	game.cpu_choice=defender
+	game.cpu_reception.mapper.player=actor
+	game.cpu_reception.motion={"contact":49,"kind":"stretch"}
+	var bent := (rig.get_bone_pose_rotation(knee)*Quaternion(Vector3.RIGHT,.95)).normalized()
+	rig.set_bone_pose_rotation(knee,bent)
+	game.platforms[defender].touch_time=game.elapsed
+	game.receive_contact(defender,point,Vector3.UP*6.,0)
+	if not game.recoveries.has(defender): return 1
+	var recovery: Dictionary=game.recoveries[defender]
+	var was_held: bool=recovery.get("grounded_dig",false) and recovery.hold>=.18 and recovery.rise>=.56
+	game.match_clock+=.15
+	game.peel_cpu_off_net(defender,Vector3(-2.,.04,-3.),1./60.)
+	game.advance_recoveries(1./60.)
+	was_held=was_held and game.recoveries.has(defender) and rig.get_bone_pose_rotation(knee).angle_to(bent)<.02
+	game.match_clock+=.22
+	game.advance_recoveries(1./60.)
+	var partial := rig.get_bone_pose_rotation(knee).angle_to(bent)
+	game.match_clock+=.40
+	game.advance_recoveries(1./60.)
+	var finished: bool=not game.recoveries.has(defender)
+	print("GROUNDED DIG hold ",was_held," progressive knee rise ",partial," recovery ended ",finished)
+	return int(not (was_held and partial>.04 and partial<.60 and finished))
+
+func check_off_center_pin_return(game: Node3D) -> int:
+	# The actual #508 contact from 22:07:10, after normal swing transfer.
+	var point := Vector3(-4.2637215,3.2004123,2.1880803)
+	var measured := Vector3(1.0411378,.0517079,4.098952)
+	var palm := {"part":0,"outward":Vector3(.2697756,.9546286,.1261159),"normal":Vector3(.6659552,.4819197,.5694358)}
+	var gravity: float=game.Flight.spike_gravity(2.)
+	var lift: Vector3=game.CpuShots.weak_palm_return(point,measured,palm,gravity)
+	var saved: bool=not game.CpuShots.clears_tape(point,measured,gravity) and game.CpuShots.playable_drive(point,lift,gravity)
+	var speed_kept := lift.length()<=measured.length()+.001
+	palm.part=1
+	var rejects_graze: bool=game.CpuShots.weak_palm_return(point,measured,palm,gravity).is_zero_approx()
+	palm.merge({"part":0,"hand_velocity":Vector3(-.9068947,-.4822304,2.49351),
+		"incoming":Vector3(-3.63599,-5.80067,1.298999),"reach":Vector3(.21142,.62905,.12696)},true)
+	game.start_attack_plan(3,1,{"right":2},true)
+	var away: Node3D=game.frames[1]
+	var hitter: int=game.feed_hitter
+	var actor: Node3D=game.players[hitter]
+	var driver: Node3D=game.attackers[1]
+	game.phase=game.Phase.LIVE
+	game.possession_team=1
+	game.touches=2
+	game.launch(away.to_global(Vector3(.0570434,3.1289,.644436)),away.global_basis*Vector3(-3.635983,5.88912,1.299),
+		"set",10,1.,hitter,away.to_global(Vector3(-4.262501,.065,2.187644)))
+	driver.swing_aim=Vector3(4.58,.145,9.75)
+	driver.shot_plan="Deep crosscourt"
+	driver.strike_sample=palm
+	driver.release_transfer=.0956072
+	driver.intended_release_speed=37.45429
+	game.on_spike(actor,away.to_global(point),away.global_basis*measured/actor.stamina.effectiveness(),2.)
+	var released: bool=game.flight_kind=="spike" and game.CpuShots.playable_drive(point,away.global_basis.inverse()*Vector3(game.velocity),game.Flight.spike_gravity(game.spin))
+	print("RECORDED #508 weak palm clears ",saved," production release ",released," speed ",lift.length()*3.6," km/h, rejects fingertip ",rejects_graze)
+	return int(not (saved and released and speed_kept and rejects_graze))

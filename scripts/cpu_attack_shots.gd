@@ -207,17 +207,24 @@ static func settle_middle_glance(contact:Vector3,motion:Vector3,gravity:float) -
 	return corrected if clears_tape(contact,corrected,gravity) else motion
 
 # A weak palm can send a short control ball if its measured speed can clear the tape.
-static func short_palm_return(contact: Vector3, motion: Vector3, gravity: float) -> Vector3:
+static func short_palm_return(contact: Vector3, motion: Vector3, gravity: float, max_yaw := INF) -> Vector3:
 	if contact.z>=Net.NET_Z-0.04 or motion.z<=0.: return Vector3.ZERO
 	var speed_squared := motion.length_squared()
 	for depth: float in [2.2,1.5,.85]:
 		for x: float in [clampf(contact.x*.65,-3.4,3.4),clampf(contact.x,-3.9,3.9)]:
 			var target := Vector3(x,Flight.FLOOR,Net.NET_Z+depth)
+			if is_finite(max_yaw) and (target-contact).slide(Vector3.UP).angle_to(motion.slide(Vector3.UP))>max_yaw: continue
 			for step in 17:
 				var time := .60+step*.05
 				var release := (target-contact)/time+Vector3.UP*.5*gravity*time
 				if release.length_squared()<=speed_squared and clears_tape(contact,release,gravity): return release
 	return Vector3.ZERO
+
+static func weak_palm_return(contact: Vector3, motion: Vector3, sample: Dictionary, gravity: float) -> Vector3:
+	if sample.is_empty() or sample.part!=Palm.PALM or sample.outward.y<.35 or sample.normal.y<.16: return Vector3.ZERO
+	var lift := short_palm_return(contact,motion,gravity,deg_to_rad(20.))
+	# An open palm can lift an off-center touch without adding speed or reversing the swing.
+	return lift if not lift.is_zero_approx() and motion.angle_to(lift)<=deg_to_rad(44.) else Vector3.ZERO
 
 static func playable_drive(contact: Vector3, motion: Vector3, gravity: float) -> bool:
 	if not clears_tape(contact,motion,gravity): return false

@@ -1876,7 +1876,11 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			var soft_spin := 2.
 			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(soft_spin))
 			var planned := (shot-start).slide(Vector3.UP)
-			if not controlled.is_zero_approx() and (planned.is_zero_approx() or planned.angle_to(controlled.slide(Vector3.UP))<=deg_to_rad(20.)):
+			if not controlled.is_zero_approx() and not planned.is_zero_approx() and planned.angle_to(controlled.slide(Vector3.UP))>deg_to_rad(20.):
+				controlled=Vector3.ZERO
+			if controlled.is_zero_approx() and drive.cpu_pin_attack and drive.release_transfer<.24:
+				controlled=CpuShots.weak_palm_return(start,local_motion,drive.strike_sample,Flight.spike_gravity(soft_spin))
+			if not controlled.is_zero_approx():
 				local_motion=controlled
 				spin_rate=soft_spin
 				stroke="Roll shot"
@@ -2345,11 +2349,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			recoveries[index]["save_follow_rate"] = .8
 		else:
 			recoveries[index]["hold"] = maxf(.18,recoveries[index].get("hold",0.))
-			recoveries[index]["rise"] = maxf(.42,recoveries[index].get("rise",0.))
+			recoveries[index]["rise"] = maxf(.56 if technique==0 else .42,recoveries[index].get("rise",0.))
+			recoveries[index]["grounded_dig"] = true
 	if bend>0.:
 		recoveries[index]["elbow_bend"] = bend
 		if bump.knee_bend_depth > 0.001:
-			recoveries[index]["hold"] = FAST_DIG_ELBOW_DURATION
+			recoveries[index]["hold"] = maxf(FAST_DIG_ELBOW_DURATION,recoveries[index].get("hold",0.))
 	var cpu_dump_attempt := touches == 2 and not emergency_pin and cpu_dump and index == cpu_choice and not is_human(index)
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
 	var called_set:=side==0 and called_this_pass and rally_hitter==0 and index==rally_setter and flight_kind=="pass"
@@ -2650,8 +2655,9 @@ func finish_cpu_dig_pose(receiver: Node3D = null) -> void:
 		return
 	if not recoveries.has(index):
 		begin_recovery(index)
-		recoveries[index]["hold"] = .09
-		recoveries[index]["rise"] = .40
+	var recovery: Dictionary = recoveries[index]
+	recovery["hold"] = maxf(.09,recovery.get("hold",0.))
+	recovery["rise"] = maxf(.40,recovery.get("rise",0.))
 	var reflected := actor.basis.determinant()<0.
 	if reflected: recoveries[index]["mapped_mirror"] = true
 	receiver.stop_pose(reflected,false)
@@ -4136,7 +4142,7 @@ func route_around_passer(index:int, target:Vector3) -> Vector3:
 func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
 	if recoveries.has(index):
 		var recovery: Dictionary = recoveries[index]
-		if recovery.has("save") or match_clock-float(recovery.started) < 0.11: return
+		if recovery.has("save") or recovery.get("grounded_dig",false) or match_clock-float(recovery.started) < 0.11: return
 		end_recovery(index)
 	var frame := frames[team(index)] as Node3D
 	var actor := players[index]
@@ -4346,7 +4352,7 @@ func release_setter_for_cover(side:int,first_contact:int,delta:float) -> void:
 	if setter==first_contact or is_human(setter) or owns_action(setter): return
 	if recoveries.has(setter):
 		var recovery:Dictionary=recoveries[setter]
-		if recovery.has("save") or match_clock-float(recovery.started)<.18: return
+		if recovery.has("save") or recovery.get("grounded_dig",false) or match_clock-float(recovery.started)<.18: return
 		end_recovery(setter)
 	var goal:=frames[side].to_global(open_cover_spot(setter,SETTER_BASE))
 	var run:bool=(goal-players[setter].global_position).slide(Vector3.UP).length()>1.
