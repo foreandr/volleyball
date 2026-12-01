@@ -4,6 +4,9 @@ const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
 	preload("res://assets/menu/acid-house.mp3"),
+	preload("res://assets/menu/acid-techno.mp3"),
+	preload("res://assets/menu/cyberacid.ogg"),
+	preload("res://assets/menu/four-am.ogg"),
 ]
 const MUSIC_CROSSFADE := 1.4
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
@@ -16,6 +19,8 @@ var current_help: PanelContainer
 var reel_view := SubViewport.new()
 var reel := VideoStreamPlayer.new()
 var reel_surfaces := 0
+var reel_slow_seconds := 0.
+var reel_recovery_seconds := 0.
 var highlights := preload("res://scripts/menu_highlights.gd").new()
 var last_click := -100
 var music_enabled := true
@@ -268,15 +273,33 @@ func attach_highlights(parent: Control) -> void:
 		film.set_meta("counted",visible_now)
 		if visible_now:
 			reel_surfaces+=1
-			reel_view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+			refresh_reel_view()
 			highlights.activate(true)
 		else: release_highlights())
 	reel_surfaces+=1
 	if reel_surfaces==1:
-		reel_view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+		refresh_reel_view()
 		highlights.activate(true)
 	film.tree_exiting.connect(func():
 		if film.get_meta("counted",true): release_highlights(),CONNECT_ONE_SHOT)
+
+func refresh_reel_view() -> void:
+	reel_view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if reel_surfaces>0 and not reel.paused else SubViewport.UPDATE_DISABLED
+
+func step_reel(delta:float) -> void:
+	if reel_surfaces==0 or not highlights.running or (not reel.paused and not reel.is_playing()): return
+	var fps:=InteractionTrace.display_fps
+	if reel.paused:
+		reel_recovery_seconds=reel_recovery_seconds+delta if fps>=56 else 0.
+		if reel_recovery_seconds<5.: return
+		reel_recovery_seconds=0.
+		reel.paused=false
+	else:
+		reel_slow_seconds=reel_slow_seconds+delta if fps<50 else 0.
+		if reel_slow_seconds<.65: return
+		reel_slow_seconds=0.
+		reel.paused=true
+	refresh_reel_view()
 
 func release_highlights() -> void:
 	reel_surfaces -= 1
@@ -633,6 +656,7 @@ var repeat_at := 0
 
 func _process(_delta: float) -> void:
 	step_music()
+	step_reel(_delta)
 	var focus := get_viewport().gui_get_focus_owner()
 	var direction := 0
 	if focus and focus.is_visible_in_tree() and not is_instance_valid(loading_screen):

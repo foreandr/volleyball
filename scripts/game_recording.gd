@@ -4,6 +4,7 @@ extends Node
 const FOLDER := "user://recordings"
 const FPS := 20
 const CAPTURE_INTERVAL_MS := 1000/FPS
+const MENU_CAPTURE_INTERVAL_MS := 150
 const PRESSURE_CAPTURE_INTERVAL_MS := 100
 const CRITICAL_CAPTURE_INTERVAL_MS := 250
 const CAPTURE_GAP_MS := 750
@@ -317,9 +318,11 @@ func _process(_dt: float) -> void:
 	else:
 		RenderingServer.call_on_render_thread(frame.read_gpu.bind(texture.get_rid()))
 	jobs.append(frame)
-	var interval := CAPTURE_INTERVAL_MS
+	var interval:=CAPTURE_INTERVAL_MS
+	var scene:=get_tree().current_scene
+	if scene and scene.scene_file_path=="res://scenes/main.tscn": interval=MENU_CAPTURE_INTERVAL_MS
 	if now<critical_capture_until: interval=CRITICAL_CAPTURE_INTERVAL_MS
-	elif now<capture_pressure_until: interval=PRESSURE_CAPTURE_INTERVAL_MS
+	elif now<capture_pressure_until: interval=maxi(interval,PRESSURE_CAPTURE_INTERVAL_MS)
 	next_request=now+interval
 
 func store_frame(jpeg: PackedByteArray,now:int) -> void:
