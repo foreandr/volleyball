@@ -270,7 +270,8 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 			sun.light_energy = 2.25
 			sun.light_volumetric_fog_energy = 1.1
 			sun.light_projector = preload("res://assets/gym/window_light.svg")
-			sun.shadow_enabled = true
+			# Keep the daylight shadows and draw the window projectors as fill in sixes.
+			sun.shadow_enabled = not match_lighting
 			world.add_child(sun)
 			sun.look_at(Vector3(2.5,0.2,z+3.8))
 

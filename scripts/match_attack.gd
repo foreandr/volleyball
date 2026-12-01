@@ -364,6 +364,7 @@ func cpu_long_left_outlet() -> bool:
 
 func approach_takeoff_lead() -> float:
 	if timed_human: return 0.
+	if middle_zero: return .075
 	if cpu_c_attack: return .06
 	if cpu_long_left_outlet(): return .055
 	return .035 if feed_origin.z<1.45 and not cpu_middle_attack else 0.

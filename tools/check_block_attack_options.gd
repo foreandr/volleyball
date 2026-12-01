@@ -359,7 +359,7 @@ func check_middle_block_commit(page:Node) -> void:
 		g.cpu_choice=setter
 		g.setter_can_run_middle[1]=true
 		g.next_touch_cue=time
-		g.elapsed=time-.17
+		g.elapsed=time-.30
 		runner.position=Vector3(1.25,.04,1.83)
 		defender.position=Vector3(-1.25,.04,3.42)
 		defender.attributes.Reflexes=100
@@ -367,7 +367,7 @@ func check_middle_block_commit(page:Node) -> void:
 			var jump=g.set_jumps[attacker]
 			jump.begin(runner,Vector2(0.,1.),runner.position+Vector3.BACK,.20,.8,2)
 			jump.release()
-			jump.elapsed=jump.load_duration()-.014
+			jump.elapsed=jump.load_duration()-.11
 			g.quick_actor[1]=attacker
 			g.quick_lanes[1]=runner.position+Vector3.BACK
 			g.quick_flight[1]=g.flight_number
@@ -381,8 +381,8 @@ func check_middle_block_commit(page:Node) -> void:
 				if defender.position.y>.075:
 					liftoff=float(tick+1)/60.
 					break
-			assert(liftoff<.17 and g.flight_kind=="pass")
-			print("MIDDLE BLOCK · liftoff %.0f ms before setter release"%[(.17-liftoff)*1000.])
+			assert(liftoff<=.20 and g.flight_kind=="pass")
+			print("MIDDLE BLOCK · liftoff %.0f ms before setter release"%[(.30-liftoff)*1000.])
 	print("PASS middle block commits to a credible zero before release and waits on off-net and grounded cues")
 
 func check_strike_pace_by_route(page:Node) -> void:

@@ -577,7 +577,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
 	var gap := (plant-actor.position).slide(Vector3.UP).length()
 	var separation := (meet-actor.position).slide(Vector3.UP).length()
-	if remaining>.64 or (remaining>.31 and (gap>.70 or separation<MIDDLE_RUNWAY_DISTANCE)):
+	if remaining>.79 or (remaining>.41 and (gap>.80 or separation<MIDDLE_RUNWAY_DISTANCE)):
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
 	if remaining<-.05 or separation<MIDDLE_RUNWAY_DISTANCE: return
@@ -592,7 +592,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	var steps:=3 if remaining>.34 else 2
 	var lead:=.19 if steps==3 else 0.
-	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.13,.08,.23),height,steps,false,.80,false,.38)
+	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.18,.08,.36),height,steps,false,.80,false,.38)
 	jump.attack_plant_depth=attackers[side].ATTACK_PLANT_DEPTH
 	quick_swing[side].last_shoulder_time=-1.
 	quick_swing[side].reach_assist=Vector3.ZERO
@@ -3226,6 +3226,13 @@ func arrival(height: float) -> float:
 	if touched_tape and not net_hit.is_empty(): start = maxf(start,float(net_hit.release_time))
 	var beginning := start
 	var end := flight_end()
+	if flight_kind!="serve" and net_hit.is_empty():
+		var gravity := flight_gravity()
+		if gravity>0.:
+			var discriminant := velocity.y*velocity.y+2.*gravity*(origin.y-height)
+			if discriminant<0.: return end
+			var crossing := set_strike_pace.clock_time((velocity.y+sqrt(discriminant))/gravity)
+			return clampf(crossing,start,end) if crossing>=start-.00001 else end
 	if not touched_tape and not net_hit.is_empty() and net_hit.kind == "under":
 		end = minf(end,float(net_hit.time))
 	if beginning >= end: return end
@@ -4587,7 +4594,7 @@ func stage_grounded_middle(hitter: int, delta: float) -> void:
 	var remaining := receive_at-elapsed
 	if grounded_middle_run_in[side]!=flight_number:
 		var separation := (players[hitter].position-meet).slide(Vector3.UP).length()
-		if remaining<=.70 or (remaining<=1.02 and separation>=MIDDLE_RUNWAY_DISTANCE):
+		if remaining<=.86 or (remaining<=1.25 and separation>=MIDDLE_RUNWAY_DISTANCE):
 			grounded_middle_run_in[side]=flight_number
 		else:
 			var depth := staging.z-meet.z
@@ -5163,7 +5170,7 @@ func position_defense(delta: float) -> void:
 						break
 			quick_read_flight[defense_side]=flight_number
 			var runner_age:float=approach.elapsed-approach.load_duration()
-			if quick_setter_eta>=-.035 and quick_setter_eta<=.18 and runner_age>=-.035 and runner_age<=.22 and quick_pass_point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and quick_pass_point.z<Net.NET_Z-.12:
+			if quick_setter_eta>=-.035 and quick_setter_eta<=.32 and runner_age>=-.16 and runner_age<=.22 and quick_pass_point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and quick_pass_point.z<Net.NET_Z-.12:
 				var separation:float=(players[runner].position-quick_pass_point).slide(Vector3.UP).length()
 				if separation>=MIDDLE_RUNWAY_DISTANCE-.18 and separation<=3.0:
 					var crossing:=clampf(separation/MAX_QUICK_SET_SPEED,.22,.39)
@@ -5320,7 +5327,7 @@ func position_defense(delta: float) -> void:
 		var dump_ready := (shadow_middle<0 or cpu_second_spike) and near!=shadow_middle and near!=pre_pin and second_ball_eta >= -0.06 and second_ball_eta <= 0.30
 		var lane_gap:=absf(players[near].position.x-clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35))
 		var late_quick:=middle_set and remaining<=.36
-		var pre_quick := near==shadow_middle and quick_commit_eta<=.58 and lane_gap<.72
+		var pre_quick := near==shadow_middle and quick_commit_eta<=.72 and lane_gap<.82
 		if pre_quick:
 			start_block(near,quick_commit_eta)
 			if blocks.has(near):

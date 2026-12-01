@@ -479,6 +479,8 @@ func toggle_edit() -> void:
 		note.text=""
 	edit_button.text="Finish placement · F2" if editing else "Pause & place · F2"
 
+var hitbox_replay_frame := -1
+
 func _process(delta:float) -> void:
 	if preview_ball.visible:
 		var duration:float=set_preview.duration
@@ -489,8 +491,11 @@ func _process(delta:float) -> void:
 		panel.reset_size.call_deferred()
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
 		ReplayControls.move_camera(camera,-1,delta)
-	if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
-	if defense_hitbox_toggle.button_pressed: show_defense_hitboxes()
+	var frame:int=game.replay.index if game.replay.active else -1
+	if frame<0 or frame!=hitbox_replay_frame:
+		if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
+		if defense_hitbox_toggle.button_pressed: show_defense_hitboxes()
+	hitbox_replay_frame=frame
 	if (not running and not game.replay.active) or editing or settings.visible:
 		update_player_decision()
 		return
@@ -618,6 +623,7 @@ func _input(event:InputEvent) -> void:
 	super._input(event)
 
 func toggle_match_replay() -> void:
+	hitbox_replay_frame=-1
 	if editing: toggle_edit()
 	if not running and not game.replay.active: return
 	if not game.replay.active: replay_from_settings = settings.visible

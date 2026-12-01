@@ -433,6 +433,7 @@ var turn_replay: Object
 var last_live_yaw := INF
 var last_live_reflected := false
 var turn_goal := 0.
+var fabric_replay_clock := -INF
 
 func limit_live_turns(replay_controller: Object) -> void:
 	turn_replay=replay_controller
@@ -459,6 +460,13 @@ func _process(dt: float) -> void:
 				if absf(correction)>.00001: basis=Basis(Vector3.UP,correction)*pose_basis
 			last_live_reflected=reflected
 	if jersey_materials.is_empty() or dt<=0.: return
+	if is_instance_valid(turn_replay) and turn_replay.active:
+		var replay_time:float=turn_replay.clock
+		if is_equal_approx(fabric_replay_clock,replay_time): return
+		fabric_replay_clock=replay_time
+		if not turn_replay.playing: fabric_until_update=0.
+	else:
+		fabric_replay_clock=-INF
 	fabric_elapsed+=dt
 	if fabric_interval>0.:
 		fabric_until_update-=dt
