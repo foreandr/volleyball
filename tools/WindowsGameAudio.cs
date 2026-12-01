@@ -84,12 +84,13 @@ namespace VolleyballAudio {
                     uint total;
                     channels.GetChannelCount(out total);
                     if (total != 2) return true;
-                    // Only repair the specific symmetric -72 dB fault observed in this game.
-                    for (uint c = 0; c < total; c++) {
-                        float gain;
-                        channels.GetChannelVolume(c, out gain);
-                        if (Math.Abs(gain - 0.0002511886f) > 0.000001f) return true;
-                    }
+                    // Repair the nearly silent, symmetric per-channel fault without changing
+                    // Windows' app volume, app mute, endpoint volume, or deliberate channel balance.
+                    float left, right;
+                    channels.GetChannelVolume(0, out left);
+                    channels.GetChannelVolume(1, out right);
+                    if (left <= 0f || left >= 0.004f || Math.Abs(left - right) > left * 0.01f)
+                        return true;
                     for (uint c = 0; c < total; c++) channels.SetChannelVolume(c, 1f, IntPtr.Zero);
                     return true;
                 }

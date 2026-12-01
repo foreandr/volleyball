@@ -4,7 +4,7 @@ const Xbox = preload("res://scripts/xbox_controls.gd")
 const EditorHub = preload("res://scripts/editor_hub.gd")
 const LeagueBrowser = preload("res://scripts/league_browser.gd")
 const Setup = preload("res://scripts/exhibition_setup.gd")
-const SETTINGS := ["Sound","Video","Controls","Clips","Formations"]
+const SETTINGS := ["Sound","Video","Controls"]
 var column := VBoxContainer.new()
 var route := "Home"
 var tab_index := 0
@@ -90,24 +90,36 @@ func show_world_editor(section:String) -> void:
 func show_play() -> void:
 	page("Play","Play")
 	add_menu_button(column,"QuickPlay","Quick Play",show_quick_play).grab_focus()
-	add_menu_button(column,"Offline","Custom match",show_roster)
-	add_menu_button(column,"BlockDefense","Block defense scenario",go.bind("block_defense_scenario"))
+	add_menu_button(column,"Drills","Drills",go.bind("drills"))
 	add_menu_button(column,"Online","Online",Callable()).disabled=true
 	add_menu_button(column,"Back","Back",show_home)
 
 func show_quick_play() -> void:
 	page("Quick Play","Quick Play")
+	match_tabs(false)
 	var browser:=LeagueBrowser.new()
 	column.add_child(browser)
 	browser.configure(false,go.bind("offline_match"),show_play)
 	section_prompts(false)
 
 func show_roster() -> void:
-	page("Offline match","Match setup")
+	page("Quick Play","Match setup")
+	match_tabs(true)
 	setup=Setup.new()
 	column.add_child(setup)
-	setup.configure(go.bind("offline_match"),show_play)
+	setup.configure(go.bind("offline_match"),show_quick_play)
 	section_prompts(true)
+
+func match_tabs(custom:bool) -> void:
+	var row:=HBoxContainer.new()
+	column.add_child(row)
+	var clubs:=add_menu_button(row,"ClubTeams","Club teams",show_quick_play)
+	var roster:=add_menu_button(row,"CustomTeams","Custom match",show_roster)
+	clubs.disabled=not custom
+	roster.disabled=custom
+
+func settings_tabs() -> Array:
+	return SETTINGS + ["Clips"] if StorySession.dev_mode() else SETTINGS
 
 func section_prompts(random:bool) -> void:
 	var prompts:HBoxContainer=column.get_meta("prompts")
@@ -129,8 +141,10 @@ func show_settings() -> void:
 	section_prompts(false)
 	var tabs:=HBoxContainer.new()
 	column.add_child(tabs)
-	for i in SETTINGS.size():
-		var btn:=add_menu_button(tabs,"Tab%d"%i,SETTINGS[i],select_tab.bind(i))
+	var sections:=settings_tabs()
+	tab_index=clampi(tab_index,0,sections.size()-1)
+	for i in sections.size():
+		var btn:=add_menu_button(tabs,"Tab%d"%i,sections[i],select_tab.bind(i))
 		btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		btn.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		btn.toggle_mode=true
@@ -154,34 +168,71 @@ func show_settings() -> void:
 				MenuPresentation.set_music_level(v)
 				option("audio","music_level",v))
 			MenuPresentation.audio_options(sound_panel)
-			add_menu_button(sound_panel,"TestSound","Test navigation sound",func(): MenuPresentation.navigation.play())
-		1:
-			ContactTiming.speed_options(sound_panel)
-			var mode:=CheckButton.new()
-			mode.text="Fullscreen"
-			mode.button_pressed=DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
-			sound_panel.add_child(mode)
-			mode.toggled.connect(func(on):
-				option("video","fullscreen",on)
-				StorySession.apply_video_options())
-			var sync:=CheckButton.new()
-			sync.text="Vertical sync"
-			sync.button_pressed=DisplayServer.window_get_vsync_mode()!=DisplayServer.VSYNC_DISABLED
-			sound_panel.add_child(sync)
-			sync.toggled.connect(func(on):
-				option("video","vsync",on)
-				StorySession.apply_video_options())
+		1: video_settings()
 		2: Xbox.settings(sound_panel,show_settings)
 		3: clip_settings()
-		4: add_menu_button(sound_panel,"CourtEditor","Edit 6v6 formations",go.bind("formation_editor"))
 	add_menu_button(column,"Back","Back",show_home)
+
+func video_settings() -> void:
+	var mode:=CheckButton.new()
+	mode.text="Fullscreen"
+	mode.button_pressed=get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
+	sound_panel.add_child(mode)
+	var sizes:=video_choices("Window resolution",["Maximized"],0)
+	var available: Array[Vector2i]=[Vector2i.ZERO]
+	var screen:=DisplayServer.window_get_current_screen()
+	var usable:=DisplayServer.screen_get_usable_rect(screen).size
+	for dimensions:Vector2i in StorySession.WINDOW_SIZES:
+		if dimensions.x>usable.x or dimensions.y>usable.y-44: continue
+		available.append(dimensions)
+		sizes.add_item("%d × %d"%[dimensions.x,dimensions.y])
+	sizes.select(maxi(0,available.find(StorySession.game_options.get_value("video","window_size",Vector2i.ZERO))))
+	sizes.disabled=mode.button_pressed
+	sizes.item_selected.connect(func(index:int):
+		option("video","window_size",available[index])
+		StorySession.apply_video_options())
+	mode.toggled.connect(func(on:bool):
+		option("video","fullscreen",on)
+		sizes.disabled=on
+		StorySession.apply_video_options())
+	var render:=video_choices("3D render resolution",["Automatic","80%","100% · Native","125% · Supersampled"],
+		StorySession.RENDER_SCALES.find(StorySession.game_options.get_value("video","render_scale",0.)))
+	render.item_selected.connect(func(index:int):
+		option("video","render_scale",StorySession.RENDER_SCALES[index])
+		StorySession.apply_render_quality(get_window()))
+	var aliasing:=video_choices("Anti-aliasing",["Automatic","Off","MSAA 2×","MSAA 4×"],
+		StorySession.ANTIALIASING.find(StorySession.game_options.get_value("video","msaa",-1)))
+	aliasing.item_selected.connect(func(index:int):
+		option("video","msaa",StorySession.ANTIALIASING[index])
+		StorySession.apply_render_quality(get_window()))
+	var sync:=CheckButton.new()
+	sync.text="Vertical sync"
+	sync.button_pressed=DisplayServer.window_get_vsync_mode()!=DisplayServer.VSYNC_DISABLED
+	sound_panel.add_child(sync)
+	sync.toggled.connect(func(on:bool):
+		option("video","vsync",on)
+		StorySession.apply_video_options())
+	ContactTiming.speed_options(sound_panel)
+
+func video_choices(caption:String,names:Array,index:int) -> OptionButton:
+	var row:=HBoxContainer.new()
+	sound_panel.add_child(row)
+	var label:=Label.new()
+	label.text=caption
+	label.custom_minimum_size.x=206
+	row.add_child(label)
+	var choices:=OptionButton.new()
+	for title:String in names: choices.add_item(title)
+	choices.select(maxi(0,index))
+	row.add_child(choices)
+	return choices
 
 func option(group:String,key:String,value:Variant) -> void:
 	StorySession.game_options.set_value(group,key,value)
 	StorySession.save_options()
 
 func select_tab(i:int) -> void:
-	tab_index=posmod(i,SETTINGS.size())
+	tab_index=posmod(i,settings_tabs().size())
 	show_settings()
 
 func slider(title:String,value:float,change:Callable) -> void:

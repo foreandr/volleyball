@@ -63,8 +63,7 @@ var height_label := Label.new()
 
 func start_drill() -> void:
 	block_vertical=clampf(float(StorySession.game_options.get_value("blocking","vertical_inches",block_vertical)),0.,60.)
-	get_viewport().scaling_3d_scale=1.0
-	get_viewport().msaa_3d=Viewport.MSAA_2X
+	StorySession.apply_render_quality(get_viewport(),1.,Viewport.MSAA_2X)
 	# Gameplay trajectories use team-local coordinates. Swap court ends relative
 	# to the gym while keeping the net contact mesh in simulation coordinates.
 	var switch_ends := Transform3D(Basis(Vector3.UP,PI),Vector3(0.,0.,2.*BallNet.NET_Z))

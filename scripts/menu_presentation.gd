@@ -1,7 +1,7 @@
 extends Node
 
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
-const PARENTS := {"Play":"Home","Offline":"Play","Match setup":"Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
+const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
 var music := AudioStreamPlayer.new()
 var navigation := AudioStreamPlayer.new()
@@ -180,10 +180,12 @@ func audio_options(host: Container) -> void:
 		StorySession.save_options()
 		if not enabled or reel_surfaces>0: set_music(true))
 	host.add_child(soundtrack)
-	var test := Button.new()
-	test.text="Test spike sound"
-	test.pressed.connect(StorySession.play_hand_contact)
-	host.add_child(test)
+	var tests:=[["Test spike sound",StorySession.play_hand_contact],["Test navigation sound",navigation.play]]
+	for entry:Array in tests:
+		var test:=Button.new()
+		test.text=entry[0]
+		test.pressed.connect(StorySession.play_audio_test.bind(entry[1]))
+		host.add_child(test)
 
 func attach_highlights(parent: Control) -> void:
 	var film := TextureRect.new()
@@ -623,7 +625,7 @@ func load_scene(path: String) -> void:
 		var lesson_path:="res://scenes/"+str(CareerSession.LESSON_SCENES[CareerSession.practice_stage])+".tscn"
 		if path!=lesson_path: path="res://scenes/story.tscn"
 	var key := path.get_file().get_basename()
-	var names := {"offline_match":"Match court","main":"Main menu","story":"My Career","drills":"Training camp","create":"Create player","setter_tryout":"Setter tryout","story_animations":"Court session"}
+	var names := {"offline_match":"Match court","main":"Main menu","story":"My Career","drills":"Drills","create":"Create player","setter_tryout":"Setter tryout","story_animations":"Court session"}
 	var current:=get_tree().current_scene
 	var chapters:Array=CareerSession.LESSON_SCENES.values()
 	var court_fade:=current!=null and current.scene_file_path.get_file().get_basename() in chapters and (key in chapters or key=="offline_match")

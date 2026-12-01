@@ -8,7 +8,7 @@ const CATEGORIES := {
 	"Attacking": [{"title":"Approach and Spike","scene":"res://scenes/attacking_camp.tscn"},{"title":"Butterfly"}],
 	"Serving": [{"title":"Reception Test","scene":"res://scenes/serve_reception_test.tscn"},{"title":"Serve and Receive","scene":"res://scenes/serving_camp.tscn"},{"title":"Spin Serve"}],
 	"Digging": [{"title":"Dig from Five","scene":"res://scenes/digging_camp.tscn"},{"title":"Reception Animation Studio","scene":"res://scenes/reception_studio.tscn"}],
-	"Blocking": [{"title":"Block at the Net","scene":"res://scenes/blocking_camp.tscn"}],
+	"Blocking": [{"title":"Block at the Net","scene":"res://scenes/blocking_camp.tscn"},{"title":"Block defense scenario","scene":"res://scenes/block_defense_scenario.tscn"}],
 }
 
 var heading: Label
@@ -92,12 +92,10 @@ func clear_list() -> void:
 func show_categories() -> void:
 	var previous := category
 	category = ""
-	heading.text = "TRAINING CAMP"
+	heading.text = "DRILLS"
 	clear_list()
 	for name_ in CATEGORIES:
 		var action := show_category.bind(name_)
-		if name_ == "Blocking":
-			action = MenuPresentation.load_scene.bind(CATEGORIES[name_][0].scene)
 		var item := add_item(name_,action)
 		if name_ == previous or (previous.is_empty() and list.get_child_count() == 1):
 			item.grab_focus()

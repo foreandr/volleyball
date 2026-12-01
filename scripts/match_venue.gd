@@ -25,11 +25,12 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 			var viewport := world.get_viewport()
 			var original_mode := viewport.scaling_3d_mode
 			var original_scale := viewport.scaling_3d_scale
-			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-			viewport.scaling_3d_scale = .8
+			var original_aa := viewport.msaa_3d
+			StorySession.apply_render_quality(viewport,.8)
 			world.tree_exiting.connect(func() -> void:
 				viewport.scaling_3d_mode = original_mode
-				viewport.scaling_3d_scale = original_scale)
+				viewport.scaling_3d_scale = original_scale
+				viewport.msaa_3d = original_aa)
 		court = Gym.new()
 		if arena.has("club"):
 			court.club_name=arena.club

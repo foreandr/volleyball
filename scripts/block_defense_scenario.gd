@@ -736,7 +736,8 @@ func save_placement(index:int) -> void:
 
 func leave_match() -> void:
 	MenuPresentation.return_page="Play"
-	MenuPresentation.load_scene("res://scenes/main.tscn")
+	StorySession.drill_menu_category="Blocking"
+	MenuPresentation.load_scene("res://scenes/drills.tscn")
 
 func _exit_tree() -> void:
 	for key in session_before: StorySession.set(key,session_before[key])

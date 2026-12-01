@@ -1,4 +1,4 @@
-param([switch]$Cinematic, [string]$Scene)
+param([switch]$Cinematic, [string]$Scene, [switch]$Dev)
 $ErrorActionPreference = 'Stop'
 $enginePath = Join-Path $PSScriptRoot '..\game\tools\Godot_v4.6-stable_win64.exe'
 if (!(Test-Path -LiteralPath $enginePath)) { throw 'Godot 4.6 is missing from the shared game tools.' }
@@ -6,6 +6,7 @@ $gameArgs = @('--path',('"'+$PSScriptRoot+'"'),'--maximized')
 
 if ($Scene) { $gameArgs += $Scene }
 if ($Cinematic) { $gameArgs += @('--rendering-method','forward_plus') }
+if ($Dev) { $gameArgs += @("--","--dev") }
 # Give Windows a stable, game-specific audio session when running from source.
 $runtimeDir = Join-Path $PSScriptRoot '.godot\runtime'
 $null = New-Item -ItemType Directory -Path $runtimeDir -Force

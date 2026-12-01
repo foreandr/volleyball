@@ -231,6 +231,7 @@ func athlete(at: Vector3,color: String) -> Node3D:
 	return actor
 
 var original_render_scale := 1.0
+var original_scaling_mode := Viewport.SCALING_3D_MODE_BILINEAR
 var original_msaa := Viewport.MSAA_DISABLED
 
 var floor_sound_count := 0
@@ -251,13 +252,13 @@ func _ready() -> void:
 	wall_impact.pitch_scale=.78
 	add_child(wall_impact)
 	original_render_scale=get_viewport().scaling_3d_scale
+	original_scaling_mode=get_viewport().scaling_3d_mode
 	original_msaa=get_viewport().msaa_3d
 	MenuPresentation.set_music(false)
 	add_child(world)
 	world.add_child(gym)
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
-	get_viewport().msaa_3d = Viewport.MSAA_2X
-	get_viewport().scaling_3d_scale=.90 if get_viewport().get_window().size.y>900 else 1.0
+	StorySession.apply_render_quality(get_viewport(),.90 if get_viewport().get_window().size.y>900 else 1.,Viewport.MSAA_2X)
 	camera.fov = 52
 	world.add_child(camera)
 	camera.current = true
@@ -2112,6 +2113,7 @@ func change_feed_phase(next: String) -> void:
 	held = prepared
 
 func _exit_tree() -> void:
+	get_viewport().scaling_3d_mode=original_scaling_mode
 	get_viewport().scaling_3d_scale=original_render_scale
 	get_viewport().msaa_3d=original_msaa
 	if slow_motion: Engine.time_scale=previous_time_scale

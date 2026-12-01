@@ -138,6 +138,30 @@ const OPTIONS := "user://game_options.cfg"
 const SPIKE_SOUND := preload("res://assets/audio/hand_gym_01.wav")
 var master_volume := 100.
 var impact_player := AudioStreamPlayer.new()
+var windows_audio_pid := -1
+const WINDOW_SIZES := [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
+const RENDER_SCALES := [0.0,.8,1.,1.25]
+const ANTIALIASING := [-1,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X]
+
+func dev_mode() -> bool:
+	return "--dev" in OS.get_cmdline_user_args()
+
+func repair_windows_audio() -> void:
+	if OS.get_name()!="Windows" or DisplayServer.get_name()=="headless": return
+	if windows_audio_pid>0 and OS.is_process_running(windows_audio_pid): return
+	var helper:=ProjectSettings.globalize_path("res://tools/WindowsGameAudio.exe")
+	if not FileAccess.file_exists(helper):
+		helper=OS.get_executable_path().get_base_dir().path_join("WindowsGameAudio.exe")
+	if FileAccess.file_exists(helper):
+		windows_audio_pid=OS.create_process(helper,[str(OS.get_process_id())])
+
+func play_audio_test(playback:Callable) -> void:
+	repair_windows_audio()
+	for frame in 9:
+		if windows_audio_pid<=0 or not OS.is_process_running(windows_audio_pid): break
+		await get_tree().process_frame
+	playback.call()
+
 
 func play_hand_contact(stream: AudioStream = SPIKE_SOUND, volume_db := 0.) -> void:
 	impact_player.stream=stream
@@ -164,12 +188,7 @@ var iteration_run := preload("res://scripts/iteration_run.gd").new()
 const PREVIEW_FIELDS := ["pass_start","pass_distance","pass_output_angle","incoming_speed","incoming_angle","feed_spot","incoming_spin","spin_rate","float_strength","source_height","feed_fit","receive_direction","receive_distance_tier","ball_tab","pass_destination","pass_apex","destination_fit","preview_camera"]
 
 func _ready() -> void:
-	if OS.get_name()=="Windows" and DisplayServer.get_name()!="headless":
-		var helper := ProjectSettings.globalize_path("res://tools/WindowsGameAudio.exe")
-		if not FileAccess.file_exists(helper):
-			helper=OS.get_executable_path().get_base_dir().path_join("WindowsGameAudio.exe")
-		if FileAccess.file_exists(helper):
-			OS.create_process(helper,[str(OS.get_process_id())])
+	repair_windows_audio()
 	impact_player.process_mode=Node.PROCESS_MODE_ALWAYS
 	add_child(impact_player)
 	if game_options.load(OPTIONS) == OK:
@@ -187,10 +206,32 @@ func _ready() -> void:
 			if config.has_section_key("preview",field): set(field,config.get_value("preview",field))
 
 func apply_video_options() -> void:
-	if game_options.has_section_key("video","fullscreen"):
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if game_options.get_value("video","fullscreen") else DisplayServer.WINDOW_MODE_MAXIMIZED)
+	if DisplayServer.get_name()=="headless": return
+	var window:=get_tree().root
+	var screen:=DisplayServer.window_get_current_screen()
+	var area:=DisplayServer.screen_get_usable_rect(screen)
+	var desired:Vector2i=game_options.get_value("video","window_size",Vector2i.ZERO)
+	if game_options.get_value("video","fullscreen",false):
+		window.mode=Window.MODE_FULLSCREEN
+	elif desired!=Vector2i.ZERO:
+		window.mode=Window.MODE_WINDOWED
+		var fitted:=Vector2i(mini(desired.x,area.size.x),mini(desired.y,area.size.y-44))
+		window.set_deferred("size",fitted)
+		window.set_deferred("position",area.position+(area.size-fitted)/2)
+	elif game_options.has_section_key("video","fullscreen") or game_options.has_section_key("video","window_size"):
+		window.mode=Window.MODE_MAXIMIZED
 	if game_options.has_section_key("video","vsync"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if game_options.get_value("video","vsync") else DisplayServer.VSYNC_DISABLED)
+	apply_render_quality(window)
+
+func apply_render_quality(viewport:Viewport, default_scale:=1., default_msaa:=Viewport.MSAA_DISABLED) -> void:
+	var scale:=float(game_options.get_value("video","render_scale",0.))
+	if not scale in RENDER_SCALES: scale=0.
+	if scale==0.: scale=default_scale
+	viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if scale<1. and RenderingServer.get_current_rendering_method()=="forward_plus" else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale=scale
+	var aa:=int(game_options.get_value("video","msaa",-1))
+	viewport.msaa_3d=aa if aa in ANTIALIASING and aa>=0 else default_msaa
 
 func match_preference(key: String, fallback: Variant) -> Variant:
 	return match_preferences.get_value("match",key,fallback)
@@ -228,6 +269,7 @@ func _input(event: InputEvent) -> void:
 
 func set_game_muted(muted: bool) -> void:
 	AudioServer.set_bus_mute(0,muted)
+	if not muted: repair_windows_audio()
 	game_options.set_value("audio","muted",muted)
 	save_options()
 
