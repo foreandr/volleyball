@@ -51,6 +51,7 @@ func check() -> void:
 		depth.append(rig.to_global(rig.get_bone_global_pose(hip).origin).y)
 	assert(depth[0]-depth[1]>.015)
 	print("PASS plant hips lower by %.1f cm at peak load" % ((depth[0]-depth[1])*100.))
+	check_middle_ground_facing(page)
 	check_crossing_quick(page)
 	check_middle_from_dig(page)
 	check_lab_pass_and_quick_lane(g)
@@ -93,6 +94,37 @@ func check_lab_pass_flights(page: Node) -> void:
 		assert(Vector2(point.x,point.z).distance_to(Vector2(game.pass_target.x,game.pass_target.z))<.01)
 		assert(game.setter_can_run_middle[1]==in_system)
 	print("PASS repeated live feeds reach the chosen width, depth and apex")
+
+func check_middle_ground_facing(page: Node) -> void:
+	var game=page.game
+	for side: int in [0,1]:
+		game.start_attack_plan(3,1,{"middle":0},true)
+		var hitter: int=game.front_middle(side)
+		var runner: Node3D=game.players[hitter]
+		var driver=game.attackers[side]
+		runner.position=Vector3(0.,.04,2.7)
+		runner.rotation.y=0.
+		game.serve.moved_after_contact=true
+		var runway:=Vector3(1.4,.04,.9)
+		for tick in 20:
+			game.move_cpu_to_approach(hitter,runway,1./60.,5.)
+			assert(absf(runner.rotation.y)<.61)
+		assert(runner.position.z<2.5)
+		var start:=runner.position
+		driver.setter=runner
+		driver.cpu_middle_attack=true
+		driver.pin_arrival=1.50
+		driver.stage_start=0.
+		driver.clock=0.
+		driver.rally_set_target=Vector3(0.,.04,.25)
+		driver.pass_origin=Vector3(0.,2.75,.25)
+		driver.pass_motion=Vector3.UP*(1.5*game.Flight.GRAVITY*.5)
+		for tick in 20:
+			driver.chase_committed_set(1./60.)
+			driver.clock+=1./60.
+			assert(absf(runner.rotation.y)<.61)
+		assert(runner.position.z<start.z-.12)
+	print("PASS CPU middles on both halves backpedal toward staging and rear sets while facing the net")
 
 func check_crossing_quick(page: Node) -> void:
 	var game=page.game

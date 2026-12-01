@@ -18,6 +18,10 @@ static func forward_sight(ball_offset: Vector3) -> Vector3:
 	var yaw := clampf(atan2(ball_offset.x,maxf(.35,ball_offset.z)),-.55,.55)
 	return Vector3(sin(yaw),0.,cos(yaw))
 
+# A middle can reposition laterally or backpedal without turning away from the net.
+static func middle_approach_yaw(travel: Vector3) -> float:
+	return clampf(atan2(travel.x,travel.z),-.60,.60) if travel.z>.05 else 0.
+
 static func focus(axis: Callable) -> bool:
 	return axis.call(Xbox.trigger(true))>.25 or Input.is_physical_key_pressed(KEY_CTRL)
 

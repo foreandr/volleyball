@@ -2962,7 +2962,7 @@ func advance_set_jumps(delta: float) -> void:
 				else:
 					var runner:=players[index]
 					if jump.elapsed<=jump.load_duration():
-						var heading:=clampf(atan2(jump.heading.x,maxf(.35,jump.heading.z)),-.60,.60)
+						var heading:=GroundMovement.middle_approach_yaw(jump.heading)
 						runner.rotation.y=rotate_toward(runner.rotation.y,heading,delta*GymPaths.TURN_RATE)
 						attackers[side].play_authored_plant(runner,jump)
 					var age:float=jump.elapsed-jump.load_duration()
@@ -2997,8 +2997,9 @@ func advance_idle_players(delta: float) -> void:
 			var yaw:=atan2(sight.x,sight.z) if six_on_six() and not ready_block else 0.
 			if not ready_block and (active_identities.get(index,-1)==6 or (team(index)==receiving_team and (defensive_ball() or flight_kind=="serve"))):
 				yaw=defensive_ready_yaw(sight,actor.rotation.y)
-			if six_on_six() and index==front_middle(team(index)) and actor.position.z>1.6 and not ready_block:
-				yaw=atan2(sight.x,maxf(1.25,sight.z))
+			if six_on_six() and index==front_middle(team(index)) and not ready_block:
+				if team(index)==receiving_team and flight_kind in ["pass","set"]: yaw=0.
+				elif actor.position.z>1.6: yaw=atan2(sight.x,maxf(1.25,sight.z))
 			actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*GymPaths.TURN_RATE)
 		actor.animator.speed_scale = 1.0
 		actor.play_action("idle")
@@ -4302,7 +4303,7 @@ func route_around_passer(index:int, target:Vector3) -> Vector3:
 	if absf(bypass.x)>CourtDimensions.HALF_WIDTH or bypass.z>CPU_COURT_FRONT_LIMIT: bypass=center-lateral*1.05
 	return Vector3(bypass.x,target.y,bypass.z)
 
-func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
+func peel_cpu_off_net(index: int, staging: Vector3, delta: float, middle_approach := false) -> void:
 	if recoveries.has(index):
 		var recovery: Dictionary = recoveries[index]
 		if recovery.has("save") or recovery.get("grounded_dig",false) or match_clock-float(recovery.started) < 0.11: return
@@ -4314,7 +4315,7 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float) -> void:
 		# Keep the first steps backward. Widen toward the sideline as depth opens up.
 		var depth := actor.position.z-staging.z
 		staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
-	var sight := Vector3.BACK if retreating else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
+	var sight := Vector3.BACK if retreating or middle_approach else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
 	move_cpu(index,frame.to_global(route_around_passer(index,staging)),delta,4.1,sight,false,false,6.0,false,0.,0.,0.,0.,retreating)
 
 func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: float) -> void:
@@ -4323,7 +4324,15 @@ func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: fl
 	var offset := (staging-actor.position).slide(Vector3.UP)
 	var running_already:bool=actor.animator.current_animation==actor.animation_slots["run"]
 	var running := offset.z>(-.04 if running_already else .12) and offset.length()>.18
-	move_cpu(hitter,frames[team(hitter)].to_global(staging),delta,speed,Vector3.INF,running,running,17.0,true)
+	var facing := Vector3.INF
+	var backpedal := false
+	if six_on_six() and hitter==front_middle(team(hitter)):
+		var yaw := GroundMovement.middle_approach_yaw(offset)
+		facing = Vector3(sin(yaw),0.,cos(yaw))
+		# Only turn with a forward run. Lateral and rear steps keep the net-facing stance.
+		running = running and offset.normalized().dot(Vector3.BACK)>=cos(.60)
+		backpedal = offset.z<-.12
+	move_cpu(hitter,frames[team(hitter)].to_global(staging),delta,speed,facing,running,running,17.0,true,0.,0.,0.,0.,backpedal)
 
 static func zone_four_flight_time(span:float) -> float:
 	return clampf(span/3.45,0.,1.70)
@@ -4379,7 +4388,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	var time_left: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
 	var plant_extension: float = driver.approach_plant_extension()
-	if six_on_six() and (driver.cpu_pin_attack or absf(pin.x)>2.5):
+	if six_on_six() and not driver.cpu_middle_attack and (driver.cpu_pin_attack or absf(pin.x)>2.5):
 		prepare_pin_approach(hitter,driver,time_left,plant_extension,delta)
 		return
 	var staging := GroundMovement.attack_staging(pin)
@@ -4387,7 +4396,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	if follow_run_into_plant(hitter,driver,staging,time_left,delta): return
 	var peeling: bool = actor.position.z > pin.z-1.70 and time_left > 0.82+plant_extension
 	if peeling:
-		peel_cpu_off_net(hitter,staging,delta)
+		peel_cpu_off_net(hitter,staging,delta,driver.cpu_middle_attack)
 		return
 	if recoveries.has(hitter): return
 	if gap < 1.86 and time_left > 0.95+plant_extension and last_set_apex > 4.85:
@@ -4496,7 +4505,8 @@ func clear_setter_lane(side:int,delta:float) -> void:
 			interrupted_hitters[i]=true
 			if rally_hitter==i: rally_hitter=-1
 		yielding[i]=true
-		move_cpu(i,frames[side].to_global(target),delta,5.,players[i].basis.z,false,false,9.,false,0.,4.4)
+		var facing := Vector3.BACK if i==front_middle(side) and not is_human(i) else players[i].basis.z
+		move_cpu(i,frames[side].to_global(target),delta,5.,facing,false,false,9.,false,0.,4.4)
 
 const SETTER_BASE := Vector3(-1.4,PLAYER_GROUND_Y,2.8)
 
@@ -4608,7 +4618,7 @@ func position_attack(delta: float) -> void:
 					continue
 				if role in [2,5]: target.z=1.55
 			elif role==0: target=open_cover_spot(i,SETTER_BASE)
-			peel_cpu_off_net(i,target,delta)
+			peel_cpu_off_net(i,target,delta,i==front_middle(side))
 
 	if defensive_ball() and flight_kind != "pass":
 		var side := receiving_team

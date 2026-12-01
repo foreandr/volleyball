@@ -6,6 +6,7 @@ var timed_human := false
 var manual_release_valid := false
 var enabled := false
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
+const GroundMovement = preload("res://scripts/player_ground_controls.gd")
 const SPIKE_CLIP: Animation = preload("res://assets/animations/attack_camp_approach.res")
 var spike_pose_bones := PackedInt32Array()
 var camp_swing := preload("res://scripts/camp_spike_pose.gd").new()
@@ -285,9 +286,11 @@ func chase_committed_set(delta: float) -> void:
 	var contact := flight_point(pass_origin,pass_motion,pin_arrival)
 	var plant := spike_body_target(contact)
 	var gap := (plant-setter.position).slide(Vector3.UP)
+	if cpu_middle_attack:
+		setter.rotation.y=rotate_toward(setter.rotation.y,GroundMovement.middle_approach_yaw(gap),8.*delta)
 	var jump_height := approach_jump_height()
 	var rise := jump.flight_duration(jump_height*approach_jump_effectiveness(),true)*.46+approach_takeoff_lead()
-	var full_approach := absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
+	var full_approach := not cpu_middle_attack and absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
 	var plant_extension := approach_plant_extension()
@@ -298,7 +301,8 @@ func chase_committed_set(delta: float) -> void:
 		entry_velocity=entry_velocity.move_toward(gap.normalized()*pace,11.*delta)
 		var step := (entry_velocity*delta).limit_length(gap.length())
 		setter.position+=step
-		setter.rotation.y=rotate_toward(setter.rotation.y,atan2(gap.x,gap.z),8.*delta)
+		if not cpu_middle_attack:
+			setter.rotation.y=rotate_toward(setter.rotation.y,atan2(gap.x,gap.z),8.*delta)
 		setter.play_travel_gait(step/maxf(delta,.001))
 		setter.animator.advance(delta)
 		return
@@ -306,7 +310,10 @@ func chase_committed_set(delta: float) -> void:
 		entry_velocity=entry_velocity.move_toward(gap.normalized()*4.8,18.*delta)
 		var step := (entry_velocity*delta).limit_length(gap.length())
 		setter.position+=step
-		setter.play_ground_gait(step.length()/maxf(delta,.001))
+		if cpu_middle_attack:
+			setter.play_travel_gait(step/maxf(delta,.001))
+		else:
+			setter.play_ground_gait(step.length()/maxf(delta,.001))
 		setter.animator.advance(delta)
 		return
 	approach_jump_queued=false
@@ -373,6 +380,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	return target
 
 func approach_heading_yaw() -> float:
+	if cpu_middle_attack: return GroundMovement.middle_approach_yaw(jump.heading)
 	if not timed_human and absf(rally_set_target.x)<2.5:
 		return clampf(wrapf(super.approach_heading_yaw(),-PI,PI),-.68,.68)
 	if not chase_late_sets:
