@@ -225,27 +225,32 @@ func approach_reach_height() -> float:
 	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91+.40*extra_spike_reach()
 
 func set_contact_height(apex := INF) -> float:
-	var working_ceiling := 3.38+.82*extra_spike_reach()
-	return minf(clampf(approach_reach_height(),2.70,working_ceiling),maxf(2.62,apex-0.22))
+	return set_contact_band(approach_reach_height(),extra_spike_reach(),apex)
+
+static func set_contact_band(reach:float,extra:float,apex:=INF) -> float:
+	return minf(clampf(reach,2.70,3.38+.82*extra),maxf(2.62,apex-.22))
 
 func approach_band_shift() -> float:
 	return maxf(0.,set_contact_height()-3.38)
 
 func apex_for_set_time(origin_height: float, apex: float, minimum_time: float) -> float:
-	var rise := sqrt(2.0*Flight.GRAVITY*(apex-origin_height))
-	if descending_time(Vector3.UP*origin_height,Vector3.UP*rise,set_contact_height(apex)) >= minimum_time:
-		return apex
+	return apex_for_contact_time(origin_height,apex,set_contact_height(),minimum_time)
+
+static func apex_for_contact_time(origin_height:float,apex:float,reach:float,minimum_time:float) -> float:
+	if set_flight_time(origin_height,apex,reach)>=minimum_time: return apex
 	# Find the lowest arc that gives the hitter the required time to the contact point.
 	var low := apex
-	var high := maxf(apex,set_contact_height())+0.5*Flight.GRAVITY*minimum_time**2
+	var high := maxf(apex,reach)+0.5*Flight.GRAVITY*minimum_time**2
 	for sample in 10:
 		var middle := (low+high)*0.5
-		rise = sqrt(2.0*Flight.GRAVITY*(middle-origin_height))
-		if descending_time(Vector3.UP*origin_height,Vector3.UP*rise,set_contact_height(middle)) < minimum_time:
-			low = middle
-		else:
-			high = middle
+		if set_flight_time(origin_height,middle,reach)<minimum_time: low=middle
+		else: high=middle
 	return high
+
+static func set_flight_time(origin_height:float,apex:float,reach:float) -> float:
+	var contact := minf(reach,maxf(2.62,apex-.22))
+	var rise := sqrt(2.*Flight.GRAVITY*maxf(0.,apex-origin_height))
+	return (rise+sqrt(2.*Flight.GRAVITY*maxf(0.,apex-contact)))/Flight.GRAVITY
 
 func adaptive_approach_timing() -> bool:
 	return true

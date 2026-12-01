@@ -15,6 +15,12 @@ var options_button:=Button.new()
 var resume_button:=Button.new()
 var repeat_option:=CheckBox.new()
 var selected_tempos:Dictionary={}
+var preview_route := ""
+var set_preview := {}
+var set_preview_age := 0.
+var preview_path := MeshInstance3D.new()
+var preview_ball := MeshInstance3D.new()
+var preview_details := Label.new()
 var result_label:=Label.new()
 var decision_label:=Label.new()
 var decision_toggle:=CheckButton.new()
@@ -121,6 +127,19 @@ func _ready() -> void:
 			cell.add_theme_stylebox_override("hover_pressed",selected)
 			cell.pressed.connect(select_tempo.bind(route,value))
 			choices.add_child(cell)
+	settings.add_child(preview_details)
+	preview_details.hide()
+	preview_details.modulate=Color("8de8da")
+	preview_details.tooltip_text="A clean reference set from 2½. Live sets adjust to the pass and hitter."
+	preview_path.mesh=ImmediateMesh.new()
+	preview_ball.mesh=game.ball.mesh
+	preview_path.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	preview_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	game.frames[1].add_child(preview_path)
+	game.frames[1].add_child(preview_ball)
+	preview_path.hide()
+	preview_ball.hide()
+	offense.item_selected.connect(func(_index:int): refresh_set_preview())
 	settings.add_child(repeat_option)
 	repeat_option.text="Repeat scenario"
 	repeat_option.button_pressed=saved.get("repeat",true)
@@ -242,12 +261,36 @@ func has_enabled_route() -> bool:
 
 func select_tempo(route:String,value:int) -> void:
 	selected_tempos[route]=value
+	preview_route=route
+	refresh_set_preview()
 	run_button.disabled=not has_enabled_route()
 	resume_button.disabled=run_button.disabled
 	note.text="" if not run_button.disabled else "Choose at least one attack."
 
+func refresh_set_preview() -> void:
+	set_preview=game.preview_set(preview_route,selected_tempos.get(preview_route,-1),offense.get_selected_id()) if settings.visible else {}
+	var show_preview := not set_preview.is_empty()
+	preview_path.visible=show_preview
+	preview_ball.visible=show_preview
+	preview_details.visible=show_preview
+	if not show_preview: return
+	var mesh := preview_path.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,game.trajectory_style)
+	for i in 41:
+		mesh.surface_add_vertex(set_preview_position(set_preview.duration*i/40.))
+	mesh.surface_end()
+	preview_details.text="%s %d · %.2f m peak · %.2f s"%[route_label(preview_route),selected_tempos[preview_route],set_preview.apex,set_preview.duration]
+	panel.reset_size.call_deferred()
+	set_preview_age=0.
+	preview_ball.position=set_preview.release
+
+func set_preview_position(time:float) -> Vector3:
+	return set_preview.release+set_preview.motion*time+Vector3.DOWN*(.5*game.Flight.GRAVITY*time*time)
+
 func show_settings(open:bool) -> void:
 	settings.visible=open
+	refresh_set_preview()
 	actions.visible=not open
 	result_label.visible=not open
 	resume_button.visible=open and running
@@ -395,6 +438,10 @@ func toggle_edit() -> void:
 	edit_button.text="Finish placement · F2" if editing else "Pause & place · F2"
 
 func _process(delta:float) -> void:
+	if preview_ball.visible:
+		var duration:float=set_preview.duration
+		set_preview_age=fposmod(set_preview_age+delta,duration+.55)
+		preview_ball.position=set_preview_position(minf(set_preview_age,duration))
 	if note.visible==note.text.is_empty():
 		note.visible=not note.text.is_empty()
 		panel.reset_size.call_deferred()

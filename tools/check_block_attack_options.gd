@@ -16,6 +16,7 @@ func run() -> void:
 	page.offense.select(0)
 	page.quality.select(0)
 	page.repeat_option.button_pressed=true
+	assert(check_tempo_preview(page))
 	for lane:String in g.ROUTES:
 		var cell:Button=page.find_child(lane+"_off",true,false)
 		cell.grab_focus()
@@ -98,6 +99,36 @@ func run() -> void:
 	check_set_patterns(page)
 	await check_manual_middle()
 	quit()
+
+func check_tempo_preview(page: Node) -> bool:
+	var g=page.game
+	var before:int=g.flight_number
+	var apex:=0.
+	var duration:=0.
+	for tempo in 4:
+		var button:Button=page.find_child("left_%d"%tempo,true,false)
+		button.pressed.emit()
+		var arc:Dictionary=page.set_preview
+		assert(page.preview_ball.visible and page.preview_path.visible)
+		assert(arc.release.x==g.SETTER_BASE.x and arc.release.z==g.SETTER_BASE.z)
+		print("PREVIEW tempo ",tempo," ",arc)
+		assert(arc.apex>apex and arc.duration>duration)
+		apex=arc.apex
+		duration=arc.duration
+		assert(absf(page.set_preview_position(arc.motion.y/g.Flight.GRAVITY).y-apex)<.002)
+		page._process(duration*.40)
+		assert(page.preview_ball.position.is_equal_approx(page.set_preview_position(duration*.40)))
+		assert(g.flight_number==before)
+	var off:Button=page.find_child("left_off",true,false)
+	off.pressed.emit()
+	assert(not page.preview_ball.visible and not page.preview_path.visible)
+	page.select_tempo("left",1)
+	page.show_settings(false)
+	assert(not page.preview_ball.visible and not page.preview_path.visible)
+	page.show_settings(true)
+	assert(page.preview_ball.visible)
+	print("PASS tempo preview shows increasing apex and flight time, animates at the calculated speed, pauses the rally, and clears on X or exit")
+	return true
 
 func check_set_patterns(page: Node) -> void:
 	var g=page.game

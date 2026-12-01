@@ -172,9 +172,41 @@ func attack_route_allowed(setter:int,hitter:int) -> bool:
 
 func cpu_set_apex(index:int,point:Vector3,pin:Vector3,pace:float,tempo:=-1) -> float:
 	var apex := super.cpu_set_apex(index,point,pin,pace,tempo)
-	if team(index)==1 and planned_pass() and tempo in [1,2]:
-		apex+=.15 if tempo==1 else .58
-	return apex
+	return apex+lab_tempo_lift(tempo) if team(index)==1 and planned_pass() else apex
+
+static func lab_tempo_lift(tempo:int) -> float:
+	return .15 if tempo==1 else (.58 if tempo==2 else 0.)
+
+func preview_set(route:String,tempo:int,rotation:int) -> Dictionary:
+	var role := role_for_route(route,rotation)
+	if role<0 or tempo<0: return {}
+	var hitter := first_on(1)+lineup_roles[1].find(role)
+	var pin := attack_lane_for(hitter,rotation)
+	var profile := roster.profile(1,role)
+	var jump_height := Player.Profile.trained_jump_inches(profile,"Attack jump")*.0254
+	var standing := maxf(1.75,Player.Profile.attack_standing_reach(profile)-.14)
+	var extra := maxf(0.,standing+jump_height*Jump.COURT_VERTICAL_SCALE-3.78)
+	var reach := Attack.set_contact_band(standing+jump_height*.91+.40*extra,extra)
+	# A clean overhead release and a hitter staged for the approach.
+	var release := Vector3(SETTER_BASE.x,2.55,SETTER_BASE.z)
+	if route=="middle" and tempo<2: pin=setter_relative_quick(release,false)
+	var apex := six_set_apex(release.y,reach,tempo)+lab_tempo_lift(tempo)
+	if absf(pin.x)>2.5:
+		const HIGH_PIN_RUNWAY := 2.75
+		var budget := high_pin_flight_budget(pin.x,HIGH_PIN_RUNWAY,0.)
+		if role==3 and Formation.zone(role,rotation) in [1,5,6]:
+			pin.z=clampf(pin.z,Net.NET_Z-2.48,Net.NET_Z-1.88)
+			apex=maxf(apex,maxf(reach+1.65+.65*smoothstep(3.60,4.07,reach),release.y+1.45))
+		if tempo in [0,1]:
+			var rise:float=attackers[1].jump.flight_duration(jump_height,true)*.46
+			budget=fast_pin_flight_budget(2.28,rise,tempo)
+		elif tempo==2:
+			budget+=.12
+		apex=Attack.apex_for_contact_time(release.y,apex,reach,budget)
+	var contact := minf(reach,maxf(2.62,apex-.22))
+	var motion:Vector3=attackers[1].set_toward_pin(release,pin,apex,contact)
+	var duration := Attack.set_flight_time(release.y,apex,reach)
+	return {"release":release,"motion":motion,"apex":apex,"duration":duration}
 
 func prepare_fast_pin(hitter:int) -> bool:
 	if team(hitter)==1 and planned_pass():

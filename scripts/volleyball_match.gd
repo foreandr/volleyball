@@ -2304,11 +2304,20 @@ func prepare_fast_pin(hitter:int) -> bool:
 func set_height_error(error:float) -> float:
 	return error
 
+static func six_set_apex(release_height:float,reach:float,tempo:int) -> float:
+	return maxf(release_height,reach)+[.18,.47,1.12,2.65][tempo]
+
+static func fast_pin_flight_budget(gap:float,rise:float,tempo:int) -> float:
+	return maxf(.05,(gap-1.55)/5.2)+Jump.LEAD_STEP_TIME+.17+rise+(.17 if tempo==1 else .05)
+
+static func high_pin_flight_budget(pin_x:float,runway:float,outlet_delay:float) -> float:
+	var approach_time := .77 if pin_x>0. else .64
+	return clampf(approach_time+outlet_delay+runway/6.8,(1.02 if pin_x>0. else .91)+outlet_delay,1.68)
+
 func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=-1) -> float:
 	if six_on_six():
 		if tempo<0: tempo=six_set_tempo(hitter_for_set(index),point)
-		var rise:float=[.18,.47,1.12,2.65][tempo]
-		return maxf(point.y,attackers[team(index)].set_contact_height())+rise
+		return six_set_apex(point.y,attackers[team(index)].set_contact_height(),tempo)
 	var hitter := players[hitter_for_set(index)]
 	var tight := smoothstep(0.40,1.35,point.z)
 	var distance := (pin-hitter.position).slide(Vector3.UP).length()
@@ -2457,15 +2466,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var jump_height: float = (driver.jump.max_height-.2032)*runner.stamina.effectiveness()
 			var rise: float = driver.jump.flight_duration(jump_height,true)*.46
 			var gap := (pin-runner.position).slide(Vector3.UP).length()
-			var run_up := maxf(.05,(gap-1.55)/5.2)
-			var flight_budget: float = run_up+driver.jump.LEAD_STEP_TIME+.17+rise+(.17 if tempo==1 else .05)
+			var flight_budget := fast_pin_flight_budget(gap,rise,tempo)
 			apex=driver.apex_for_set_time(point.y,apex,flight_budget)
 		var loose_emergency_pin := false
 		if tempo>=2 and six_on_six() and absf(pin.x)>2.5:
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
 			var outlet_delay:=.10 if active_identities.get(index,-1)==6 else 0.
-			var approach_time:=.77 if pin.x>0. else .64
-			var minimum_flight:=clampf(approach_time+outlet_delay+runway/6.8,(1.02 if pin.x>0. else .91)+outlet_delay,1.68)
+			var minimum_flight := high_pin_flight_budget(pin.x,runway,outlet_delay)
 			if pin.x>2.5 and players[hitter].position.x>CourtDimensions.HALF_WIDTH-.05:
 				var long_outlet:=smoothstep(4.1,5.2,pin.x-point.x)
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
