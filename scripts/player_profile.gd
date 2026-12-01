@@ -67,7 +67,7 @@ static func build_rules(p:Dictionary) -> Dictionary:
 
 static func effective_skill(p:Dictionary,rating:String,rules:Dictionary) -> int:
 	var rule:Vector2i=rules.get(rating,Vector2i(100,0))
-	return clampi(int(p.get(rating,65))+rule.y+int(p.get("perk_tiers",{}).get(rating,0)),0,rule.x+2*int(p.get("prestige",{}).get(rating,0))+int(p.get("perk_tiers",{}).get(rating,0)))
+	return clampi(int(p.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65))+rule.y+int(p.get("perk_tiers",{}).get(rating,0)),0,rule.x+2*int(p.get("prestige",{}).get(rating,0))+int(p.get("perk_tiers",{}).get(rating,0)))
 
 static func training_limit(rule:Vector2i) -> int:
 	return mini(100,rule.x-rule.y)
@@ -82,7 +82,10 @@ static func build_note(field:String,p:Dictionary) -> String:
 		lines.append("%s  %d / %d"%[skill,effective_skill(p,skill,rules),rule.x])
 	return BUILD_HELP[field]+"\n\n"+ "\n".join(lines)
 
+const DEFAULT_VOLLEYBALL_IQ := 80
+
 const RATING_HELP := {
+	"Volleyball IQ":"Helps CPU hitters recognize open shots and CPU setters choose between playable options.",
 	"Attack jump":"Approach technique increases spike jump height.",
 	"Block jump":"Improves jump height from a blocking stance.",
 	"Serve jump":"Improves takeoff on airborne serves.",
@@ -128,7 +131,7 @@ static func ordered_ratings() -> Array:
 	keys.sort_custom(func(a,b): return str(a).to_lower()<str(b).to_lower())
 	return keys
 
-const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Willpower", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
+const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma","Volleyball IQ", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Willpower", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
 
 static func generate() -> Dictionary:
 	var values := {"name":"%s %s" % [["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol"].pick_random(), ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera"].pick_random()], "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(30,60), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
@@ -179,9 +182,11 @@ static func clean(profile: Dictionary) -> Dictionary:
 	result.vertical_in = clampf(float(profile.get("vertical_in",30)),0 if result.prestige.vertical_in else 30,60+2*int(result.prestige.vertical_in))
 	result.wingspan_in = clampf(float(profile.get("wingspan_in",result.height_cm / 2.54)),48,96)
 	for rating in RATINGS:
-		result[rating] = clampi(int(profile.get(rating,65)),0,100+2*int(result.prestige[rating]))
+		result[rating] = clampi(int(profile.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65)),0,100+2*int(result.prestige[rating]))
 	return result
 
+static func decision_error_rate(iq:float,setting:bool) -> float:
+	return (1.-clampf(iq/100.,0.,1.))*(.10 if setting else .40)
 static func save_profile(profile: Dictionary) -> Error:
 	var config := ConfigFile.new()
 	var values := clean(profile)

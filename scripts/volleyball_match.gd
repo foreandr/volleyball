@@ -693,6 +693,27 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 		return hitter==front_middle(side) and (planned_plant or not airborne_quick_feed(hitter,point,0).is_empty())
 	return not owns_action(hitter,true) and (lane-players[hitter].position).slide(Vector3.UP).length()<5.75
 
+func available_high_pin(setter:int,point:Vector3,airborne:bool,carry:Vector3) -> int:
+	var side := team(setter)
+	var best := -1
+	var best_score := -INF
+	for hitter:int in slots_for(side):
+		if Formation.attack_route(lineup_role(hitter),setter_zones[side]) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
+		var lane := attack_lane_for(hitter)
+		var actor := players[hitter]
+		var height:float=jump_inches(hitter,attack_vertical,"Attack jump")*.0254*actor.stamina.effectiveness()
+		var rise:float=attackers[side].jump.flight_duration(height,true)
+		var ready := pin_approach_time(hitter,lane,rise)
+		var seconds := maxf(1.55,ready+.12)
+		if seconds>1.90: continue
+		var reachable:Vector3=players[setter].reachable_set(point,lane,airborne,carry,seconds)
+		if reachable.distance_to(lane)>.65: continue
+		var age := flight_number-int(last_set_to.get(hitter,flight_number-10))
+		var score := 1.90-ready+.34*smoothstep(1.,10.,float(age))
+		if score>best_score:
+			best=hitter
+			best_score=score
+	return best
 func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) -> int:
 	var side := team(setter)
 	var best := -1
@@ -783,6 +804,11 @@ static func approach_run_time(distance:float,initial_speed:float,speed:float) ->
 		return acceleration_time+(distance-acceleration_distance)/speed
 	return (sqrt(start*start+2.*ACCELERATION*distance)-start)/ACCELERATION
 
+func reads_play_incorrectly(index:int,setting:bool) -> bool:
+	var iq:float=players[index].attributes.get("Volleyball IQ",Player.Profile.DEFAULT_VOLLEYBALL_IQ)
+	# Read once per flight and athlete, independently of frame rate and random animation calls.
+	var draw := float(posmod(hash([flight_number,index,int(setting)]),10000))*.0001
+	return draw<Player.Profile.decision_error_rate(iq,setting)
 func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 	if not six_on_six(): return {}
 	var side := team(setter)
@@ -796,6 +822,7 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 	var best := {}
 	var best_score := -INF
 	var scores := {}
+	var reads := {}
 	var late := {}
 	var candidates := {}
 	for i in slots_for(side):
@@ -857,11 +884,19 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety,.05,.97)
 		candidate.merge({"score":score,"runway":runway_score,"pace":pace_score,"floor":floor_score,"block":block_cost,"variety":variety})
 		scores[route] = score
+		reads[route]={"hitter":i,"route":route,"score":score,"ready":ready_time}
 		if score>best_score:
 			best_score = score
 			best = {"hitter":i,"route":route,"score":score,"ready":ready_time}
 	if best.is_empty() and late.is_empty(): return best
 	if best.is_empty(): best={"hitter":-1,"score":0.}
+	if reads.size()>1 and not is_human(setter) and reads_play_incorrectly(setter,true):
+		var alternate := {}
+		for route in reads:
+			var choice:Dictionary=reads[route]
+			if choice.hitter==best.hitter or choice.score<best.score-.18: continue
+			if alternate.is_empty() or choice.score>alternate.score: alternate=choice
+		if not alternate.is_empty(): best=alternate
 	best["options"]=scores
 	best["late"]=late
 	best["candidates"]=candidates
@@ -2126,7 +2161,7 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 		var crossing_speed := absf(attackers[side].pass_motion.x)
 		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or attackers[side].shot_plan=="Wipe block")
+		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false))
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])
@@ -2600,6 +2635,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var emergency_setter: bool = cpu_sixes and (emergency_pin or lineup_role(index)!=0 or active_identities.get(index,-1)==6)
 		var quick_feed := {}
 		var called_hitter := hitter
+		var high_outlet := false
 		var pattern_available := set_pattern_available(index,hitter,point)
 		if cpu_sixes or not pattern_available:
 			if not pattern_available or not can_set_to(index,hitter,point):
@@ -2607,6 +2643,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				hitter=available_pin_outlet(index,point,timed_read)
 				rally_hitter=hitter
 				trace.write("set_target_unavailable",match_clock,{"setter":index,"unavailable":unavailable,"outlet":hitter,"point":point,"pattern_available":pattern_available})
+			if hitter<0 and timed_read and not setter_late_routes.is_empty():
+				hitter=available_high_pin(index,point,airborne,carry)
+				high_outlet=hitter>=0
+				rally_hitter=hitter
+				if high_outlet:
+					var route:=Formation.attack_route(lineup_role(hitter),setter_zones[side])
+					setter_candidate_details[route].reason="Selected · reachable on a high ball"
 			if hitter<0:
 				if timed_read: set_decision="Free ball · no hitter ready"
 				if cpu_sixes: record_set_choice(index,-1,called_hitter,timed_read,emergency_setter,called_set)
@@ -2633,7 +2676,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if tempo>=0:
 			set_decision="middle approach" if hitter==front_middle(side) else "pipe approach"
 			tempo=pin_tempo(index,hitter,point,tempo)
-			if emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
+			if high_outlet:
+				tempo=3
+				set_decision="high pin outlet · quick window closed"
+			elif emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or planned_middle_tempo(side)>=0) and (tempo<=1 or point.z<2.55):
 				pin=middle_set_lane(side,point)
@@ -2682,6 +2728,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var full_rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*driver.planned_jump_effectiveness,true)
 			var ready_time := 0. if is_human(hitter) else pin_approach_time(hitter,pin,full_rise)
 			if not tube: minimum_flight=maxf(minimum_flight,ready_time+.075)
+			if high_outlet: minimum_flight=maxf(minimum_flight,maxf(1.55,ready_time+.12))
 			if pin.x>2.5 and players[hitter].position.x>CourtDimensions.HALF_WIDTH-.05:
 				var long_outlet:=smoothstep(4.1,5.2,pin.x-point.x)
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
@@ -6058,10 +6105,14 @@ func record_set_choice(setter:int,hitter:int,planned_hitter:int,rated:bool,emerg
 	if details.is_empty():
 		var reason := "Available outlet"
 		if hitter<0: reason="No legal hitter could take this set"
+		elif planned_hitter<0 and rated: reason="High pin outlet when the normal set was late"
 		elif hitter!=planned_hitter: reason="Switched to a reachable outlet"
 		elif called: reason="Hitter called for the ball"
 		elif emergency: reason="Backup setter chose a reachable pin"
-		elif rated: reason="Highest eligible set rating"
+		elif rated:
+			var route:=Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)])
+			var scores:=setter_option_read.values()
+			reason="Chose another viable set" if not scores.is_empty() and float(setter_option_read.get(route,0.))<float(scores.max()) else "Highest eligible set rating"
 		details={"reason":reason,"candidates":setter_candidate_details if rated else {}}
 	if hitter>=0:
 		details.hitter=players[hitter].get_meta("school_jersey_number",hitter)

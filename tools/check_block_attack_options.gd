@@ -121,6 +121,7 @@ func run() -> void:
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
+	check_volleyball_iq(page)
 	await check_manual_middle()
 	quit()
 
@@ -507,7 +508,11 @@ func check_set_selection_against_arrival(page:Node) -> void:
 	var right_read:Dictionary=read.set_choice.candidates.right
 	assert("Late" in right_read.reason)
 	assert(page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice==read.set_choice)
-	# Remove the on-time outlet. The right-side score cannot sneak back in via fallback.
+	# Both pins can run the high ball, so a recently fed left side leaves an option on the right.
+	g.last_set_to[left]=g.flight_number
+	g.last_set_to[right]=g.flight_number-12
+	assert(g.available_high_pin(setter,point,true,Vector3.ZERO)==right)
+	# Remove the on-time outlet. The opposite can still reach a higher set.
 	g.possession_team=0
 	g.touches=1
 	g.launch(world_point,Vector3.UP*5.,"pass",passer)
@@ -518,8 +523,24 @@ func check_set_selection_against_arrival(page:Node) -> void:
 	g.players[left].position=Vector3(4.25,.04,-2.15)
 	g.court_velocities[left]=Vector3(0.,0.,-4.)
 	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
-	assert(g.flight_kind=="free" and g.set_decision=="Free ball · no hitter ready")
-	print("PASS Costa case selects left, records why right was late and uses a free ball when neither pin is ready")
+	assert(g.flight_kind=="set" and g.expected_hitter==right and g.actual_tempo==3)
+	assert("high pin outlet" in g.set_decision)
+	for tick in 165:
+		g.tick_match(1./60.,page.ground)
+		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+	assert(g.flight_kind=="spike" and g.last_player==right and not g.attackers[0].strike_sample.is_empty())
+	g.possession_team=0
+	g.touches=1
+	g.launch(world_point,Vector3.UP*5.,"pass",passer)
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.first_ball_source="spike"
+	g.setter_can_run_middle[0]=false
+	g.players[right].position=Vector3(-4.25,.04,-4.2)
+	g.players[left].position=Vector3(4.25,.04,-4.2)
+	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
+	assert(g.flight_kind=="free")
+	print("PASS Costa selects an on-time left, a high ball to the opposite when needed, and a free ball when both pins are unreachable")
 
 func check_set_patterns(page: Node) -> void:
 	var g=page.game
@@ -588,3 +609,25 @@ func check_manual_middle() -> void:
 		var route:String=game.Formation.attack_route(game.lineup_role(game.expected_hitter),game.setter_zones[0])
 		assert(route in (["left","right"] if depth>2. else ["middle"]))
 	print("PASS playable six-on-six manual middle target redirects to a pin from outside 2 m")
+
+func check_volleyball_iq(page:Node) -> void:
+	var g=page.game
+	var profile=preload("res://scripts/player_profile.gd")
+	assert(profile.clean({})["Volleyball IQ"]==80)
+	assert(profile.clean({"Volleyball IQ":23})["Volleyball IQ"]==23)
+	var actor:Node=g.players[1]
+	var original:int=actor.attributes.get("Volleyball IQ",80)
+	var original_flight:int=g.flight_number
+	var low_attack:=0
+	var low_set:=0
+	for rep in 400:
+		g.flight_number=rep
+		actor.attributes["Volleyball IQ"]=0
+		if g.reads_play_incorrectly(1,false): low_attack+=1
+		if g.reads_play_incorrectly(1,true): low_set+=1
+		actor.attributes["Volleyball IQ"]=100
+		assert(not g.reads_play_incorrectly(1,false) and not g.reads_play_incorrectly(1,true))
+	actor.attributes["Volleyball IQ"]=original
+	g.flight_number=original_flight
+	assert(low_attack>100 and low_set>15 and low_set<low_attack*.45)
+	print("PASS Volleyball IQ defaults and saved values; IQ 0 attack/set misreads in 400 reads ",low_attack,"/",low_set,", IQ 100 selects without misread")

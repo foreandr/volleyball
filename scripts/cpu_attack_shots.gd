@@ -7,7 +7,7 @@ const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -61,7 +61,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					near_block = true
 					height_over_block = maxf(height_over_block,at_wall.y-wall.y)
 					blocked = blocked or at_wall.y < wall.y+0.23
-				if blocked:
+				if blocked and not misread:
 					continue
 				var gap := 5.0
 				for defender in defenders:
@@ -110,6 +110,9 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					score-=2.3*same_edge
 					if depth>=9.75 and x*missed_wide<=.5: score+=.65
 				score -= (target-contact).slide(Vector3.UP).angle_to((preferred-contact).slide(Vector3.UP))*0.22
+				if misread:
+					# Favor the hitter's familiar drive and give less weight to the defensive read.
+					score=.28*score+1.10*pace-(target-contact).slide(Vector3.UP).angle_to(intended_lane)*2.3
 				if score > best_score:
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
