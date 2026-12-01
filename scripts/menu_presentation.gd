@@ -3,8 +3,7 @@ extends Node
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
-	preload("res://assets/menu/menu_theme.ogg"),
-	preload("res://assets/menu/night_session.wav"),
+	preload("res://assets/menu/acid-house.mp3"),
 ]
 const MUSIC_CROSSFADE := 1.4
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
@@ -187,7 +186,7 @@ func refresh_music() -> void:
 
 func load_music_track(deck:AudioStreamPlayer, index:int) -> void:
 	deck.stream=MENU_PLAYLIST[index].duplicate() as AudioStream
-	if deck.stream is AudioStreamOggVorbis:
+	if deck.stream is AudioStreamOggVorbis or deck.stream is AudioStreamMP3:
 		deck.stream.loop=false
 	elif deck.stream is AudioStreamWAV:
 		deck.stream.loop_mode=AudioStreamWAV.LOOP_DISABLED
