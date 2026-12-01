@@ -1,6 +1,14 @@
 extends SkeletonModifier3D
 
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+const FLOOR_CONTACT_BONES := ["Head","pelvis","spine_03","calf_l","calf_r","lowerarm_l","lowerarm_r","hand_l","hand_r","middle_03_l","middle_03_r"]
+const COURT_FLOOR := .04
+const RUNOFF_FLOOR := -.02
+const OUT_OF_COURT_DEPTH := CourtDimensions.NET_Z-CourtDimensions.HALF_LENGTH
+const FAR_COURT_DEPTH := CourtDimensions.NET_Z+CourtDimensions.HALF_LENGTH
+var floor_contacts: Array[Vector2] = []
+var floor_feet := Vector2i(-1,-1)
+var floor_pelvis := -1
 
 # Applied to the final animated skeleton, including procedural reaches and
 # ducking. Angles here are local deviations from the rig's neutral rotation.
@@ -84,6 +92,7 @@ func resume_from_current_pose() -> void:
 func _process_modification() -> void:
 	var rig := get_skeleton()
 	if joints.is_empty():
+		cache_floor_bones(rig)
 		for i in rig.get_bone_count():
 			var bone := String(rig.get_bone_name(i))
 			var cone := 0.
@@ -104,12 +113,13 @@ func _process_modification() -> void:
 	var before_contact: Array[Quaternion] = []
 	if strike_center.is_finite(): before_contact.assign(previous)
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
+	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var q := rig.get_bone_pose_rotation(joints[j]).normalized()
 		var span := neutral[j].angle_to(q)
 		if span>excursion[j]: q=neutral[j].slerp(q,excursion[j]/span)
 		var change := previous[j].angle_to(q)
-		var rate := deg_to_rad(1800.) if push_arm[j] and rig.get_meta("fast_set_push",false) else max_rate[j]
+		var rate := deg_to_rad(1800.) if push_arm[j] and fast_set_push else max_rate[j]
 		if spike_arm and push_arm[j] and rig.get_bone_name(joints[j]).ends_with("_r"):
 			rate=deg_to_rad(1800.)
 		if change>rate*dt: q=previous[j].slerp(q,rate*dt/change)
@@ -156,41 +166,58 @@ func orient_back_palm(rig: Skeleton3D, side: String, weight: float, extension: f
 
 static var sole_hulls := {}
 
-static func sole_floor_gap(rig: Skeleton3D, side: String, ankle: Transform3D) -> float:
-	if not rig.has_meta("sole_"+side): return 0.
-	var sole: Node3D=rig.get_meta("sole_"+side)
+static func sole_floor_gap(rig: Skeleton3D, side: String, ankle: Transform3D, penetration_only := false) -> float:
+	var sole: Node3D=rig.get_meta("sole_"+side,null) if rig.has_meta("sole_"+side) else null
 	if not sole: return 0.
 	var shoe := sole.get_child(0) as MeshInstance3D
+	var frame := ankle*sole.transform*shoe.transform
+	var bounds := frame*shoe.mesh.get_aabb()
+	if penetration_only and bounds.position.y>=COURT_FLOOR: return 0.
 	if not sole_hulls.has(shoe.mesh):
 		sole_hulls[shoe.mesh]=shoe.mesh.create_convex_shape(true,false).points
-	var frame := ankle*sole.transform*shoe.transform
+	var hull: PackedVector3Array=sole_hulls[shoe.mesh]
+	var start := bounds.position
+	var end := bounds.end
+	var inside := start.x>=-CourtDimensions.HALF_WIDTH and end.x<=CourtDimensions.HALF_WIDTH and start.z>=OUT_OF_COURT_DEPTH and end.z<=FAR_COURT_DEPTH
+	var outside := start.x>CourtDimensions.HALF_WIDTH or end.x<-CourtDimensions.HALF_WIDTH or start.z>FAR_COURT_DEPTH or end.z<OUT_OF_COURT_DEPTH
 	var gap := INF
-	for local: Vector3 in sole_hulls[shoe.mesh]:
+	if inside or outside:
+		var up := Vector3(frame.basis.x.y,frame.basis.y.y,frame.basis.z.y)
+		for local in hull: gap=minf(gap,up.dot(local))
+		return gap+frame.origin.y-(COURT_FLOOR if inside else RUNOFF_FLOOR)
+	# A shoe crossing a line can touch either floor height.
+	for local in hull:
 		var point := frame*local
 		gap=minf(gap,point.y-floor_height(point))
 	return gap
 
+func cache_floor_bones(rig: Skeleton3D) -> void:
+	floor_feet=Vector2i(rig.find_bone("foot_l"),rig.find_bone("foot_r"))
+	floor_pelvis=rig.find_bone("pelvis")
+	for i in FLOOR_CONTACT_BONES.size():
+		var bone := rig.find_bone(FLOOR_CONTACT_BONES[i])
+		if bone>=0: floor_contacts.append(Vector2(bone,.09 if i<3 else .035))
+
 func enforce_court_floor(rig: Skeleton3D) -> void:
+	if floor_contacts.is_empty(): cache_floor_bones(rig)
 	var lift := 0.0
-	for side in ["l","r"]:
-		var ankle := rig.find_bone("foot_"+side)
-		var frame := rig.global_transform*rig.get_bone_global_pose(ankle)
-		lift=maxf(lift,-sole_floor_gap(rig,side,frame))
-	for bone in ["Head","pelvis","spine_03","calf_l","calf_r","lowerarm_l","lowerarm_r","hand_l","hand_r","middle_03_l","middle_03_r"]:
-		var index := rig.find_bone(bone)
-		if index < 0: continue
-		var point := rig.to_global(rig.get_bone_global_pose(index).origin)
-		var radius := 0.09 if bone in ["Head","pelvis","spine_03"] else 0.035
-		lift = maxf(lift,floor_height(point)+radius-point.y)
+	var world := rig.global_transform
+	for i in range(2):
+		var ankle := floor_feet[i]
+		if ankle<0: continue
+		var frame := world*rig.get_bone_global_pose(ankle)
+		lift=maxf(lift,-sole_floor_gap(rig,"l" if i==0 else "r",frame,true))
+	for contact in floor_contacts:
+		var point := world*rig.get_bone_global_pose(int(contact.x)).origin
+		lift=maxf(lift,floor_height(point)+contact.y-point.y)
 	if lift>.08 and Time.get_ticks_msec()>=int(rig.get_meta("next_floor_report",0)):
 		rig.set_meta("next_floor_report",Time.get_ticks_msec()+10000)
 		push_error("COURT FLOOR PENETRATION: %s requires %.3f m of pose correction" % [rig.get_path(),lift])
-	if lift > 0:
-		var root := rig.find_bone("pelvis")
-		var parent := rig.get_bone_parent(root)
-		var basis := rig.global_basis
-		if parent >= 0: basis *= rig.get_bone_global_pose(parent).basis
-		rig.set_bone_pose_position(root,rig.get_bone_pose_position(root)+basis.inverse()*(Vector3.UP*lift))
+	if lift>0. and floor_pelvis>=0:
+		var parent := rig.get_bone_parent(floor_pelvis)
+		var basis := world.basis
+		if parent>=0: basis *= rig.get_bone_global_pose(parent).basis
+		rig.set_bone_pose_position(floor_pelvis,rig.get_bone_pose_position(floor_pelvis)+basis.inverse()*(Vector3.UP*lift))
 
 static func floor_height(point: Vector3) -> float:
-	return 0.04 if CourtDimensions.contains(point) else -0.02
+	return COURT_FLOOR if CourtDimensions.contains(point) else RUNOFF_FLOOR
