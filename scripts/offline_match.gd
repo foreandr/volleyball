@@ -27,6 +27,10 @@ var incident_directory := INCIDENT_DIRECTORY
 var replay_notice := ""
 var replay_notice_until := 0
 var signaled_rally := -1
+var club_calls:Control
+var club_call_rally := -1
+var crowd_rally := 0
+var crowd_clap: AudioStreamPlayer
 var last_prompt := ""
 var banner := Label.new()
 var rally_end_menu := HBoxContainer.new()
@@ -38,9 +42,20 @@ func _ready() -> void:
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
 	add_child(world)
 	var where:=clampi(config.get("venue",0),0,2)
+	var crowd:=clampi(config.get("crowd",16),0,96)
+	var club_match := not game.external_point_reset and not StorySession.career_scrimmage and StorySession.offline_clubs.size()==2
+	var home_arena := {}
+	if club_match:
+		var home:Dictionary=StorySession.offline_clubs[0]
+		home_arena=home.arena.duplicate()
+		home_arena["club"]=home.name
+		home_arena["color"]=home.kit
+		where=home.arena.venue
+		var attendance := mini(home.arena.capacity,home.fans)
+		crowd=clampi(roundi(float(attendance)/float(home.arena.capacity)*96.),0,96)
 	if StorySession.career_scrimmage: where=0
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
-	var court=Venue.build(world,where,clampi(config.get("crowd",16),0,96),full_match)
+	var court=Venue.build(world,where,mini(crowd,22) if club_match and where==0 else crowd,full_match,home_arena)
 	build_officials(court)
 	world.add_child(camera)
 	camera.current=true
@@ -59,6 +74,8 @@ func _ready() -> void:
 	game.dig_incidents=game.lab_incidents or not game.spectator
 	if game.dig_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
+	if club_match:
+		for side in 2: game.side_names[side]=StorySession.offline_clubs[1-side if away else side].name
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
 	game.gym_wall_contacts=where==0
 	if DisplayServer.get_name()!="headless":
@@ -77,6 +94,24 @@ func _ready() -> void:
 	game.held_input.row.offset_top=16
 	game.serve_style=3
 	game.set_serve_style(3)
+	if club_match:
+		var home:Dictionary=StorySession.offline_clubs[0]
+		var venue_name:=Label.new()
+		venue_name.text="%s  ·  %d / %d seats"%[home.arena.name,mini(home.arena.capacity,home.fans),home.arena.capacity]
+		venue_name.position=Vector2(24,125)
+		venue_name.add_theme_color_override("font_shadow_color",Color.BLACK)
+		venue_name.add_theme_constant_override("shadow_offset_x",2)
+		venue_name.add_theme_constant_override("shadow_offset_y",2)
+		venue_name.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		add_child(venue_name)
+		if full_match and not game.spectator:
+			club_calls=preload("res://scripts/pre_serve_calls.gd").new()
+			add_child(club_calls)
+		if crowd>0:
+			crowd_clap=AudioStreamPlayer.new()
+			crowd_clap.stream=preload("res://assets/audio/bleacher_clap.wav")
+			crowd_clap.volume_db=lerpf(-23.,-12.,float(crowd)/96.)
+			add_child(crowd_clap)
 	refresh_prompts()
 
 func build_officials(court:Node3D) -> void:
@@ -339,7 +374,19 @@ func greet_between_points(delta:float) -> bool:
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if crowd_clap and not game.replay.active and game.rallies>crowd_rally:
+		crowd_rally=game.rallies
+		crowd_clap.play()
 	if greet_between_points(delta): return
+	if club_calls and not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
+		if club_call_rally!=game.rallies:
+			club_call_rally=game.rallies
+			banner.hide()
+			club_calls.open_call(game)
+		if game.manual: game.manual_ready_movement(delta,ground,false)
+		if not club_calls.advance(delta): return
+	elif club_calls and club_calls.visible:
+		club_calls.hide()
 	if not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		signaled_rally=game.rallies
 		authorized=false

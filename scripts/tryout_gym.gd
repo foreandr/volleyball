@@ -1,5 +1,8 @@
 extends "res://scripts/preview_court.gd"
 
+var club_name := "F A L C O N S"
+var club_color := Color("8b2035")
+
 const Contacts = preload("res://scripts/gym_physics.gd")
 const CEILING_HEIGHT := 12.0
 const FRONT_BENCH_X := 11.8
@@ -125,7 +128,7 @@ func _ready() -> void:
 		crest.rotation.y = -side*PI*.5
 		crest.shaded = true
 		add_child(crest)
-	wall_text("F A L C O N S",Vector3(0,7.47,19.45),.010,Color("8b2035"))
+	wall_text(club_name.to_upper(),Vector3(0,7.47,19.45),.010,club_color)
 	var probe := ReflectionProbe.new()
 	probe.position = Vector3(0,5,2)
 	probe.size = Vector3(33,14,38+rear_extension)

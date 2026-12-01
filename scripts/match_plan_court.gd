@@ -14,9 +14,10 @@ var positions: Array[Dictionary]=[]
 var court_box := Rect2()
 var serve_target := Vector3.INF
 var set_share_caption := "Set share"
+var compact := false
 
 func _ready() -> void:
-	custom_minimum_size.y=245
+	custom_minimum_size.y=155 if compact else 245
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)

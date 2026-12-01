@@ -270,6 +270,7 @@ func open_scrimmage(role:String,teammates:Array) -> void:
 	athlete.position=role
 	var member:=0
 	StorySession.offline_roster.clear()
+	StorySession.offline_clubs.clear()
 	for side in 2:
 		var roles:=["Setter","P1","P2","M1","M2","Opposite"]
 		if side==0:

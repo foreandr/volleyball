@@ -329,6 +329,30 @@ func pose_high_five(world_point:Vector3,weight:float) -> void:
 		var bone:=skeleton.find_bone(joint)
 		skeleton.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
+func pose_setter_signal(call:int) -> void:
+	var rig:=skeleton
+	if animator.current_animation!="": animator.seek(animator.current_animation_position,true)
+	var author:=get_pose_author()
+	var pose: Array[Transform3D]=[]
+	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var chest: Vector3=author.point(pose,"spine_02")
+	var scale_:float=rig.global_basis.y.length()
+	var shirt := chest+Vector3(-.18,-.13,.19)/scale_
+	var signal_hand := chest+Vector3(.08,-.16,.15)/scale_
+	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",shirt,Vector3(.7,-.65,0.),1.)
+	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",signal_hand,Vector3(-.7,-.65,0.),1.)
+	for part in ["upperarm_l","lowerarm_l","hand_l","upperarm_r","lowerarm_r","hand_r"]:
+		var bone:=rig.find_bone(part)
+		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
+	var extended: Array = [["index","middle","ring","pinky"],["index"],["index","middle","ring"],["thumb","pinky"],["index","middle"]][call]
+	for digit in ["thumb","index","middle","ring","pinky"]:
+		for joint in 3:
+			var bone:=rig.find_bone("%s_%02d_r"%[digit,joint+1])
+			if bone<0: continue
+			var angle:=.06 if digit in extended else lerpf(.92,.65,float(joint)/2.)
+			var rest:=rig.get_bone_rest(bone).basis.get_rotation_quaternion()
+			rig.set_bone_pose_rotation(bone,rest*Quaternion(Vector3.RIGHT,angle))
+
 func pose_hands_on_knees(weight: float) -> void:
 	var rig: Skeleton3D = skeleton
 	var author: RefCounted = get_pose_author()

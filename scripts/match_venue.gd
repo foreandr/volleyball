@@ -5,7 +5,7 @@ const Gym = preload("res://scripts/tryout_gym.gd")
 var sand:=false
 var stadium := false
 
-static func build(world: Node3D, venue: int, attendance: int, full_indoor_match := false) -> Node3D:
+static func build(world: Node3D, venue: int, attendance: int, full_indoor_match := false, arena := {}) -> Node3D:
 	var court
 	if venue == 0:
 		var match_rendering := full_indoor_match and RenderingServer.get_current_rendering_method()=="forward_plus"
@@ -20,6 +20,9 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 				viewport.scaling_3d_mode = original_mode
 				viewport.scaling_3d_scale = original_scale)
 		court = Gym.new()
+		if arena.has("club"):
+			court.club_name=arena.club
+			court.club_color=arena.color
 	else:
 		court = new()
 		court.sand=venue==3

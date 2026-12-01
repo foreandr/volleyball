@@ -37,13 +37,15 @@ func open_page(target: String) -> void:
 	match target:
 		"Play": show_play()
 		"Offline","Match setup": show_roster()
+		"Quick Play": show_leagues(false)
+		"Leagues": show_leagues(true)
 		"Settings": show_settings()
 		_: show_home()
 
 func page(title: String, current: String) -> void:
 	route=current
 	for film in get_tree().get_nodes_in_group("menu_reel_surface"):
-		if is_ancestor_of(film): film.visible=(current!="Match setup")
+		if is_ancestor_of(film): film.visible=(current not in ["Match setup","Quick Play","Leagues"])
 	MenuPresentation.return_page=current
 	for child in column.get_children():
 		column.remove_child(child)
@@ -59,15 +61,24 @@ func show_home() -> void:
 	add_menu_button(column,"Career","My Career",go.bind("story")).grab_focus()
 	add_menu_button(column,"Play","Play",show_play)
 	add_menu_button(column,"Create","Create player",go.bind("create"))
+	add_menu_button(column,"Leagues","Leagues & teams",show_leagues.bind(true))
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)
 
 func show_play() -> void:
 	page("Play","Play")
-	add_menu_button(column,"Offline","Offline",show_roster).grab_focus()
+	add_menu_button(column,"QuickPlay","Quick Play",show_leagues.bind(false)).grab_focus()
+	add_menu_button(column,"Offline","Custom match",show_roster)
 	add_menu_button(column,"BlockDefense","Block defense scenario",go.bind("block_defense_scenario"))
 	add_menu_button(column,"Online","Online",Callable()).disabled=true
 	add_menu_button(column,"Back","Back",show_home)
+
+func show_leagues(manage:bool) -> void:
+	page("Leagues & teams" if manage else "Quick Play","Leagues" if manage else "Quick Play")
+	var browser:=preload("res://scripts/league_browser.gd").new()
+	column.add_child(browser)
+	browser.configure(manage,go.bind("offline_match"),show_home if manage else show_play)
+	section_prompts(false)
 
 func show_roster() -> void:
 	page("Offline match","Match setup")
@@ -290,5 +301,6 @@ func change_section(direction:int) -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and route!="Home":
 		if route=="Match setup": setup.go_back()
+		elif route=="Quick Play": show_play()
 		else: open_page(MenuPresentation.PARENTS.get(route,"Home"))
 		get_viewport().set_input_as_handled()

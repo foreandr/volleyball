@@ -682,7 +682,8 @@ func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	var side := team(setter)
 	match Formation.attack_route(lineup_role(hitter),setter_zones[side]):
 		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
-		"pipe": return setter!=front_middle(side) and middle_showing_quick(side)
+		"pipe": return setter!=front_middle(side) and middle_showing_quick(side) \
+			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
 	return true
 
 # Estimate scoring opportunity from who can get to their lane and where the defense can close.
@@ -913,6 +914,12 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		var age := flight_number-int(last_set_to.get(i,flight_number-8))
 		var variety := .045*smoothstep(2.,16.,float(age))
 		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety,.05,.97)
+		if use_service_play(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and route==called_service_route:
+			score+=.32
+			candidate["call_bonus"]=.32
+		elif first_ball_source=="serve" and not transition_possession[side] and not use_service_play(side):
+			var default_call:=club_default_call(side)
+			if default_call>=0 and SERVICE_ROUTES[default_call]==route: score+=.07
 		candidate.merge({"score":score,"runway":runway_score,"pace":pace_score,"floor":floor_score,"block":block_cost,"variety":variety})
 		scores[route] = score
 		reads[route]={"hitter":i,"route":route,"score":score,"ready":ready_time}
@@ -1043,6 +1050,28 @@ func server_index() -> int:
 
 const Formation=preload("res://scripts/six_rotations.gd")
 var middle_31:Array[bool]=[false,false]
+const SERVICE_ROUTES := ["left","middle","middle","pipe","right"]
+var called_service_route := ""
+var called_block_tactic := 0
+
+func club_default_call(side:int) -> int:
+	if not exhibition or external_point_reset or StorySession.career_scrimmage or StorySession.offline_clubs.size()!=2: return -1
+	var club_side:=1-side if StorySession.offline_controller==1 else side
+	var calls:Array=StorySession.offline_clubs[club_side].get("rotation_calls",[1,0,2,4,1,3])
+	return calls[setter_zones[side]-1]
+
+func call_service_play(choice:int) -> void:
+	called_service_route=SERVICE_ROUTES[choice]
+	middle_31[0]=choice==2
+
+func pose_service_signal(choice:int) -> void:
+	for index in slots_for(0):
+		if lineup_role(index)==0:
+			players[index].pose_setter_signal(choice)
+			return
+
+func use_service_play(side:int) -> bool:
+	return side==0 and service_team==1 and not called_service_route.is_empty() and first_ball_source=="serve" and not transition_possession[0]
 var pipe_gap:Array[float]=[0.,0.]
 var quick_actor:Array[int]=[-1,-1]
 var quick_lanes:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
@@ -1086,6 +1115,9 @@ func build_six_lineups() -> void:
 			profiles[identity]=profile
 			energies[identity]=actor.stamina
 			active_identities[first+j]=identity
+		if exhibition and not external_point_reset and not StorySession.career_scrimmage and StorySession.offline_clubs.size()==2 and StorySession.offline_clubs[roster_side].has("libero"):
+			profiles[6]=StorySession.offline_clubs[roster_side].libero
+			energies[6]=preload("res://scripts/player_stamina.gd").new()
 		for identity in [2,5,6]:
 			if profiles.has(identity): continue
 			var reserve:=preload("res://scripts/player_profile.gd").generate()
@@ -1245,6 +1277,8 @@ func set_player_blocks(value: bool) -> void:
 var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("res://scripts/coverage_read.gd").new()]
 
 func begin_point() -> void:
+	called_service_route=""
+	called_block_tactic=0
 	live_step_debt=0.
 	scouting_coverage={}
 	attack_block_stamina.clear()
@@ -1281,7 +1315,8 @@ func begin_point() -> void:
 			quick_actor[side]=-1
 			quick_read_flight[side]=-1
 			quick_flight[side]=-1
-			middle_31[side]=randf()<.5
+			var club_call:=club_default_call(side)
+			middle_31[side]=club_call==2 if club_call>=0 else randf()<.5
 			pipe_gap[side]=0.
 			pipe_open[side]=false
 			setter_can_run_middle[side]=true
@@ -2454,7 +2489,11 @@ func pass_support_receiver(index: int) -> int:
 
 func cpu_pass_target(index: int) -> Vector3:
 	if drill_pass_target.is_finite(): return frames[team(index)].to_local(drill_pass_target)
-	return players[setter_for_pass(index)].position
+	var setter := setter_for_pass(index)
+	var first_ball := possession_team!=team(index) or touches==0 or last_was_block
+	if six_on_six() and first_ball and flight_kind in ["serve","free"] and lineup_role(setter)==0 and not is_human(setter):
+		return SETTER_BASE
+	return players[setter].position
 
 
 func aim_receive(index: int) -> void:
@@ -2570,7 +2609,7 @@ func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
 	var reason:=""
 	if lineup_role(setter)!=0 or active_identities.get(setter,-1)==6: reason="emergency setter"
 	elif first_ball_source not in ["serve","free"]: reason="transition"
-	elif point.z<Net.NET_Z-3.: reason="pass off the net"
+	elif point.z<Net.NET_Z-(MIDDLE_SET_DEPTH if use_service_play(team(hitter)) else 3.): reason="pass off the net"
 	elif runway<.85 or approach.length()>3.9 or actor.position.y>PLAYER_GROUND_Y+.12 or actor.basis.z.dot(approach.normalized())<.30: reason="hitter needs approach time"
 	set_decision=reason if not reason.is_empty() else "hitter ready"
 	return maxi(requested_tempo,2) if not reason.is_empty() else requested_tempo
@@ -4860,7 +4899,11 @@ func position_attack(delta: float) -> void:
 					move_cpu_to_approach(i,target,delta,5.8)
 					continue
 				if role in [2,5]: target.z=1.55
-			elif role==0: target=open_cover_spot(i,SETTER_BASE)
+			elif role==0:
+				if flight_kind=="serve":
+					move_cpu(i,frames[side].to_global(SETTER_BASE),delta,6.2,Vector3.BACK,true,true)
+					continue
+				target=open_cover_spot(i,SETTER_BASE)
 			peel_cpu_off_net(i,target,delta,i==front_middle(side))
 
 	if defensive_ball() and flight_kind != "pass":
@@ -4868,7 +4911,7 @@ func position_attack(delta: float) -> void:
 		var frame := frames[side]
 		var ball_behind_block := frame.to_local(ball.global_position).z < 2.40
 		var own_block := last_was_block and last_player >= 0 and team(last_player) == side
-		if six_on_six() and last_was_block:
+		if six_on_six() and (flight_kind=="free" or last_was_block):
 			if cpu_choice<0: select_receiver()
 			release_setter_for_cover(side,cpu_choice,delta)
 		if ball_behind_block or own_block:
@@ -5193,6 +5236,10 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	attack.x=attack_x
 	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
 	var pin_x:=pin_coverage_x(attack,repeated,tools,pin)
+	if side==0 and service_team==0 and first_ball_source=="serve" and not transition_possession[1] and called_block_tactic>0:
+		var direction:=1. if called_block_tactic==1 else -1.
+		var limit:=CourtDimensions.HALF_WIDTH-.35
+		pin_x=clampf(pin_x+direction*outward*.42,-limit,limit)
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045

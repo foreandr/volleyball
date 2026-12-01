@@ -1,0 +1,116 @@
+extends PanelContainer
+
+const Xbox = preload("res://scripts/xbox_controls.gd")
+const ROUTES := ["Go 4","Quick 51","Gap 31","Pipe","Back 2"]
+const TACTICS := ["Base","Take line","Take cross"]
+const RouteCourt = preload("res://scripts/serve_routes_court.gd")
+var game:Node3D
+var remaining := 0.
+var receiving := false
+var selection := 0
+var title := Label.new()
+var count := Label.new()
+var controls := HBoxContainer.new()
+var prompts := HBoxContainer.new()
+var diagram:Control
+var column := VBoxContainer.new()
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	grow_vertical=Control.GROW_DIRECTION_BEGIN
+	offset_left=-398
+	offset_right=-20
+	offset_top=-270
+	offset_bottom=-66
+	add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1b2cec"),Color("68d7bd"),3))
+	add_child(column)
+	var bar:=HBoxContainer.new()
+	column.add_child(bar)
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	bar.add_child(title)
+	bar.add_child(count)
+	for label in [title,count]: label.add_theme_font_size_override("font_size",14)
+	column.add_child(controls)
+	column.add_child(prompts)
+	hide()
+
+func open_call(match_game:Node3D) -> void:
+	game=match_game
+	remaining=5.
+	receiving=game.service_team==1
+	selection=maxi(0,game.club_default_call(0)) if receiving else 0
+	title.text="Your serve receive" if receiving else "Block defense  ·  Setter in %d"%game.setter_zones[1]
+	if is_instance_valid(diagram):
+		column.remove_child(diagram)
+		diagram.queue_free()
+	if receiving:
+		diagram=RouteCourt.new()
+	else:
+		diagram=preload("res://scripts/match_plan_court.gd").new()
+		diagram.compact=true
+	column.add_child(diagram)
+	for child in controls.get_children():
+		controls.remove_child(child)
+		child.queue_free()
+	var entries:=ROUTES if receiving else TACTICS
+	for i in entries.size():
+		var button:=Button.new()
+		button.text=entries[i]
+		button.add_theme_font_size_override("font_size",13)
+		button.focus_mode=Control.FOCUS_NONE
+		button.toggle_mode=true
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		controls.add_child(button)
+		button.pressed.connect(select.bind(i))
+	if Xbox.keyboard_prompts():
+		for child in prompts.get_children():
+			prompts.remove_child(child)
+			child.queue_free()
+		var keys:=Label.new()
+		keys.text="← / →  Select     Enter  Confirm"
+		keys.add_theme_font_size_override("font_size",13)
+		prompts.add_child(keys)
+	else:
+		Xbox.prompts(prompts,[[JOY_BUTTON_DPAD_LEFT,"Previous"],[JOY_BUTTON_DPAD_RIGHT,"Next"],["A","Confirm"]])
+	show()
+	select(selection)
+
+func select(choice:int) -> void:
+	selection=posmod(choice,controls.get_child_count())
+	for i in controls.get_child_count(): controls.get_child(i).set_pressed_no_signal(i==selection)
+	if receiving:
+		game.call_service_play(selection)
+		diagram.display(game,selection)
+	else:
+		game.called_block_tactic=selection
+		diagram.display(game,0,"",-1,-1)
+		if not diagram.sets.any(func(route): return route.count>0):
+			var default_call:int=game.club_default_call(1)
+			if default_call>=0: title.text="Block defense  ·  S%d  ·  Default %s"%[game.setter_zones[1],ROUTES[default_call]]
+
+func advance(delta:float) -> bool:
+	remaining=maxf(0.,remaining-delta)
+	count.text="%.1f s"%remaining
+	if receiving: game.pose_service_signal(selection)
+	if remaining<=0.: hide()
+	return not visible
+
+func _input(event:InputEvent) -> void:
+	if handle_input(event): get_viewport().set_input_as_handled()
+
+func handle_input(event:InputEvent) -> bool:
+	if not visible: return false
+	var previous:=event.is_action_pressed("ui_left")
+	var next:=event.is_action_pressed("ui_right")
+	var confirm:=event.is_action_pressed("ui_accept")
+	if event is InputEventJoypadButton and event.pressed:
+		previous=previous or event.button_index==JOY_BUTTON_DPAD_LEFT
+		next=next or event.button_index==JOY_BUTTON_DPAD_RIGHT
+		confirm=confirm or event.button_index==Xbox.physical(JOY_BUTTON_A)
+	if previous or next:
+		select(selection+(1 if next else -1))
+	elif confirm:
+		remaining=0.
+	else:
+		return false
+	return true

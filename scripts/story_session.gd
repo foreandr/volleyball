@@ -127,6 +127,7 @@ var offline_size := 2
 var offline_away_size := 2
 var offline_controller := 0 # -1 watches, 0 controls home, 1 controls away.
 var offline_roster: Array[Dictionary] = []
+var offline_clubs: Array[Dictionary] = []
 var kit_colors := [Color("287fda"),Color("d9874e")]
 var pad_bindings := [JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
 var game_options := ConfigFile.new()

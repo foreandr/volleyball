@@ -74,6 +74,7 @@ func persist() -> void:
 
 func launch() -> void:
 	StorySession.career_scrimmage=false
+	StorySession.offline_clubs.clear()
 	persist()
 	StorySession.offline_controller=controller
 	StorySession.offline_size=sizes[0]
