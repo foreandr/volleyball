@@ -135,7 +135,33 @@ func coverage_read(player: String, pass_area: int, attack_route: int, rotation: 
 		var distance := absi(area-pass_area)
 		sample.y*=.76 if area<6 and pass_area>0 and pass_area<6 and distance==1 else .58
 		if sample.y>best.y: best=sample
+	var pooled := route_coverage_read(rows(player,age_rotation),attack_route)
+	if pooled.y>best.y: best=pooled
 	return best
+
+static func route_coverage_read(sheet: Dictionary, attack_route: int) -> Vector3:
+	var kills := PackedInt32Array()
+	var sums := PackedVector2Array()
+	kills.resize(10)
+	sums.resize(10)
+	var attempts := 0
+	for key: Vector3i in sheet:
+		if key.y!=attack_route: continue
+		var row: Array=sheet[key]
+		for outcome in OUTCOMES.size(): attempts+=row[outcome]
+		kills[key.z]+=row[0]
+		sums[key.z]+=row[5]
+	var strongest := 0
+	var zone := 0
+	for candidate in range(1,10):
+		if kills[candidate]<=strongest: continue
+		strongest=kills[candidate]
+		zone=candidate
+	if strongest<2: return Vector3.ZERO
+	var share := float(strongest)/maxi(1,attempts)
+	var confidence := minf(.76,.65+.10*(strongest-2))*smoothstep(.20,.72,share)
+	var landing := sums[zone]/float(strongest)
+	return Vector3(landing.x,confidence,landing.y)
 
 func wipes(player: String, pass_area: int, attack_route: int, rotation := 0) -> int:
 	var total := 0

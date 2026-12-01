@@ -23,6 +23,16 @@ func run() -> void:
 	if entry.x!=2 or entry.y!=2 or history.is_empty(): failures+=1
 	print("SCOUTING rows ",history," reload ",reloaded.rows(identity)==history)
 
+	var cross_pass=game.Scouting.new()
+	var deep_cross:=Vector3(4.35,.145,12.10)
+	cross_pass.record(identity,2,2,deep_cross,0,1)
+	if cross_pass.coverage_read(identity,3,2,1)!=Vector3.ZERO: failures+=1
+	cross_pass.record(identity,3,2,deep_cross,0,1)
+	var shared_read:Vector3=cross_pass.coverage_read(identity,3,2,1)
+	if shared_read.distance_to(Vector3(4.35,.65,12.10))>.01: failures+=1
+	if cross_pass.coverage_read(identity,3,2,2)!=Vector3.ZERO or cross_pass.coverage_read(identity,3,5,1)!=Vector3.ZERO: failures+=1
+	print("CROSS-PASS coverage uses the same hitter, route and rotation: ",shared_read)
+
 	game.start_attack_plan(3,1,{"right":2},true,true)
 	var attack_side: int=game.team(hitter)
 	var court: Node3D=game.frames[attack_side]

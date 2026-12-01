@@ -774,6 +774,33 @@ func platform_center(motion: Dictionary) -> Vector3:
 	var elbows := (Contact.joint(player,"lowerarm_l")+Contact.joint(player,"lowerarm_r"))*.5
 	return wrists.lerp(elbows,.3)
 
+func guide_overhead_hands(incoming: Vector3, next: Vector3, weight: float) -> void:
+	var center := HandPass.contact_center(player)
+	var nearest := Geometry3D.get_closest_point_to_segment(center,incoming,next)
+	var offset := nearest-center
+	var distance := offset.length()
+	weight*=smoothstep(.10,.22,distance)*(1.-smoothstep(.40,.48,distance))
+	if weight<=0.: return
+	var rig: Skeleton3D=player.skeleton
+	var author: RefCounted=player.get_pose_author()
+	var pose: Array[Transform3D]=[]
+	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var correction := rig.global_basis.inverse()*(offset.limit_length(.16)*weight)
+	for side: String in ["l","r"]:
+		var shoulder := "upperarm_"+side
+		var elbow := "lowerarm_"+side
+		var wrist := "hand_"+side
+		var shoulder_point: Vector3=author.point(pose,shoulder)
+		var elbow_point: Vector3=author.point(pose,elbow)
+		var hand_pose: Transform3D=author.world_pose(pose,rig.find_bone(wrist))
+		var pole := (elbow_point-shoulder_point).slide((hand_pose.origin-shoulder_point).normalized())
+		if pole.length_squared()<.00001: continue
+		author.limb(pose,shoulder,elbow,wrist,hand_pose.origin+correction,pole,1.,165.,true)
+		author.set_world_basis(pose,wrist,hand_pose.basis)
+		for joint in [shoulder,elbow,wrist]:
+			var bone := rig.find_bone(joint)
+			rig.set_bone_pose_rotation(bone,pose[bone].basis.orthonormalized().get_rotation_quaternion())
+
 func align_contact(motion:Dictionary,path:Callable,route_time:float,bind_time:float,floor_time:float) -> float:
 	sample_receiver(motion,motion.contact,true,legs)
 	var contact_time := route_time

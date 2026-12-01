@@ -186,6 +186,10 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	if offset>follow_window: return true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
+	if motion.kind=="overhead" and absf(offset)<.10:
+		var guide := 1.-smoothstep(.035,.10,absf(offset))
+		var next: Vector3=g.path_point(minf(g.flight_end(),g.elapsed+.018))
+		mapper.guide_overhead_hands(a,next,guide)
 	var gap := mapper.segment_gap(actor,motion,a,b) if g.dig_incidents and absf(offset)<=.055 else INF
 	if is_finite(gap) and gap>0.: g.track_dig_near_miss(index,offset,gap,true)
 	if (gap<=0. if is_finite(gap) else mapper.segment_touch(motion,a,b)):

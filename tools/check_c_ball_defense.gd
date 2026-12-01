@@ -71,6 +71,7 @@ func check() -> void:
 	print("SHORT TIP backup pursued ",two," saved with one legal contact ",saved)
 	assert(two and saved)
 	check_second_ball_handoff(page)
+	check_deep_cross_digs(page)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
 
@@ -106,6 +107,44 @@ func check_second_ball_handoff(page: Node) -> void:
 	var released:bool=game.flight_kind=="set" and game.last_player==setter and game.touches==2
 	print("COSTA SECOND BALL set released ",released," from ",game.origin)
 	assert(released)
+
+func check_deep_cross_digs(page: Node) -> void:
+	# Recreate the two #508 launches from the 21:38 Lab replay.
+	var game=page.game
+	seed(508)
+	for shot in 2:
+		game.start_attack_plan(3,1,{"right":2},true)
+		game.serve.moved_after_contact=true
+		game.phase=game.Phase.LIVE
+		game.possession_team=1
+		game.touches=3
+		var actor: Node3D=game.players[2]
+		var profile: Dictionary=game.roster.profile(0,3).duplicate(true)
+		profile.merge({"height_cm":157.48,"reach_in":88.5,"wingspan_in":93.,"weight_lb":199.,
+			"Reflexes":100,"Athleticism":100,"Speed":100,"Hand defense":99,"handedness":"Right"},true)
+		actor.apply_build(profile)
+		var home: Array[Vector3]=[Vector3(4.05,.04,3.42),Vector3(4.65,.04,-3.10),
+			Vector3(-3.46,.04,-.47 if shot==0 else -.42),Vector3(.145,.04,-2.95),Vector3(2.,.04,3.42),Vector3(-2.568,.04,2.10)]
+		var yaw := [0.,-.06,.993,.49,0.,1.03]
+		for index in home.size():
+			game.players[index].position=home[index]
+			game.players[index].rotation.y=yaw[index]
+		var release := Vector3(-4.275408,2.963687,3.51572) if shot==0 else Vector3(-4.263099,2.977988,3.493572)
+		var motion := Vector3(7.899168,4.174735,7.861502) if shot==0 else Vector3(8.213084,3.136970,8.206723)
+		var away: Node3D=game.frames[1]
+		var duration := (12.10-release.z)/motion.z
+		var gravity := 2.*(release.y+motion.y*duration-.145)/pow(duration,2)
+		game.players[6].global_position=Vector3(4.52,1.07,4.74)
+		game.launch(away.to_global(release),away.global_basis*motion,"spike",6,
+			(gravity-game.Flight.GRAVITY)/.52,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
+		var overhead := false
+		for tick in 84:
+			game.tick_match(1./60.,page.ground)
+			overhead=overhead or (game.cpu_reception.owns_pose(actor) and game.cpu_reception.motion.kind=="overhead")
+			if game.flight_kind=="pass" or game.phase==game.Phase.DEAD: break
+		var saved: bool=game.flight_kind=="pass" and game.last_player==2 and game.touches==1
+		print("DEEP CROSS #504 overhead ",overhead," saved ",saved," shot ",shot+1)
+		assert(overhead and saved)
 
 func check_c_ball(page: Node, tempo: int, runner: Vector3, yaw: float, apex: float,
 		release: Vector3, motion: Vector3, target: Vector3, require_drive: bool) -> void:
