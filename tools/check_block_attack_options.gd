@@ -98,18 +98,19 @@ func run() -> void:
 	assert(g.libero_outlet(setter,left)==-1)
 	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
 	# Verify the configured peak reaches the physical flight, after AI runway fitting.
-	g.set_peaks={"right/0":3.30}
+	g.set_peaks={"right/0":4.85}
 	seed(185)
 	g.start_feed(3,1,g.role_for_route("right",1),true,0,{"right":0})
 	for tick in 480:
 		g.step_match(1./60.,page.ground)
 		if g.released_route!="": break
 	assert(g.released_route=="right" and g.released_tempo==0)
-	assert(is_equal_approx(g.last_set_apex,3.30))
-	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),3.30))
+	assert(is_equal_approx(g.last_set_apex,4.85))
+	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),4.85))
 	g.set_peaks.clear()
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_short_pin_feed(page)
+	check_cross_pin_low_override(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
 	await check_manual_middle()
@@ -190,6 +191,7 @@ func check_short_pin_feed(page: Node) -> void:
 		assert(g.released_route=="left" and g.released_tempo==(0 if ready else 2))
 		if ready:
 			var driver:Node3D=g.attackers[1]
+			print("SHORT PIN WINDOW ",g.last_set_apex," vs ",reference.apex," / ",driver.pin_arrival," vs ",reference.duration," ",g.set_decision)
 			assert(g.last_set_apex<reference.apex and driver.pin_arrival<reference.duration)
 			var airborne:=false
 			for tick in 135:
@@ -200,6 +202,50 @@ func check_short_pin_feed(page: Node) -> void:
 			assert(airborne and g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
 	print("PASS short emergency zero stays lower and faster, hitter attacks; an unready hitter gets tempo two")
+
+func check_cross_pin_low_override(page:Node) -> void:
+	var g=page.game
+	seed(510)
+	g.set_peaks={"left/0":4.15}
+	assert(g.start_attack_plan(3,1,{"left":0},true))
+	var hitter:int=g.feed_hitter
+	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+	var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+	var lane:Vector3=g.attack_lane_for(hitter)
+	var frame:Node3D=g.frames[1]
+	var point:=Vector3(-3.6,2.86,2.85)
+	var world_point:=frame.to_global(point)
+	g.phase=g.Phase.LIVE
+	g.possession_team=1
+	g.touches=1
+	g.launch(world_point,Vector3.UP*4.,"pass",passer)
+	g.feed_number=g.flight_number
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.first_ball_source="serve"
+	g.players[setter].position=Vector3(point.x,g.PLAYER_GROUND_Y,point.z-.14)
+	g.players[hitter].position=Vector3(6.37,.04,1.08)
+	var entry:Vector3=lane-g.players[hitter].position
+	g.players[hitter].rotation.y=atan2(entry.x,entry.z)
+	g.court_velocities[hitter]=Vector3.ZERO
+	var stage:Vector3=g.pin_staging(hitter,lane,true)
+	assert(stage.x>g.CourtDimensions.HALF_WIDTH and stage.distance_to(lane)<2.46)
+	g.receive_contact(setter,world_point,Vector3.UP*5.,1)
+	var driver:Node3D=g.attackers[1]
+	print("CROSS PIN ",g.set_decision," apex ",g.last_set_apex," ETA ",driver.pin_arrival)
+	assert(g.released_route=="left" and g.released_tempo==0 and g.last_set_apex>4.15)
+	assert(driver.pin_arrival>1.10 and "approach time protected" in g.set_decision)
+	var live:Dictionary=g.player_decision(setter).set_choice
+	assert(live.reason=="Only enabled route" and live.route=="left" and "Disabled" in live.candidates.right.reason)
+	var saved:Dictionary=page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice
+	assert(saved==live)
+	for tick in 150:
+		g.tick_match(1./60.,page.ground)
+		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+	print("CROSS PIN CONTACT ",g.flight_kind," ",g.attack_decision)
+	assert(g.flight_kind=="spike" and g.last_player==hitter)
+	g.set_peaks.clear()
+	print("PASS #510 cross-court tempo zero from zone two protects run-up and reaches physical contact")
 
 func check_set_selection_against_arrival(page:Node) -> void:
 	var g=page.game
@@ -230,7 +276,14 @@ func check_set_selection_against_arrival(page:Node) -> void:
 	assert(choice.get("hitter",-1)==left and choice.late.has("right"))
 	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
 	assert(g.flight_kind=="set" and g.expected_hitter==left)
-	assert("Right needs" in g.player_decision(setter).reason)
+	var read:Dictionary=g.player_decision(setter)
+	assert("Right needs" in read.reason)
+	assert(read.set_choice.reason=="Highest eligible set rating")
+	var left_read:Dictionary=read.set_choice.candidates.left
+	assert(left_read.has("block") and left_read.has("floor") and left_read.has("runway") and left_read.has("pace"))
+	var right_read:Dictionary=read.set_choice.candidates.right
+	assert("Late" in right_read.reason)
+	assert(page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice==read.set_choice)
 	assert(g.attackers[0].pin_arrival>=g.setter_ready_time-.04)
 	# Remove the on-time outlet. The right-side score cannot sneak back in via fallback.
 	g.possession_team=0

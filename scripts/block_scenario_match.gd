@@ -7,8 +7,6 @@ const ROUTES := ["left","middle","pipe","right"]
 var attack_options:Dictionary={}
 const MIN_SET_PEAK := 2.75
 const MAX_SET_PEAK := 8.50
-const SHORT_PIN_SPAN := 2.75
-const SHORT_PIN_RUNWAY := 1.55
 var set_peaks := {}
 var planned_flight:=-1
 var released_route:=""
@@ -196,13 +194,8 @@ static func clean_set_peaks(saved:Variant) -> Dictionary:
 				peaks[key]=clampf(float(peak),MIN_SET_PEAK,MAX_SET_PEAK)
 	return peaks
 
-func short_pin_feed(hitter:int,point:Vector3) -> bool:
-	if team(hitter)!=1 or not planned_pass() or is_back_row_opposite(hitter): return false
-	var lane := attack_lane_for(hitter)
-	return absf(lane.x)>2.5 and point.z>=Net.NET_Z-1.8 and (lane-point).slide(Vector3.UP).length()<=SHORT_PIN_SPAN
-
 func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
-	if requested_tempo in [0,1] and short_pin_feed(hitter,point):
+	if team(hitter)==1 and planned_pass() and requested_tempo in [0,1] and short_pin_feed(hitter,point):
 		var runner := players[hitter]
 		var toward := (attack_lane_for(hitter)-runner.position).slide(Vector3.UP)
 		if runner.position.y<=PLAYER_GROUND_Y+.12 and toward.z>=.65 and toward.length()<=2.35 and runner.basis.z.dot(toward.normalized())>=.30:
@@ -267,18 +260,8 @@ func preview_set(route:String,tempo:int,rotation:int,custom_peak:=INF) -> Dictio
 func prepare_fast_pin(hitter:int) -> bool:
 	if team(hitter)==1 and planned_pass():
 		if hitter!=feed_hitter or feed_tempo>1: return false
-		return short_pin_feed(hitter,projected_set_contact()) or super.prepare_fast_pin(hitter)
+		return short_pin_feed(hitter,projected_pin_release(1)) or super.prepare_fast_pin(hitter)
 	return super.prepare_fast_pin(hitter)
-
-func projected_set_contact() -> Vector3:
-	return frames[1].to_local(path_point(arrival(hand_contact_height(1))))
-
-func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
-	var stage := super.pin_staging(index,lane,fast_pin)
-	if fast_pin and short_pin_feed(index,projected_set_contact()):
-		var runway := (stage-lane).slide(Vector3.UP).limit_length(SHORT_PIN_RUNWAY)
-		stage=Vector3(lane.x+runway.x,stage.y,lane.z+runway.z)
-	return stage
 
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side):
@@ -302,6 +285,23 @@ func hitter_for_set(setter:int,allow_quick:bool=true) -> int:
 			planned_flight=flight_number
 		if planned_flight==flight_number: return feed_hitter
 	return super.hitter_for_set(setter,allow_quick)
+
+func scenario_set_choice(setter:int,hitter:int) -> Dictionary:
+	if team(setter)!=1 or not planned_pass() or attack_options.is_empty(): return {}
+	var candidates := {}
+	for route:String in ROUTES:
+		var slot:int=lineup_roles[1].find(role_for_route(route,setter_zones[1]))
+		if slot<0: continue
+		var jersey_index := first_on(1)+slot
+		var choice := {"jersey":players[jersey_index].get_meta("school_jersey_number",jersey_index)}
+		if not attack_options.has(route): choice.reason="Disabled in Attack options"
+		elif jersey_index==hitter: choice.reason="Selected · requested tempo %d"%attack_options[route]
+		else: choice.reason="Enabled · requested tempo %d"%attack_options[route]
+		candidates[route]=choice
+	var reason := "Only enabled route" if attack_options.size()==1 else "Drawn from the enabled routes"
+	if hitter<0: reason="No enabled route was playable"
+	elif hitter!=feed_hitter or active_identities.get(setter,-1)==6: reason="Used an enabled route reachable on second contact"
+	return {"reason":reason,"candidates":candidates}
 
 func choose_at_set_contact(setter:int,point:Vector3) -> void:
 	if active_identities.get(setter,-1)==6:

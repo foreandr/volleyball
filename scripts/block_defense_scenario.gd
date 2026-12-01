@@ -426,12 +426,25 @@ func update_player_decision() -> void:
 	if not read.get("reason","").is_empty(): lines.append(read.reason)
 	if not read.get("detail","").is_empty(): lines.append(read.detail)
 	var options: Dictionary = read.get("options",{})
-	if not options.is_empty():
+	var choice:Dictionary=read.get("set_choice",{})
+	if not choice.is_empty():
+		if choice.has("hitter"): lines.append("%s → #%d"%[str(choice.route).capitalize(),choice.hitter])
+		lines.append(choice.reason)
+		var candidates:Dictionary=choice.candidates
+		for route:String in ["left","middle","pipe","right"]:
+			if not candidates.has(route): continue
+			var option:Dictionary=candidates[route]
+			var label := "%s #%d"%[route.capitalize(),option.jersey]
+			if option.has("score"):
+				lines.append("%s %.2f · Run %.2f · Pace %.2f · Floor %.2f · Block −%.2f · Mix %.2f"%[label,option.score,option.runway,option.pace,option.floor,option.block,option.variety])
+			else: lines.append("%s · %s"%[label,option.reason])
+	elif not options.is_empty():
 		var scores := PackedStringArray()
 		for route: String in options: scores.append("%s %.2f"%[route.capitalize(),float(options[route])])
 		lines.append("Set ratings · "+"  /  ".join(scores))
 	var detail := "\n".join(lines)
 	if decision_text.text!=detail:
+		decision_text.custom_minimum_size.x=448. if not choice.is_empty() else 228.
 		decision_text.text = detail
 		decision_bubble.reset_size()
 	decision_bubble.show()

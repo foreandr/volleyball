@@ -223,8 +223,6 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.approach_arm_transition.clear()
 	spike_pose_driver.approach_render_rotations.clear()
 	spike_pose_driver.swing_finish_pose.clear()
-	spike_pose_driver.finish_hand_axis = Vector3.ZERO
-	spike_pose_driver.finish_hand_turn = INF
 
 func sample_spike_swing(time: float) -> void:
 	var age := maxf(0.0,time-SPIN_CONTACT)
@@ -248,9 +246,6 @@ func sample_spike_swing(time: float) -> void:
 	if age > 0.0: contact = spike_pose_driver.swing_contact
 	var lift := spike_pose_driver.smootherstep(0.08,0.26,time-SPIN_TAKEOFF)
 	spike_pose_driver.pose_bow_draw(1.0/APPROACH_SAMPLE_RATE,weight,contact,extension,follow,1.0,lift,self)
-	if age <= 0.0:
-		spike_pose_driver.finish_hand_axis = spike_pose_driver.strike_hand_axis(rig)
-		spike_pose_driver.finish_hand_edge = spike_pose_driver.strike_hand_edge(rig,spike_pose_driver.finish_hand_axis)
 
 func shape_float_strike(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _time: float) -> void:
 	# The topspin strike is already included in the sampled approach poses.
