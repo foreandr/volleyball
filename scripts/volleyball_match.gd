@@ -59,7 +59,8 @@ const CPU_SHUFFLE_SPEED_SCALE := 0.75
 const OPPOSITE_RUNWAY := 3.0
 const SHORT_PIN_SPAN := 2.75
 const SHORT_PIN_RUNWAY := 1.55
-const PIN_RELEASE_MARGIN := .06
+const SetStrikePace = preload("res://scripts/set_strike_pace.gd")
+var set_strike_pace := SetStrikePace.new()
 const C_BALL_CLEARANCE_Z := Net.NET_Z-3.35
 const HAND_DIG_REACH := 0.46
 const FOREARM_DIG_REACH := 0.66
@@ -94,7 +95,6 @@ var setter_option_read := {}
 var setter_candidate_details := {}
 var released_set_reads := {}
 var setter_late_routes := {}
-var setter_ready_time := 0.
 var setter_option_player := -1
 var setter_option_flight := -1
 var set_decision := ""
@@ -616,7 +616,6 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 		setter_option_read = rate.options
 		setter_candidate_details = rate.candidates
 		setter_late_routes = rate.late
-		setter_ready_time = rate.get("ready",0.)
 		setter_option_player = setter
 		setter_option_flight = flight_number
 		trace.write("setter_read",match_clock,rate)
@@ -1582,7 +1581,8 @@ func reset_receives() -> void:
 	requested = -1
 	request_age = -INF
 
-func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false) -> void:
+func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false, quick_contact_time := -1.) -> void:
+	set_strike_pace.clear()
 	if kind in ["serve","pass","set"]: scouting_coverage={}
 	var pass_area := scouting_pass_area(team(from)) if kind=="spike" and from>=0 else 0
 	if not scouted_attack.is_empty():
@@ -1740,7 +1740,18 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				shot=Vector3(clampf(at.x,-3.,3.),Flight.FLOOR,8.6)
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
-		attackers[side].start_set(players[hitter],frame.to_local(origin),frame.global_basis.inverse()*velocity,frame.to_local(set_pin),shot,0.0,is_human(hitter) and (manual.attack_lane>=0 if manual else space_held))
+		var attack := attackers[side]
+		attack.start_set(players[hitter],frame.to_local(origin),frame.global_basis.inverse()*velocity,frame.to_local(set_pin),shot,0.0,is_human(hitter) and (manual.attack_lane>=0 if manual else space_held))
+		if quick_contact_time>0.: attack.pin_arrival=quick_contact_time
+		if kind=="set" and six_on_six():
+			var limit := duration if net_hit.is_empty() else float(net_hit.time)
+			set_strike_pace.fit(flight_point,attack.pin_arrival,limit)
+			attack.use_set_strike_pace(set_strike_pace)
+			duration=set_strike_pace.clock_time(duration)
+			if not net_hit.is_empty():
+				for stamp in ["time","release_time","end_time"]:
+					net_hit[stamp]=set_strike_pace.clock_time(float(net_hit[stamp]))
+			trace.write("set_strike_pace",match_clock,{"hitter":hitter,"entry":set_strike_pace.entry,"exit":set_strike_pace.exit,"contact":attack.pin_arrival})
 		if not plan.is_empty():
 			attackers[side].shot_plan=plan.type
 			attackers[side].rally_shot="roll" if plan.type=="Roll shot" else "spike"
@@ -1783,7 +1794,7 @@ func flight_point(time: float) -> Vector3:
 
 func path_point(time: float) -> Vector3:
 	if not net_hit.is_empty() and time >= float(net_hit.time): return Net.after_hit(net_hit,time)
-	return flight_point(time)
+	return flight_point(set_strike_pace.arc_time(time))
 
 func flight_end() -> float:
 	return duration if net_hit.is_empty() else float(net_hit.end_time)
@@ -2603,27 +2614,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if diagonal_pin_entry(hitter,pin):
 				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
 			apex=driver.apex_for_set_time(point.y,apex,minimum_flight)
-		if timed_read and hitter==called_hitter and setter_ready_time>0.:
-			apex=driver.apex_for_set_time(point.y,apex,setter_ready_time)
 		var custom_peak := requested_set_peak(index,hitter,tempo,point,pin)
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)
-		var approach_budget := 0.
-		var route := Formation.attack_route(lineup_role(hitter),setter_zones[side]) if cpu_sixes else ""
-		if route in ["left","right"] and not is_human(hitter) and not c_outlet and absf(pin.x)>2.5:
-			var jump_height:float=(driver.jump.max_height-.2032)*driver.planned_jump_effectiveness
-			var rise:float=driver.jump.flight_duration(jump_height,true)
-			approach_budget=pin_approach_time(hitter,pin,rise)+PIN_RELEASE_MARGIN+clampf(float(tempo)*.11,0.,.16)
-			var runner := players[hitter]
-			var entry := (pin-runner.position).slide(Vector3.UP)
-			var stride:Vector3=court_velocities.get(hitter,Vector3.ZERO)
-			if tempo in [0,1] and short_pin_feed(hitter,point) and entry.length()<1.70 and runner.basis.z.dot(entry.normalized())>=.65 and stride.dot(entry.normalized())>=-.35:
-				# From the compact runway the hitter can use the plant immediately.
-				approach_budget=minf(approach_budget,.25+.41*rise+float(tempo)*.08)
-			var minimum_apex:float=driver.apex_for_set_time(point.y,apex,approach_budget)
-			if minimum_apex>apex+.01: set_decision+=" · approach time protected"
-			apex=minimum_apex
 		var contact_height: float = driver.set_contact_height(apex)
 		last_set_apex = apex
 		if not is_human(index):
@@ -2659,12 +2653,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			recoveries[index]["bump_set"]={"outgoing":release,"incoming":frame.global_basis*incoming,"effort":ForearmDrive.swing_effort(point,motion),"back":back}
 			recoveries[index]["rise"]=maxf(Bump.FOREARM_RECOVERY_TIME/Bump.BUMP_SET_FOLLOW_RATE,recoveries[index].get("rise",0.))
 		if six_on_six() and not is_human(index):
-			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"approach_budget":approach_budget,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
+			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
 		if cpu_sixes: record_set_choice(index,hitter,called_hitter,timed_read,emergency_setter,called_set)
-		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet)
-		if airborne_quick:
-			driver.pin_arrival=duration
-			driver.approach_expected_hit_at=driver.stage_start+duration
+		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick else -1.)
 		return
 	if six_on_six() and not is_human(index) and touches==1 and flight_kind in ["spike","dump"] and not drill_pass_target.is_finite():
 		var incoming_speed:=((path_point(sample_after)-path_point(sample_before))/(sample_after-sample_before)).length() if sample_after>sample_before else (velocity+Vector3.DOWN*flight_gravity()*elapsed).length()
@@ -5794,7 +5785,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			else:
 				receiving_team = side_after_tape
 				reset_receives()
-	advance_ball_spin(delta)
+	advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
 	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and attackers[0].jump.active
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
 	advance_set_jumps(delta)

@@ -86,7 +86,7 @@ func run() -> void:
 			if g.released_route!="": break
 		print("Tempo ",tempo," released ",g.released_route," ",g.set_decision)
 		assert(g.released_route=="right" and g.released_tempo==tempo)
-		times.append(g.attackers[1].pin_arrival)
+		times.append(g.set_strike_pace.arc_time(g.attackers[1].pin_arrival))
 	print("Opening pin tempo 0/1/2 flight times in seconds ",times)
 	assert(times[1]-times[0]>=.10 and times[2]-times[1]>=.10)
 	var left:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("left",1))
@@ -98,19 +98,20 @@ func run() -> void:
 	assert(g.libero_outlet(setter,left)==-1)
 	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
 	# Verify the configured peak reaches the physical flight, after AI runway fitting.
-	g.set_peaks={"right/0":4.85}
+	g.set_peaks={"right/0":3.30}
 	seed(185)
 	g.start_feed(3,1,g.role_for_route("right",1),true,0,{"right":0})
 	for tick in 480:
 		g.step_match(1./60.,page.ground)
 		if g.released_route!="": break
 	assert(g.released_route=="right" and g.released_tempo==0)
-	assert(is_equal_approx(g.last_set_apex,4.85))
-	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),4.85))
+	assert(is_equal_approx(g.last_set_apex,3.30))
+	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),3.30))
 	g.set_peaks.clear()
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_short_pin_feed(page)
 	check_cross_pin_low_override(page)
+	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
 	await check_manual_middle()
@@ -192,7 +193,7 @@ func check_short_pin_feed(page: Node) -> void:
 		if ready:
 			var driver:Node3D=g.attackers[1]
 			print("SHORT PIN WINDOW ",g.last_set_apex," vs ",reference.apex," / ",driver.pin_arrival," vs ",reference.duration," ",g.set_decision)
-			assert(g.last_set_apex<reference.apex and driver.pin_arrival<reference.duration)
+			assert(g.last_set_apex<reference.apex and g.set_strike_pace.arc_time(driver.pin_arrival)<reference.duration)
 			var airborne:=false
 			for tick in 135:
 				g.tick_match(1./60.,page.ground)
@@ -233,8 +234,8 @@ func check_cross_pin_low_override(page:Node) -> void:
 	g.receive_contact(setter,world_point,Vector3.UP*5.,1)
 	var driver:Node3D=g.attackers[1]
 	print("CROSS PIN ",g.set_decision," apex ",g.last_set_apex," ETA ",driver.pin_arrival)
-	assert(g.released_route=="left" and g.released_tempo==0 and g.last_set_apex>4.15)
-	assert(driver.pin_arrival>1.10 and "approach time protected" in g.set_decision)
+	assert(g.released_route=="left" and g.released_tempo==0 and is_equal_approx(g.last_set_apex,4.15))
+	assert(driver.pin_arrival>g.set_strike_pace.arc_time(driver.pin_arrival)+.05)
 	var live:Dictionary=g.player_decision(setter).set_choice
 	assert(live.reason=="Only enabled route" and live.route=="left" and "Disabled" in live.candidates.right.reason)
 	var saved:Dictionary=page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice
@@ -245,7 +246,37 @@ func check_cross_pin_low_override(page:Node) -> void:
 	print("CROSS PIN CONTACT ",g.flight_kind," ",g.attack_decision)
 	assert(g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
-	print("PASS #510 cross-court tempo zero from zone two protects run-up and reaches physical contact")
+	print("PASS #510 cross-court tempo zero retains its selected apex and gains time only at contact")
+
+func check_strike_pace_by_route(page:Node) -> void:
+	var g=page.game
+	for attempt in [[1,"left"],[1,"right"],[3,"right"],[1,"middle"],[1,"pipe"]]:
+		var rotation:int=attempt[0]
+		var route:String=attempt[1]
+		assert(g.start_attack_plan(3,rotation,{route:1},true))
+		var hitter:int=g.feed_hitter
+		var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+		var frame:Node3D=g.frames[1]
+		var lane:Vector3=g.attack_lane_for(hitter)
+		var point:=Vector3(lane.x-1.8,2.68,lane.z)
+		var target:=Vector3(lane.x,3.15,lane.z)
+		var time:=.72
+		var motion:Vector3=(target-point)/time+Vector3.UP*.5*g.Flight.GRAVITY*time
+		g.launch(frame.to_global(point),frame.global_basis*motion,"set",setter,0.,hitter,frame.to_global(lane),Vector3.INF,Vector3.INF,false,false,time)
+		var pace=g.set_strike_pace
+		assert(pace.entry>0. and pace.exit>time)
+		var sample:float=pace.clock_time(time)
+		assert(g.path_point(pace.entry-.01).is_equal_approx(g.flight_point(pace.entry-.01)))
+		assert(g.path_point(sample).is_equal_approx(frame.to_global(target)))
+		assert(is_equal_approx(pace.arc_time(sample+.01)-pace.arc_time(sample),.0035))
+		var after:float=pace.clock_time(pace.exit)+.04
+		assert(is_equal_approx(pace.arc_time(after+.01)-pace.arc_time(after),.01))
+		var driver:Node3D=g.attackers[1]
+		assert(driver.flight_point(driver.pass_origin,driver.pass_motion,sample).is_equal_approx(target))
+		assert(is_equal_approx(driver.pin_arrival,sample))
+		g.launch(frame.to_global(target),Vector3.FORWARD*10.,"spike",hitter)
+		assert(is_equal_approx(pace.arc_time(.25),.25))
+	print("PASS both pins, pipe, C-ball and middle keep the same arc and slow only at strike height")
 
 func check_set_selection_against_arrival(page:Node) -> void:
 	var g=page.game
@@ -284,7 +315,6 @@ func check_set_selection_against_arrival(page:Node) -> void:
 	var right_read:Dictionary=read.set_choice.candidates.right
 	assert("Late" in right_read.reason)
 	assert(page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice==read.set_choice)
-	assert(g.attackers[0].pin_arrival>=g.setter_ready_time-.04)
 	# Remove the on-time outlet. The right-side score cannot sneak back in via fallback.
 	g.possession_team=0
 	g.touches=1

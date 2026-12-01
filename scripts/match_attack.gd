@@ -31,6 +31,7 @@ var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
 var cpu_middle_attack := false
+var set_pace: RefCounted
 var off_net_shovel := false
 var chase_late_sets := false
 var decoy_swing := false
@@ -144,6 +145,7 @@ func blend_ground_stride(delta: float) -> void:
 		rig.set_bone_pose(index,previous.interpolate_with(rig.get_bone_pose(index),weight))
 
 func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector3, shot: Vector3, age: float, held: bool) -> void:
+	set_pace=null
 	inherited_quick_jump=false
 	attack_contact_lean=Vector2.ZERO
 	quick_entry_arm.clear()
@@ -192,6 +194,22 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	region.hide()
 	swing_target.hide()
 	enabled = true
+
+func use_set_strike_pace(pace: RefCounted) -> void:
+	set_pace=pace
+	pin_arrival=pace.clock_time(pin_arrival)
+	flight_end=pace.clock_time(flight_end)
+
+func flight_point(from: Vector3, motion: Vector3, time: float) -> Vector3:
+	if set_pace and stage==Stage.SET and from==pass_origin and motion==pass_motion:
+		time=set_pace.arc_time(time)
+	return super.flight_point(from,motion,time)
+
+func descending_time(from: Vector3, motion: Vector3, height: float) -> float:
+	var time := super.descending_time(from,motion,height)
+	if set_pace and stage==Stage.SET and from==pass_origin and motion==pass_motion:
+		return set_pace.clock_time(time)
+	return time
 
 var standing_contact := 2.22
 var personalized_contact := false
@@ -548,7 +566,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var hit := stage==Stage.HIT
 	# Fast crossing balls reach the striking shoulder before their nominal target.
 	var quick_lead := .018*smoothstep(4.9,5.28,absf(pass_motion.x)) if inherited_quick_jump else 0.
-	var falling_speed := Flight.GRAVITY*pin_arrival-pass_motion.y
+	var physical_arrival:float=set_pace.arc_time(pin_arrival) if set_pace else pin_arrival
+	var falling_speed := Flight.GRAVITY*physical_arrival-pass_motion.y
 	var steep_pin := cpu_pin_attack and not cpu_c_attack and not controlled_outlet and absf(rally_set_target.x)>2.5 \
 		and feed_origin.z<1.20 and rally_set_target.z<2.65 and falling_speed>=5.20
 	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.050 if steep_pin else (.030 if not inherited_quick_jump else quick_lead)))
