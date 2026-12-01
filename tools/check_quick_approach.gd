@@ -54,6 +54,7 @@ func check() -> void:
 	check_crossing_quick(page)
 	check_middle_from_dig(page)
 	check_lab_pass_and_quick_lane(g)
+	check_lab_pass_flights(page)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
 
@@ -62,14 +63,36 @@ func check_lab_pass_and_quick_lane(game: Node) -> void:
 	for in_system: bool in [true,false]:
 		var min_x := INF
 		var max_x := -INF
-		for sample in 64:
+		var min_apex := INF
+		var max_apex := -INF
+		for sample in 256:
 			var target: Vector3 = game.scenario_pass_target(in_system,true)
+			var apex: float = game.scenario_pass_apex(in_system)
 			min_x=minf(min_x,target.x)
 			max_x=maxf(max_x,target.x)
+			min_apex=minf(min_apex,apex)
+			max_apex=maxf(max_apex,apex)
 			assert(absf(target.x)<game.CourtDimensions.HALF_WIDTH)
 			assert((target.z>game.Net.NET_Z-3.)==in_system)
-		assert(min_x<-2.60 and max_x>.80)
-	print("PASS both Lab pass bands from zone 2 toward 3.5")
+		assert(min_x<-4. and max_x>4.)
+		assert(max_apex-min_apex>(2.9 if in_system else 4.0))
+	print("PASS both Lab pass bands reach both pins with varied apex heights")
+
+func check_lab_pass_flights(page: Node) -> void:
+	var game=page.game
+	game.pass_random.seed=185
+	for in_system: bool in [true,false]:
+		game.start_feed(3,1,1,in_system,2,{},true)
+		for tick in 260:
+			game.step_match(1./60.,page.ground)
+			if game.scripted_pass() or game.phase==game.Phase.DEAD: break
+		assert(game.scripted_pass())
+		var flight_apex:float=game.origin.y+pow(game.velocity.y,2)/(2.*game.Flight.GRAVITY)
+		var point:Vector3=game.frames[1].to_local(game.flight_point(game.arrival(game.PLAYER_GROUND_Y+1.9)))
+		assert(is_equal_approx(flight_apex,game.pass_apex))
+		assert(Vector2(point.x,point.z).distance_to(Vector2(game.pass_target.x,game.pass_target.z))<.01)
+		assert(game.setter_can_run_middle[1]==in_system)
+	print("PASS repeated live feeds reach the chosen width, depth and apex")
 
 func check_crossing_quick(page: Node) -> void:
 	var game=page.game

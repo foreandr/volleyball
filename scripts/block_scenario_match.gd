@@ -9,6 +9,7 @@ var planned_flight:=-1
 var released_route:=""
 var released_tempo:=-1
 var pass_target := Vector3.ZERO
+var pass_apex := INF
 var pass_random := RandomNumberGenerator.new()
 var instructions := ConfigFile.new()
 var rules_path := "user://block_defense_ai.cfg"
@@ -230,6 +231,7 @@ func start_feed(defense:int,offense:int,role:int,in_system:bool,tempo:int=2,choi
 		for actor in players: actor.stamina.restore_full()
 	feed_hitter=first_on(1)+lineup_roles[1].find(role)
 	pass_target=scenario_pass_target(in_system,repeat_feed)
+	pass_apex=scenario_pass_apex(in_system) if repeat_feed else INF
 	feed_number=flight_number+2
 	serve.test_speed_mps=0.
 	serve.tape_clearance=1.
@@ -250,16 +252,23 @@ func scenario_pass_target(in_system: bool, repeat_feed: bool) -> Vector3:
 	if not repeat_feed:
 		return SETTER_BASE if in_system else Vector3(-.8,PLAYER_GROUND_Y,.25)
 	var depth := pass_random.randf_range(2.70,3.35) if in_system else pass_random.randf_range(-.55,.70)
-	return Vector3(pass_random.randf_range(-2.85,1.15),PLAYER_GROUND_Y,depth)
+	var pin := CourtDimensions.HALF_WIDTH-.75
+	return Vector3(pass_random.randf_range(-pin,pin),PLAYER_GROUND_Y,depth)
+
+func scenario_pass_apex(in_system: bool) -> float:
+	return pass_random.randf_range(3.6,6.8) if in_system else pass_random.randf_range(4.1,8.5)
 
 func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
 	var release:=planned_pass() and team(index)==1
 	if flight_kind=="serve" and flight_number+1==feed_number and team(index)==1:
 		var target:=frames[1].to_global(pass_target+Vector3.UP*1.9)
-		var setter:=choose_setter(1,index)
-		var distance:=players[setter].global_position.slide(Vector3.UP).distance_to(target.slide(Vector3.UP))
-		var seconds:=clampf(.85+distance/3.,1.65,2.65)
-		motion=(target-point)/seconds+Vector3.UP*(.5*Flight.GRAVITY*seconds)
+		if is_finite(pass_apex):
+			motion=Flight.target_velocity(point,{"position":Vector2(target.x,target.z),"fit":"height","height":pass_apex,"end_y":target.y},0.)
+		else:
+			var setter:=choose_setter(1,index)
+			var distance:=players[setter].global_position.slide(Vector3.UP).distance_to(target.slide(Vector3.UP))
+			var seconds:=clampf(.85+distance/3.,1.65,2.65)
+			motion=(target-point)/seconds+Vector3.UP*(.5*Flight.GRAVITY*seconds)
 	super.receive_contact(index,point,motion,technique)
 	if release and flight_kind=="set" and expected_hitter>=0:
 		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[1])
