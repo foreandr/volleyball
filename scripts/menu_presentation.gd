@@ -1,6 +1,7 @@
 extends Node
 
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
+const DEFAULT_MENU_CLICKS := 25.
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
 var music := AudioStreamPlayer.new()
@@ -47,7 +48,7 @@ func _ready() -> void:
 	add_child(navigation)
 	navigation.stream=preload("res://assets/menu/navigation.wav")
 	navigation.max_polyphony = 3
-	set_navigation_level(StorySession.game_options.get_value("audio","menu_clicks",85))
+	set_navigation_level(StorySession.game_options.get_value("audio","menu_clicks",DEFAULT_MENU_CLICKS))
 	get_viewport().gui_focus_changed.connect(menu_click)
 	get_tree().node_added.connect(watch_control)
 	set_music_level(StorySession.game_options.get_value("audio","music_level",65))

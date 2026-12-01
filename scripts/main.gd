@@ -160,7 +160,7 @@ func show_settings() -> void:
 			slider("Master volume",StorySession.master_volume,func(v):
 				StorySession.set_master_volume(v)
 				StorySession.save_options())
-			slider("Menu clicks",StorySession.game_options.get_value("audio","menu_clicks",85),func(v):
+			slider("Menu clicks",StorySession.game_options.get_value("audio","menu_clicks",MenuPresentation.DEFAULT_MENU_CLICKS),func(v):
 				MenuPresentation.set_navigation_level(v)
 				option("audio","menu_clicks",v)
 				MenuPresentation.navigation.play())
