@@ -116,6 +116,7 @@ func run() -> void:
 	print("PASS #510 hits the same point and launches at the same velocity with steady and irregular frame delivery")
 	check_off_net_tube(page)
 	check_custom_middle_zero(page)
+	check_high_release_middle_zero(page)
 	check_middle_block_commit(page)
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
@@ -316,6 +317,7 @@ func check_custom_middle_zero(page:Node) -> void:
 	g.rally_setter=setter
 	g.setter_can_run_middle[1]=true
 	g.middle_31[1]=true
+	g.next_touch_cue=duration
 	runner.position=Vector3(.63,.04,1.45)
 	runner.rotation.y=0.
 	var before:=runner.position
@@ -336,6 +338,54 @@ func check_custom_middle_zero(page:Node) -> void:
 		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
 	print("CUSTOM MIDDLE ZERO · staged ",before," → ",runner.position," · takeoff ",liftoff," · contact ETA ",left," · ",g.flight_kind," ",g.attack_decision)
 	assert(liftoff<left-.14 and g.flight_kind=="spike" and g.last_player==hitter)
+	g.set_peaks.clear()
+
+func check_high_release_middle_zero(page:Node) -> void:
+	var g=page.game
+	seed(509)
+	g.set_peaks={"middle/0":3.10}
+	assert(g.start_attack_plan(3,1,{"middle":0},true))
+	var hitter:int=g.front_middle(1)
+	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+	var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+	var frame:Node3D=g.frames[1]
+	var runner:Node3D=g.players[hitter]
+	var release:=Vector3(-1.06366,3.59709,2.49109)
+	var from:=Vector3(-.98,4.25,1.98)
+	var time:=.30
+	var motion:Vector3=(release-from)/time+Vector3.UP*(.5*g.Flight.GRAVITY*time)
+	g.phase=g.Phase.LIVE
+	g.possession_team=1
+	g.touches=1
+	g.serve.moved_after_contact=true
+	g.launch(frame.to_global(from),frame.global_basis*motion,"pass",passer)
+	g.feed_number=g.flight_number
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.cpu_technique=0
+	g.next_touch_cue=time
+	g.setter_can_run_middle[1]=true
+	g.middle_31[1]=true
+	runner.position=Vector3(.95,.04,2.84)
+	runner.rotation.y=0.
+	var liftoff := INF
+	for tick in 18:
+		g.elapsed=float(tick)/60.
+		g.match_clock+=1./60.
+		g.prepare_middle_quick(1,1./60.)
+		g.advance_set_jumps(1./60.)
+		if runner.position.y>.08 and not is_finite(liftoff): liftoff=float(tick+1)/60.
+	assert(liftoff<time and runner.position.y>.08)
+	g.players[setter].position=Vector3(-1.30,1.10,2.50)
+	g.players[setter].rotation.y=PI*.5
+	g.receive_contact(setter,frame.to_global(release),frame.global_basis*motion,2)
+	assert(g.expected_hitter==hitter and g.attackers[1].inherited_quick_jump)
+	assert(g.actual_tempo==0 and is_equal_approx(g.last_set_apex,release.y+.18))
+	for tick in 65:
+		g.tick_match(1./60.,page.ground)
+		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+	print("HIGH RELEASE MIDDLE ZERO · takeoff %d ms before release · "%roundi((time-liftoff)*1000.),g.flight_kind," ",g.attack_decision)
+	assert(g.flight_kind=="spike" and g.last_player==hitter and g.attackers[1].strike_sample.get("part",-1)==0)
 	g.set_peaks.clear()
 
 func check_middle_block_commit(page:Node) -> void:

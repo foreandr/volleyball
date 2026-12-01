@@ -263,9 +263,14 @@ func prepare_fast_pin(hitter:int) -> bool:
 		return short_pin_feed(hitter,projected_pin_release(1)) or super.prepare_fast_pin(hitter)
 	return super.prepare_fast_pin(hitter)
 
+func planned_middle_zero_peak(side:int) -> float:
+	if side==1 and planned_pass() and feed_tempo==0 and feed_hitter==front_middle(side):
+		return set_peaks.get(set_peak_key("middle",0),INF)
+	return INF
+
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side):
-		if feed_tempo>=2 or set_peaks.has(set_peak_key("middle",feed_tempo)):
+		if feed_tempo>=2 or (feed_tempo==1 and set_peaks.has(set_peak_key("middle",1))):
 			stage_grounded_middle(feed_hitter,delta)
 			return
 	super.prepare_middle_quick(side,delta)

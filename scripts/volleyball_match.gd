@@ -565,6 +565,9 @@ static func middle_runway_start(meet: Vector3, lane: Vector3, plant: Vector3) ->
 	start.y = PLAYER_GROUND_Y
 	return start
 
+func planned_middle_zero_peak(_side:int) -> float:
+	return INF
+
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if not setter_can_run_middle[side] or quick_flight[side]==flight_number: return
 	var i:=front_middle(side)
@@ -577,27 +580,60 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
 	var gap := (plant-actor.position).slide(Vector3.UP).length()
 	var separation := (meet-actor.position).slide(Vector3.UP).length()
+	var peak := planned_middle_zero_peak(side)
+	if is_finite(peak):
+		prepare_custom_middle_zero(i,meet,lane,remaining,peak,delta)
+		return
 	if remaining>.79 or (remaining>.41 and (gap>.80 or separation<MIDDLE_RUNWAY_DISTANCE)):
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
 	if remaining<-.05 or separation<MIDDLE_RUNWAY_DISTANCE: return
-	var jump:=set_jumps[i]
-	jump.front_limit=minf(3.45,lane.z+.15)
-	jump.attack_arm_lift=true
 	var height:=jump_inches(i,attack_vertical,"Attack jump")*.0254
 	# Set jump intent before the plant. Longer runways and higher feeds use more of the athlete's reach.
 	var runway_load := smoothstep(1.85,2.65,separation)
 	var feed_load := smoothstep(2.55,3.12,meet.y)
 	height*=lerpf(.90,1.,maxf(runway_load,feed_load))
-	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	var steps:=3 if remaining>.34 else 2
 	var lead:=.19 if steps==3 else 0.
-	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.18,.08,.36),height,steps,false,.80,false,.38)
+	begin_middle_plant(i,lane,height,steps,clampf(remaining-lead-.18,.08,.36))
+
+func prepare_custom_middle_zero(hitter:int,meet:Vector3,lane:Vector3,remaining:float,peak:float,delta:float) -> void:
+	var actor := players[hitter]
+	var height := jump_inches(hitter,attack_vertical,"Attack jump")*.0254
+	var apex := maxf(peak,meet.y+.18)
+	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
+	var effectiveness: float = actor.stamina.effectiveness()
+	var reach := standing+height*effectiveness*.91
+	var extra := maxf(0.,standing+height*Jump.COURT_VERTICAL_SCALE-3.78)
+	var contact := Attack.set_contact_band(reach+.40*extra,extra,apex)
+	var flight := Attack.set_flight_time(meet.y,apex,contact)
+	var palm_height := minf(standing,float(actor.height_cm)*.011)
+	var jump_height := clampf((contact-palm_height-PLAYER_GROUND_Y)/(Jump.COURT_VERTICAL_SCALE*effectiveness),height*.82,height)
+	var rise:float=set_jumps[hitter].flight_duration(jump_height*effectiveness,true)*.52
+	var until_liftoff := remaining+flight-rise
+	if rally_setter>=0 and cpu_choice==rally_setter and cpu_technique>0:
+		# The hands meet the incoming pass before the set is released.
+		var setting := platforms[rally_setter]
+		var until_touch: float = setting.touch_time-elapsed if is_finite(setting.touch_time) else remaining
+		until_liftoff=until_touch+setting.hand_release_delay()+flight-rise
+	if remaining<-.04 or flight>.60 or until_liftoff>.32 or (lane-actor.position).slide(Vector3.UP).length()>2.15:
+		stage_grounded_middle(hitter,delta,meet)
+		return
+	begin_middle_plant(hitter,lane,jump_height,2,clampf(until_liftoff,.09,.25))
+
+func begin_middle_plant(hitter:int,lane:Vector3,height:float,steps:int,load_time:float) -> void:
+	var side:=team(hitter)
+	var actor:=players[hitter]
+	var jump:=set_jumps[hitter]
+	jump.front_limit=minf(3.45,lane.z+.15)
+	jump.attack_arm_lift=true
+	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
+	jump.begin(actor,Vector2(-heading.x,heading.z),lane,load_time,height,steps,false,.80,false,.38)
 	jump.attack_plant_depth=attackers[side].ATTACK_PLANT_DEPTH
 	quick_swing[side].last_shoulder_time=-1.
 	quick_swing[side].reach_assist=Vector3.ZERO
 	jump.release()
-	quick_actor[side]=i
+	quick_actor[side]=hitter
 	quick_lanes[side]=lane
 	quick_flight[side]=flight_number
 
@@ -645,7 +681,9 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if not lane.is_finite(): return false
 	if is_human(hitter): return true
 	if set_jumps[hitter].active:
-		return hitter==front_middle(team(hitter)) and not airborne_quick_feed(hitter,point,0).is_empty()
+		var side := team(hitter)
+		var custom_plant := quick_actor[side]==hitter and quick_flight[side]==flight_number and is_finite(planned_middle_zero_peak(side))
+		return hitter==front_middle(side) and (custom_plant or not airborne_quick_feed(hitter,point,0).is_empty())
 	return not owns_action(hitter,true) and (lane-players[hitter].position).slide(Vector3.UP).length()<5.75
 
 func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) -> int:
@@ -2544,7 +2582,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				rally_hitter=hitter
 				if hitter!=planned:
 					trace.write("emergency_pin_outlet",match_clock,{"setter":index,"planned":planned,"hitter":hitter,"contact":point})
-			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side):
+			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side) and not is_finite(planned_middle_zero_peak(side)):
 				quick_feed=airborne_quick_feed(hitter,point,0)
 		var pin := attack_lane_for(hitter) if (emergency_pin or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
 		last_called_set_x[side] = pin.x
@@ -2559,7 +2597,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			tempo=pin_tempo(index,hitter,point,tempo)
 			if emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
 			actual_tempo=tempo
-			if hitter==front_middle(side) and not is_human(hitter) and not middle_showing_quick(side) and (tempo<=1 or point.z<2.55):
+			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or is_finite(planned_middle_zero_peak(side))) and (tempo<=1 or point.z<2.55):
 				pin=setter_relative_quick(point,middle_31[side])
 			set_decision="%s · tempo %d · %s"%[Formation.attack_route(lineup_role(hitter),setter_zones[side]).capitalize(),tempo,set_decision]
 			attack_decision=""
@@ -2636,12 +2674,25 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)
+		var committed_custom_quick := tempo==0 and is_finite(custom_peak) and quick_actor[side]==hitter and quick_flight[side]==flight_number
 		var contact_height: float = driver.set_contact_height(apex)
+		if committed_custom_quick: contact_height=maxf(2.62,contact_height-.12)
 		last_set_apex = apex
 		if not is_human(index):
 			cpu_policy.used(side,"set lane")
 			cpu_policy.used(side,"set height")
 		var duration := (sqrt(2.*Flight.GRAVITY*maxf(0.,apex-point.y))+sqrt(2.*Flight.GRAVITY*maxf(0.,apex-contact_height)))/Flight.GRAVITY
+		if committed_custom_quick:
+			# Keep the configured arc, but send it to the palm the committed approach can reach.
+			var runner := players[hitter]
+			var jump := set_jumps[hitter]
+			var carry_time := maxf(0.,duration-maxf(0.,jump.load_duration()-jump.elapsed))
+			var projected: Vector3 = runner.position+jump.projected_air_carry(carry_time)
+			var right := runner.basis.x if runner.mirror_animation else -runner.basis.x
+			var forward := Vector3.BACK.lerp(runner.basis.z.slide(Vector3.UP).normalized(),.26)
+			var target := projected+right*.18+forward*.38
+			var error_offset := error.slide(Vector3.UP).limit_length(.12)
+			pin=Vector3(clampf(target.x+error_offset.x,-2.85,2.85),pin.y,minf(target.z+error_offset.z,Net.NET_Z-.54))
 		pin=players[index].reachable_set(point,pin,airborne,carry,duration)
 		var diving_pin := diving_set and not is_human(hitter) and absf(pin.x)>2.5
 		if diving_pin:
@@ -2673,7 +2724,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if six_on_six() and not is_human(index):
 			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
 		if cpu_sixes: record_set_choice(index,hitter,called_hitter,timed_read,emergency_setter,called_set)
-		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick else -1.)
+		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick or committed_custom_quick else -1.)
 		return
 	if six_on_six() and not is_human(index) and touches==1 and flight_kind in ["spike","dump"] and not drill_pass_target.is_finite():
 		var incoming_speed:=((path_point(sample_after)-path_point(sample_before))/(sample_after-sample_before)).length() if sample_after>sample_before else (velocity+Vector3.DOWN*flight_gravity()*elapsed).length()
@@ -4584,11 +4635,11 @@ func cover_released_set(hitter:int,delta:float) -> void:
 	var run:bool=(goal-players[cover].global_position).slide(Vector3.UP).length()>1.
 	move_cpu(cover,goal,delta,GroundMovement.speed(not run,run),toward_incoming(cover,players[cover].global_position),run,run)
 
-func stage_grounded_middle(hitter: int, delta: float) -> void:
+func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.INF) -> void:
 	if is_human(hitter) or owns_action(hitter) or interrupted_hitters.has(hitter) or yielding.has(hitter): return
 	var side := team(hitter)
-	var receive_at := arrival(hand_contact_height(1))
-	var meet := frames[side].to_local(path_point(receive_at))
+	var receive_at := next_touch_cue if projected_meet.is_finite() and is_finite(next_touch_cue) else arrival(hand_contact_height(1))
+	var meet := projected_meet if projected_meet.is_finite() else frames[side].to_local(path_point(receive_at))
 	var lane := setter_relative_quick(meet,middle_31[side])
 	var approach_side := signf(lane.x-meet.x)
 	var staging := lane-Vector3(approach_side*.42,0.,.64)
