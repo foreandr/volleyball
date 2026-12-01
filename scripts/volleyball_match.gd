@@ -2679,6 +2679,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
 			var outlet_delay:=.10 if active_identities.get(index,-1)==6 else 0.
 			var minimum_flight := high_pin_flight_budget(pin.x,runway,outlet_delay)
+			var full_rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*driver.planned_jump_effectiveness,true)
+			var ready_time := 0. if is_human(hitter) else pin_approach_time(hitter,pin,full_rise)
+			if not tube: minimum_flight=maxf(minimum_flight,ready_time+.075)
 			if pin.x>2.5 and players[hitter].position.x>CourtDimensions.HALF_WIDTH-.05:
 				var long_outlet:=smoothstep(4.1,5.2,pin.x-point.x)
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
@@ -2700,9 +2703,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					var chase := (reachable-players[hitter].position).slide(Vector3.UP).length()
 					minimum_flight=maxf(minimum_flight,clampf(.99+chase/4.3,1.45,2.25))
 			if tube:
-				var full_rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*driver.planned_jump_effectiveness,true)
-				var ready_time := 0. if is_human(hitter) else pin_approach_time(hitter,pin,full_rise)
-				minimum_flight=tube_pin_flight_budget(point,pin,ready_time)
+				minimum_flight=tube_pin_flight_budget(point,pin,ready_time+.06)
 			else:
 				minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
 				if diagonal_pin_entry(hitter,pin):
@@ -2718,6 +2719,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var minimum_time := (0. if committed_planned_quick else .74) if tempo==0 else .94
 			apex=driver.apex_for_set_time(point.y,maxf(point.y+.18,3.10),minimum_time)
 		var contact_height: float = driver.set_contact_height(apex)
+		var falling_pin := six_on_six() and tempo>=2 and not is_human(hitter) and not c_outlet \
+			and absf(pin.x)>2.5 and point.z<1.45 and lineup_role(hitter) in [1,3,4]
+		if falling_pin:
+			# The hands meet an off-net set farther down its arc, with the arm in front.
+			var drop := lerpf(.13,.23,1.-smoothstep(-.25,1.45,point.z))
+			contact_height=maxf(Net.NET_TOP+.32,contact_height-drop)
 
 		last_set_apex = apex
 		if not is_human(index):
@@ -2765,8 +2772,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if six_on_six() and not is_human(index):
 			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
 		if cpu_sixes: record_set_choice(index,hitter,called_hitter,timed_read,emergency_setter,called_set)
-		var contact_pin := Vector3(pin.x,contact_height,pin.z) if planned_quick else pin
-		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(contact_pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick or planned_quick else -1.)
+		var contact_pin := Vector3(pin.x,contact_height,pin.z) if planned_quick or falling_pin else pin
+		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(contact_pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick or planned_quick or falling_pin else -1.)
 		return
 	if six_on_six() and not is_human(index) and touches==1 and flight_kind in ["spike","dump"] and not drill_pass_target.is_finite():
 		var incoming_speed:=((path_point(sample_after)-path_point(sample_before))/(sample_after-sample_before)).length() if sample_after>sample_before else (velocity+Vector3.DOWN*flight_gravity()*elapsed).length()
@@ -3459,16 +3466,22 @@ func assign_emergency_setter() -> void:
 	if not middle_takes:
 		if second_ball_reach(rally_setter,available)>=(-.16 if flight_end()-elapsed>.34 else 0.): return
 		var best := .02
+		var last_outlet := -1
 		for candidate:int in slots_for(possession_team):
 			if candidate==rally_setter: continue
 			var reach := second_ball_reach(candidate,available)
 			if reach<0.: continue
+			var candidate_lane := attack_lane_for(candidate)
+			if candidate==rally_hitter and candidate_lane.is_finite() and absf(candidate_lane.x)>2.5:
+				last_outlet=candidate
+				continue
 			if active_identities.get(candidate,-1)==6:
 				replacement=candidate
 				break
 			if reach>best:
 				replacement=candidate
 				best=reach
+		if replacement<0: replacement=last_outlet
 	if replacement<0: return
 	platforms[rally_setter].reset()
 	rally_setter=replacement
@@ -4480,7 +4493,10 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 			stage.x=signf(lane.x)*(CourtDimensions.HALF_WIDTH+.72)
 			stage.z=minf(stage.z,lane.z-2.85)
 	if diagonal_pin_entry(index,lane):
-		stage.x=lane.x+signf(lane.x)*(lane.z-stage.z)
+		# Keep the outside runway diagonal, with about three metres to the set.
+		var depth := minf(lane.z-stage.z,3.0/sqrt(2.))
+		stage.x=lane.x+signf(lane.x)*depth
+		stage.z=lane.z-depth
 	if role==3 and absf(lane.x)>2.5:
 		# Measure the runway along the approach, including the lateral step outside the court.
 		var offset := Vector2(stage.x-lane.x,stage.z-lane.z).limit_length(OPPOSITE_RUNWAY)
@@ -4619,7 +4635,9 @@ func clear_setter_lane(side:int,delta:float) -> void:
 		var target:=here+lateral*(sign_*clearance-offset)
 		if absf(target.x)>4.35 or target.z>3.55:
 			target=here+lateral*(-sign_*clearance-offset)
-		if shoulder and (i!=front_middle(side) or planned_middle_tempo(side) not in [0,1]):
+		var pin_recovering_route: bool = i==rally_hitter and lane.is_finite() and absf(lane.x)>2.5 \
+			and arrival(hand_contact_height(1))-elapsed>.24
+		if shoulder and not pin_recovering_route and (i!=front_middle(side) or planned_middle_tempo(side) not in [0,1]):
 			interrupted_hitters[i]=true
 			if rally_hitter==i: rally_hitter=-1
 		yielding[i]=true
