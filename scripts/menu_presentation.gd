@@ -3,10 +3,10 @@ extends Node
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
-	preload("res://assets/menu/acid-house.mp3"),
-	preload("res://assets/menu/acid-techno.mp3"),
-	preload("res://assets/menu/cyberacid.ogg"),
-	preload("res://assets/menu/four-am.ogg"),
+	{"title":"Acid House","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.85,"gain":-1.6},
+	{"title":"Acid Techno Sound Package","stream":preload("res://assets/menu/acid-techno.mp3"),"end":0.,"gain":.8},
+	{"title":"Cyberacid","stream":preload("res://assets/menu/cyberacid.ogg"),"end":336.1,"gain":-8.1},
+	{"title":"4 Am","stream":preload("res://assets/menu/four-am.ogg"),"end":189.5,"gain":-9.2},
 ]
 const MUSIC_CROSSFADE := 1.4
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
@@ -26,7 +26,11 @@ var last_click := -100
 var music_enabled := true
 var menu_music_requested := false
 var pause_music_requested := false
-var music_track := 0
+var music_track := -1
+var incoming_music_track := -1
+var disabled_music_tracks := PackedStringArray()
+var music_user_paused := false
+var music_cue := 0.
 var music_gain_db := -10.
 var music_blend := 0.
 var music_crossfading := false
@@ -62,7 +66,9 @@ func _ready() -> void:
 	for deck:AudioStreamPlayer in [music,incoming_music]:
 		add_child(deck)
 		deck.finished.connect(advance_music.bind(deck))
-	load_music_track(music,music_track)
+	disabled_music_tracks=StorySession.game_options.get_value("audio","disabled_tracks",PackedStringArray())
+	music_track=next_music_track(-1)
+	if music_track>=0: load_music_track(music,music_track)
 	add_child(navigation)
 	navigation.stream=preload("res://assets/menu/navigation.wav")
 	navigation.max_polyphony = 3
@@ -183,50 +189,118 @@ func set_pause_music(paused:bool) -> void:
 	refresh_music()
 
 func refresh_music() -> void:
-	var audible:=music_enabled and (menu_music_requested or pause_music_requested)
+	var audible:=music_enabled and not music_user_paused and music_track>=0 and (menu_music_requested or pause_music_requested)
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
-		music.play()
+		music.play(music_cue)
+		music_cue=0.
+
+func track_key(index:int) -> String:
+	return MENU_PLAYLIST[index].stream.resource_path.get_file()
+
+func track_enabled(index:int) -> bool:
+	return index>=0 and index<MENU_PLAYLIST.size() and track_key(index) not in disabled_music_tracks
+
+func next_music_track(index:int) -> int:
+	for step in range(1,MENU_PLAYLIST.size()+1):
+		var candidate: int=posmod(index+step,MENU_PLAYLIST.size())
+		if track_enabled(candidate): return candidate
+	return -1
+
+func set_track_enabled(index:int, enabled:bool) -> void:
+	if index<0 or index>=MENU_PLAYLIST.size() or track_enabled(index)==enabled: return
+	var key:=track_key(index)
+	if enabled: disabled_music_tracks.remove_at(disabled_music_tracks.find(key))
+	else: disabled_music_tracks.append(key)
+	StorySession.game_options.set_value("audio","disabled_tracks",disabled_music_tracks)
+	StorySession.save_options()
+	if music_track==index and not enabled: replace_music(next_music_track(index))
+	elif index==incoming_music_track and not enabled: clear_crossfade()
+	elif music_track<0 and enabled: replace_music(index)
+
+func music_duration(index:int) -> float:
+	if index<0 or index>=MENU_PLAYLIST.size(): return 0.
+	var entry:Dictionary=MENU_PLAYLIST[index]
+	var length:float=entry.stream.get_length()
+	return minf(length,entry.end) if entry.end>0. else length
+
+func music_position() -> float:
+	return music.get_playback_position() if music.playing else music_cue
+
+func select_music_track(index:int) -> void:
+	if index!=music_track and track_enabled(index): replace_music(index)
+
+func set_music_user_paused(paused:bool) -> void:
+	music_user_paused=paused
+	refresh_music()
+
+func seek_music(seconds:float) -> void:
+	if music_track<0: return
+	clear_crossfade()
+	var target:=clampf(seconds,0.,maxf(0.,music_duration(music_track)-.05))
+	if music.playing and not music.stream_paused:
+		music.seek(target)
+	else:
+		music.stop()
+		music_cue=target
+	refresh_music()
+
+func replace_music(index:int) -> void:
+	music.stop()
+	clear_crossfade()
+	music_track=index
+	music_cue=0.
+	if index>=0: load_music_track(music,index)
+	else: music.stream=null
+	update_music_mix()
+	refresh_music()
+
+func clear_crossfade() -> void:
+	if not music_crossfading: return
+	incoming_music.stop()
+	music_crossfading=false
+	incoming_music_track=-1
+	music_blend=0.
+	update_music_mix()
 
 func load_music_track(deck:AudioStreamPlayer, index:int) -> void:
-	deck.stream=MENU_PLAYLIST[index].duplicate() as AudioStream
-	if deck.stream is AudioStreamOggVorbis or deck.stream is AudioStreamMP3:
-		deck.stream.loop=false
-	elif deck.stream is AudioStreamWAV:
-		deck.stream.loop_mode=AudioStreamWAV.LOOP_DISABLED
+	deck.stream=MENU_PLAYLIST[index].stream
 
 func step_music() -> void:
-	if not music.playing or music.stream_paused: return
+	if music_track<0 or not music.playing or music.stream_paused: return
+	var remaining:=music_duration(music_track)-music.get_playback_position()
+	if remaining<=0.:
+		advance_music(music)
+		return
 	if not music_crossfading:
-		var remaining:=music.stream.get_length()-music.get_playback_position()
-		if remaining>MUSIC_CROSSFADE or remaining<=0.: return
+		if remaining>MUSIC_CROSSFADE: return
+		incoming_music_track=next_music_track(music_track)
+		if incoming_music_track<0: return
 		music_crossfading=true
-		load_music_track(incoming_music,(music_track+1)%MENU_PLAYLIST.size())
+		load_music_track(incoming_music,incoming_music_track)
 		update_music_mix()
 		incoming_music.play()
-	music_blend=clampf(1.-(music.stream.get_length()-music.get_playback_position())/MUSIC_CROSSFADE,0.,1.)
+	music_blend=clampf(1.-remaining/MUSIC_CROSSFADE,0.,1.)
 	update_music_mix()
-	if music_blend>=1.: advance_music(music)
 
 func update_music_mix() -> void:
 	var angle:=music_blend*PI*.5
-	music.volume_db=music_gain_db+linear_to_db(maxf(.0001,cos(angle)))
-	incoming_music.volume_db=music_gain_db+linear_to_db(maxf(.0001,sin(angle)))
+	var outgoing_gain:float=0. if music_track<0 else MENU_PLAYLIST[music_track].gain
+	var incoming_gain:float=0. if incoming_music_track<0 else MENU_PLAYLIST[incoming_music_track].gain
+	music.volume_db=music_gain_db+outgoing_gain+linear_to_db(maxf(.0001,cos(angle)))
+	incoming_music.volume_db=music_gain_db+incoming_gain+linear_to_db(maxf(.0001,sin(angle)))
 
 func advance_music(finished:AudioStreamPlayer) -> void:
-	if finished!=music: return
-	music_track=(music_track+1)%MENU_PLAYLIST.size()
-	if music_crossfading:
-		var previous:=music
-		music=incoming_music
-		incoming_music=previous
-		incoming_music.stop()
-	else:
-		load_music_track(music,music_track)
-	music_crossfading=false
-	music_blend=0.
-	update_music_mix()
+	if finished!=music or music_track<0: return
+	if not music_crossfading:
+		replace_music(next_music_track(music_track))
+		return
+	var previous:=music
+	music=incoming_music
+	incoming_music=previous
+	music_track=incoming_music_track
+	clear_crossfade()
 	refresh_music()
 
 func audio_options(host: Container) -> void:

@@ -169,6 +169,7 @@ func show_settings() -> void:
 			slider("Music level",StorySession.game_options.get_value("audio","music_level",65),func(v):
 				MenuPresentation.set_music_level(v)
 				option("audio","music_level",v))
+			sound_panel.add_child(preload("res://scripts/menu_music_player.gd").new())
 			MenuPresentation.audio_options(sound_panel)
 		1: video_settings()
 		2: Xbox.settings(sound_panel,show_settings)
