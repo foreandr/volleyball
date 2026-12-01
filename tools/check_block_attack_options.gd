@@ -96,6 +96,18 @@ func run() -> void:
 	assert(g.start_attack_plan(3,1,{"middle":1},true))
 	assert(g.libero_outlet(setter,left)==-1)
 	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
+	# Verify the configured peak reaches the physical flight, after AI runway fitting.
+	g.set_peaks={"right/0":3.30}
+	seed(185)
+	g.start_feed(3,1,g.role_for_route("right",1),true,0,{"right":0})
+	for tick in 480:
+		g.step_match(1./60.,page.ground)
+		if g.released_route!="": break
+	assert(g.released_route=="right" and g.released_tempo==0)
+	assert(is_equal_approx(g.last_set_apex,3.30))
+	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),3.30))
+	g.set_peaks.clear()
+	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_set_patterns(page)
 	await check_manual_middle()
 	quit()
@@ -119,6 +131,17 @@ func check_tempo_preview(page: Node) -> bool:
 		page._process(duration*.40)
 		assert(page.preview_ball.position.is_equal_approx(page.set_preview_position(duration*.40)))
 		assert(g.flight_number==before)
+	page.select_tempo("left",0)
+	var untouched:float=page.set_preview.apex
+	page.peak_slider.value=3.20
+	assert(is_equal_approx(page.set_preview.apex,3.20) and page.set_preview.apex<untouched-1.)
+	assert(is_equal_approx(page.ScenarioMatch.clean_set_peaks(page.selected_setup().set_peaks)["left/0"],3.20))
+	page.select_tempo("left",1)
+	assert(not is_equal_approx(page.set_preview.apex,3.20))
+	page.select_tempo("left",0)
+	assert(is_equal_approx(page.set_preview.apex,3.20))
+	page.peak_auto.pressed.emit()
+	assert(is_equal_approx(page.set_preview.apex,untouched) and page.set_peaks.is_empty())
 	var off:Button=page.find_child("left_off",true,false)
 	off.pressed.emit()
 	assert(not page.preview_ball.visible and not page.preview_path.visible)

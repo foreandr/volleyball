@@ -5,6 +5,9 @@ var feed_hitter := -1
 var feed_tempo := 2
 const ROUTES := ["left","middle","pipe","right"]
 var attack_options:Dictionary={}
+const MIN_SET_PEAK := 2.75
+const MAX_SET_PEAK := 8.50
+var set_peaks := {}
 var planned_flight:=-1
 var released_route:=""
 var released_tempo:=-1
@@ -177,7 +180,26 @@ func cpu_set_apex(index:int,point:Vector3,pin:Vector3,pace:float,tempo:=-1) -> f
 static func lab_tempo_lift(tempo:int) -> float:
 	return .15 if tempo==1 else (.58 if tempo==2 else 0.)
 
-func preview_set(route:String,tempo:int,rotation:int) -> Dictionary:
+static func set_peak_key(route:String,tempo:int) -> String:
+	return "%s/%d"%[route,tempo]
+
+static func clean_set_peaks(saved:Variant) -> Dictionary:
+	var peaks := {}
+	if not saved is Dictionary: return peaks
+	for route:String in ROUTES:
+		for tempo in 4:
+			var key := set_peak_key(route,tempo)
+			var peak:Variant=saved.get(key)
+			if (peak is float or peak is int) and is_finite(float(peak)):
+				peaks[key]=clampf(float(peak),MIN_SET_PEAK,MAX_SET_PEAK)
+	return peaks
+
+func requested_set_peak(setter:int,hitter:int,tempo:int) -> float:
+	if team(setter)!=1 or not planned_pass(): return INF
+	var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
+	return set_peaks.get(set_peak_key(route,tempo),INF)
+
+func preview_set(route:String,tempo:int,rotation:int,custom_peak:=INF) -> Dictionary:
 	var role := role_for_route(route,rotation)
 	if role<0 or tempo<0: return {}
 	var hitter := first_on(1)+lineup_roles[1].find(role)
@@ -203,6 +225,7 @@ func preview_set(route:String,tempo:int,rotation:int) -> Dictionary:
 		elif tempo==2:
 			budget+=.12
 		apex=Attack.apex_for_contact_time(release.y,apex,reach,budget)
+	if is_finite(custom_peak): apex=maxf(release.y+.18,custom_peak)
 	var contact := minf(reach,maxf(2.62,apex-.22))
 	var motion:Vector3=attackers[1].set_toward_pin(release,pin,apex,contact)
 	var duration := Attack.set_flight_time(release.y,apex,reach)
@@ -214,7 +237,8 @@ func prepare_fast_pin(hitter:int) -> bool:
 	return super.prepare_fast_pin(hitter)
 
 func prepare_middle_quick(side:int,delta:float) -> void:
-	if planned_pass() and side==1 and feed_hitter==front_middle(side) and feed_tempo>=2: return
+	if planned_pass() and side==1 and feed_hitter==front_middle(side):
+		if feed_tempo>=2 or set_peaks.has(set_peak_key("middle",feed_tempo)): return
 	super.prepare_middle_quick(side,delta)
 
 func hitter_for_set(setter:int,allow_quick:bool=true) -> int:

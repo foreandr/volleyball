@@ -16,6 +16,10 @@ var resume_button:=Button.new()
 var repeat_option:=CheckBox.new()
 var selected_tempos:Dictionary={}
 var preview_route := ""
+var set_peaks := {}
+var peak_row := HBoxContainer.new()
+var peak_slider := HSlider.new()
+var peak_auto := Button.new()
 var set_preview := {}
 var set_preview_age := 0.
 var preview_path := MeshInstance3D.new()
@@ -99,6 +103,7 @@ func _ready() -> void:
 	offense.select(clampi(saved.get("offense",1),1,6)-1)
 	quality.select(0 if saved.get("in_system",true) else 1)
 	selected_tempos=restore_tempos(saved)
+	set_peaks=ScenarioMatch.clean_set_peaks(saved.get("set_peaks",{}))
 	MenuPresentation.section_label(settings,"Attack tempo   /   X = Off")
 	var choices:=GridContainer.new()
 	choices.columns=6
@@ -127,9 +132,26 @@ func _ready() -> void:
 			cell.add_theme_stylebox_override("hover_pressed",selected)
 			cell.pressed.connect(select_tempo.bind(route,value))
 			choices.add_child(cell)
-	settings.add_child(preview_details)
-	preview_details.hide()
+	settings.add_child(peak_row)
+	peak_row.add_child(preview_details)
 	preview_details.modulate=Color("8de8da")
+	peak_slider.min_value=ScenarioMatch.MIN_SET_PEAK
+	peak_slider.max_value=ScenarioMatch.MAX_SET_PEAK
+	peak_slider.step=.05
+	peak_slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	peak_slider.custom_minimum_size.x=62
+	peak_slider.tooltip_text="Change this route and tempo in the preview and in the rally."
+	peak_slider.value_changed.connect(func(value:float):
+		set_peaks[peak_key()]=value
+		refresh_set_preview())
+	peak_row.add_child(peak_slider)
+	peak_auto.text="Auto"
+	peak_auto.tooltip_text="Restore the automatic height for this route and tempo."
+	peak_auto.pressed.connect(func():
+		set_peaks.erase(peak_key())
+		refresh_set_preview())
+	peak_row.add_child(peak_auto)
+	peak_row.hide()
 	preview_details.tooltip_text="A clean reference set from 2½. Live sets adjust to the pass and hitter."
 	preview_path.mesh=ImmediateMesh.new()
 	preview_ball.mesh=game.ball.mesh
@@ -267,20 +289,26 @@ func select_tempo(route:String,value:int) -> void:
 	resume_button.disabled=run_button.disabled
 	note.text="" if not run_button.disabled else "Choose at least one attack."
 
+func peak_key() -> String:
+	return ScenarioMatch.set_peak_key(preview_route,selected_tempos.get(preview_route,-1))
+
 func refresh_set_preview() -> void:
-	set_preview=game.preview_set(preview_route,selected_tempos.get(preview_route,-1),offense.get_selected_id()) if settings.visible else {}
+	var custom_peak:float=set_peaks.get(peak_key(),INF)
+	set_preview=game.preview_set(preview_route,selected_tempos.get(preview_route,-1),offense.get_selected_id(),custom_peak) if settings.visible else {}
 	var show_preview := not set_preview.is_empty()
 	preview_path.visible=show_preview
 	preview_ball.visible=show_preview
-	preview_details.visible=show_preview
+	peak_row.visible=show_preview
 	if not show_preview: return
+	peak_slider.set_value_no_signal(set_preview.apex)
+	peak_auto.disabled=not is_finite(custom_peak)
 	var mesh := preview_path.mesh as ImmediateMesh
 	mesh.clear_surfaces()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,game.trajectory_style)
 	for i in 41:
 		mesh.surface_add_vertex(set_preview_position(set_preview.duration*i/40.))
 	mesh.surface_end()
-	preview_details.text="%s %d · %.2f m peak · %.2f s"%[route_label(preview_route),selected_tempos[preview_route],set_preview.apex,set_preview.duration]
+	preview_details.text="Peak %.2f m · %.2f s"%[set_preview.apex,set_preview.duration]
 	panel.reset_size.call_deferred()
 	set_preview_age=0.
 	preview_ball.position=set_preview.release
@@ -302,7 +330,7 @@ func show_settings(open:bool) -> void:
 	else: options_button.grab_focus()
 
 func selected_setup() -> Dictionary:
-	return {"defense":defense.get_selected_id(),"offense":offense.get_selected_id(),"attacks":selected_tempos.duplicate(),"in_system":quality.selected==0,"repeat":repeat_option.button_pressed}
+	return {"defense":defense.get_selected_id(),"offense":offense.get_selected_id(),"attacks":selected_tempos.duplicate(),"set_peaks":set_peaks.duplicate(),"in_system":quality.selected==0,"repeat":repeat_option.button_pressed}
 
 func start_scenario() -> void:
 	if not has_enabled_route(): return
@@ -323,6 +351,7 @@ func resume_scenario() -> void:
 
 func run_feed(repeating:bool) -> void:
 	formation_spots.clear()
+	game.set_peaks=setup.get("set_peaks",{}).duplicate()
 	game.start_attack_plan(setup.defense,setup.offense,setup.attacks,setup.in_system,repeating)
 	result_label.text="Waiting for set"
 	greeting_rally=game.rallies
