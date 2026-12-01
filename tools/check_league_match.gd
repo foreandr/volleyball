@@ -19,6 +19,9 @@ func run() -> void:
 	var before: int = db.payroll(club)
 	assert(db.sign_created_player(club,player,"northline","brightside").is_empty())
 	assert(db.payroll(club)>before and db.profiles(club).back()["Shoe color"]=="Teal")
+	var base_sales: int = db.sell_match_merch(club,600,0)
+	assert(db.sell_match_merch(club,600,3)>base_sales)
+	assert(db.sell_match_merch(club,300,0)<base_sales)
 	var no_budget: String = db.create_team(league,"Budget Test")
 	db.teams[no_budget].payroll_budget=0
 	assert(not db.sign_created_player(no_budget,player,"northline","").is_empty())
@@ -52,6 +55,9 @@ func run() -> void:
 			assert(court.club_calls==null)
 		else:
 			assert(game.six_on_six() and game.side_names[0]==session.offline_clubs[0].name)
+			assert(game.venue_scoreboard.board_values==Vector2i.ZERO)
+			assert(game.venue_scoreboard.get_children().filter(func(node): return String(node.name).begins_with("SeatedFan")).size()==47)
+			assert(check_presentation(court))
 			assert(game.middle_profiles[0][6].scouting_id==session.offline_clubs[0].libero.scouting_id)
 			game.service_team=1
 			game.begin_point()
@@ -124,3 +130,61 @@ func check_served_ball(court:Node) -> bool:
 					break
 			if tested>side: break
 	return tested==2
+
+func check_presentation(court:Node) -> bool:
+	var game=court.game
+	var gym:Node3D=game.venue_scoreboard
+	game.score=[17,12]
+	game.update_score()
+	assert(gym.board_values==Vector2i(17,12))
+	game.replay.record(game)
+	game.match_clock+=.60
+	game.phase=game.Phase.LIVE
+	game.flight_kind="serve"
+	game.last_player=0
+	game.ball_spin=Vector3.UP*20.
+	game.award(0,"Ball down")
+	assert(gym.board_values==Vector2i(18,12) and game.last_point.highlight=="Spin serve ace")
+	assert(game.highlight_kind(0,"Out")=="")
+	game.ball_spin=Vector3.ZERO
+	assert(game.highlight_kind(0,"Ball down")=="")
+	game.flight_kind="spike"
+	game.velocity=Vector3(0,-12,18)
+	game.bounce_velocity=Vector3(0,4,2)
+	game.bounce_origin=Vector3(0,.145,game.Net.NET_Z+2.)
+	game.net_hit.clear()
+	assert(game.highlight_kind(0,"Ball down")=="Bounce")
+	game.last_was_block=true
+	game.previous_attacker=game.first_on(1)
+	assert(game.highlight_kind(0,"Ball down")=="Stuff block")
+	game.match_clock+=.30
+	game.dead_age=.60
+	game.replay.record(game)
+	assert(court.try_cinematic_replay())
+	assert(game.replay.active and gym.board_values==Vector2i(17,12))
+	court.finish_cinematic_replay()
+	assert(not game.replay.active and gym.board_values==Vector2i(18,12))
+	game.venue_home_side=1
+	game.update_score()
+	assert(gym.board_values==Vector2i(12,18))
+	game.venue_home_side=0
+	game.reset_match()
+	assert(gym.board_values==Vector2i.ZERO)
+	game.spectator=true
+	for side in 2:
+		var rotations:=0
+		for rotation in range(1,7):
+			game.setter_zones[side]=rotation
+			game.service_team=side
+			game.begin_point()
+			var server:int=game.server_index()
+			if game.lineup_role(server) not in [2,5]: continue
+			assert(game.active_identities[server]==game.lineup_role(server))
+			game.service_team=1-side
+			game.begin_point()
+			assert(game.active_identities[server]==6)
+			rotations+=1
+		assert(rotations==2)
+	game.spectator=false
+	game.reset_match()
+	return true

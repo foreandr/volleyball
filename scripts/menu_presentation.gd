@@ -436,31 +436,42 @@ func build_theme() -> void:
 	skin.set_stylebox("panel","PopupMenu",box(Color("142c3d"),Color("59d7c4"),2))
 	skin.set_stylebox("normal","LineEdit",box(Color("102331"),Color("43727a"),2))
 
-# Historical sources: FIVB's indoor and beach volleyball histories.
+# Sources: FIVB indoor and beach rules and histories, and Volleyball World serve and venue guides.
 const FACTS := [
-	"William Morgan invented volleyball in 1895 at a YMCA in Holyoke, Massachusetts.",
-	"Before it was called volleyball, the game was called Mintonette.",
-	"Canada was the first country outside the United States to take up volleyball.",
-	"Japan won the first Olympic women's volleyball gold on home soil in Tokyo in 1964.",
-	"Karch Kiraly was the first player to win Olympic gold both indoors and on the beach.",
-	"Jackie Silva and Sandra Pires won the first Olympic women's beach volleyball title in 1996.",
-	"At the London Olympics, beach volleyball was played on Horse Guards Parade.",
-	"At the Paris 2024 Olympics, beach volleyball players competed beside the Eiffel Tower.",
-	"Early volleyball teams could field more than six players. The six-player limit arrived in 1918.",
-	"The three-contact limit dates to 1922.",
-	"An early volleyball had a leather cover wrapped around a rubber inner tube.",
-	"The YMCA included volleyball rules in its North American athletic handbook in 1897.",
-	"In 1952 the U.S. association voted to write volleyball as one word.",
-	"Representatives from 14 countries founded the international volleyball federation in Paris in 1947.",
-	"The first men's volleyball world championship took place in 1949.",
-	"The first women's volleyball world championship followed in 1952.",
-	"The libero made its world championship debut in 1998.",
-	"Yellow, blue and white volleyballs appeared at the 1998 World Championships in Japan.",
-	"Volleyball appeared as a demonstration in Paris in 1924, forty years before its Olympic medal debut.",
-	"The first Snow Volleyball World Tour launched in 2019."
+	"Volleyball was first called Mintonette.",
+	"Indoor volleyball joined the Olympic programme at Tokyo 1964.",
+	"Beach volleyball made its Olympic debut at Atlanta 1996.",
+	"At Paris 2024, the beach volleyball court sat at the foot of the Eiffel Tower.",
+	"At London 2012, beach volleyball was played on Horse Guards Parade.",
+	"The six-player rule dates back to 1918.",
+	"Volleyball's three-contact limit was introduced in 1922.",
+	"The first volleyball World Championships were held in 1949 for men and 1952 for women.",
+	"The first Snow Volleyball World Tour took place in 2019.",
+	"A yellow, blue and white ball debuted at the 1998 indoor World Championships.",
+	"An official indoor court measures 18 by 9 metres. The net divides it into two squares.",
+	"A doubles beach court measures 16 by 8 metres, smaller in both directions than an indoor court.",
+	"The indoor attack line is three metres from the centre line.",
+	"On an indoor court, the back-right rotation spot is zone 1.",
+	"When a receiving team wins the right to serve indoors, its rotation moves clockwise.",
+	"A back-row attacker can take off behind the attack line and land in front of it.",
+	"When a served ball brushes the net and crosses legally, the rally continues.",
+	"A ball landing on a boundary line is in.",
+	"A foot save is legal. The ball can rebound off any part of the body.",
+	"A block touch leaves an indoor team with three more contacts.",
+	"A block touch in beach doubles leaves just two more contacts.",
+	"Blocking a serve is a fault.",
+	"The antennas mark the sides of the normal crossing space above the net.",
+	"The libero wears a contrasting jersey so officials can identify the defensive specialist.",
+	"An indoor deciding fifth set is played to 15, with a two-point lead needed to win.",
+	"In beach doubles, the first two sets go to 21 and the deciding set goes to 15.",
+	"Beach doubles teams change ends every seven points in the first two sets and every five in the third.",
+	"An official indoor volleyball weighs between 260 and 280 grams.",
+	"Beach volleyballs use lower air pressure than indoor volleyballs.",
+	"A float serve gets its unpredictable movement from striking the ball with little spin.",
+	"An indoor server can move along the serving zone behind the end line to change the angle of the serve.",
+	"Rally scoring awards a point on every rally, regardless of which side served."
 ]
-const FACT_ART := {FACTS[7]:"res://assets/menu/paris_beach_court.svg"}
-var catalog := FACTS + preload("res://scripts/olympic_facts.gd").FACTS + preload("res://scripts/returning_olympians.gd").FACTS
+const FACT_ART := {FACTS[3]:"res://assets/menu/paris_beach_court.svg"}
 var fact_order := []
 var last_fact := ""
 var fact_history := ConfigFile.new()
@@ -471,14 +482,14 @@ func next_fact() -> String:
 		facts_loaded=true
 		if fact_history.load("user://loading_facts.cfg")==OK:
 			last_fact=fact_history.get_value("facts","last","")
-			if fact_history.get_value("facts","size",0)==catalog.size(): fact_order=fact_history.get_value("facts","indices",[])
+			if fact_history.get_value("facts","size",0)==FACTS.size(): fact_order=fact_history.get_value("facts","indices",[])
 	if fact_order.is_empty():
-		fact_order = range(catalog.size())
+		fact_order = range(FACTS.size())
 		fact_order.shuffle()
-		if catalog[fact_order.back()] == last_fact: fact_order.reverse()
-	last_fact = catalog[fact_order.pop_back()]
+		if FACTS[fact_order.back()] == last_fact: fact_order.reverse()
+	last_fact = FACTS[fact_order.pop_back()]
 	fact_history.set_value("facts","last",last_fact)
-	fact_history.set_value("facts","size",catalog.size())
+	fact_history.set_value("facts","size",FACTS.size())
 	fact_history.set_value("facts","indices",fact_order)
 	fact_history.save("user://loading_facts.cfg")
 	return last_fact

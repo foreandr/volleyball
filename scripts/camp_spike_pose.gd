@@ -12,6 +12,7 @@ var last_shoulder := Quaternion.IDENTITY
 var last_shoulder_time := -1.
 var reach_assist := Vector3.ZERO
 var previous_drive_wrist_height := -INF
+var previous_drive_ball_height := -INF
 var finish_hip := -1.
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
@@ -281,8 +282,12 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var pad_target := desired-hand_basis*pad_offset-face_goal*.014
 			var fitted_wrist := wrist_at.lerp(wrist_at+(pad_target-wrist_at).limit_length(.48),weight)
 			if pad_target.y>shoulder_r.y+.07 and is_finite(previous_drive_wrist_height):
-				# A high-ball drive must rise from its chamber in one sweep.
-				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-.01)
+				# Keep the chamber rising, then track the real drop through pin contact.
+				var downward_travel := .01
+				if pin_contact and not quick_stroke and is_finite(previous_drive_ball_height):
+					var drop := clampf(previous_drive_ball_height-ball_world.y,0.,.13)
+					downward_travel+=drop*smoothstep(.080,.120,swing_time*speed_factor)
+				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-downward_travel)
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,1.,178.,true)
 			author.set_world_basis(pose,"hand_r",hand_basis)
 			# Keep extended fingertips behind the pad until the ball clears the hand.
@@ -294,6 +299,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		elif tilt.length_squared()>.0001:
 			author.rotate_world(pose,"hand_r",tilt.normalized(),minf(1.35 if pin_contact else .92,palm_face.angle_to(face_goal))*weight)
 	if tracked_drive:
+		previous_drive_ball_height=ball_world.y
 		previous_drive_wrist_height=float(author.point(pose,"hand_r").y)-float(author.point(pose,"upperarm_r").y)
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]

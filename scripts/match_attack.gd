@@ -158,6 +158,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	air_pose_rate=1.
 	camp_swing.last_shoulder_time = -1.
 	camp_swing.previous_drive_wrist_height = -INF
+	camp_swing.previous_drive_ball_height = -INF
 	camp_swing.finish_hip = -1.
 	camp_swing.reach_assist = Vector3.ZERO
 	release_transfer = 0.
@@ -584,6 +585,10 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var steep_pin := cpu_pin_attack and not cpu_c_attack and not controlled_outlet and absf(rally_set_target.x)>2.5 \
 		and feed_origin.z<1.20 and rally_set_target.z<2.65 and falling_speed>=5.20
 	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.050 if steep_pin else (.030 if not inherited_quick_jump else quick_lead)))
+	if cpu_pin_attack and not cpu_c_attack and not controlled_outlet and rally_set_target.x< -2.5:
+		# Keep the drive active when the right-pin feed arrives, rather than
+		# letting the descending ball fall onto an arm that already reached.
+		drive_at+=.022
 	if cpu_pipe_attack:
 		drive_at-=.023*smoothstep(2.85,4.40,absf(pass_motion.x))
 	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor

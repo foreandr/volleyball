@@ -30,6 +30,7 @@ var selected_category := ""
 var blocking_practice: Node3D
 var defense_active := false
 var demo_match: Node3D
+var preview_gym:Node3D
 var blocking_frame: Node3D
 var underhand_serve: Node3D
 var serve_opponents: Node3D
@@ -154,7 +155,8 @@ func light_preview_stage(world: Node3D) -> void:
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
 
 func build_preview_stage(world: Node3D) -> void:
-	world.add_child(preload("res://scripts/tryout_gym.gd").new())
+	preview_gym=preload("res://scripts/tryout_gym.gd").new()
+	world.add_child(preview_gym)
 	orbit_yaw = -2.2
 	orbit_pitch = 0.26
 	max_view_distance = 60.0
@@ -270,6 +272,7 @@ func start_demo_match(team_size := 2, learn_from_demo := true, cpu_only := true,
 	content.add_child(status)
 	demo_match = preload("res://scripts/volleyball_match.gd").new()
 	demo_match.spectator = cpu_only
+	demo_match.venue_scoreboard=preview_gym
 	if not cpu_only:
 		var prompts := HFlowContainer.new()
 		content.add_child(prompts)
@@ -492,6 +495,7 @@ func stop_demo_match() -> void:
 	if not is_instance_valid(demo_match): return
 	demo_match.stop()
 	demo_match = null
+	preview_gym.update_board(0)
 	passing_drill = null
 	attack_position_panel.hide()
 	attack_position_panel.queue_free()

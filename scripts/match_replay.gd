@@ -38,7 +38,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"stamina_name":match_.stamina_name,"attack_block_stamina":match_.attack_block_stamina_state(),"scouting_coverage":match_.scouting_coverage,
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
-		"score":match_.score_label.text,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+		"score":match_.score_label.text,"point_score":Vector2i(match_.score[0],match_.score[1]),"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
 
 func record(match_: Node3D) -> void:
 	var sample := capture(match_,true)
@@ -189,6 +189,15 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 	match_.ball.global_position += ball_offset
 	match_.ball.visible = first.visible
 	match_.score_label.text = first.score
+	if is_instance_valid(match_.venue_scoreboard):
+		if first.has("point_score"):
+			match_.present_wall_score(first.point_score)
+		else:
+			var halves:PackedStringArray=first.score.split("   -   ",false,1)
+			if halves.size()==2:
+				var home:=halves[0].get_slice("   ",halves[0].get_slice_count("   ")-1)
+				var away:=halves[1].get_slice("   ",0)
+				if home.is_valid_int() and away.is_valid_int(): match_.present_wall_score(Vector2i(home.to_int(),away.to_int()))
 	match_.info.text = first.info
 	match_.player_label.global_position = match_.human.global_position+Vector3.UP*2.17
 

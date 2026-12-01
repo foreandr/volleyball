@@ -155,6 +155,8 @@ var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := 0
 var cpu_serve_override := -1
 var score := [0,0]
+var venue_scoreboard:Node3D
+var venue_home_side:=0
 var server_slot := [0,0]
 var service_team := 0
 var rallies := 0
@@ -461,7 +463,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 
 func update_indicator_participants() -> void:
 	if not indicators: return
-	if exhibition: indicators.participants=[] if spectator else [human]
+	if exhibition: indicators.participants=[human] if is_human(0) else []
 	else: indicators.participants=players
 
 func stop() -> void:
@@ -1030,7 +1032,7 @@ func human_can_set() -> bool:
 	return last_player > 0 and team(last_player) == 0 and (team_size == 2 or rally_setter == 0)
 
 func is_human(index: int) -> bool:
-	return index == 0 and not spectator
+	return index==0 and not spectator and (not human_libero or active_identities.get(0,-1)==6)
 
 func set_spectator(value: bool) -> void:
 	if spectator == value: return
@@ -1132,6 +1134,7 @@ func apply_receive_substitutions() -> void:
 	for side in 2:
 		var roles:=lineup_template[side].duplicate()
 		var back_role:=2 if Formation.back_row_libero(2,setter_zones[side]) else 5
+		var libero_serving_slot:=side==service_team and Formation.zone(back_role,setter_zones[side])==1
 		var controlled_libero:=side==0 and human_libero
 		if controlled_libero and roles[0]!=back_role:
 			var other:=roles.find(back_role)
@@ -1142,7 +1145,7 @@ func apply_receive_substitutions() -> void:
 			var role:=roles[j]
 			if role not in [2,5]: continue
 			var id:=first_on(side)+j
-			var identity:=6 if role==back_role else role
+			var identity:=6 if role==back_role and not libero_serving_slot else role
 			var actor:=players[id]
 			if active_identities[id]!=identity:
 				active_identities[id]=identity
@@ -1152,6 +1155,7 @@ func apply_receive_substitutions() -> void:
 			if identity==6: color=Color("#f9f1cb") if color.get_luminance()<.52 else Color("#172c48")
 			actor.shirt_fabric.set_shader_parameter("fabric",color)
 		server_slot[side]=rotation_server(side)
+	update_indicator_participants()
 
 func six_on_six() -> bool:
 	return team_size==6 and away_size==6
@@ -1559,7 +1563,12 @@ func attack_block_stamina_state() -> Dictionary:
 			rings[index]={"alpha":alpha,"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
 	return rings
 
+func present_wall_score(points:Vector2i) -> void:
+	if is_instance_valid(venue_scoreboard):
+		venue_scoreboard.set_match_score(points if venue_home_side==0 else Vector2i(points.y,points.x))
+
 func update_score() -> void:
+	present_wall_score(Vector2i(score[0],score[1]))
 	score_label.text = "%s   %d   -   %d   %s" % [str(side_names[0]).to_upper(),score[0],score[1],str(side_names[1]).to_upper()]
 	if not players.is_empty():
 		displayed_stamina=roundi(players[0].stamina.value)
@@ -1670,8 +1679,9 @@ func award(side: int, reason: String) -> void:
 	if bounce_end <= 0.0 and elapsed < flight_end(): dead_flight_from = elapsed
 	last_point = {"reason":reason,"ball":Trace.json_value(ball.global_position),"flight":flight_kind,
 		"net":net_hit.get("kind",""),"winner":side,"time":match_clock}
-	if six_on_six() and exhibition and DisplayServer.get_name()!="headless":
-		var highlight := highlight_kind(side,reason)
+	var highlight := highlight_kind(side,reason)
+	if not highlight.is_empty(): last_point["highlight"]=highlight
+	if exhibition and DisplayServer.get_name()!="headless":
 		if not highlight.is_empty():
 			pending_highlight={"type":highlight,"highlight":highlight,"drill":"Match","time":match_clock,"point":rallies,"speed":.25}
 			var view := get_viewport().get_camera_3d()
@@ -3525,7 +3535,7 @@ func select_receiver() -> void:
 	elif point.distance_squared_to(players[first].global_position) <= point.distance_squared_to(players[first+1].global_position):
 		cpu_choice = first
 	else: cpu_choice = first+1
-	if not spectator and side == 0 and cpu_choice == 0 and side != possession_team and not is_finite(platforms[0].pressed_at):
+	if is_human(0) and side == 0 and cpu_choice == 0 and side != possession_team and not is_finite(platforms[0].pressed_at):
 		if point.slide(Vector3.UP).distance_to(human.global_position.slide(Vector3.UP)) > 1.65:
 			var fallback:=nearest_on_team(0,point,0,previous_attacker if last_was_block else -1)
 			if fallback>=0: cpu_choice=fallback
@@ -3882,7 +3892,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	if cpu_choice < 0 or committed_middle_on_dump(cpu_choice): select_receiver()
 	var index := cpu_choice
 	var assigned_second:=six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
-	if not assigned_second and not spectator and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
+	if not assigned_second and is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
 	if not cpu_reception.motion.is_empty() and (index<0 or not cpu_reception.owns_pose(players[index])):
 		finish_cpu_dig_pose()
 	if index < 0 or blocks.has(index) or cannot_cover_own_attack(index): return
@@ -5013,7 +5023,7 @@ func position_receive_support(delta: float) -> void:
 	if flight_kind not in ["serve","free","spike","dump","block"]: return
 	if cpu_choice < 0 or (not net_hit.is_empty() and not touched_tape): return
 	var primary := cpu_choice
-	if not spectator and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0):
+	if is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0):
 		primary = 0
 	if team(primary) != receiving_team or blocks.has(primary): return
 	var frame := frames[receiving_team]
@@ -5928,7 +5938,11 @@ func highlight_kind(winner:int, reason:String) -> String:
 	if reason!="Ball down" or last_player<0: return ""
 	if last_was_block and previous_attacker>=0 and velocity.y<=0. and winner==team(last_player) and absf(bounce_origin.z-Net.NET_Z)<=3.:
 		return "Stuff block"
-	if flight_kind=="spike" and winner==team(last_player) and net_hit.is_empty(): return "Clean kill"
+	if flight_kind=="serve" and winner==team(last_player) and ball_spin.length()>4.0: return "Spin serve ace"
+	if flight_kind=="spike" and winner==team(last_player) and net_hit.is_empty():
+		if velocity.length()>=18. and absf(bounce_origin.z-Net.NET_Z)<=3.5 and bounce_velocity.y>=3.8:
+			return "Bounce"
+		return "Clean kill"
 	return ""
 
 func save_pending_highlight() -> void:
@@ -6052,6 +6066,7 @@ func report_review_evidence(evidence: Dictionary) -> void:
 	review_flagged.emit(str(evidence.type))
 
 func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> void:
+	if not is_human(0): return
 	if is_human(server_index()):
 		if not serve_pending: manual.service.ready_step(self,controls,delta,can_toss)
 		else: manual.service.step(self,delta)
@@ -6176,7 +6191,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		end_recovery(0)
 	var human_before:=human.position
 	var diving: bool = platforms[0].low_save.active and not platforms[0].low_save.finished(elapsed)
-	if (not manual or manual.reception.motion.is_empty()) and not spectator and not blocks.has(0) and not player_attacking and not serving_human and not set_jumps[0].active and not diving and not recoveries.has(0):
+	if (not manual or manual.reception.motion.is_empty()) and is_human(0) and not blocks.has(0) and not player_attacking and not serving_human and not set_jumps[0].active and not diving and not recoveries.has(0):
 		controls.read_pace_input()
 		var motion: Vector2 = controls.movement_input()
 		if manual and manual.load_block.charging:
@@ -6201,7 +6216,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			block_shuffle=GroundMovement.block_shuffle_scale(human)
 			focus_target = human.global_position + frames[0].global_basis.z
 		controls.move_player(motion,delta,false,focus_target,mobility,0.15,true,3.42,0.0,0.0,true,false,block_shuffle)
-	if manual:
+	if manual and is_human(0):
 		if manual.load_block.charging:
 			var travel:Vector3=(human.position-human_before)/maxf(.0001,delta)
 			manual.load_block.update(human,delta,1.-.82*smoothstep(.85,2.35,travel.length()),true)
@@ -6219,7 +6234,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	tick_blocks(delta,previous)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	held_ball = false
-	if manual:
+	if manual and is_human(0):
 		if manual.reception.step(self,previous,delta,controls): return
 		if manual.manual_set(previous): return
 	tick_receive(delta,previous)

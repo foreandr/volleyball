@@ -31,6 +31,18 @@ var club_calls:Control
 var club_call_rally := -1
 var crowd_rally := 0
 var crowd_clap: AudioStreamPlayer
+var club_merch_id := ""
+var club_attendance := 0
+var club_excitement := 0
+var merch_settled := false
+var crowd_base_volume := -22.
+var cinematic_replay := false
+var cinematic_caption := Label.new()
+var cinematic_focus := Vector3.ZERO
+var cinematic_slide := Vector3.ZERO
+var replay_event_point := -1
+var replay_speed_before_cut := .25
+const CROWD_HIGHLIGHTS := ["Stuff block","Bounce","Spin serve ace"]
 var last_prompt := ""
 var banner := Label.new()
 var rally_end_menu := HBoxContainer.new()
@@ -51,11 +63,12 @@ func _ready() -> void:
 		home_arena["club"]=home.name
 		home_arena["color"]=home.kit
 		where=home.arena.venue
-		var attendance := mini(home.arena.capacity,home.fans)
-		crowd=clampi(roundi(float(attendance)/float(home.arena.capacity)*96.),0,96)
+		club_merch_id=home.get("id","")
+		club_attendance=mini(home.arena.capacity,home.fans)
+		crowd=clampi(roundi(float(club_attendance)/float(home.arena.capacity)*96.),0,96)
 	if StorySession.career_scrimmage: where=0
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
-	var court=Venue.build(world,where,mini(crowd,22) if club_match and where==0 else crowd,full_match,home_arena)
+	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	build_officials(court)
 	world.add_child(camera)
 	camera.current=true
@@ -69,6 +82,9 @@ func _ready() -> void:
 	world.add_child(preview_player)
 	ground=preload("res://scripts/preview_player_control.gd").new(self,true)
 	var away:=StorySession.offline_controller==1
+	game.venue_home_side=int(away)
+	if court.has_method("set_match_score"):
+		game.venue_scoreboard=court
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
 	game.dig_incidents=game.lab_incidents or not game.spectator
@@ -110,7 +126,8 @@ func _ready() -> void:
 		if crowd>0:
 			crowd_clap=AudioStreamPlayer.new()
 			crowd_clap.stream=preload("res://assets/audio/bleacher_clap.wav")
-			crowd_clap.volume_db=lerpf(-23.,-12.,float(crowd)/96.)
+			crowd_base_volume=lerpf(-23.,-12.,float(crowd)/96.)
+			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
 	refresh_prompts()
 
@@ -216,6 +233,15 @@ func build_hud() -> void:
 	banner.add_theme_font_size_override("font_size",28)
 	banner.add_theme_constant_override("outline_size",6)
 	banner.text=("Your position / "+str(StorySession.offline_roster[0].position)) if StorySession.career_scrimmage else "Waiting for the whistle"
+	add_child(cinematic_caption)
+	cinematic_caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	cinematic_caption.offset_left=24
+	cinematic_caption.offset_top=-91
+	cinematic_caption.offset_bottom=-57
+	cinematic_caption.add_theme_font_size_override("font_size",22)
+	cinematic_caption.add_theme_constant_override("outline_size",6)
+	cinematic_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	cinematic_caption.hide()
 	add_child(rally_end_menu)
 	rally_end_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	rally_end_menu.grow_horizontal=Control.GROW_DIRECTION_BOTH
@@ -252,10 +278,13 @@ func leave_match() -> void:
 func refresh_prompts() -> void:
 	var entries:Array
 	var keys:String
-	if game.replay.active:
+	if cinematic_replay:
+		entries=[["A","Skip replay"]]
+		keys="Space  Skip replay"
+	elif game.replay.active:
 		entries=[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_LEFT_STICK,"Save"],[JOY_BUTTON_RIGHT_STICK,"Speed"],["View","Return"]]
 		keys="Space  Play / pause      ← / →  Frame      F5  Save      Tab  Speed      R  Return"
-	elif game.spectator:
+	elif not game.is_human(0):
 		entries=[["View","Replay"],[JOY_BUTTON_START,"Pause"]]
 		keys="R  Replay      Esc  Pause"
 	else:
@@ -283,7 +312,7 @@ func refresh_prompts() -> void:
 			_:
 				entries=[["View","Replay"],[JOY_BUTTON_START,"Pause"]]
 				keys="R  Replay     Esc  Pause"
-	if not game.replay.active and not game.spectator:
+	if not game.replay.active and game.is_human(0):
 		if game.manual.context()=="serve":
 			var spins:Array=[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"]]
 			entries=spins
@@ -295,7 +324,7 @@ func refresh_prompts() -> void:
 		else:
 			entries=[]
 			keys=""
-	elif game.spectator and not game.replay.active:
+	elif not game.is_human(0) and not game.replay.active:
 		entries=[]
 		keys=""
 	footer.get_parent().get_parent().visible=not keys.is_empty()
@@ -374,9 +403,17 @@ func greet_between_points(delta:float) -> bool:
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
-	if crowd_clap and not game.replay.active and game.rallies>crowd_rally:
-		crowd_rally=game.rallies
-		crowd_clap.play()
+	if cinematic_replay:
+		step_cinematic_replay(delta)
+		return
+	if not game.replay.active:
+		if game.rallies<crowd_rally:
+			crowd_rally=0
+			replay_event_point=-1
+			club_excitement=0
+			merch_settled=false
+		if game.rallies>crowd_rally: react_to_point()
+		if try_cinematic_replay(): return
 	if greet_between_points(delta): return
 	if club_calls and not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		if club_call_rally!=game.rallies:
@@ -435,6 +472,83 @@ func _process(delta:float) -> void:
 	if game.phase==game.Phase.FINISHED and not game.replay.active and not rally_end_menu.visible:
 		rally_end_menu.show()
 		rally_end_menu.get_child(0).grab_focus()
+	refresh_prompts()
+
+func react_to_point() -> void:
+	crowd_rally=game.rallies
+	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
+	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1
+	if crowd_clap:
+		crowd_clap.volume_db=crowd_base_volume+(6. if featured else 0.)
+		crowd_clap.play()
+	if game.phase==game.Phase.FINISHED and not merch_settled and not club_merch_id.is_empty():
+		merch_settled=true
+		var clubs:=preload("res://scripts/volleyball_world.gd").new()
+		clubs.sell_match_merch(club_merch_id,club_attendance,club_excitement)
+		clubs.save()
+
+func try_cinematic_replay() -> bool:
+	if game.external_point_reset or game.rallies==replay_event_point or game.phase not in [game.Phase.DEAD,game.Phase.FINISHED]: return false
+	if game.dead_age<.55: return false
+	var title:String=game.last_point.get("highlight","")
+	if title not in CROWD_HIGHLIGHTS: return false
+	replay_event_point=game.rallies
+	var point_time:float=game.last_point.time
+	var cut_start:=point_time-(2.30 if title=="Spin serve ace" else 1.34)
+	var clip:Array[Dictionary]=[]
+	for sample:Dictionary in game.replay.current:
+		if sample.time>=cut_start and sample.time<=point_time+.42: clip.append(sample)
+	if clip.size()<2: return false
+	var landing:Vector3=clip.back().ball.origin
+	var start:Vector3=clip.front().ball.origin
+	if title!="Spin serve ace":
+		for sample in clip:
+			var ball_at:Vector3=sample.ball.origin
+			if ball_at.y>start.y and absf(ball_at.z-CourtDimensions.NET_Z)<4.: start=ball_at
+	live_camera=camera.global_transform
+	live_fov=camera.fov
+	replay_speed_before_cut=game.replay.speed
+	if game.manual: game.manual.clear_input()
+	game.replay.toggle(game,true,clip)
+	if not game.replay.active: return false
+	cinematic_replay=true
+	cinematic_focus=start.lerp(landing,.48)
+	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
+	var flank:=1. if cinematic_focus.x>=0. else -1.
+	cinematic_slide=Vector3(-flank*1.25,.45,.58)
+	camera.global_position=cinematic_focus+Vector3(flank*7.,2.05,-5.8 if title=="Spin serve ace" else -2.8)
+	camera.fov=52. if title=="Spin serve ace" else 45.
+	camera.look_at(cinematic_focus)
+	banner.hide()
+	cinematic_caption.text="Replay  ·  "+title
+	cinematic_caption.show()
+	status.hide()
+	refresh_prompts()
+	return true
+
+func step_cinematic_replay(delta:float) -> void:
+	var review=game.replay
+	if not review.active:
+		finish_cinematic_replay()
+		return
+	var age:float=review.clock
+	var span:float=review.duration()
+	review.speed=.62 if age<span*.22 else .42
+	game.tick_match(delta,ground)
+	camera.global_position+=cinematic_slide*delta
+	var ball_focus:Vector3=game.ball.global_position
+	var target:=cinematic_focus.lerp(ball_focus,.30)
+	target.y=clampf(target.y,1.1,3.2)
+	camera.look_at(target)
+	if not review.playing: finish_cinematic_replay()
+
+func finish_cinematic_replay() -> void:
+	cinematic_replay=false
+	if game.replay.active: game.replay.toggle(game,false)
+	game.replay.speed=replay_speed_before_cut
+	camera.global_transform=live_camera
+	camera.fov=live_fov
+	cinematic_caption.hide()
 	refresh_prompts()
 
 func aim_stick(delta:float) -> void:
@@ -506,11 +620,19 @@ func toggle_match_replay() -> void:
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if cinematic_replay:
+		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
+		if event is InputEventJoypadButton and event.pressed:
+			skip=event.button_index in [Xbox.physical(JOY_BUTTON_A),JOY_BUTTON_BACK]
+		if skip:
+			finish_cinematic_replay()
+			get_viewport().set_input_as_handled()
+		return
 	if not formation_spots.is_empty() and not game.replay.active: return
 	if game.replay.active and ReplayControls.mouse_camera(camera,event):
 		get_viewport().set_input_as_handled()
 		return
-	if game.manual==null or game.replay.active or get_tree().paused or is_instance_valid(MenuPresentation.loading_screen): return
+	if game.manual==null or not game.is_human(0) or game.replay.active or get_tree().paused or is_instance_valid(MenuPresentation.loading_screen): return
 	if game.phase in [game.Phase.READY,game.Phase.LIVE] and game.manual.handle(event):
 		get_viewport().set_input_as_handled()
 
@@ -537,7 +659,7 @@ func pick_player(mouse:Vector2) -> int:
 	return picked
 
 func _unhandled_input(event:InputEvent) -> void:
-	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if cinematic_replay or not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if game.six_on_six():
 		if event is InputEventKey and event.keycode==KEY_F3 and event.pressed and not event.echo:
 			if game_plan.visible: game_plan.hide()

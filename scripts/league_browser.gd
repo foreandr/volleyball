@@ -182,6 +182,7 @@ func build_management(ids:Array) -> void:
 	var club:=VBoxContainer.new()
 	club.name="Club"
 	tabs.add_child(club)
+	label(club,"Merchandise sold  %d   /   Revenue  $%d"%[int(team.get("merch_units",0)),int(team.get("merch_revenue",0))])
 	label(club,"%s  ·  %d seats\n%s  ·  Grade %d\n%d fans  ·  $%d market value  ·  $%d / $%d player payroll"%[
 		team.arena.name,team.arena.capacity,team.training_gym,team.training_grade,team.fans,team.market_value,database.payroll(club_ids[0]),team.payroll_budget])
 	var staff:=OptionButton.new()
@@ -273,6 +274,7 @@ func start_club_match(controller:int) -> void:
 	StorySession.offline_clubs.clear()
 	for side in 2:
 		var team:Dictionary=database.teams[club_ids[side]].duplicate(true)
+		team["id"]=club_ids[side]
 		var roster:Array[Dictionary]=database.profiles(club_ids[side])
 		StorySession.offline_clubs.append(team)
 		StorySession.kit_colors[side]=team.kit

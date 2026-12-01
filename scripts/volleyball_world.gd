@@ -135,3 +135,13 @@ func sign_created_player(team_id:String,profile:Dictionary,agent_id:String,spons
 	athletes[player_id]={"profile":profile,"team":team_id,"agent":agent_id,"sponsor":sponsor_id,"contract":{"annual":salary,"years":2}}
 	teams[team_id].roster.append(player_id)
 	return ""
+
+func sell_match_merch(club_id:String,attendance:int,excitement:int) -> int:
+	if not teams.has(club_id): return 0
+	var club:Dictionary=teams[club_id]
+	var fans_in_seats:=clampi(attendance,0,int(club.arena.capacity))
+	var conversion:=.05+.012*clampi(excitement,0,15)
+	var sold:=roundi(fans_in_seats*conversion)
+	club["merch_units"]=int(club.get("merch_units",0))+sold
+	club["merch_revenue"]=int(club.get("merch_revenue",0))+sold*28
+	return sold

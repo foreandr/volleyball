@@ -2,6 +2,11 @@ extends "res://scripts/preview_court.gd"
 
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
 const Gym = preload("res://scripts/tryout_gym.gd")
+const FAN_TEXTURES = [
+	preload("res://assets/menu/match/fan0.png"),
+	preload("res://assets/menu/match/fan1.png"),
+	preload("res://assets/menu/match/fan2.png")
+]
 var sand:=false
 var stadium := false
 
@@ -43,7 +48,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 			env.environment.background_mode = Environment.BG_SKY
 			env.environment.ambient_light_energy = .8
 	world.add_child(court)
-	if attendance > 0: populate(court,venue,attendance)
+	if attendance > 0: populate(court,venue,attendance,22 if arena.has("club") else attendance)
 	return court
 
 func build_enclosure() -> void:
@@ -86,13 +91,13 @@ func build_enclosure() -> void:
 			crown.position=Vector3(x,4.,z)
 			add_child(crown)
 
-static func populate(court: Node3D, venue: int, count: int) -> void:
+static func populate(court: Node3D, venue: int, count: int, posed_limit: int) -> void:
 	if venue==0:
 		var seats: Array=[]
 		for i in count:
 			var side: int=1 if i%2 else -1
-			var seat:int=i/2
-			var lane:int=seat*7%12
+			var seat:int=i/2*29%48
+			var lane:int=seat%12
 			seats.append([side,seat/12,[-6.,3.,12.][lane/4]+(lane%4-1.5)*1.55])
 		var spawn:=func(at:Vector3,color:String) -> Node3D:
 			var actor:=preload("res://scripts/volleyball_player.gd").new()
@@ -102,12 +107,23 @@ static func populate(court: Node3D, venue: int, count: int) -> void:
 			actor.animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 			actor.get_node("DirectionArrows").hide()
 			return actor
-		for seat in court.seat_teammates(spawn,Callable(),count,false,seats):
+		for seat in court.seat_teammates(spawn,Callable(),posed_limit,false,seats):
 			seat.actor.fabric_interval=.25
+		for i in range(posed_limit,seats.size()):
+			var seat:Array=seats[i]
+			var side:int=seat[0]
+			var row:int=seat[1]
+			var fan:=Sprite3D.new()
+			fan.name="SeatedFan%d"%i
+			fan.texture=FAN_TEXTURES[i%FAN_TEXTURES.size()]
+			fan.pixel_size=.0064
+			fan.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
+			fan.shaded=true
+			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.17),.81+row*.37,seat[2])
+			fan.rotation.y=-side*PI*.75
+			court.add_child(fan)
 		return
 	# One seated in-game fan is photographed in three shirt colors. Cards share textures.
-	var textures: Array = []
-	for n in 3: textures.append(load("res://assets/menu/match/fan%d.png" % n))
 	for i in count:
 		var side := -1 if i%2==0 else 1
 		var seat: int = i/2
@@ -115,7 +131,7 @@ static func populate(court: Node3D, venue: int, count: int) -> void:
 		var z := -8.5 + ((seat*7+row*3)%16)*1.48
 		var person := Sprite3D.new()
 		person.name = "Spectator%d" % i
-		person.texture = textures[(seat+side+4)%3]
+		person.texture = FAN_TEXTURES[(seat+side+4)%3]
 		person.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		person.double_sided = true
 		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD

@@ -11,6 +11,8 @@ var static_batches := {}
 var rear_extension := 0.0
 var brace_transforms: Array[Transform3D]=[]
 var digits: Array[Array] = []
+var board_headings: Array[Label3D] = []
+var board_values := Vector2i(-1,-1)
 var benches: Array[MeshInstance3D] = []
 
 func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshInstance3D:
@@ -101,8 +103,9 @@ func _ready() -> void:
 	for i in 12:
 		box("Wall pad",Vector3(0.88,1.95,0.16),Vector3((i-5.5)*0.92,1.0,19.43),padding)
 	box("Scoreboard",Vector3(3.8,1.45,0.18),Vector3(0,3.85,19.41),material("35262a"))
-	wall_text("SETS       GOAL",Vector3(0,4.19,19.29),0.003,Color.FLORAL_WHITE)
-	for x in [1.11,.70,-.70,-1.11]: add_digit(float(x))
+	board_headings.append(wall_text("SETS",Vector3(.91,4.19,19.29),.003,Color.FLORAL_WHITE))
+	board_headings.append(wall_text("GOAL",Vector3(-.91,4.19,19.29),.003,Color.FLORAL_WHITE))
+	for x in [1.52,1.11,.70,-.36,-.77,-1.18]: add_digit(float(x))
 	update_board(0)
 	for x in [-8.2,8.2]:
 		box("Gym exit",Vector3(2.1,2.4,0.14),Vector3(x,1.2,19.42),material("656f61"))
@@ -295,7 +298,7 @@ func batch_static_geometry() -> void:
 		add_child(batch)
 	static_batches.clear()
 
-func wall_text(text: String,at: Vector3,scale_: float,color: Color) -> void:
+func wall_text(text: String,at: Vector3,scale_: float,color: Color) -> Label3D:
 	var letters := Label3D.new()
 	letters.text = text
 	letters.font_size = 64
@@ -304,6 +307,7 @@ func wall_text(text: String,at: Vector3,scale_: float,color: Color) -> void:
 	letters.position = at
 	letters.rotation.y = PI
 	add_child(letters)
+	return letters
 
 func add_digit(x: float) -> void:
 	var lit := material("ffc968")
@@ -319,8 +323,22 @@ func add_digit(x: float) -> void:
 	digits.append(digit)
 
 func update_board(made: int) -> void:
+	board_headings[0].text="SETS"
+	board_headings[1].text="GOAL"
+	display_board(Vector2i(made,9))
+
+func set_match_score(points:Vector2i) -> void:
+	board_headings[0].text="HOME"
+	board_headings[1].text="AWAY"
+	display_board(points)
+
+func display_board(points:Vector2i) -> void:
+	if points==board_values: return
+	board_values=points
 	var patterns := [63,6,91,79,102,109,125,7,127,111]
-	var values := [made/10,made%10,0,9]
-	for n in digits.size():
-		for segment in 7:
-			digits[n][segment].visible = (int(patterns[values[n]]) & (1<<segment))!=0
+	for side in 2:
+		var value:=clampi(points[side],0,999)
+		var masks:=[patterns[value/100] if value>=100 else 0,patterns[(value/10)%10],patterns[value%10]]
+		for n in 3:
+			for segment in 7:
+				digits[side*3+n][segment].visible = (int(masks[n]) & (1<<segment))!=0
