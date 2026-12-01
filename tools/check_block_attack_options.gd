@@ -111,6 +111,7 @@ func run() -> void:
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_short_pin_feed(page)
 	check_cross_pin_low_override(page)
+	check_off_net_tube(page)
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
@@ -247,6 +248,44 @@ func check_cross_pin_low_override(page:Node) -> void:
 	assert(g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
 	print("PASS #510 cross-court tempo zero retains its selected apex and gains time only at contact")
+
+func check_off_net_tube(page:Node) -> void:
+	var g=page.game
+	seed(513)
+	assert(g.start_attack_plan(3,1,{"left":0,"middle":0},true))
+	var hitter:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("left",1))
+	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+	var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+	var frame:Node3D=g.frames[1]
+	# #513's recorded second contact, about four metres off the net.
+	var point:=Vector3(-3.02,2.66,-.02)
+	assert(not g.needs_high_pin_outlet(point) and g.needs_high_pin_outlet(Vector3(point.x,point.y,-1.10)))
+	var world_point:=frame.to_global(point)
+	g.phase=g.Phase.LIVE
+	g.serve.moved_after_contact=true
+	g.possession_team=1
+	g.touches=1
+	g.launch(world_point,Vector3.UP*5.,"pass",passer)
+	g.feed_number=g.flight_number
+	g.feed_hitter=hitter
+	g.feed_tempo=0
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.first_ball_source="serve"
+	g.players[hitter].position=Vector3(5.86,.04,1.38)
+	g.players[hitter].rotation.y=-.72
+	g.court_velocities[hitter]=Vector3(-2.10,0.,-.72)
+	g.players[setter].position=Vector3(-3.01,.77,-.02)
+	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
+	var time:float=g.set_strike_pace.arc_time(g.attackers[1].pin_arrival)
+	print("OFF-NET TUBE ",g.set_decision," apex ",g.last_set_apex," original flight ",time)
+	assert(g.released_route=="left" and g.released_tempo==2 and "pass off the net" in g.set_decision)
+	assert(g.last_set_apex<5.75 and time>=1.10 and time<=1.42)
+	for tick in 160:
+		g.tick_match(1./60.,page.ground)
+		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+	print("OFF-NET TUBE CONTACT ",g.flight_kind," ",g.attack_decision)
+	assert(g.flight_kind=="spike" and g.last_player==hitter)
 
 func check_strike_pace_by_route(page:Node) -> void:
 	var g=page.game

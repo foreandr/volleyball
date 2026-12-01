@@ -694,22 +694,24 @@ func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dic
 	# Check the quickest ordinary pin arc the setter may release in this situation.
 	var quick:bool=not emergency and first_ball_source in ["serve","free"] and point.z>=Net.NET_Z-3. and runway<=3.9
 	quick=quick and lane.z-actor.position.z>=.85 and actor.basis.z.dot((lane-actor.position).slide(Vector3.UP).normalized())>=.30
-	var tempo := 1 if quick else (3 if point.z<0. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10 else 2)
+	var tempo := 1 if quick else (3 if needs_high_pin_outlet(point) else 2)
 	var apex := maxf(point.y+.18,six_set_apex(point.y,reach,tempo))
 	var full_rise:float=attackers[team(hitter)].jump.flight_duration(jump_height,true)
+	var ready_time := pin_approach_time(hitter,lane,full_rise)
+	var tube := tempo==2 and not emergency and not c_ball
 	var flight_budget := fast_pin_flight_budget(runway,full_rise*.46,tempo) if quick else high_pin_flight_budget(lane.x,runway,.10 if active_identities.get(setter,-1)==6 else 0.)
 	if c_ball:
 		apex=maxf(apex,maxf(reach+1.65+.65*smoothstep(3.60,4.07,reach),point.y+1.45))
 		flight_budget=maxf(flight_budget,1.04+maxf(0.,actor.position.z-pin_staging(hitter,lane).z-.18)/3.55)
 	elif not quick and lane.x>2.5 and actor.position.x>CourtDimensions.HALF_WIDTH-.05:
 		flight_budget=maxf(flight_budget,zone_four_flight_time(lane.x-point.x))
-	if not quick:
-		if tempo==2 and not emergency and first_ball_source in ["serve","free"]: flight_budget+=.12
+	if tube:
+		flight_budget=tube_pin_flight_budget(point,lane,ready_time)
+	elif not quick:
 		flight_budget+=.24*smoothstep(3.60,4.07,reach)
 		if diagonal_pin_entry(hitter,lane): flight_budget+=.29*smoothstep(5.1,6.45,absf(actor.position.x))
 	apex=Attack.apex_for_contact_time(point.y,apex,reach,flight_budget)
 	var arrival_time := Attack.set_flight_time(point.y,apex,reach)
-	var ready_time := pin_approach_time(hitter,lane,full_rise)
 	return {"arrival":arrival_time,"ready":ready_time,"slack":arrival_time-ready_time}
 
 func pin_approach_time(hitter:int,lane:Vector3,full_rise:float) -> float:
@@ -2380,12 +2382,15 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int) -> Dictionary:
 		return {"target":target,"time":duration}
 	return {}
 
+static func needs_high_pin_outlet(point:Vector3) -> bool:
+	return point.z<Net.NET_Z-5. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10
+
 func six_set_tempo(hitter:int,point:Vector3) -> int:
 	if manual and is_human(hitter): return manual.requested_tempo
 	var role:=lineup_role(hitter)
 	if role in [2,5]: return 0 if randf()<.90 else 1
 	if role in [1,4] and Formation.zone(role,setter_zones[team(hitter)]) in [1,5,6]: return 1
-	if point.z<0. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10: return 3
+	if needs_high_pin_outlet(point): return 3
 	return randi_range(1,2)
 
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
@@ -2426,6 +2431,11 @@ static func fast_pin_flight_budget(gap:float,rise:float,tempo:int) -> float:
 static func high_pin_flight_budget(pin_x:float,runway:float,outlet_delay:float) -> float:
 	var approach_time := .77 if pin_x>0. else .64
 	return clampf(approach_time+outlet_delay+runway/6.8,(1.02 if pin_x>0. else .91)+outlet_delay,1.68)
+
+static func tube_pin_flight_budget(point:Vector3,pin:Vector3,ready_time:float) -> float:
+	# Budget the crossing and the approach together. A regular two stays distinct from a high ball.
+	var span := (pin-point).slide(Vector3.UP).length()
+	return clampf(maxf(span/6.5,ready_time),1.04,1.40)
 
 func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=-1) -> float:
 	if six_on_six():
@@ -2586,19 +2596,21 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			apex=driver.apex_for_set_time(point.y,apex,flight_budget)
 		var loose_emergency_pin := false
 		if tempo>=2 and six_on_six() and absf(pin.x)>2.5:
+			var tube := tempo==2 and not emergency_setter and not c_outlet and not is_human(index)
+			tube=tube and Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
 			var outlet_delay:=.10 if active_identities.get(index,-1)==6 else 0.
 			var minimum_flight := high_pin_flight_budget(pin.x,runway,outlet_delay)
 			if pin.x>2.5 and players[hitter].position.x>CourtDimensions.HALF_WIDTH-.05:
 				var long_outlet:=smoothstep(4.1,5.2,pin.x-point.x)
 				pin=Vector3(minf(pin.x+.34*long_outlet,maxf(4.05,pin.x)),pin.y,pin.z-.56*long_outlet)
-				minimum_flight=maxf(minimum_flight,zone_four_flight_time(pin.x-point.x))
+				if not tube: minimum_flight=maxf(minimum_flight,zone_four_flight_time(pin.x-point.x))
 			if c_outlet and not is_human(hitter):
 				var staging_z := pin_staging(hitter,pin).z
 				var retreat_left:=maxf(0.,players[hitter].position.z-(staging_z+.18))
 				minimum_flight=maxf(minimum_flight,1.04+retreat_left/3.55)
 			# A fast lateral outlet can reach the pin before the hitter squares the palm.
-			if not emergency_setter and not is_human(index) and not is_human(hitter) and not c_outlet and pin.z<Net.NET_Z-1.25:
+			if not tube and not emergency_setter and not is_human(index) and not is_human(hitter) and not c_outlet and pin.z<Net.NET_Z-1.25:
 				var cross_court_span := absf(pin.x-point.x)
 				if cross_court_span>5.5: minimum_flight=maxf(minimum_flight,cross_court_span/4.1)
 			if emergency_setter:
@@ -2609,10 +2621,14 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				if loose_emergency_pin:
 					var chase := (reachable-players[hitter].position).slide(Vector3.UP).length()
 					minimum_flight=maxf(minimum_flight,clampf(.99+chase/4.3,1.45,2.25))
-			if tempo==2 and first_ball_source in ["serve","free"] and not emergency_setter: minimum_flight+=.12
-			minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
-			if diagonal_pin_entry(hitter,pin):
-				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
+			if tube:
+				var full_rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*driver.planned_jump_effectiveness,true)
+				var ready_time := 0. if is_human(hitter) else pin_approach_time(hitter,pin,full_rise)
+				minimum_flight=tube_pin_flight_budget(point,pin,ready_time)
+			else:
+				minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
+				if diagonal_pin_entry(hitter,pin):
+					minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
 			apex=driver.apex_for_set_time(point.y,apex,minimum_flight)
 		var custom_peak := requested_set_peak(index,hitter,tempo,point,pin)
 		if quick_feed.is_empty() and is_finite(custom_peak):
