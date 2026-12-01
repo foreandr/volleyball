@@ -61,7 +61,9 @@ func go(scene: String) -> void:
 
 func show_home() -> void:
 	page("Volleyball","Home")
-	add_menu_button(column,"Career","My Career",go.bind("story")).grab_focus()
+	add_menu_button(column,"Career","My Career",func():
+		CareerSession.athlete_menu=false
+		go("story")).grab_focus()
 	add_menu_button(column,"Play","Play",show_play)
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)

@@ -15,23 +15,39 @@ func run():
 	var athlete=c.base_profile()
 	athlete.name="Test Defender"
 	assert(c.create_athlete(athlete))
+	var saved_id:String=c.athlete_id
 	c.checkpoint("defense_lesson",2)
+	athlete.name="Test Setter"
+	assert(c.create_athlete(athlete))
+	var latest_id:String=c.athlete_id
 	change_scene_to_file("res://scenes/story.tscn")
 	await scene_changed
 	var menu=current_scene
-	menu.controls_tutorial()
-	assert(menu.column.get_children().filter(func(n):return n is Button).size()==6)
+	assert(menu.screen=="MY CAREER")
+	for label in ["Continue","Load","Create","Back"]: assert(menu.column.has_node(label))
+	assert(not menu.column.has_node("Wardrobe") and not menu.column.has_node("Controlstutorial"))
+	menu.column.get_node("Continue").pressed.emit()
+	assert(menu.screen=="ATHLETE" and c.athlete_id==latest_id)
+	assert(menu.column.has_node("Wardrobe") and menu.column.has_node("Playerdevelopment"))
+	menu.column.get_node("Playerdevelopment").pressed.emit()
+	assert(menu.screen=="PLAYER DEVELOPMENT")
 	var back:=InputEventJoypadButton.new()
 	back.button_index=JOY_BUTTON_B
 	back.pressed=true
 	assert(back.is_action_pressed("ui_cancel") and not back.is_action_pressed("ui_accept"))
 	root.push_input(back)
-	assert(menu.screen=="MY CAREER")
+	assert(menu.screen=="ATHLETE")
 	root.push_input(back)
-	assert(await wait_loaded("res://scenes/main.tscn"))
-	change_scene_to_file("res://scenes/story.tscn")
-	await scene_changed
-	current_scene.resume()
+	assert(menu.screen=="MY CAREER")
+	menu.column.get_node("Load").pressed.emit()
+	assert(menu.screen=="LOAD ATHLETE")
+	var saved_button:Button
+	for button in menu.column.find_children("*","Button",true,false):
+		if button.text=="Test Defender": saved_button=button
+	assert(saved_button)
+	saved_button.pressed.emit()
+	assert(menu.screen=="ATHLETE" and c.athlete_id==saved_id and c.progress()==2)
+	menu.column.get_node("Playstory").pressed.emit()
 	assert(await wait_loaded("res://scenes/defense_lesson.tscn"))
 	var d=current_scene
 	assert(d.balls==2 and d.watching and d.cpu_defense)
@@ -39,13 +55,12 @@ func run():
 	d.settings.quit_gameplay()
 	assert(await wait_loaded("res://scenes/story.tscn"))
 	assert(c.progress()==2)
-	current_scene.controls_tutorial()
 	c.practice_lesson("serving_lesson")
 	assert(await wait_loaded("res://scenes/career_serving_lesson.tscn"))
 	current_scene.settings.show()
 	current_scene.settings.quit_gameplay()
 	assert(await wait_loaded("res://scenes/story.tscn"))
-	assert(current_scene.screen=="CONTROLS TUTORIAL" and c.stage()=="defense_lesson" and c.progress()==2)
+	assert(current_scene.screen=="ATHLETE" and c.stage()=="defense_lesson" and c.progress()==2)
 	current_scene.resume()
 	assert(await wait_loaded("res://scenes/defense_lesson.tscn"))
 	d=current_scene

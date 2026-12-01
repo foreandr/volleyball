@@ -132,7 +132,7 @@ func build_ball_controls(_host: VBoxContainer) -> void:
 	pass
 
 func screen_title() -> String:
-	return "CREATE PLAYER"
+	return "WARDROBE" if CareerSession.outfitting else "CREATE ATHLETE" if CareerSession.creating else "CREATE PLAYER"
 
 func screen_subtitle() -> String:
 	return ""
@@ -488,7 +488,8 @@ func save_player() -> void:
 		if CareerSession.create_athlete(profile):
 			CareerSession.enter_origin = false
 			CareerSession.creating = false
-			MenuPresentation.load_scene("res://scenes/career_opening.tscn")
+			CareerSession.athlete_menu = true
+			MenuPresentation.load_scene("res://scenes/story.tscn")
 		return
 	if StorySession.creating_story:
 		if StorySession.save_new(profile) == OK:

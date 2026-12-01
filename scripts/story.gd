@@ -1,4 +1,9 @@
 extends Control
+
+const CareerIcon=preload("res://scripts/career_menu_icon.gd")
+const ENTRY := "MY CAREER"
+const ATHLETE := "ATHLETE"
+const LOAD := "LOAD ATHLETE"
 const DEVELOPMENT_TABS:=["Offense","Defense","Physical"]
 const DEFENSE_RATINGS:=["Forearm reception","Hand reception","Forearm defense","Hand defense","Blocking","Reflexes"]
 const PHYSICAL_RATINGS:=["vertical_in","Attack jump","Block jump","Serve jump","Athleticism","Strength","Speed","Stamina","Endurance","Willpower","Charisma","Confidence"]
@@ -16,73 +21,95 @@ func _ready() -> void:
 	elif not StorySession.career_lesson.is_empty():
 		StorySession.career_lesson=""
 		CareerSession.exit_lesson_practice()
-		controls_tutorial()
+		show_athlete()
 	elif CareerSession.enter_origin:
 		CareerSession.enter_origin = false
 		origin()
+	elif CareerSession.athlete_menu:
+		show_athlete()
 	else: show_home()
 
-func clear_menu(title: String) -> void:
+func clear_menu(title: String, heading_text:="") -> void:
 	screen = title
 	for child in column.get_children():
 		column.remove_child(child)
 		child.queue_free()
-	MenuPresentation.heading(column,"Career" if title == "MY CAREER" else "Load career",title)
+	MenuPresentation.heading(column,"Career" if title==ENTRY else "Load career",title if heading_text.is_empty() else heading_text)
 
-func add_button(text: String, action: Callable) -> Button:
-	var result := Button.new()
-	result.name = text.replace(" ","")
-	result.text = text
+func add_button(text:String, action:Callable, symbol:="", host:Container=null) -> Button:
+	var result:=Button.new()
+	if not text.is_empty(): result.name=text.replace(" ","")
+	result.text=text
 	result.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	result.add_theme_font_size_override("font_size",20)
-	result.custom_minimum_size.y = 52
+	result.custom_minimum_size.y=52
 	result.pressed.connect(action)
-	column.add_child(result)
+	(host if host else column).add_child(result)
+	if not symbol.is_empty(): decorate(result,symbol)
 	return result
 
-func show_home() -> void:
-	clear_menu("MY CAREER")
-	if not CareerSession.athlete_id.is_empty():
-		var saved := CareerSession.profile()
-		var plate := PanelContainer.new()
-		column.add_child(plate)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation",14)
-		plate.add_child(row)
-		var portrait := TextureRect.new()
-		portrait.texture=SchoolHeadshots.request(saved)
-		portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		portrait.custom_minimum_size=Vector2(84,84)
-		row.add_child(portrait)
-		var facts := VBoxContainer.new()
-		facts.alignment=BoxContainer.ALIGNMENT_CENTER
-		row.add_child(facts)
-		MenuPresentation.section_label(facts,str(saved.hometown)+"  /  Age "+str(saved.age))
-		var nameplate := Label.new()
-		nameplate.text=str(saved.name)
-		nameplate.add_theme_font_size_override("font_size",25)
-		facts.add_child(nameplate)
-		add_button("Continue career",resume).grab_focus()
-		add_button("Controls tutorial",controls_tutorial)
-		add_button("Player development",development)
-		add_button("Wardrobe",func():
-			CareerSession.outfitting=true
-			MenuPresentation.load_scene("res://scenes/create.tscn"))
-	var create := add_button("Create athlete",func():
-		CareerSession.creating = true
-		MenuPresentation.load_scene("res://scenes/create.tscn"))
-	if CareerSession.athlete_id.is_empty(): create.grab_focus()
-	if CareerSession.data.has_section("athletes"): add_button("Load athlete",choose_athlete)
-	if not StorySession.saved_stories().is_empty(): add_button("Legacy careers",show_load)
-	add_button("Back",open_menu)
+func decorate(button:Button,symbol:String,icon_only:=false) -> void:
+	var art:=CareerIcon.new()
+	art.symbol=symbol
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	art.size=Vector2(28,28)
+	button.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_CENTER if icon_only else Control.PRESET_CENTER_LEFT)
+	art.offset_left=-14 if icon_only else 14
+	art.offset_top=-14
+	art.offset_right=art.offset_left+28
+	art.offset_bottom=14
+	if icon_only: return
+	for state:String in ["normal","hover","pressed","disabled"]:
+		var style:=button.get_theme_stylebox(state).duplicate() as StyleBox
+		style.content_margin_left=55.
+		button.add_theme_stylebox_override(state,style)
 
-func controls_tutorial() -> void:
-	clear_menu("CONTROLS TUTORIAL")
-	var lessons:Dictionary={"Reception":"moving_reception","Setting":"setting_lesson","Attacking":"hitting_lesson","Blocking":"blocking_lesson","Defense":"defense_lesson","Serving":"serving_lesson"}
-	for caption in lessons:
-		var entry:=add_button(caption,CareerSession.practice_lesson.bind(lessons[caption]))
-		if caption=="Reception": entry.grab_focus()
+func show_home() -> void:
+	CareerSession.athlete_menu=false
+	clear_menu(ENTRY)
+	var continue_button:=add_button("Continue",show_athlete,"play")
+	continue_button.disabled=not CareerSession.has_athlete()
+	if not continue_button.disabled: continue_button.grab_focus()
+	var load_button:=add_button("Load",choose_athlete,"load")
+	load_button.disabled=not CareerSession.data.has_section("athletes") and StorySession.saved_stories().is_empty()
+	var create:=add_button("Create",func():
+		CareerSession.creating=true
+		MenuPresentation.load_scene("res://scenes/create.tscn"),"create")
+	if continue_button.disabled: create.grab_focus()
+	add_button("Back",open_menu,"back")
+
+func show_athlete() -> void:
+	if not CareerSession.has_athlete():
+		show_home()
+		return
+	CareerSession.athlete_menu=true
+	var saved:=CareerSession.profile()
+	clear_menu(ATHLETE,str(saved.name))
+	var plate:=PanelContainer.new()
+	column.add_child(plate)
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",14)
+	plate.add_child(row)
+	var portrait:=TextureRect.new()
+	portrait.texture=SchoolHeadshots.request(saved)
+	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	portrait.custom_minimum_size=Vector2(104,104)
+	row.add_child(portrait)
+	var facts:=VBoxContainer.new()
+	facts.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_child(facts)
+	MenuPresentation.section_label(facts,str(saved.hometown))
+	var details:=Label.new()
+	details.text="Age %d  ·  #%d"%[saved.age,saved.jersey_number]
+	facts.add_child(details)
+	add_button("Play story",resume,"play").grab_focus()
+	add_button("Wardrobe",func():
+		CareerSession.outfitting=true
+		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
+	add_button("Player development",development,"growth")
+	add_button("Back",show_home,"back")
 
 func development(selected := "") -> void:
 	clear_menu("PLAYER DEVELOPMENT")
@@ -139,7 +166,7 @@ func development(selected := "") -> void:
 			if rank<5: add_button("Prestige "+title,func(): confirm_prestige(rating,title))
 		if rating==selected or active==null: active=upgrade
 		MenuPresentation.stat_help(upgrade,upgrade,title,"Jump height on serves, attacks and blocks." if vertical else CareerSession.Profile.RATING_HELP[rating])
-	add_button("Back",show_home)
+	add_button("Back",show_athlete,"back")
 	if active: active.grab_focus()
 
 func select_development_tab(index:int) -> void:
@@ -149,8 +176,11 @@ func select_development_tab(index:int) -> void:
 func _input(event:InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not is_instance_valid(MenuPresentation.loading_screen):
 		get_viewport().set_input_as_handled()
-		if screen=="MY CAREER": open_menu()
-		else: show_home()
+		match screen:
+			ENTRY: open_menu()
+			ATHLETE,LOAD: show_home()
+			"LEGACY CAREERS": choose_athlete()
+			_: show_athlete()
 		return
 	if event is InputEventJoypadMotion and event.axis==JOY_AXIS_TRIGGER_RIGHT:
 		if event.axis_value<.25: trigger_down=false
@@ -173,19 +203,30 @@ func confirm_prestige(skill:String,title:String) -> void:
 	dialog.get_cancel_button().grab_focus()
 
 func choose_athlete() -> void:
-	clear_menu("ATHLETES")
-	for id in CareerSession.data.get_section_keys("athletes") if CareerSession.data.has_section("athletes") else []:
-		var athlete: Dictionary=CareerSession.data.get_value("athletes",id)
-		var entry := add_button("%s    /    %s" % [athlete.name,athlete.hometown],func():
-			CareerSession.select(id)
-			resume())
-		entry.tooltip_text="Age %d   /   %s" % [athlete.age,CareerSession.data.get_value("indoor_setter_6v6_"+id,"stage","origin")]
-		add_button("Delete "+str(athlete.name),confirm_delete.bind(id,athlete.name))
-	add_button("Back",show_home)
-	for child in column.get_children():
-		if child is Button:
-			child.grab_focus()
-			break
+	clear_menu(LOAD)
+	var first:Button
+	for id:String in CareerSession.data.get_section_keys("athletes") if CareerSession.data.has_section("athletes") else []:
+		var athlete:Dictionary=CareerSession.data.get_value("athletes",id)
+		var row:=HBoxContainer.new()
+		column.add_child(row)
+		var entry:=add_button(str(athlete.name),func():
+			if CareerSession.select(id): show_athlete(),"",row)
+		entry.icon=SchoolHeadshots.request(athlete)
+		entry.add_theme_constant_override("icon_max_width",48)
+		entry.add_theme_constant_override("h_separation",12)
+		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		entry.tooltip_text="%s · Age %d"%[athlete.hometown,athlete.age]
+		if not first: first=entry
+		var remove:=add_button("",confirm_delete.bind(id,athlete.name),"",row)
+		remove.name="Delete_"+id
+		remove.custom_minimum_size.x=52
+		remove.tooltip_text="Delete "+str(athlete.name)
+		decorate(remove,"delete",true)
+	if not StorySession.saved_stories().is_empty():
+		var legacy:=add_button("Legacy careers",show_load,"load")
+		if not first: first=legacy
+	var back:=add_button("Back",show_home,"back")
+	(first if first else back).grab_focus()
 
 func confirm_delete(id: String,athlete_name: String) -> void:
 	var dialog := ConfirmationDialog.new()
@@ -194,13 +235,15 @@ func confirm_delete(id: String,athlete_name: String) -> void:
 	dialog.ok_button_text="Delete"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
-		if CareerSession.delete_athlete(id): show_home()
+		if CareerSession.delete_athlete(id): choose_athlete()
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 	dialog.get_cancel_button().grab_focus()
 
 func resume() -> void:
+	if not CareerSession.has_athlete(): return
+	CareerSession.athlete_menu=true
 	match CareerSession.stage():
 		"origin","welcome","footwork","pepper","pepper_complete","moving_reception": origin()
 		"moving_reception_complete","setting_lesson": MenuPresentation.load_scene("res://scenes/career_setting_lesson.tscn")
@@ -227,7 +270,7 @@ func after_tryout() -> void:
 	add_button("Repeat tryout",func():
 		CareerSession.data.set_value(CareerSession.key(),"tryout_scorecard",[])
 		if CareerSession.checkpoint("tutorial",0): MenuPresentation.load_scene(CareerSession.CHAPTER))
-	add_button("My Career",show_home)
+	add_button("Back to athlete",show_athlete,"back")
 
 func defense_tryout() -> void:
 	MenuPresentation.load_scene("res://scenes/defense_tryout.tscn")
@@ -243,14 +286,14 @@ func defense_score() -> void:
 	coach.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	coach.text="Coach Ellis: That's a playable first touch. Take that into the next scrimmage." if score>=3 else "Coach Ellis: Get behind the swing and hold your platform through contact."
 	column.add_child(coach)
-	add_button("My Career",show_home).grab_focus()
+	add_button("Back to athlete",show_athlete,"back").grab_focus()
 	add_button("Run it again",defense_tryout)
 
 func origin() -> void:
 	MenuPresentation.load_scene("res://scenes/career_opening.tscn")
 
 func show_load() -> void:
-	clear_menu("LOAD CAREER")
+	clear_menu("LEGACY CAREERS")
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(440,330)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -270,9 +313,10 @@ func show_load() -> void:
 		entry.pressed.connect(func():
 			if not StorySession.load_story(record.id): show_load())
 		saves.add_child(entry)
-	add_button("Back",show_home)
+	add_button("Back",choose_athlete,"back")
 	if saves.get_child_count() > 0: saves.get_child(0).grab_focus()
 
 func open_menu() -> void:
+	CareerSession.athlete_menu=false
 	MenuPresentation.return_page="Home"
 	MenuPresentation.load_scene("res://scenes/main.tscn")

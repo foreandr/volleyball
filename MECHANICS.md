@@ -285,7 +285,7 @@ After the ninth successful career attack, blocking practice repeatedly feeds pos
 The career blocking tutorial has exactly four people: the created athlete blocks, the coach feeds, Bell sets and Reyes aims down from four through the blocker lane, choosing the shortest in-bounds landing depth that clears the tape at contact speed. Their saved or roster ratings supply jump height and swing pace. The tutorial has no camp tuning sliders.
 A held manual block sits the hips back between planted feet with both knees tracking outward symmetrically and the elbows beside the ribs and the forearms angled forward and slightly upward. Releasing extends the legs from the held pose with anchored feet through push-off. Reach up toward the ball during ascent. As the legs pike near the apex, press over the net and pitch the fingertips over the tape. A front-face hand contact uses the displayed palm orientation for its rebound.
 
-Career blocking leads to five defensive feeds, two serves to each of three called zones and an indoor six-on-six scrimmage to five. The designated setter takes second contact unless they passed. Continue career restores the current lesson and completed reps.
+Career blocking leads to five defensive feeds, two serves to each of three called zones and an indoor six-on-six scrimmage to five. The designated setter takes second contact unless they passed. Play story on the selected athlete restores their current lesson and completed reps.
 
 Career defense and digging camp share the serve-reception mapped dig controller. The crossed grid region selects the authored motion for a human or CPU defender. Reception itself emits no impact cue.
 

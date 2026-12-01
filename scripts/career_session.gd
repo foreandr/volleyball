@@ -6,6 +6,7 @@ const CHAPTER := "res://scenes/setter_tryout.tscn"
 const BADGES := ["Pinpoint","Tempo Switch","Four Corners"]
 var data := ConfigFile.new()
 var athlete_id := ""
+var athlete_menu := false
 const STARTING_VP := 100
 var outfitting := false
 var creating := false
@@ -197,10 +198,18 @@ func delete_athlete(id: String) -> bool:
 	athlete_id=previous
 	return false
 
-func select(id: String) -> void:
-	athlete_id = id
+func has_athlete() -> bool:
+	return not athlete_id.is_empty() and data.has_section_key("athletes",athlete_id)
+
+func select(id:String) -> bool:
+	if not data.has_section_key("athletes",id): return false
+	var previous:=athlete_id
+	athlete_id=id
 	data.set_value("selection","athlete",id)
-	persist()
+	if persist(): return true
+	athlete_id=previous
+	data.set_value("selection","athlete",previous)
+	return false
 
 func persist() -> bool:
 	if saved_career_data!=null: return true
