@@ -123,9 +123,6 @@ var swing_palm_roll := 0.0
 var plant_arm_lift_started := false
 const PLANT_ARM_LIFT_TIME := 0.165
 var plant_arm_lift_age := 0.30
-var finish_hand_axis := Vector3.ZERO
-var finish_hand_edge := Vector3.ZERO
-var finish_hand_turn := INF
 var swing_contact: Vector3
 var swing_contact_extension := 1.0
 var swing_power := 0.0
@@ -1106,11 +1103,6 @@ func spike_speed_multiplier() -> float:
 
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if uses_assisted_approach(): capture_approach_arm_pose()
-	if keeps_strike_palm_presented():
-		var rig: Skeleton3D = setter.skeleton
-		finish_hand_axis = strike_hand_axis(rig)
-		finish_hand_edge = strike_hand_edge(rig,finish_hand_axis)
-		finish_hand_turn = INF
 	spike_bounce_speed = 0.0
 	swing_contact = point
 	ball.position = point
@@ -1242,8 +1234,6 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 				if angle > rate*delta: rotation = previous.slerp(rotation,rate*delta/angle)
 			approach_render_rotations[bone] = rotation
 		rig.set_bone_pose_rotation(bone,rotation)
-	if stage == Stage.HIT and keeps_strike_palm_presented():
-		apply_pinky_down_finish(rig)
 	var contact_reach := smootherstep(0.68,0.98,extension)*(1.0-smoothstep(0.0,0.22,follow))
 	if keeps_strike_palm_presented() and stage == Stage.SET and contact_reach > 0.0 and not sync_approach_arm_lift() and not approach_render_rotations.is_empty():
 		var author: RefCounted = setter.get_pose_author()
@@ -1277,27 +1267,6 @@ func strike_hand_axis(rig: Skeleton3D) -> Vector3:
 	var wrist := rig.get_bone_global_pose(rig.find_bone("hand_r")).origin
 	var middle := rig.get_bone_global_pose(rig.find_bone("middle_01_r")).origin
 	return (middle-wrist).normalized()
-
-func strike_hand_edge(rig: Skeleton3D, axis: Vector3) -> Vector3:
-	var pinky := rig.get_bone_global_pose(rig.find_bone("pinky_01_r")).origin
-	var thumb := rig.get_bone_global_pose(rig.find_bone("thumb_01_r")).origin
-	return (pinky-thumb).slide(axis).normalized()
-
-func apply_pinky_down_finish(rig: Skeleton3D) -> void:
-	var age := clock-stage_start
-	var weight := 1.0-smootherstep(0.22,0.42,age)
-	if weight <= 0.0 or finish_hand_axis.is_zero_approx(): return
-	var axis := strike_hand_axis(rig)
-	finish_hand_edge = Quaternion(finish_hand_axis,axis)*finish_hand_edge
-	finish_hand_axis = axis
-	var down := (rig.global_basis.inverse()*Vector3.DOWN).slide(axis)
-	# Pick the roll once, when down has a meaningful projection across the hand.
-	if not is_finite(finish_hand_turn) and down.length_squared() > 0.16:
-		finish_hand_turn = finish_hand_edge.signed_angle_to(down.normalized(),axis)
-	var turn := finish_hand_turn*smoothstep(0.0,0.09,age) if is_finite(finish_hand_turn) else 0.0
-	var desired := finish_hand_edge.rotated(axis,turn)
-	var correction := strike_hand_edge(rig,axis).signed_angle_to(desired,axis)*weight
-	rotate_strike_wrist(rig,axis,correction)
 
 func rotate_strike_wrist(rig: Skeleton3D, axis: Vector3, correction: float) -> void:
 	var hand := rig.find_bone("hand_r")

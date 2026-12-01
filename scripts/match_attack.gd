@@ -153,6 +153,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	air_pose_rate=1.
 	camp_swing.last_shoulder_time = -1.
 	camp_swing.previous_drive_wrist_height = -INF
+	camp_swing.finish_hip = -1.
 	camp_swing.reach_assist = Vector3.ZERO
 	release_transfer = 0.
 	intended_release_speed = 0.

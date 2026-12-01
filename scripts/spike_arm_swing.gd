@@ -31,7 +31,7 @@ static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, 
 	author.rotate_world(pose,"spine_01",Vector3.UP,chest_angle*chest_drive*.45)
 	author.rotate_world(pose,"spine_02",Vector3.UP,chest_angle*chest_drive*.55)
 
-static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0.) -> float:
+static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true) -> float:
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var draw := Vector3(-0.04,0.40,0.08).lerp(Vector3(0.02,0.05,-0.12),draw_progress)
 	var wrist_target := ball-(ball-shoulder).normalized()*0.06-shot_direction*0.11
@@ -47,6 +47,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	var target := (shoulder+raised_draw).lerp(wrist_target,extension)
 	target += Vector3(-0.05,0.14,-0.10)*sin(PI*extension)
 	var finish := follow
+	var straight := smoothstep(0.0,.14,finish) if straight_finish else 0.
 	var same_side := line_weight < 0.5
 	var finish_point := hip_finish(pose,author,same_side)
 	var across: Vector3 = (author.point(pose,"upperarm_l")-shoulder).normalized()
@@ -57,13 +58,13 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	var chest_center: Vector3 = shoulder.lerp(author.point(pose,"upperarm_l"),0.5)
 	var cross_body := (finish_point-chest_center).dot(across) > 0.0
 	target = follow_through_target(pose,author,shoulder,target,finish_point,finish,same_side,compact_finish,shot_direction if contact_palm else Vector3.ZERO)
-	if reach > 0.0:
+	if reach > 0.0 or straight > 0.0:
 		var elbow: Vector3 = author.point(pose,"lowerarm_r")
 		var wrist: Vector3 = author.point(pose,"hand_r")
 		var arm_length := shoulder.distance_to(elbow)+elbow.distance_to(wrist)
 		var reach_vector := target-shoulder
 		var extended := shoulder+reach_vector.normalized()*maxf(reach_vector.length(),arm_length*0.998)
-		target = target.lerp(extended,reach)
+		target = target.lerp(extended,maxf(reach,straight))
 	var elbow_pole := Vector3(-1.0,0.16,-0.84).lerp(Vector3(-0.75,0.38,-0.28),smoothstep(0.62,1.0,extension))
 	elbow_pole=elbow_pole.rotated(Vector3.UP,draw_yaw*(1.-smoothstep(.12,.65,extension)))
 	var draw_elbow_limit := 112.0+42.0*smoothstep(0.0,0.60,backswing_reach)
@@ -76,6 +77,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 		natural_pole = natural_pole.lerp(fallback,1.0-smoothstep(0.09,0.32,natural_pole.length()))
 		elbow_pole = elbow_pole.lerp(natural_pole.normalized(),smoothstep(0.16,0.78,extension))
 	elbow_limit = lerpf(lerpf(elbow_limit,179.0,reach),164.0 if same_side else 172.0,finish)
+	elbow_limit=lerpf(elbow_limit,179.,straight)
 	elbow_pole = elbow_pole.lerp(finish_elbow_pole(same_side),finish)
 	var base := pose
 	if finish > 0.0:
@@ -84,7 +86,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",target,elbow_pole,solve_weight,elbow_limit,contact_palm and finish>0.)
 	drop_low_bow_elbow(pose,author,weight*draw_progress*(1.0-arm_lift)*(1.0-smoothstep(0.0,0.48,extension)),elbow_clearance)
 	if contact_palm:
-		var turnover := smoothstep(0.31,0.88,extension)*(1.0-smoothstep(0.23,0.83,follow))
+		var turnover := smoothstep(0.31,0.88,extension)*(1.0-smoothstep(0.23,0.83,follow))*(1.-straight)
 		rotate_strike_shoulder_inward(pose,author,deg_to_rad(42.0)*release_roll*turnover*solve_weight)
 	var wrist_alignment := lerpf(0.90,0.68,smoothstep(0.04,0.70,extension))
 	wrist_alignment = lerpf(wrist_alignment,0.96,smoothstep(0.0,0.86,follow))
@@ -100,11 +102,25 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 		face_weight=maxf(face_weight,smoothstep(.36,.79,extension)*(1.-release_roll))
 	var roll := previous_roll
 	if not preserve_finish_roll:
-		roll = roll_finish_palm(pose,author,1.0,palm_progress,cross_body,previous_roll,roll_step,shot_direction,face_weight,ball,release_roll*0.72*smoothstep(0.015,0.25,follow) if contact_palm else 0.0)
+		roll = roll_finish_palm(pose,author,1.-straight,palm_progress,cross_body,previous_roll,roll_step,shot_direction,face_weight*(1.-straight),ball,release_roll*.72*smoothstep(0.015,0.25,follow)*(1.-straight) if contact_palm else 0.0)
+	if straight>0.:
+		var hip:Vector3=author.point(pose,"thigh_r" if same_side else "thigh_l")
+		face_finish_palm(pose,author,hip,smoothstep(.44,1.,finish))
 	if finish > 0.0:
 		blend_arm(base,pose,author,weight)
 	open_strike_hand(base,author,weight*lerpf(0.70,0.94,smoothstep(0.12,0.85,extension)))
 	return roll
+
+static func face_finish_palm(pose:Array,author:RefCounted,hip:Vector3,weight:float) -> void:
+	if weight<=0.: return
+	var wrist:Vector3=author.point(pose,"hand_r")
+	var fingers:Vector3=wrist.direction_to(author.point(pose,"middle_01_r"))
+	var edge:Vector3=author.point(pose,"pinky_01_r")-author.point(pose,"index_01_r")
+	var normal:=fingers.cross(edge).normalized()
+	var inward:=wrist.direction_to(hip).slide(fingers)
+	if inward.length_squared()<.01 or normal.is_zero_approx(): return
+	var adjustment:=clampf(normal.signed_angle_to(inward.normalized(),fingers),-deg_to_rad(22.),deg_to_rad(22.))
+	author.rotate_world(pose,"hand_r",fingers,adjustment*weight)
 
 static func open_strike_hand(pose: Array, author: RefCounted, weight: float) -> void:
 	# Release the curl inherited from the jump pose without locking the fingers at full extension.

@@ -12,6 +12,7 @@ var last_shoulder := Quaternion.IDENTITY
 var last_shoulder_time := -1.
 var reach_assist := Vector3.ZERO
 var previous_drive_wrist_height := -INF
+var finish_hip := -1.
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
@@ -37,6 +38,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	for id in rig.get_bone_count(): pose.append(rig.get_bone_pose(id))
 	var reach := smoothstep(.025,.13,swing_time*speed_factor)
 	var follow := 0.0
+	var straight_finish := not (roll_shot or tip_shot or shovel)
+	if phase!="spike": finish_hip=-1.
 	if phase=="spike":
 		var progress := clampf((swing_time-contact_swing_time)*speed_factor/.32,0.,1.)
 		follow=progress*(1.5-.5*progress)
@@ -168,7 +171,9 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var arm_target := rig.to_local(ball_world)
 	if phase=="spike":
 		arm_target=author.point(pose,"upperarm_r")+strike_shoulder_offset
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(draw,smoothstep(0.,.065,swing_time)),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,1. if follow>0. and shot_axis.x>.12 else 0.,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load)
+	if phase=="spike" and finish_hip<0.: finish_hip=1. if shot_axis.x>.12 else 0.
+	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(draw,smoothstep(0.,.065,swing_time)),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
 	if palm_weight>0. and follow==0. and not quick_stroke:
@@ -183,6 +188,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var turn := normal.signed_angle_to(down,arm_axis)
 			author.rotate_world(pose,"lowerarm_r",arm_axis,turn*palm_weight)
 	var wrap := smoothstep(.055,.14,swing_time)*(1.-smoothstep(.34,.54,swing_time))
+	if phase=="spike" and straight_finish: wrap*=1.-smoothstep(PALM_CONTACT,.10,swing_time-contact_swing_time)
 	if wrap>0. and not tip_shot:
 		var wrap_axis := attack_spin_axis(shot_axis,spin_choice)
 		var wrap_degrees := [24.,33.,33.,0.,-16.]
@@ -316,7 +322,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			last_shoulder=rotation
 			last_shoulder_time=swing_time
 		if joint=="lowerarm_r":
-			if phase=="spike" and since_hit>PALM_CONTACT:
+			if phase=="spike" and since_hit>PALM_CONTACT and not straight_finish:
 				var gap := last_elbow.angle_to(rotation)
 				var budget := deg_to_rad(840.)*clampf(speed_factor,1.,3.50)*arm_dt
 				if gap>budget: rotation=last_elbow.slerp(rotation,budget/gap)
