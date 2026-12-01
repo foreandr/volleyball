@@ -1165,8 +1165,13 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	var primary_home: Vector3 = game.formation_home(primary,true)
 	var adjacent := primary_home+Vector3.LEFT*2.3
 	var nearby: Vector3 = game.shift_backcourt_cover(-1,adjacent,read,primary)
+	var radius: float = game.DEFENSE_ADJUSTMENT_RADIUS
+	var weak := Vector3(read.x,.30,read.z)
+	var weak_shift: Vector3 = game.shift_backcourt_cover(primary,primary_home,weak,primary)
+	var full_shift: Vector3 = game.shift_backcourt_cover(primary,primary_home,read,primary)
+	if full_shift.distance_to(primary_home)>radius+.001 or weak_shift.distance_to(primary_home)>=full_shift.distance_to(primary_home): failures+=1
 	var far := primary_home+Vector3.LEFT*5.
-	if nearby==adjacent or nearby.distance_to(adjacent)>.48 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
+	if nearby==adjacent or nearby.distance_to(adjacent)>radius*.89 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
 	for trained in [false,true]:
 		game.start_attack_plan(3,1,{"right":2},true,true)
 		game.phase=game.Phase.LIVE
@@ -1195,12 +1200,12 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		game.scouting.rotations=rotation_history
 		game.scouting.coverage_cache.clear()
 	var change := shifts[0].distance_to(shifts[1])
-	if change<.50 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
+	if change<.76 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
 	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
 	var support_change := 0.
 	for i in support_samples[0]:
 		support_change=maxf(support_change,support_samples[0][i].distance_to(support_samples[1][i]))
-	if cross_shade<.20 or cross_shade>.45 or support_change<.10 or support_change>.45: failures+=1
+	if cross_shade<.20 or cross_shade>.45 or support_change<.30 or support_change>radius: failures+=1
 	var other: int = game.first_on(attack_side)+game.lineup_roles[attack_side].find(0)
 	if game.repeat_shot_read(side,other,attack_x)!=Vector3.ZERO: failures+=1
 	if game.repeat_shot_read(side,hitter,-attack_x)!=Vector3.ZERO: failures+=1

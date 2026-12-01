@@ -2064,14 +2064,14 @@ func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: in
 		home.y,clampf(read.z+.45,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25,2.10))
 	var primary_home := formation_home(primary,true)
 	if primary==line: primary_home=pin_line_cover(primary_home,attack_x)
-	var shift_limit := DEFENSE_ADJUSTMENT_RADIUS*lerpf(.55,1.,clampf(read.y,0.,1.))
+	var shift_limit := DEFENSE_ADJUSTMENT_RADIUS*lerpf(.72,1.,smoothstep(0.,.65,read.y))
 	if index==primary:
 		return home.move_toward(lane,shift_limit)
 	var support := 1.-smoothstep(3.,5.,home.distance_to(primary_home))
-	if neighbor>=0 and index==neighbor: support=maxf(.70,support)
+	if neighbor>=0 and index==neighbor: support=maxf(.95,support)
 	# Slide the adjacent lane with the lead defender while leaving space between them.
 	var shift := (lane-primary_home).slide(Vector3.UP)
-	var target := home+(shift*support).limit_length(shift_limit*.70*support)
+	var target := home+(shift*support).limit_length(shift_limit*.88*support)
 	var width := CourtDimensions.HALF_WIDTH-.25
 	target.x=clampf(target.x,minf(home.x,-width),maxf(home.x,width))
 	target.z=maxf(target.z,minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25))
@@ -4856,6 +4856,7 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
 	var repeated := repeat_shot_read(side,expected_hitter,x)
 	var primary := back_row_cover_player(side,repeated)
+	var neighbor := adjacent_back_row(side,primary,-1,x)
 	for i in slots_for(side):
 		if is_human(i) or owns_action(i): continue
 		var home:=formation_home(i,true)
@@ -4867,7 +4868,7 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 				if flank>0.: home.x=maxf(home.x,players[middle].position.x+.64)
 				else: home.x=minf(home.x,players[middle].position.x-.64)
 		else:
-			home=shift_backcourt_cover(i,home,repeated,primary)
+			home=shift_backcourt_cover(i,home,repeated,primary,-1,x,neighbor)
 		move_cpu(i,frames[side].to_global(home),delta,7.6,toward_incoming(i,players[i].global_position),false,false,9.,false,0.,4.8)
 		if front and eta>=-.04 and eta<=.41 and absf(players[i].position.x-home.x)<.48:
 			start_block(i,eta)
@@ -5123,6 +5124,7 @@ func position_defense(delta: float) -> void:
 				if late_quick and lane_gap>.70: blocks[near].late_quick_x=target.x
 	if six_on_six():
 		var primary := back_row_cover_player(defense_side,repeated)
+		var neighbor := adjacent_back_row(defense_side,primary,-1,0.)
 		var middle:=front_middle(defense_side)
 		var quick_lane:=shadow_x if shadow_middle==middle else INF
 		if middle_set:
@@ -5150,8 +5152,8 @@ func position_defense(delta: float) -> void:
 				home.z=minf(home.z,2.10)
 			if not pre_markers.is_empty() and (i==pre_pin or Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]):
 				home=pre_markers[i-first].target
-			if not close_quick and flank==0.:
-				home=shift_backcourt_cover(i,home,repeated,primary)
+			if Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]:
+				home=shift_backcourt_cover(i,home,repeated,primary,-1,0.,neighbor)
 			move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position),false,false,12.5,false,0.,4.7 if flank!=0. else 0.,flank,shoulder_x)
 			var seam_gap:=absf(players[i].position.x-(quick_lane+flank*.68))
 			if close_quick and remaining>=-.03 and remaining<=.39 and (seam_gap<.57 or remaining<=.29):
