@@ -2304,7 +2304,7 @@ func prepare_fast_pin(hitter:int) -> bool:
 func set_height_error(error:float) -> float:
 	return error
 
-func requested_set_peak(_setter:int,_hitter:int,_tempo:int) -> float:
+func requested_set_peak(_setter:int,_hitter:int,_tempo:int,_point:Vector3,_pin:Vector3) -> float:
 	return INF
 
 static func six_set_apex(release_height:float,reach:float,tempo:int) -> float:
@@ -2501,7 +2501,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if diagonal_pin_entry(hitter,pin):
 				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
 			apex=driver.apex_for_set_time(point.y,apex,minimum_flight)
-		var custom_peak := requested_set_peak(index,hitter,tempo)
+		var custom_peak := requested_set_peak(index,hitter,tempo,point,pin)
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)

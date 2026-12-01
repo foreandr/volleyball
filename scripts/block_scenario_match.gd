@@ -7,6 +7,8 @@ const ROUTES := ["left","middle","pipe","right"]
 var attack_options:Dictionary={}
 const MIN_SET_PEAK := 2.75
 const MAX_SET_PEAK := 8.50
+const SHORT_PIN_SPAN := 2.75
+const SHORT_PIN_RUNWAY := 1.55
 var set_peaks := {}
 var planned_flight:=-1
 var released_route:=""
@@ -194,10 +196,41 @@ static func clean_set_peaks(saved:Variant) -> Dictionary:
 				peaks[key]=clampf(float(peak),MIN_SET_PEAK,MAX_SET_PEAK)
 	return peaks
 
-func requested_set_peak(setter:int,hitter:int,tempo:int) -> float:
+func short_pin_feed(hitter:int,point:Vector3) -> bool:
+	if team(hitter)!=1 or not planned_pass() or is_back_row_opposite(hitter): return false
+	var lane := attack_lane_for(hitter)
+	return absf(lane.x)>2.5 and point.z>=Net.NET_Z-1.8 and (lane-point).slide(Vector3.UP).length()<=SHORT_PIN_SPAN
+
+func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
+	if requested_tempo in [0,1] and short_pin_feed(hitter,point):
+		var runner := players[hitter]
+		var toward := (attack_lane_for(hitter)-runner.position).slide(Vector3.UP)
+		if runner.position.y<=PLAYER_GROUND_Y+.12 and toward.z>=.65 and toward.length()<=2.35 and runner.basis.z.dot(toward.normalized())>=.30:
+			set_decision="short pin · hitter ready"
+			return requested_tempo
+		set_decision="short pin · hitter needs approach time"
+		return 2
+	return super.pin_tempo(setter,hitter,point,requested_tempo)
+
+func requested_set_peak(setter:int,hitter:int,tempo:int,point:Vector3,pin:Vector3) -> float:
 	if team(setter)!=1 or not planned_pass(): return INF
 	var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
-	return set_peaks.get(set_peak_key(route,tempo),INF)
+	var peak:float=set_peaks.get(set_peak_key(route,tempo),INF)
+	if tempo not in [0,1] or not short_pin_feed(hitter,point): return peak
+	var reference := preview_set(route,tempo,setter_zones[1],peak)
+	var span := (pin-point).slide(Vector3.UP).length()
+	var reference_span:float=Vector3(reference.motion).slide(Vector3.UP).length()*float(reference.duration)
+	var ratio := clampf(span/maxf(.25,reference_span),0.,1.)
+	var lift:float=reference.apex-maxf(reference.release.y,reference.contact)
+	# A shorter trip uses less of the reference arc's vertical clearance.
+	var driver := attackers[1]
+	var reach:float=driver.set_contact_height()
+	var apex := maxf(point.y+.18,maxf(point.y,minf(reach,reference.contact))+lift*ratio*ratio)
+	var runner := players[hitter]
+	var rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*runner.stamina.effectiveness(),true)*.41
+	var gap := (pin-runner.position).slide(Vector3.UP).length()
+	var minimum_time := .21+rise+maxf(0.,gap-SHORT_PIN_RUNWAY)/6.2+(.08 if tempo==1 else 0.)
+	return Attack.apex_for_contact_time(point.y,apex,reach,minimum_time)
 
 func preview_set(route:String,tempo:int,rotation:int,custom_peak:=INF) -> Dictionary:
 	var role := role_for_route(route,rotation)
@@ -229,12 +262,23 @@ func preview_set(route:String,tempo:int,rotation:int,custom_peak:=INF) -> Dictio
 	var contact := minf(reach,maxf(2.62,apex-.22))
 	var motion:Vector3=attackers[1].set_toward_pin(release,pin,apex,contact)
 	var duration := Attack.set_flight_time(release.y,apex,reach)
-	return {"release":release,"motion":motion,"apex":apex,"duration":duration}
+	return {"release":release,"motion":motion,"apex":apex,"duration":duration,"contact":contact}
 
 func prepare_fast_pin(hitter:int) -> bool:
 	if team(hitter)==1 and planned_pass():
-		return hitter==feed_hitter and feed_tempo<=1 and super.prepare_fast_pin(hitter)
+		if hitter!=feed_hitter or feed_tempo>1: return false
+		return short_pin_feed(hitter,projected_set_contact()) or super.prepare_fast_pin(hitter)
 	return super.prepare_fast_pin(hitter)
+
+func projected_set_contact() -> Vector3:
+	return frames[1].to_local(path_point(arrival(hand_contact_height(1))))
+
+func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
+	var stage := super.pin_staging(index,lane,fast_pin)
+	if fast_pin and short_pin_feed(index,projected_set_contact()):
+		var runway := (stage-lane).slide(Vector3.UP).limit_length(SHORT_PIN_RUNWAY)
+		stage=Vector3(lane.x+runway.x,stage.y,lane.z+runway.z)
+	return stage
 
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side):

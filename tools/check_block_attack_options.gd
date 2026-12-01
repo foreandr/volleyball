@@ -16,6 +16,7 @@ func run() -> void:
 	page.offense.select(0)
 	page.quality.select(0)
 	page.repeat_option.button_pressed=true
+	page.set_peaks.clear()
 	assert(check_tempo_preview(page))
 	for lane:String in g.ROUTES:
 		var cell:Button=page.find_child(lane+"_off",true,false)
@@ -108,6 +109,7 @@ func run() -> void:
 	assert(is_equal_approx(g.origin.y+g.velocity.y*g.velocity.y/(2.*g.Flight.GRAVITY),3.30))
 	g.set_peaks.clear()
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
+	check_short_pin_feed(page)
 	check_set_patterns(page)
 	await check_manual_middle()
 	quit()
@@ -152,6 +154,51 @@ func check_tempo_preview(page: Node) -> bool:
 	assert(page.preview_ball.visible)
 	print("PASS tempo preview shows increasing apex and flight time, animates at the calculated speed, pauses the rally, and clears on X or exit")
 	return true
+
+func check_short_pin_feed(page: Node) -> void:
+	var g=page.game
+	seed(422)
+	g.set_peaks={"left/0":3.60}
+	var reference:Dictionary=g.preview_set("left",0,1,3.60)
+	for ready:bool in [true,false]:
+		assert(g.start_attack_plan(3,1,{"left":0},true))
+		var hitter:int=g.feed_hitter
+		var setter:int=g.first_on(1)+g.lineup_roles[1].find(4)
+		var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+		var lane:Vector3=g.attack_lane_for(hitter)
+		var frame:Node3D=g.frames[1]
+		var point:=Vector3(lane.x-1.25,2.55,2.82)
+		var world_point:=frame.to_global(point)
+		g.phase=g.Phase.LIVE
+		g.serve.moved_after_contact=true
+		g.possession_team=1
+		g.touches=1
+		g.launch(world_point,Vector3.UP*4.,"pass",passer)
+		g.feed_number=g.flight_number
+		g.rally_setter=setter
+		g.cpu_choice=setter
+		g.rally_hitter=hitter
+		g.first_ball_source="spike"
+		var staging:Vector3=g.pin_staging(hitter,lane,true)
+		assert(staging.distance_to(lane)<1.56 and g.prepare_fast_pin(hitter))
+		g.players[hitter].position=staging if ready else staging-Vector3.BACK*2.0
+		var entry:Vector3=lane-g.players[hitter].position
+		g.players[hitter].rotation.y=atan2(entry.x,entry.z)
+		g.players[setter].position=Vector3(point.x,g.PLAYER_GROUND_Y,point.z-.14)
+		g.receive_contact(setter,world_point,Vector3.UP*5.,1)
+		assert(g.released_route=="left" and g.released_tempo==(0 if ready else 2))
+		if ready:
+			var driver:Node3D=g.attackers[1]
+			assert(g.last_set_apex<reference.apex and driver.pin_arrival<reference.duration)
+			var airborne:=false
+			for tick in 135:
+				g.tick_match(1./60.,page.ground)
+				airborne=airborne or g.players[hitter].position.y>g.PLAYER_GROUND_Y+.15
+				if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+			print("SHORT PIN ",g.set_decision," airborne ",airborne," attack ",g.attack_decision)
+			assert(airborne and g.flight_kind=="spike" and g.last_player==hitter)
+	g.set_peaks.clear()
+	print("PASS short emergency zero stays lower and faster, hitter attacks; an unready hitter gets tempo two")
 
 func check_set_patterns(page: Node) -> void:
 	var g=page.game
