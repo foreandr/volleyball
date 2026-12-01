@@ -369,7 +369,8 @@ func update_player_decision() -> void:
 
 func change_player_stat(side:int,identity:int,field:String,value:Variant,globally:bool) -> void:
 	var result:Error
-	if globally: result=game.adjust_roster_skill(field,int(value))
+	if field==player_panel.ALL_SKILLS: result=game.set_roster_skill_level(side,identity,int(value),globally)
+	elif globally: result=game.adjust_roster_skill(field,int(value))
 	else: result=game.edit_player(side,identity,field,value)
 	var profile:Dictionary=game.roster.profile(side,identity)
 	var jersey:int=profile.get("jersey_number",502+side*6+posmod(identity-1,6))

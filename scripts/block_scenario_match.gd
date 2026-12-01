@@ -56,6 +56,19 @@ func adjust_roster_skill(field: String, points: int) -> Error:
 		if not team_edits.is_empty(): edits[side]=team_edits
 	return commit_roster_edits(edits)
 
+func set_roster_skill_level(side: int, identity: int, level: int, globally: bool) -> Error:
+	var edits := {}
+	var rating := clampi(level,0,100)
+	for team_side: int in (range(2) if globally else [side]):
+		var team_edits := {}
+		for athlete: int in (range(7) if globally else [identity]):
+			var profile := roster.profile(team_side,athlete)
+			var values := profile.duplicate()
+			for field: String in Player.Profile.RATINGS: values[field]=rating
+			if values!=profile: team_edits[athlete]=values
+		if not team_edits.is_empty(): edits[team_side]=team_edits
+	return commit_roster_edits(edits)
+
 func commit_roster_edits(edits: Dictionary) -> Error:
 	if edits.is_empty(): return OK
 	var result := roster.save_players(edits)

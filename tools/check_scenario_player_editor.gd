@@ -174,6 +174,30 @@ func check_global_skills(page, reloaded) -> void:
 	var profile:Dictionary=game.roster.profile(panel.side,panel.identity)
 	assert(panel.controls.Blocking.value==float(profile.Blocking))
 	print("PASS global +/− skill point controls, all 14 profiles saved, current actors refreshed, replay pose preserved and Local values restored")
+	var original_body:float=profile.height_cm
+	var original_stamina:float=actor.stamina.fraction()
+	panel.all_skills.value=40
+	assert(game.roster.profile(panel.side,panel.identity).Blocking==profile.Blocking)
+	panel.apply_skills.pressed.emit()
+	for rating:String in game.Player.Profile.RATINGS:
+		assert(game.roster.profile(panel.side,panel.identity)[rating]==40)
+	assert(game.roster.profile(1,6).Blocking!=40 or game.roster.profile(1,6)["Arm swing"]!=40)
+	panel.global_scope.button_pressed=true
+	for level in [10,100]:
+		panel.all_skills.value=level
+		panel.apply_skills.pressed.emit()
+		assert(reloaded.data.load(page.roster_path)==OK)
+		for side in 2:
+			for identity in 7:
+				var saved:Dictionary=reloaded.profile(side,identity)
+				for rating:String in game.Player.Profile.RATINGS: assert(saved[rating]==level)
+			for index in game.slots_for(side):
+				var saved:Dictionary=reloaded.profile(side,game.player_identity(index))
+				for rating:String in game.Player.Profile.RATINGS:
+					assert(game.players[index].attributes[rating]==game.Player.Profile.effective_skill(saved,rating,game.Player.Profile.build_rules(saved)))
+	assert(game.roster.profile(panel.side,panel.identity).height_cm==original_body)
+	assert(is_equal_approx(actor.stamina.fraction(),original_stamina))
+	print("PASS All skills applies 40 locally and 10 or 100 to both full rosters, with live effective ratings and body measurements")
 
 func check_dumps(g) -> void:
 	for side in 2:

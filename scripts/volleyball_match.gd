@@ -545,6 +545,7 @@ static func setter_relative_quick(meet: Vector3, slide: bool) -> Vector3:
 	if lead_x>2.75: lead_x=meet.x-spacing
 	return Vector3(clampf(lead_x,-2.75,2.75),.065,clampf(meet.z+.90,1.65,3.30))
 
+const MIDDLE_SET_DEPTH := 2.0
 const MIDDLE_RUNWAY_DISTANCE := 2.0
 var grounded_middle_run_in: Array[int] = [-1,-1]
 
@@ -610,17 +611,26 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 		setter_option_flight = flight_number
 		trace.write("setter_read",match_clock,rate)
 		return
-	setter_can_run_middle[side] = setter_can_run_middle[side] and point.z>=Net.NET_Z-3.
+	setter_can_run_middle[side] = setter_can_run_middle[side] and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
 	rally_hitter = -1
 	rally_hitter = hitter_for_set(setter,false)
 
 func attack_route_allowed(_setter:int,_hitter:int) -> bool:
 	return true
 
+func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
+	if not six_on_six(): return true
+	if hitter<0: return false
+	var side := team(setter)
+	match Formation.attack_route(lineup_role(hitter),setter_zones[side]):
+		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
+		"pipe": return setter!=front_middle(side) and middle_showing_quick(side)
+	return true
+
 # Estimate scoring opportunity from who can get to their lane and where the defense can close.
 func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if hitter<0 or hitter==setter or team(hitter)!=team(setter): return false
-	if not attack_route_allowed(setter,hitter): return false
+	if not attack_route_allowed(setter,hitter) or not set_pattern_available(setter,hitter,point): return false
 	if excluded_from_attack(hitter) or interrupted_hitters.has(hitter) or blocks.has(hitter) or recoveries.has(hitter): return false
 	var lane := attack_lane_for(hitter)
 	if not lane.is_finite(): return false
@@ -666,7 +676,7 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 	var side := team(setter)
 	var middle := front_middle(side)
 	var quick := false
-	if setter_can_run_middle[side] and middle_showing_quick(side) and point.z>=Net.NET_Z-3.:
+	if setter_can_run_middle[side] and middle_showing_quick(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
 		if is_human(middle):
 			quick = true
 		else:
@@ -1586,7 +1596,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		if six_on_six():
 			read_pipe(receiving_team)
 			var meet:=frames[receiving_team].to_local(path_point(arrival(1.92)))
-			setter_can_run_middle[receiving_team]=meet.z>=Net.NET_Z-3. and active_identities.get(rally_setter,-1)!=6
+			setter_can_run_middle[receiving_team]=meet.z>=Net.NET_Z-MIDDLE_SET_DEPTH and active_identities.get(rally_setter,-1)!=6
 		rally_hitter = -1
 		rally_hitter = hitter_for_set(rally_setter)
 	if not manual and not spectator and kind == "pass" and human_can_set() and receiving_team == 0 and match_clock-last_input_at <= 0.35:
@@ -2378,8 +2388,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var carry: Vector3=set_jumps[index].horizontal_velocity() if airborne and set_jumps[index].active else Vector3.ZERO
 		var emergency_setter: bool = cpu_sixes and (emergency_pin or lineup_role(index)!=0 or active_identities.get(index,-1)==6)
 		var quick_feed := {}
-		if cpu_sixes:
-			if not can_set_to(index,hitter,point):
+		var called_hitter := hitter
+		var pattern_available := set_pattern_available(index,hitter,point)
+		if cpu_sixes or not pattern_available:
+			if not pattern_available or not can_set_to(index,hitter,point):
 				var unavailable := hitter
 				hitter=available_pin_outlet(index,point)
 				rally_hitter=hitter
@@ -2397,7 +2409,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					trace.write("emergency_pin_outlet",match_clock,{"setter":index,"planned":planned,"hitter":hitter,"contact":point})
 			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side):
 				quick_feed=airborne_quick_feed(hitter,point,0)
-		var pin := attack_lane_for(hitter) if (emergency_pin or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
+		var pin := attack_lane_for(hitter) if (emergency_pin or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]

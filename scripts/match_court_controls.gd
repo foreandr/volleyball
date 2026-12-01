@@ -384,9 +384,12 @@ func manual_set(previous:float) -> bool:
 	g.platforms[0].release_time=set_release
 	g.platforms[0].touch_time=g.elapsed
 	var contact:=set_point
-	var push:=aim_set()-contact
 	g.receive_contact(0,contact,Vector3.UP*6.,2 if set_jump else 1)
-	if g.recoveries.has(0): g.recoveries[0]["set_push"]={"point":contact,"direction":push}
+	if g.recoveries.has(0):
+		var target:Vector3=g.attackers[0].rally_set_target if g.flight_kind=="set" else aim_set()
+		var push:Vector3=g.frames[0].to_global(target)-contact
+		if g.flight_kind=="free": push=g.velocity
+		g.recoveries[0]["set_push"]={"point":contact,"direction":push}
 	return true
 
 func bump_step(previous:float) -> bool:

@@ -1,5 +1,6 @@
 extends PanelContainer
 
+const ALL_SKILLS := "all_skills"
 const Profile = preload("res://scripts/player_profile.gd")
 signal changed(side:int, identity:int, field:String, value:Variant, globally:bool)
 signal chart_requested
@@ -16,6 +17,8 @@ var hand := OptionButton.new()
 var message := Label.new()
 var updating := false
 var global_scope := CheckBox.new()
+var all_skills := HSlider.new()
+var apply_skills := Button.new()
 var current_profile := {}
 
 func _ready() -> void:
@@ -43,12 +46,34 @@ func _ready() -> void:
 	chart.pressed.connect(func(): chart_requested.emit())
 	column.add_child(chart)
 	global_scope.text="Global · both teams"
-	global_scope.tooltip_text="Apply a signed point adjustment to every athlete, including both liberos."
-	column.add_child(global_scope)
-	global_scope.hide()
-	global_scope.toggled.connect(func(_enabled:bool): refresh_skill_controls())
+	global_scope.tooltip_text="Apply skill edits to both teams, including both liberos."
+	var skill_tools := VBoxContainer.new()
+	column.add_child(skill_tools)
+	skill_tools.add_child(global_scope)
+	var skill_row := HBoxContainer.new()
+	skill_tools.add_child(skill_row)
+	var skill_value := Label.new()
+	skill_value.text = "All skills 50"
+	skill_value.custom_minimum_size.x = 82
+	skill_row.add_child(skill_value)
+	all_skills.max_value = 100
+	all_skills.step = 1
+	all_skills.value = 50
+	all_skills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	all_skills.custom_minimum_size.x = 60
+	all_skills.tooltip_text = "Set the base rating of every skill from 0 to 100."
+	skill_row.add_child(all_skills)
+	all_skills.value_changed.connect(func(value:float): skill_value.text = "All skills %d" % int(value))
+	apply_skills.text = "Apply"
+	skill_row.add_child(apply_skills)
+	apply_skills.pressed.connect(func():
+		changed.emit(side,identity,ALL_SKILLS,int(all_skills.value),global_scope.button_pressed))
+	skill_tools.hide()
+	global_scope.toggled.connect(func(globally:bool):
+		apply_skills.text = "Apply to both" if globally else "Apply"
+		refresh_skill_controls())
 	column.add_child(tabs)
-	tabs.tab_changed.connect(func(tab:int): global_scope.visible=tab==1)
+	tabs.tab_changed.connect(func(tab:int): skill_tools.visible=tab==1)
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var body:=make_tab("Body")
 	add_number(body,"Height (in)","height_cm",60,84)

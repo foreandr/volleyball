@@ -95,4 +95,74 @@ func run() -> void:
 	assert(g.start_attack_plan(3,1,{"middle":1},true))
 	assert(g.libero_outlet(setter,left)==-1)
 	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
+	check_set_patterns(page)
+	await check_manual_middle()
 	quit()
+
+func check_set_patterns(page: Node) -> void:
+	var g=page.game
+	for test in [["middle",2.01,false,false],["middle",2.,false,true],
+			["pipe",1.90,false,false],["pipe",1.90,true,true]]:
+		var route:String=test[0]
+		var legal:bool=test[3]
+		assert(g.start_attack_plan(3,1,{route:1},true))
+		var hitter:int=g.feed_hitter
+		var middle:int=g.front_middle(1)
+		var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+		var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+		var frame:Node3D=g.frames[1]
+		var point:=Vector3(.2,2.55,g.Net.NET_Z-float(test[1]))
+		var world_point:=frame.to_global(point)
+		g.phase=g.Phase.LIVE
+		g.serve.moved_after_contact=true
+		g.possession_team=1
+		g.touches=1
+		g.launch(world_point,Vector3.UP*5.,"pass",passer)
+		g.feed_number=g.flight_number
+		g.rally_setter=setter
+		g.cpu_choice=setter
+		g.rally_hitter=hitter
+		g.players[hitter].position=g.attack_lane_for(hitter)-Vector3.BACK
+		if test[2]:
+			g.quick_flight[1]=g.flight_number
+			g.players[middle].position.y=g.PLAYER_GROUND_Y+.30
+		assert(g.set_pattern_available(setter,hitter,point)==legal)
+		g.receive_contact(setter,world_point,Vector3.UP*5.,1)
+		print("SET RULE ",test," released ",g.flight_kind," ",g.released_route)
+		assert(g.flight_kind==("set" if legal else "free"))
+		if legal: assert(g.released_route==route)
+	print("PASS middle release at 2 m, blocked at 2.01 m, pipe blocked until middle airborne")
+
+func check_manual_middle() -> void:
+	change_scene_to_file("res://scenes/offline_match.tscn")
+	var session=root.get_node("StorySession")
+	session.offline_size=6
+	session.offline_away_size=6
+	session.offline_controller=0
+	await scene_changed
+	var page=current_scene
+	page.set_process(false)
+	var game=page.game
+	for depth:float in [2.01,1.95]:
+		game.reset_match()
+		game.phase=game.Phase.LIVE
+		game.serve.moved_after_contact=true
+		game.possession_team=0
+		game.touches=1
+		var middle:int=game.front_middle(0)
+		var middle_slot:int=game.lineup_roles[0][middle]
+		if middle==0:
+			game.lineup_roles[0][0]=game.lineup_roles[0][1]
+			game.lineup_roles[0][1]=middle_slot
+			middle=1
+		var meet:Vector3=game.frames[0].to_global(Vector3(0.,2.60,game.Net.NET_Z-depth))
+		game.launch(meet,Vector3.UP*5.,"pass",middle)
+		game.rally_setter=0
+		game.manual.lane=1
+		assert(game.manual_target_hitter(0)==middle)
+		game.platforms[0].height=4.70
+		game.receive_contact(0,meet,Vector3.UP*5.,1)
+		assert(game.flight_kind=="set")
+		var route:String=game.Formation.attack_route(game.lineup_role(game.expected_hitter),game.setter_zones[0])
+		assert(route in (["left","right"] if depth>2. else ["middle"]))
+	print("PASS playable six-on-six manual middle target redirects to a pin from outside 2 m")
