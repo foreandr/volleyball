@@ -121,11 +121,22 @@ func teach(section:String,index:int,point:Vector3) -> Error:
 
 func step_match(delta:float,controls:RefCounted) -> void:
 	teaching_moves.clear()
-	if phase==Phase.LIVE and flight_kind=="serve" and flight_number+1==feed_number and cpu_choice>=0 and team(cpu_choice)==1:
-		var setter:=choose_setter(1,cpu_choice)
+	var opening_quick := feed_tempo in [0,1] and feed_hitter==front_middle(1) and pass_target.z>=Net.NET_Z-MIDDLE_SET_DEPTH
+	var opening_serve := phase==Phase.LIVE and flight_kind=="serve" and flight_number+1==feed_number
+	if (phase==Phase.READY and opening_quick) or (opening_serve and cpu_choice>=0 and team(cpu_choice)==1):
+		var setter := first_on(1)+lineup_roles[1].find(0) if phase==Phase.READY else choose_setter(1,cpu_choice)
 		if setter!=cpu_choice:
-			var destination:=frames[1].to_global(pass_target-Vector3.BACK*.35)
+			var ready := pass_target-Vector3.BACK*.46
+			if opening_quick:
+				var facing := Bump.HandPose.zone_four_facing(ready,ZONE_FOUR)
+				ready=pass_target-facing*.41-Vector3.BACK*.16
+			var destination:=frames[1].to_global(ready)
 			move_cpu(setter,destination,delta,5.3,toward_incoming(setter,destination),true,true)
+			if opening_quick and feed_hitter!=cpu_choice:
+				var lane:=middle_set_lane(1,pass_target)
+				var runway:=middle_runway_start(pass_target,lane,lane-Vector3.BACK*1.55)
+				move_cpu_to_approach(feed_hitter,runway,delta,5.8)
+				teaching_moves[feed_hitter]=true
 			teaching_moves[setter]=true
 	var section:=phase_key()
 	if phase==Phase.LIVE and instructions.has_section(section):
@@ -263,6 +274,27 @@ func prepare_fast_pin(hitter:int) -> bool:
 		return short_pin_feed(hitter,projected_pin_release(1)) or super.prepare_fast_pin(hitter)
 	return super.prepare_fast_pin(hitter)
 
+func middle_set_lane(side:int,meet:Vector3) -> Vector3:
+	if planned_middle_tempo(side) not in [0,1] and not (side==1 and (phase==Phase.READY or flight_kind=="serve") and feed_hitter==front_middle(side)):
+		return super.middle_set_lane(side,meet)
+	var across := -1. if (pass_target.x if flight_number<=feed_number else meet.x)>0. else 1.
+	return Vector3(clampf(meet.x+across*2.15,-2.75,2.75),.065,clampf(meet.z+.60,2.75,3.24))
+
+func assign_emergency_setter() -> void:
+	if scripted_pass() and feed_hitter==front_middle(1) and feed_tempo in [0,1] and pass_target.z>=Net.NET_Z-MIDDLE_SET_DEPTH and elapsed<flight_end()-.42:
+		return
+	super.assign_emergency_setter()
+func middle_in_setter_lane(setter:int,opportunities:Array[Vector2]) -> int:
+	# The scripted middle rep gives the runner a lane away from the setter's chase.
+	if team(setter)==1 and scripted_pass() and feed_hitter==front_middle(1) and feed_tempo in [0,1]:
+		return -1
+	return super.middle_in_setter_lane(setter,opportunities)
+
+func planned_middle_tempo(side:int) -> int:
+	if side==1 and planned_pass() and feed_hitter==front_middle(side):
+		return feed_tempo
+	return -1
+
 func planned_middle_zero_peak(side:int) -> float:
 	if side==1 and planned_pass() and feed_tempo==0 and feed_hitter==front_middle(side):
 		return set_peaks.get(set_peak_key("middle",0),INF)
@@ -270,8 +302,9 @@ func planned_middle_zero_peak(side:int) -> float:
 
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side):
-		if feed_tempo>=2 or (feed_tempo==1 and set_peaks.has(set_peak_key("middle",1))):
-			stage_grounded_middle(feed_hitter,delta)
+		if feed_tempo>=1:
+			var cue := next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(2))
+			stage_grounded_middle(feed_hitter,delta,frames[side].to_local(path_point(cue)))
 			return
 	super.prepare_middle_quick(side,delta)
 
@@ -395,7 +428,8 @@ func scenario_pass_apex(in_system: bool) -> float:
 func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
 	var release:=team(index)==1 and flight_kind=="pass" and (planned_pass() or not attack_options.is_empty())
 	if flight_kind=="serve" and flight_number+1==feed_number and team(index)==1:
-		var target:=frames[1].to_global(pass_target+Vector3.UP*1.9)
+		var target_height := minf(2.70,pass_apex-.42) if is_finite(pass_apex) and feed_hitter==front_middle(1) and feed_tempo in [0,1] and pass_target.z>=Net.NET_Z-MIDDLE_SET_DEPTH else 1.94
+		var target:=frames[1].to_global(Vector3(pass_target.x,target_height,pass_target.z))
 		if is_finite(pass_apex):
 			motion=Flight.target_velocity(point,{"position":Vector2(target.x,target.z),"fit":"height","height":pass_apex,"end_y":target.y},0.)
 		else:
