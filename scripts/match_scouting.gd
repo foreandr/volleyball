@@ -123,6 +123,20 @@ func read(player: String, pass_area: int, attack_route: int, rotation := 0) -> V
 	var share := minf(1.,2.*strongest/maxi(1,attempts))
 	return Vector3(landing.x,minf(1.,.65+.175*(strongest-2))*share,landing.y)
 
+func coverage_read(player: String, pass_area: int, attack_route: int, rotation: int) -> Vector3:
+	var age_rotation := rotation if has_rotation_history(player) else 0
+	var exact := read(player,pass_area,attack_route,age_rotation)
+	if exact.y>0.: return exact
+	# A nearby pass can inherit a weaker read for the same hitter and route.
+	var best := Vector3.ZERO
+	for area in range(1,PASS_LABELS.size()):
+		if area==pass_area: continue
+		var sample := read(player,area,attack_route,age_rotation)
+		var distance := absi(area-pass_area)
+		sample.y*=.76 if area<6 and pass_area>0 and pass_area<6 and distance==1 else .58
+		if sample.y>best.y: best=sample
+	return best
+
 func wipes(player: String, pass_area: int, attack_route: int, rotation := 0) -> int:
 	var total := 0
 	for zone in range(10):

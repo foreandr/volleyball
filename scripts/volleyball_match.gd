@@ -181,6 +181,9 @@ const Scouting := preload("res://scripts/match_scouting.gd")
 var scouting := Scouting.new()
 var scouted_attack := {}
 var scouted_miss_flight := -1
+var forecast_flight := -1
+var pin_forecast := {}
+var scouting_coverage := {}
 var carried_shot_reads: Array[Dictionary] = [{},{}]
 var completed_read_matches := 0
 var cpu_policy := CpuPolicy.new()
@@ -964,6 +967,7 @@ func set_player_blocks(value: bool) -> void:
 var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("res://scripts/coverage_read.gd").new()]
 
 func begin_point() -> void:
+	scouting_coverage={}
 	save_pending_highlight()
 	pin_depth_trial.clear()
 	attacking_31_side=-1
@@ -1400,6 +1404,7 @@ func reset_receives() -> void:
 	request_age = -INF
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false) -> void:
+	if kind in ["serve","pass","set"]: scouting_coverage={}
 	var pass_area := scouting_pass_area(team(from)) if kind=="spike" and from>=0 else 0
 	if not scouted_attack.is_empty():
 		if last_was_block and kind in ["block","free"] and from>=0 and team(from)!=scouted_attack.side:
@@ -1936,9 +1941,10 @@ func repeat_shot_read(side: int, hitter: int, attack_x: float) -> Vector3:
 	if not six_on_six(): return sample.get("read",Vector3.ZERO)
 	var rotation := setter_zones[1-side]
 	var route := scouting_attack_route(hitter,key,rotation)
-	var history := scouting.read(scouting_id(hitter),scouting_pass_area(1-side),route,rotation)
-	if history.y<=0. and not scouting.has_rotation_history(scouting_id(hitter)):
-		history=scouting.read(scouting_id(hitter),scouting_pass_area(1-side),route)
+	return scouting_read_in_defense(side,hitter,scouting_pass_area(1-side),route,rotation)
+
+func scouting_read_in_defense(side: int, hitter: int, area: int, route: int, rotation: int) -> Vector3:
+	var history := scouting.coverage_read(scouting_id(hitter),area,route,rotation)
 	if history.y==0.: return Vector3.ZERO
 	var destination := frames[side].to_local(frames[1-side].to_global(Vector3(history.x,.04,history.z)))
 	return Vector3(destination.x,history.y,destination.z)
@@ -4536,9 +4542,55 @@ func pin_coverage_roles(side: int, attack_x: float) -> Vector3i:
 
 func pin_coverage_x(attack: Vector3, read: Vector3, tools: float) -> float:
 	var seal := minf(1.,.44+.14*tools) if tools>0. else 0.
-	var shift := signf(attack.x)*.38*seal if tools>0. else repeated_pin_block_x(attack,read)
+	var shift := repeated_pin_block_x(attack,read) if read.y>0. else signf(attack.x)*.38*seal
 	var limit := CourtDimensions.HALF_WIDTH-.35
 	return clampf(clampf(attack.x,-limit,limit)+shift,-limit,limit)
+
+func forecast_pin(side: int, pass_area: int) -> Dictionary:
+	if forecast_flight==flight_number: return pin_forecast
+	forecast_flight=flight_number
+	pin_forecast={}
+	var offense := 1-side
+	var rotation := setter_zones[offense]
+	var total := 0
+	var best := 0
+	for i in slots_for(offense):
+		var lane := attack_lane_for(i)
+		if not lane.is_finite(): continue
+		var attack := frames[side].to_local(frames[offense].to_global(lane))
+		var route := scouting_attack_route(i,shot_coverage_key(side,i,attack.x),rotation)
+		var releases := scouting.sets_for(scouting_id(i),rotation,-1,route)
+		total+=releases
+		if releases<=best or absf(attack.x)<2.5: continue
+		best=releases
+		pin_forecast={"hitter":i,"attack":attack,"route":route}
+	if best<3 or best<float(total)*.70: pin_forecast={}
+	elif not pin_forecast.is_empty():
+		var read := scouting_read_in_defense(side,pin_forecast.hitter,pass_area,pin_forecast.route,rotation)
+		if read.y<.40: pin_forecast={}
+		else: pin_forecast["read"]=read
+	return pin_forecast
+
+func save_scouting_coverage(side: int, hitter: int, attack: Vector3, read: Vector3, roles: Vector3i, pin_x: float, primary: int, neighbor: int, predicted := false) -> void:
+	if scouting_coverage.get("flight",-1)==flight_number and scouting_coverage.get("primary",-2)==primary: return
+	var markers: Array[Dictionary]=[]
+	for i in slots_for(side):
+		var base := formation_home(i,true)
+		var target := base
+		var role := lineup_role(i)
+		var front:=Formation.zone(role,setter_zones[side]) in [2,3,4]
+		if i==roles.x: target=Vector3(pin_x,.04,3.42)
+		elif i==roles.y and not predicted: target=Vector3(pin_x-signf(attack.x)*.68,.04,3.42)
+		elif not front:
+			if i==roles.z: target=pin_line_cover(target,attack.x)
+			target=shift_backcourt_cover(i,target,read,primary,roles.z,attack.x,neighbor)
+		elif not predicted: target.z=minf(target.z,2.10)
+		var label: String = "L" if active_identities.get(i,-1)==6 else Formation.SHORT[role]
+		markers.append({"base":base,"target":target,"label":label})
+	scouting_coverage={"flight":flight_number,"side":side,"hitter":scouting_id(hitter),"primary":primary,
+		"rotation":setter_zones[1-side],"predicted":predicted,"positions":markers}
+	trace.write("scouting_coverage",match_clock,{"hitter":hitter,"side":side,"pass_area":scouting_pass_area(1-side),
+		"predicted":predicted,"read":read,"pin_target":pin_x,"primary":primary})
 
 func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var outward:=signf(attack_x)
@@ -4565,6 +4617,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
 	var primary := back_row_cover_player(side,repeated,line,attack_x)
 	var neighbor := adjacent_back_row(side,primary,line,attack_x)
+	save_scouting_coverage(side,expected_hitter,attack,repeated,roles,pin_x,primary,neighbor)
 	var trap:bool=manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]
 	var third_x := pin_x-outward*1.36
 	if far>=0 and not is_human(far) and eta>.35:
@@ -4713,6 +4766,7 @@ func position_defense(delta: float) -> void:
 		return
 	var second_ball := flight_kind == "pass" and possession_team == hitter_side and touches == 1
 	var second_ball_eta := INF
+	var forecast := {}
 	if second_ball:
 		var setter := setter_for_pass(last_player)
 		var attack_frame := frames[hitter_side]
@@ -4721,6 +4775,8 @@ func position_defense(delta: float) -> void:
 		var contact_time := arrival(hand_contact_height(2)) if jump_setting else arrival(driver.set_contact_height())
 		var contact := path_point(contact_time)
 		var contact_depth := attack_frame.to_local(contact).z
+		if six_on_six() and not ordered and not setter_approaching:
+			forecast=forecast_pin(defense_side,Scouting.pass_zone(attack_frame.to_local(contact)))
 		if setter_approaching:
 			threat = attack_frame.to_global(driver.rally_set_target)
 			second_ball_eta = contact_time-elapsed
@@ -4888,14 +4944,27 @@ func position_defense(delta: float) -> void:
 				if blocks.has(near): manual.committed_flight=flight_number
 	pocket_x[defense_side] = cover
 	var read_quick:=middle_set and (quick_read_flight[defense_side]==flight_number-1 or remaining<=.30)
+	var pre_pin := -1
+	var pre_markers: Array = []
+	if not forecast.is_empty():
+		var attack: Vector3=forecast.attack
+		var read: Vector3=forecast.read
+		var roles := pin_coverage_roles(defense_side,attack.x)
+		if roles.x>=0 and roles.x!=shadow_middle:
+			pre_pin=roles.x
+			var primary := back_row_cover_player(defense_side,read,roles.z,attack.x)
+			var neighbor := adjacent_back_row(defense_side,primary,roles.z,attack.x)
+			save_scouting_coverage(defense_side,forecast.hitter,attack,read,roles,pin_coverage_x(attack,read,0.),primary,neighbor,true)
+			pre_markers=scouting_coverage.get("positions",[])
 	if not is_human(near) and not blocks.has(near) and (not tracking_set or read_quick or elapsed>=players[near].reaction_seconds()):
 		if near==shadow_middle: x=shadow_x
 		if near==release_pin and not cpu_second_spike: x=wide_base
 		if middle_set: x=frame.to_local(threat).x
+		if not pre_markers.is_empty() and near==pre_pin: x=pre_markers[near-first].target.x
 		var target := frame.to_global(Vector3(clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35),0.04,3.42))
 		move_cpu(near,target,delta,8.6 if tracking_set else 7.6,Vector3.INF,true)
 		var attack_ready := remaining >= -0.04 and remaining <= (.57 if commit and absf(frame.to_local(threat).x)<1.8 else .41)
-		var dump_ready := (shadow_middle<0 or cpu_second_spike) and near!=shadow_middle and second_ball_eta >= -0.06 and second_ball_eta <= 0.30
+		var dump_ready := (shadow_middle<0 or cpu_second_spike) and near!=shadow_middle and near!=pre_pin and second_ball_eta >= -0.06 and second_ball_eta <= 0.30
 		var lane_gap:=absf(players[near].position.x-clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35))
 		var late_quick:=middle_set and remaining<=.30
 		if (lane_gap<.62 or late_quick) and (attack_ready or dump_ready):
@@ -4931,6 +5000,8 @@ func position_defense(delta: float) -> void:
 				home.z=3.42
 			elif middle_set and flank!=0.:
 				home.z=minf(home.z,2.10)
+			if not pre_markers.is_empty() and (i==pre_pin or Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]):
+				home=pre_markers[i-first].target
 			if not close_quick and flank==0.:
 				home=shift_backcourt_cover(i,home,repeated,primary)
 			move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position),false,false,12.5,false,0.,4.7 if flank!=0. else 0.,flank,shoulder_x)

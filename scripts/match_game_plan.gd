@@ -13,6 +13,8 @@ var table := GridContainer.new()
 var player_ids: Array[String]=[]
 var player_sides: Array[int]=[]
 var rotations: Array[int]=[]
+var reviewing := false
+var shown_coverage := {}
 var revision := -1
 
 func _ready() -> void:
@@ -114,7 +116,13 @@ func display(game: Node3D, selected := -1) -> void:
 	athlete.grab_focus()
 
 func _process(_delta: float) -> void:
-	if visible and is_instance_valid(match_game) and (revision!=match_game.scouting.revision or rotations!=match_game.setter_zones): refresh()
+	if not visible or not is_instance_valid(match_game): return
+	if revision!=match_game.scouting.revision or rotations!=match_game.setter_zones or reviewing!=match_game.replay.active or shown_coverage!=recorded_coverage():
+		refresh()
+
+func recorded_coverage() -> Dictionary:
+	if not match_game.replay.active or match_game.replay.frames.is_empty(): return {}
+	return match_game.replay.frames[match_game.replay.index].get("scouting_coverage",{})
 
 func select_athlete() -> void:
 	var side := player_sides[athlete.selected]
@@ -125,6 +133,8 @@ func select_athlete() -> void:
 func refresh() -> void:
 	if not is_instance_valid(match_game): return
 	revision=match_game.scouting.revision
+	reviewing=match_game.replay.active
+	shown_coverage=recorded_coverage()
 	rotations.assign(match_game.setter_zones)
 	for label in table.get_children():
 		table.remove_child(label)
@@ -134,9 +144,17 @@ func refresh() -> void:
 	var rotation_filter := rotation_picker.get_selected_id()
 	if rotation_filter==7: rotation_filter=-1
 	var rotation: int=rotation_filter if rotation_filter>0 else rotations[1-side]
+	var recorded: bool = rotation_filter==-1 and shown_coverage.get("side",-1)==side and (
+		athlete.selected==0 or player_ids[athlete.selected]==shown_coverage.get("hitter",""))
+	if recorded: rotation=shown_coverage.rotation
 	var statistics_rotation := 0 if rotation_filter==0 else rotation
 	var rotation_label := "All rotations" if rotation_filter==0 else "Opponent setter in %d"%rotation
-	diagram.display(match_game,side,player_ids[athlete.selected],pass_area.selected-1,route.selected-1,rotation_filter)
+	diagram.display(match_game,side,player_ids[athlete.selected],pass_area.selected-1,route.selected-1,rotation if recorded else rotation_filter)
+	if recorded:
+		diagram.positions.assign(shown_coverage.positions)
+		diagram.queue_redraw()
+	if reviewing:
+		rotation_label+=" · %s"%("Recorded coverage" if recorded else "Current scouting")
 	var show_totals := show_chart and counts_toggle.button_pressed
 	table.get_parent().visible=show_totals
 	diagram.visible=not show_totals

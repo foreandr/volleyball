@@ -98,6 +98,29 @@ func run() -> void:
 	page.game_plan.counts_toggle.button_pressed=true
 	if diagram.visible or not page.game_plan.table.is_visible_in_tree(): failures+=1
 	print("ACTION STAMINA after pass ",held," faded ",game.action_stamina_state().y," chart ",page.game_plan.summary.text)
+	game.start_attack_plan(3,1,{"right":1},true,true)
+	for attempt in 3: game.scouting.record_set(identity,1,2,2)
+	game.phase=game.Phase.LIVE
+	game.receiving_team=attack_side
+	game.possession_team=attack_side
+	game.touches=1
+	var passer: int=game.first_on(attack_side)
+	game.launch(court.to_global(Vector3(-1.4,1.2,3.10)),Vector3.UP*7.,"pass",passer)
+	var defense := 1-attack_side
+	for i in game.slots_for(defense): game.players[i].position=game.formation_home(i,true)
+	for step in 55: game.position_defense(1./60.)
+	var plan: Dictionary=game.scouting_coverage
+	if not plan.get("predicted",false) or plan.get("hitter","")!=identity or plan.get("primary",-1)<0:
+		failures+=1
+	else:
+		var pin_x: float=game.frames[defense].to_local(court.to_global(lane)).x
+		var roles: Vector3i=game.pin_coverage_roles(defense,pin_x)
+		for i in [roles.x,plan.primary]:
+			var marker: Dictionary=plan.positions[i-game.first_on(defense)]
+			var actual: Vector3=game.players[i].position
+			if actual.distance_to(marker.target)>=actual.distance_to(marker.base): failures+=1
+	if game.replay.capture(game).scouting_coverage!=plan: failures+=1
+	print("PRE-SET SCOUTING forecast ",plan.get("predicted",false)," hitter ",plan.get("hitter","")," primary ",plan.get("primary",-1)," total failures ",failures)
 	game.scouting.flush()
 	for file in [page.roster_path,test_path+".cfg"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))

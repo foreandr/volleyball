@@ -1212,7 +1212,8 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	game.origin=set_origin
 	if game.repeat_shot_read(side,hitter,attack_x)!=read: failures+=1
 	game.origin=game.frames[attack_side].to_global(Vector3(0.,2.1,3.10))
-	if game.repeat_shot_read(side,hitter,attack_x)!=Vector3.ZERO: failures+=1
+	var nearby_read: Vector3=game.repeat_shot_read(side,hitter,attack_x)
+	if nearby_read.y<=0. or nearby_read.y>=read.y or nearby_read.x!=read.x: failures+=1
 	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, support ",support_change," m, block shade ",cross_shade," m, failures ",failures)
 	return failures
 
