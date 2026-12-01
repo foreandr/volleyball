@@ -136,7 +136,7 @@ func coverage_read(player: String, pass_area: int, attack_route: int, rotation: 
 func calculate_coverage(player: String, pass_area: int, attack_route: int, rotation: int) -> Vector3:
 	var age_rotation := rotation if has_rotation_history(player) else 0
 	var exact := read(player,pass_area,attack_route,age_rotation)
-	if exact.y>=.65: return exact
+	if exact.y>=.995: return exact
 	var pooled := route_coverage_read(rows(player,age_rotation),attack_route)
 	if exact.y>0.:
 		var same_landing := Vector2(exact.x,exact.z).distance_squared_to(Vector2(pooled.x,pooled.z))<=1.65*1.65

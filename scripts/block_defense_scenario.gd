@@ -104,6 +104,11 @@ func _ready() -> void:
 	quality.select(0 if saved.get("in_system",true) else 1)
 	selected_tempos=restore_tempos(saved)
 	set_peaks=ScenarioMatch.clean_set_peaks(saved.get("set_peaks",{}))
+	var stored_attacks: Dictionary=saved.attacks if saved.get("attacks") is Dictionary else {}
+	var previous_pipe: int=stored_attacks.get("pipe",1)
+	var previous_peak: String=ScenarioMatch.set_peak_key("pipe",previous_pipe)
+	if previous_pipe>=0 and previous_pipe!=1 and set_peaks.has(previous_peak) and not set_peaks.has("pipe/1"):
+		set_peaks["pipe/1"]=set_peaks[previous_peak]
 	MenuPresentation.section_label(settings,"Attack tempo   /   X = Off")
 	var choices:=GridContainer.new()
 	choices.columns=6
@@ -125,6 +130,9 @@ func _ready() -> void:
 			cell.toggle_mode=true
 			cell.button_group=group
 			cell.button_pressed=selected_tempos[route]==value
+			if route=="pipe" and value>=0 and value!=1:
+				cell.disabled=true
+				cell.tooltip_text="Pipe uses tempo 1"
 			var selected:=StyleBoxFlat.new()
 			selected.bg_color=Color("32685f") if value>=0 else Color("774741")
 			selected.set_corner_radius_all(4)
@@ -274,6 +282,7 @@ static func restore_tempos(saved:Dictionary) -> Dictionary:
 	elif saved.has("role"):
 		var lane:=ScenarioMatch.Formation.attack_route(int(saved.role),clampi(int(saved.get("offense",1)),1,6))
 		if choices.has(lane): choices[lane]=clampi(int(saved.get("tempo",2)),0,3)
+	if choices.pipe>=0: choices.pipe=1
 	return choices
 
 func has_enabled_route() -> bool:

@@ -827,8 +827,16 @@ static func approach_run_time(distance:float,initial_speed:float,speed:float) ->
 		return acceleration_time+(distance-acceleration_distance)/speed
 	return (sqrt(start*start+2.*ACCELERATION*distance)-start)/ACCELERATION
 
+func volleyball_iq(index:int) -> float:
+	var rating:float=players[index].attributes.get("Volleyball IQ",Player.Profile.DEFAULT_VOLLEYBALL_IQ)
+	return clampf(rating*.01,0.,1.)
+
+func defense_read_strength(index:int,confidence:float) -> float:
+	var iq := volleyball_iq(index)
+	return smoothstep(lerpf(.32,.12,iq),lerpf(1.05,.53,iq),confidence)*lerpf(.68,1.,smoothstep(0.,.80,iq))
+
 func reads_play_incorrectly(index:int,setting:bool) -> bool:
-	var iq:float=players[index].attributes.get("Volleyball IQ",Player.Profile.DEFAULT_VOLLEYBALL_IQ)
+	var iq := volleyball_iq(index)*100.
 	# Read once per flight and athlete, independently of frame rate and random animation calls.
 	var draw := float(posmod(hash([flight_number,index,int(setting)]),10000))*.0001
 	return draw<Player.Profile.decision_error_rate(iq,setting)
@@ -1828,7 +1836,9 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].timed_human=manual!=null and is_human(hitter)
 		var lane := frame.to_local(set_pin)
 		attackers[side].diagonal_entry=six_on_six() and diagonal_pin_entry(hitter,lane)
-		attackers[side].cpu_pin_attack=six_on_six() and not is_human(hitter) and Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
+		var attack_route := Formation.attack_route(lineup_role(hitter),setter_zones[side]) if six_on_six() else ""
+		attackers[side].cpu_pin_attack=not is_human(hitter) and attack_route in ["left","right"]
+		attackers[side].cpu_pipe_attack=not is_human(hitter) and attack_route=="pipe"
 		attackers[side].fast_pin_set=six_on_six() and not is_human(hitter) and actual_tempo in [0,1] and absf(frame.to_local(set_pin).x)>2.5
 		attackers[side].cpu_middle_attack=six_on_six() and not is_human(hitter) and hitter==front_middle(side)
 		attackers[side].middle_zero=attackers[side].cpu_middle_attack and actual_tempo==0
@@ -2215,9 +2225,9 @@ func observe_opponent_shot(side: int, point: Vector3, motion: Vector3, spin_rate
 	var previous := float(reads.get(zone,Vector2(landing.x,0.0)).x)
 	reads[zone] = Vector2(lerpf(previous,landing.x,0.23),mini(16,count+1))
 
-func learned_cover(side: int, attack_x: float, base_cover: float) -> float:
+func learned_cover(side: int, attack_x: float, base_cover: float, defender: int) -> float:
 	var read: Vector2 = opponent_shot_reads[side].get(shot_read_zone(attack_x),Vector2.ZERO)
-	var confidence := smoothstep(2.0,7.0,read.y)
+	var confidence := defense_read_strength(defender,smoothstep(1.0,7.0,read.y))
 	var limit := 1.10+0.11*mini(completed_read_matches,5)
 	return base_cover+clampf(read.x-base_cover,-limit,limit)*confidence
 
@@ -2273,7 +2283,7 @@ func back_row_cover_player(side: int, read: Vector3, line := -1, attack_x := 0.,
 		if Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6] or is_human(i) or (not planning and owns_action(i)): continue
 		var home := formation_home(i,true)
 		if i==line: home=pin_line_cover(home,attack_x)
-		var distance := Vector2(home.x-read.x,home.z-read.z).length_squared()
+		var distance := Vector2(home.x-read.x,home.z-read.z).length()-DEFENSE_ADJUSTMENT_RADIUS*defense_read_strength(i,read.y)
 		if distance<best:
 			best=distance
 			chosen=i
@@ -2297,18 +2307,24 @@ func adjacent_back_row(side: int, primary: int, line: int, attack_x: float, plan
 
 func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: int, line := -1, attack_x := 0., neighbor := -1) -> Vector3:
 	if primary<0 or read.y<=0.: return home
+	var strength := defense_read_strength(primary,read.y)
 	var lane := Vector3(clampf(read.x,-CourtDimensions.HALF_WIDTH+.25,CourtDimensions.HALF_WIDTH-.25),
-		home.y,clampf(read.z+.45,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25,2.10))
+		home.y,clampf(read.z+lerpf(.45,.15,strength),Net.NET_Z-CourtDimensions.HALF_LENGTH+.25,2.10))
 	var primary_home := formation_home(primary,true)
 	if primary==line: primary_home=pin_line_cover(primary_home,attack_x)
-	var shift_limit := DEFENSE_ADJUSTMENT_RADIUS*lerpf(.72,1.,smoothstep(0.,.65,read.y))
+	var shift_limit := DEFENSE_ADJUSTMENT_RADIUS*strength
 	if index==primary:
 		return home.move_toward(lane,shift_limit)
 	var support := 1.-smoothstep(3.,5.,home.distance_to(primary_home))
-	if neighbor>=0 and index==neighbor: support=maxf(.95,support)
-	# Slide the adjacent lane with the lead defender while leaving space between them.
-	var shift := (lane-primary_home).slide(Vector3.UP)
-	var target := home+(shift*support).limit_length(shift_limit*.88*support)
+	if index==neighbor and neighbor>=0: support=1.
+	var support_strength := defense_read_strength(index if index>=0 else primary,read.y)
+	# Move the supporting lane with the lead defender so the seam moves as a unit.
+	var shift := (lane-primary_home).slide(Vector3.UP).limit_length(shift_limit)
+	if index==neighbor and neighbor>=0:
+		# Fill the seam the primary has vacated instead of following into the same depth.
+		var seam := (primary_home-home).slide(Vector3.UP).normalized()*shift.length()
+		shift=shift.lerp(seam,.50).normalized()*shift.length()
+	var target := home+shift.limit_length(DEFENSE_ADJUSTMENT_RADIUS*support_strength*support)
 	var width := CourtDimensions.HALF_WIDTH-.25
 	target.x=clampf(target.x,minf(home.x,-width),maxf(home.x,width))
 	target.z=maxf(target.z,minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25))
@@ -2545,6 +2561,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
 func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
 	var route:=Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)])
+	if route=="pipe": return 1
 	if route not in ["left","right"]: return requested_tempo
 	var lane:=attack_lane_for(hitter)
 	var actor:=players[hitter]
@@ -5061,7 +5078,14 @@ func pin_tool_adjustment(blocker: int, hitter: int, outward: float) -> float:
 	if six_on_six() and hitter>=0:
 		var lane := shot_coverage_key(team(blocker),hitter,outward*3.)
 		count=maxi(count,scouting.wipes(scouting_id(hitter),scouting_pass_area(team(hitter)),Scouting.route(lane)))
-	return float(count)
+	return block_tool_strength(blocker,count)
+
+func block_tool_strength(blocker:int,count:int) -> float:
+	var iq := volleyball_iq(blocker)
+	return float(count)*lerpf(.28,1.18,iq)*smoothstep(lerpf(1.,0.,iq),lerpf(4.,1.,iq),float(count))
+
+static func block_seal_strength(tools:float) -> float:
+	return minf(1.,.18*tools+.30*smoothstep(0.,1.,tools))
 
 static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
 	var outward:=signf(attack_x)
@@ -5071,9 +5095,10 @@ static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
 	home.z=maxf(-4.94,home.z-2.95)
 	return home
 
-func repeated_pin_block_x(attack: Vector3, read: Vector3) -> float:
+func repeated_block_shift(blocker: int, attack: Vector3, read: Vector3) -> float:
 	var lane := lane_at_depth(attack,Vector3(read.x,.04,read.z),3.42)
-	return clampf(lane-attack.x,-.60,.60)*read.y
+	var limit := lerpf(.48,1.02,volleyball_iq(blocker))
+	return clampf(lane-attack.x,-limit,limit)*defense_read_strength(blocker,read.y)
 
 func pin_coverage_roles(side: int, attack_x: float) -> Vector3i:
 	var outward:=signf(attack_x)
@@ -5088,9 +5113,9 @@ func pin_coverage_roles(side: int, attack_x: float) -> Vector3i:
 		elif line<0 or outward*formation_home(i,true).x>outward*formation_home(line,true).x: line=i
 	return Vector3i(pin,middle,line)
 
-func pin_coverage_x(attack: Vector3, read: Vector3, tools: float) -> float:
-	var seal := minf(1.,.44+.14*tools) if tools>0. else 0.
-	var shift := repeated_pin_block_x(attack,read) if read.y>0. else signf(attack.x)*.38*seal
+func pin_coverage_x(attack: Vector3, read: Vector3, tools: float, blocker: int) -> float:
+	var outside := signf(attack.x)*.38*smoothstep(0.,4.,tools)
+	var shift := 0. if is_human(blocker) else repeated_block_shift(blocker,attack,read)+outside
 	var limit := CourtDimensions.HALF_WIDTH-.35
 	return clampf(clampf(attack.x,-limit,limit)+shift,-limit,limit)
 
@@ -5112,11 +5137,17 @@ func forecast_pin(side: int, pass_area: int) -> Dictionary:
 		if releases<=best or absf(attack.x)<2.5: continue
 		best=releases
 		pin_forecast={"hitter":i,"attack":attack,"route":route}
-	if best<3 or best<float(total)*.70: pin_forecast={}
-	elif not pin_forecast.is_empty():
-		var read := scouting_read_in_defense(side,pin_forecast.hitter,pass_area,pin_forecast.route,rotation)
-		if read.y<.40: pin_forecast={}
-		else: pin_forecast["read"]=read
+	if pin_forecast.is_empty(): return pin_forecast
+	var pin := pin_coverage_roles(side,pin_forecast.attack.x).x
+	if pin<0 or is_human(pin):
+		pin_forecast={}
+		return pin_forecast
+	var iq := volleyball_iq(pin)
+	var read := scouting_read_in_defense(side,pin_forecast.hitter,pass_area,pin_forecast.route,rotation)
+	if best<(2 if iq>=.65 else 3) or best<float(total)*lerpf(.76,.55,iq) or defense_read_strength(pin,read.y)<.28:
+		pin_forecast={}
+	else:
+		pin_forecast["read"]=read
 	return pin_forecast
 
 func save_scouting_coverage(side: int, hitter: int, attack: Vector3, read: Vector3, roles: Vector3i, pin_x: float, primary: int, neighbor: int, predicted := false) -> void:
@@ -5154,12 +5185,14 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			break
 	defender_assignment[side]=pin
 	var tools := pin_tool_adjustment(pin,expected_hitter,outward)
-	var seal_strength := minf(1.,.44+.14*tools) if tools>0. else 0.
+	var seal_strength := block_seal_strength(tools)
+	var middle_tools := pin_tool_adjustment(middle,expected_hitter,outward) if not is_human(middle) else 0.
+	var middle_seal := block_seal_strength(middle_tools)*.80
 	var frame:=frames[side]
 	var attack := frame.to_local(frames[1-side].to_global(driver.rally_set_target))
 	attack.x=attack_x
 	var repeated := repeat_shot_read(side,expected_hitter,attack_x)
-	var pin_x:=pin_coverage_x(attack,repeated,tools)
+	var pin_x:=pin_coverage_x(attack,repeated,tools,pin)
 	var eta:float=driver.pin_arrival-(driver.clock-driver.stage_start)
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
@@ -5208,7 +5241,8 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 				var toward_hitter := (attack-players[i].position).slide(Vector3.UP).normalized()
 				facing=sight.slerp(toward_hitter,.70)
 			var retreating: bool = i==line and target.z<players[i].position.z-.08
-			move_cpu(i,frame.to_global(target),delta,4.8,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
+			var cover_speed := 4.8+.45*defense_read_strength(i,repeated.y) if back_row else 4.8
+			move_cpu(i,frame.to_global(target),delta,cover_speed,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
 
 	var leader:RefCounted=blocks.get(pin)
 	if triple and not blocks.has(far) and not is_human(far) and eta>=-.03 and eta<=.37:
@@ -5230,7 +5264,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 		if blocks.has(middle):
 			var late:RefCounted=blocks[middle]
 			late.square_block=true
-			late.edge_seal=seal_strength*.80
+			late.edge_seal=middle_seal
 			var gap:=absf(players[middle].position.x-pin_x)
 			if gap>.72 and gap<=1.65: late.late_quick_x=frame.to_global(Vector3(pin_x,0.,3.42)).x
 		return
@@ -5238,9 +5272,9 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	start_block(middle,INF,false,false,pushing)
 	if not blocks.has(middle): return
 	var follower:RefCounted=blocks[middle]
-	follower.square_block=not trap or tools>0.
-	follower.edge_seal=seal_strength*.80
-	follower.seal_angle-=outward*deg_to_rad(4.*tools)
+	follower.square_block=not trap or middle_tools>0.
+	follower.edge_seal=middle_seal
+	follower.seal_angle-=outward*deg_to_rad(4.*middle_tools)
 	follower.net_heading=0.
 	follower.tempo=leader.tempo
 	follower.age=leader.age
@@ -5255,6 +5289,9 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
 	var repeated := repeat_shot_read(side,expected_hitter,x)
+	if not is_human(middle):
+		var attack := frames[side].to_local(frames[1-side].to_global(driver.rally_set_target))
+		x+=repeated_block_shift(middle,attack,repeated)
 	var primary := back_row_cover_player(side,repeated)
 	var neighbor := adjacent_back_row(side,primary,-1,x)
 	for i in slots_for(side):
@@ -5445,7 +5482,7 @@ func position_defense(delta: float) -> void:
 			if not is_human(near):
 				var lane := cpu_policy.choose(defense_side,"block lane",[0,-1,1],0)
 				if lane != 0: prefer_line = lane > 0
-				if repeated.y >= 0.50:
+				if defense_read_strength(near,repeated.y)>=.45:
 					prefer_line = absf(repeated.x-line_goal.x) < absf(repeated.x-cross_goal.x)
 			var preferred_cost := line_cost if prefer_line else cross_cost
 			var alternate_cost := cross_cost if prefer_line else line_cost
@@ -5462,14 +5499,16 @@ func position_defense(delta: float) -> void:
 		if not is_human(near) and not shoulder_call:
 			var pattern: RefCounted=players[near].block_read(players[expected_hitter])
 			if not pattern.history.is_empty():
-				x+=clampf(attack.x+pattern.shade(attack.z-Net.NET_Z,driver.approach_expected_hit_at-driver.clock)-x,-1.55,1.55)*lerpf(.70,1.,pattern.confidence)
+				var shade: float = pattern.shade(attack.z-Net.NET_Z,driver.approach_expected_hit_at-driver.clock)
+				x+=clampf(attack.x+shade-x,-1.55,1.55)*defense_read_strength(near,lerpf(.45,1.,pattern.confidence))
 		cover = cross_goal.x if take_line else line_goal.x
 		if not six_on_six() and not is_human(deep):
-			cover = learned_cover(defense_side,attack.x,cover)
+			cover = learned_cover(defense_side,attack.x,cover,deep)
 			if repeated.y > 0.0:
 				var intercept := attack.lerp(Vector3(repeated.x,0.0,repeated.z),0.80)
-				cover = lerpf(cover,intercept.x,repeated.y*0.82)
-				depth = lerpf(depth,clampf(intercept.z,-3.85,1.10),repeated.y*0.82)
+				var strength := defense_read_strength(deep,repeated.y)*.82
+				cover = lerpf(cover,intercept.x,strength)
+				depth = lerpf(depth,clampf(intercept.z,-3.85,1.10),strength)
 		var hit_at: float = driver.approach_expected_hit_at
 		if not six_on_six(): update_air_attack_read(expected_hitter,near,driver,frame.to_global(Vector3(x,0.,Net.NET_Z)))
 		if is_finite(driver.swing_drive_started):
@@ -5491,7 +5530,7 @@ func position_defense(delta: float) -> void:
 		if is_human(near) and players[near].position.z > 2.7: wall = players[near].position
 		var shadow := lane_at_depth(attack,wall,depth)
 		if absf(cover-shadow) < 0.88:
-			if repeated.y >= 0.50:
+			if defense_read_strength(deep,repeated.y)>=.45:
 				var preferred_side := -1.0 if repeated.x < shadow else 1.0
 				cover = shadow+preferred_side*0.90
 				if absf(cover) > 4.05: cover = shadow-preferred_side*0.90
@@ -5521,12 +5560,14 @@ func position_defense(delta: float) -> void:
 			pre_pin=roles.x
 			var primary := back_row_cover_player(defense_side,read,roles.z,attack.x)
 			var neighbor := adjacent_back_row(defense_side,primary,roles.z,attack.x)
-			save_scouting_coverage(defense_side,forecast.hitter,attack,read,roles,pin_coverage_x(attack,read,0.),primary,neighbor,true)
+			save_scouting_coverage(defense_side,forecast.hitter,attack,read,roles,pin_coverage_x(attack,read,0.,pre_pin),primary,neighbor,true)
 			pre_markers=scouting_coverage.get("positions",[])
 	if not is_human(near) and not blocks.has(near) and (not tracking_set or read_quick or elapsed>=players[near].reaction_seconds()):
 		if near==shadow_middle: x=quick_commit_x if is_finite(quick_commit_x) else shadow_x
 		if near==release_pin and not cpu_second_spike: x=wide_base
-		if middle_set: x=frame.to_local(threat).x
+		if middle_set:
+			var attack := frame.to_local(threat)
+			x=attack.x if ordered else attack.x+repeated_block_shift(near,attack,repeated)
 		if not pre_markers.is_empty() and near==pre_pin: x=pre_markers[near-first].target.x
 		var target := frame.to_global(Vector3(clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35),0.04,3.42))
 		move_cpu(near,target,delta,8.6 if tracking_set else 7.6,Vector3.INF,true)

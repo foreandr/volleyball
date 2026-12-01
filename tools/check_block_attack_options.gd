@@ -74,6 +74,9 @@ func run() -> void:
 		var hitter:int=g.hitter_for_set(setter)
 		var lane:String=g.Formation.attack_route(g.lineup_role(hitter),1)
 		assert(mix[lane]>=0 and g.six_set_tempo(hitter,Vector3.ZERO)==mix[lane])
+		if lane=="pipe":
+			assert(g.pin_tempo(setter,hitter,g.SETTER_BASE,mix[lane])==1)
+			assert(g.preview_set(lane,0,1)==g.preview_set(lane,1,1))
 		for frame in 12: assert(g.hitter_for_set(setter)==hitter)
 		found[lane]=int(found.get(lane,0))+1
 	assert(found.size()==3 and not found.has("right"))
@@ -149,6 +152,7 @@ func run() -> void:
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
+	check_recorded_pipe(page)
 	check_volleyball_iq(page)
 	await check_manual_middle()
 	quit()
@@ -603,6 +607,41 @@ func check_set_patterns(page: Node) -> void:
 		assert(g.flight_kind==("set" if legal else "free"))
 		if legal: assert(g.released_route==route)
 	print("PASS middle release at 2 m, blocked at 2.01 m, pipe blocked until middle airborne")
+
+func check_recorded_pipe(page: Node) -> void:
+	var g=page.game
+	assert(g.start_attack_plan(3,1,{"pipe":0},true))
+	var hitter:int=g.feed_hitter
+	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+	var middle:int=g.front_middle(1)
+	var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+	var frame:Node3D=g.frames[1]
+	var point:=Vector3(.473,2.01,3.21)
+	var world_point:=frame.to_global(point)
+	g.phase=g.Phase.LIVE
+	g.serve.moved_after_contact=true
+	g.possession_team=1
+	g.touches=1
+	g.feed_number=g.flight_number+1
+	g.launch(world_point,frame.global_basis*Vector3(0.,2.,.49),"pass",passer)
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.quick_flight[1]=g.flight_number
+	g.players[middle].position.y=.37
+	g.pipe_gap[1]=-.90
+	g.players[hitter].position=Vector3(-.603,.04,-.599)
+	g.players[hitter].rotation.y=0.
+	g.receive_contact(setter,world_point,Vector3.UP*4.,0)
+	assert(g.flight_kind=="set" and g.released_route=="pipe" and g.actual_tempo==1)
+	var flight:int=g.flight_number
+	for tick in 130:
+		g.step_match(1./60.,page.ground)
+		if g.flight_number!=flight or g.phase==g.Phase.DEAD: break
+	var sample:Dictionary=g.attackers[1].strike_sample
+	print("PIPE #511 route ",g.set_decision," swing ",g.attack_decision)
+	assert(g.flight_kind=="spike" and g.last_player==hitter and sample.get("part",-1)==0 and g.net_hit.is_empty())
+	assert(g.velocity.length()*3.6>=70.)
+	assert(g.CpuShots.clears_tape(frame.to_local(g.origin),frame.global_basis.inverse()*g.velocity,g.Flight.spike_gravity(g.spin)))
 
 func check_manual_middle() -> void:
 	change_scene_to_file("res://scenes/offline_match.tscn")

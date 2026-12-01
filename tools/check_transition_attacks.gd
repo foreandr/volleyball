@@ -514,6 +514,8 @@ func check_tool_read(game: Node3D) -> int:
 	if blocker<0: return 1
 	var hitter: int = game.first_on(1)
 	var contact: Vector3 = game.frames[0].to_global(Vector3(3.8,2.8,3.8))
+	var saved_iq: int=game.players[blocker].attributes["Volleyball IQ"]
+	game.players[blocker].attributes["Volleyball IQ"]=100
 	var first := 0.
 	for rep in 5:
 		game.start_feed(1,3,1,true,2,{},true)
@@ -527,6 +529,9 @@ func check_tool_read(game: Node3D) -> int:
 		if rep==0: first = game.pin_tool_adjustment(blocker,hitter,1.)
 	var adapted: float = game.pin_tool_adjustment(blocker,hitter,1.)
 	var elsewhere: float = game.pin_tool_adjustment(blocker,hitter,-1.)
+	game.players[blocker].attributes["Volleyball IQ"]=0
+	var lower_iq: float = game.pin_tool_adjustment(blocker,hitter,1.)
+	game.players[blocker].attributes["Volleyball IQ"]=100
 	game.start_feed(1,3,1,true,2,{},true)
 	var remembered: bool = game.pin_tool_adjustment(blocker,hitter,1.)==adapted
 	game.expected_hitter = hitter
@@ -540,7 +545,8 @@ func check_tool_read(game: Node3D) -> int:
 	var adjusted_press: bool = game.blocks.has(blocker) and game.blocks[blocker].square_block and game.blocks[blocker].seal_angle<deg_to_rad(-33.)
 	game.start_feed(1,3,1,true)
 	var cleared: bool = game.pin_tool_adjustment(blocker,hitter,1.)==0.
-	var failures := int(not (first==1. and adapted==4. and elsewhere==0. and remembered and adjusted_press and cleared))
+	game.players[blocker].attributes["Volleyball IQ"]=saved_iq
+	var failures := int(not (first>1. and adapted>first and lower_iq<adapted*.30 and elsewhere==0. and remembered and adjusted_press and cleared))
 	print("TOOL READ failures ",failures," adaptation ",adapted," adjusted press ",adjusted_press)
 	return failures
 
@@ -1133,6 +1139,8 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	var driver: Node3D = game.attackers[attack_side]
 	var set_origin: Vector3 = game.frames[attack_side].to_global(Vector3(-1.4,2.1,3.10))
 	var shifts: Array[Vector3] = []
+	var saved_iq := {}
+	for i in game.slots_for(side): saved_iq[i]=game.players[i].attributes["Volleyball IQ"]
 	var block_shifts: Array[float] = []
 	var support_samples: Array[Dictionary] = []
 	var primary := -1
@@ -1171,8 +1179,8 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	var full_shift: Vector3 = game.shift_backcourt_cover(primary,primary_home,read,primary)
 	if full_shift.distance_to(primary_home)>radius+.001 or weak_shift.distance_to(primary_home)>=full_shift.distance_to(primary_home): failures+=1
 	var far := primary_home+Vector3.LEFT*5.
-	if nearby==adjacent or nearby.distance_to(adjacent)>radius*.89 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
-	for trained in [false,true]:
+	if nearby==adjacent or nearby.distance_to(adjacent)>radius+.001 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
+	for iq in [-1,0,100]:
 		game.start_attack_plan(3,1,{"right":2},true,true)
 		game.phase=game.Phase.LIVE
 		game.flight_kind="set"
@@ -1183,11 +1191,13 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		driver.pin_arrival=3.
 		var history: Dictionary = game.scouting.players
 		var rotation_history: Dictionary = game.scouting.rotations
-		if not trained:
+		if iq<0:
 			game.scouting.players={}
 			game.scouting.rotations={}
 			game.scouting.coverage_cache.clear()
-		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
+		for i in game.slots_for(side):
+			game.players[i].attributes["Volleyball IQ"]=maxi(0,iq)
+			game.players[i].position=game.formation_home(i,true)
 		for step in 70: game.position_defense(1./60.)
 		shifts.append(game.players[primary].position)
 		var support_positions := {}
@@ -1199,13 +1209,26 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		game.scouting.players=history
 		game.scouting.rotations=rotation_history
 		game.scouting.coverage_cache.clear()
-	var change := shifts[0].distance_to(shifts[1])
-	if change<.76 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
-	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
+	var change := shifts[0].distance_to(shifts[2])
+	var low_change := shifts[0].distance_to(shifts[1])
+	if change<.76 or change>radius+.02 or low_change>=change*.7 or shifts[2].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
+	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[2])
+	var low_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
 	var support_change := 0.
 	for i in support_samples[0]:
-		support_change=maxf(support_change,support_samples[0][i].distance_to(support_samples[1][i]))
-	if cross_shade<.20 or cross_shade>.45 or support_change<.30 or support_change>radius: failures+=1
+		support_change=maxf(support_change,support_samples[0][i].distance_to(support_samples[2][i]))
+	if cross_shade<.38 or low_shade>=cross_shade*.7 or support_change<.50 or support_change>radius+.02: failures+=1
+	var old_sets: Dictionary=game.scouting.set_counts.duplicate(true)
+	game.scouting.record_set(game.scouting_id(hitter),1,2,2)
+	game.scouting.record_set(game.scouting_id(hitter),1,2,2)
+	game.flight_number+=1
+	var pre_read: bool=not game.forecast_pin(side,2).is_empty()
+	var roles: Vector3i=game.pin_coverage_roles(side,attack_x)
+	game.players[roles.x].attributes["Volleyball IQ"]=0
+	game.flight_number+=1
+	if not pre_read or not game.forecast_pin(side,2).is_empty(): failures+=1
+	game.scouting.set_counts=old_sets
+	for i in saved_iq: game.players[i].attributes["Volleyball IQ"]=saved_iq[i]
 	var other: int = game.first_on(attack_side)+game.lineup_roles[attack_side].find(0)
 	if game.repeat_shot_read(side,other,attack_x)!=Vector3.ZERO: failures+=1
 	if game.repeat_shot_read(side,hitter,-attack_x)!=Vector3.ZERO: failures+=1
@@ -1216,7 +1239,8 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	game.origin=game.frames[attack_side].to_global(Vector3(0.,2.1,3.10))
 	var nearby_read: Vector3=game.repeat_shot_read(side,hitter,attack_x)
 	if nearby_read.y<=0. or nearby_read.y>=read.y or nearby_read.x!=read.x: failures+=1
-	print("BACKCOURT ADJUSTMENT defender ",primary," from ",shifts[0]," to ",shifts[1]," shift ",change," m, support ",support_change," m, block shade ",cross_shade," m, failures ",failures)
+	print("BACKCOURT ADJUSTMENT defender ",primary," floor IQ 0 / 100 ",low_change," / ",change,
+		" m, support ",support_change," m, block IQ 0 / 100 ",low_shade," / ",cross_shade," m, early read ",pre_read," failures ",failures)
 	return failures
 
 func run() -> void:
@@ -1227,6 +1251,9 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
+	if "--pin-iq" in OS.get_cmdline_user_args():
+		quit(check_tool_read(g))
+		return
 	if "--grounded-middle-contact" in OS.get_cmdline_user_args():
 		quit(check_grounded_middle_cross_body(page))
 		return

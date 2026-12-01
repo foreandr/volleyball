@@ -51,7 +51,7 @@ func run() -> void:
 						if g.phase==g.Phase.LIVE and g.flight_kind=="set":
 							assert(passed)
 							assert(g.lineup_role(g.expected_hitter)==role)
-							assert(g.released_route==route and g.released_tempo==value)
+							assert(g.released_route==route and g.released_tempo==(1 if route=="pipe" else value))
 							released=true
 							break
 						if g.phase in [g.Phase.DEAD,g.Phase.FINISHED]: break

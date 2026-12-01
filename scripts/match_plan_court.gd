@@ -115,7 +115,9 @@ func build_positions(game: Node3D, side: int, focus: Vector3, read: Vector3, wip
 	var attack_x := focus.x if pin else 0.
 	var primary: int=game.back_row_cover_player(side,read,roles.z,attack_x,true)
 	var neighbor: int=game.adjacent_back_row(side,primary,roles.z,attack_x,true)
-	var aim: float=game.pin_coverage_x(focus,read,float(wipes)) if pin else 0.
+	var aim := 0.
+	if pin and roles.x>=0:
+		aim=game.pin_coverage_x(focus,read,game.block_tool_strength(roles.x,wipes),roles.x)
 	for index in game.slots_for(side):
 		var role: int=game.lineup_role(index)
 		var base: Vector3=game.formation_home(index,true)
@@ -124,7 +126,9 @@ func build_positions(game: Node3D, side: int, focus: Vector3, read: Vector3, wip
 		if pin and index==roles.x: target=Vector3(aim,.04,3.42)
 		elif pin and index==roles.y: target=Vector3(aim-signf(attack_x)*.68,.04,3.42)
 		elif pin and front: target.z=minf(target.z,2.10)
-		elif focus.is_finite() and front and index==game.front_middle(side): target=Vector3(focus.x,.04,3.42)
+		elif focus.is_finite() and front and index==game.front_middle(side):
+			var shift:float=0. if game.is_human(index) else game.repeated_block_shift(index,focus,read)
+			target=Vector3(focus.x+shift,.04,3.42)
 		if not front:
 			if index==roles.z: target=game.pin_line_cover(target,attack_x)
 			target=game.shift_backcourt_cover(index,target,read,primary,roles.z,attack_x,neighbor)

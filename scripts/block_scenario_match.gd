@@ -239,6 +239,7 @@ func requested_set_peak(setter:int,hitter:int,tempo:int,point:Vector3,pin:Vector
 func preview_set(route:String,tempo:int,rotation:int,custom_peak:=INF) -> Dictionary:
 	var role := role_for_route(route,rotation)
 	if role<0 or tempo<0: return {}
+	if route=="pipe": tempo=1
 	var hitter := first_on(1)+lineup_roles[1].find(role)
 	var pin := attack_lane_for(hitter,rotation)
 	var profile := roster.profile(1,role)

@@ -27,6 +27,7 @@ var release_transfer := 0.
 var intended_release_speed := 0.
 var fast_pin_set := false
 var cpu_pin_attack := false
+var cpu_pipe_attack := false
 var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
@@ -83,10 +84,10 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		# Keep the ball in front of the shoulder when the high outlet drifts toward the pin.
 		var shoulder_space := .22 if rally_set_target.z>=2.55 else .10
 		jump.front_limit=minf(jump.front_limit,approach_intercept.z-shoulder_space)
-	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or cpu_pin_attack or absf(approach_intercept.x)>2.5):
+	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or cpu_pin_attack or cpu_pipe_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
 	if planned_attack_plant.is_finite() and not timed_human and jump_height>0. and contact_air_time>0.:
-		var usable_reach := maxf(.25,approach_intercept.y-approach_hand_height()+.24)
+		var usable_reach := maxf(.25,approach_intercept.y-approach_hand_height()+(.10 if cpu_pipe_attack else .24))
 		var demand := usable_reach/maxf(.01,jump.COURT_VERTICAL_SCALE*approach_jump_effectiveness())
 		var selected := clampf(demand,jump_height*.82,jump_height)
 		contact_air_time*=sqrt(selected/jump_height)
@@ -384,7 +385,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		shot=shot.lerp(crossing_axis,quick_crossing()).normalized()
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
-	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
+	var forward_space := .52 if cpu_c_attack or cpu_pipe_attack else (.29 if cpu_long_left_outlet() else .38)
 	var side_space := .32
 	if cpu_c_attack and personalized_contact:
 		var reach := float(setter.attributes.wingspan_in)*.0254
@@ -633,7 +634,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:
