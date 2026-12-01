@@ -375,9 +375,13 @@ func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
 	return (swing_aim-point)/duration+Vector3.UP*.5*Flight.spike_gravity(2.)*duration
 
+func airborne_turn_rate() -> float:
+	return super.airborne_turn_rate()*(1.12 if cpu_middle_attack else 1.)
+
 func airborne_shot_yaw(target:float) -> float:
 	if not timed_human and absf(rally_set_target.x)<2.5:
-		return clampf(wrapf(target,-PI,PI),-.68,.68)
+		var limit := .74 if cpu_middle_attack else .68
+		return clampf(wrapf(target,-PI,PI),-limit,limit)
 	return takeoff_yaw+clampf(angle_difference(takeoff_yaw,target),-deg_to_rad(65.),deg_to_rad(65.))
 
 func approach_glide_distance() -> float:
@@ -388,7 +392,7 @@ func uses_air_reach_assist() -> bool:
 
 func step_jump(delta: float) -> void:
 	var original := trace_input
-	if stage == Stage.SET and jump.active and approach_intercept.is_finite() and jump.elapsed > jump.load_duration():
+	if stage == Stage.SET and not inherited_quick_jump and jump.active and approach_intercept.is_finite() and jump.elapsed > jump.load_duration():
 		var air_age: float = jump.elapsed-jump.load_duration()
 		var predicted := setter.position+jump.horizontal_velocity()*0.10
 		if cpu_c_attack:
@@ -526,6 +530,11 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var proximity := 1.-smoothstep(arm_length+.10,arm_length+.65,distance)
 		swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(.025,.21,proximity)/factor))
 		live_swing_phase=swing_age
+	if inherited_quick_jump and not hit and not sampled_serve:
+		# Key one forward drive to the set arrival while holding the chamber during the feed.
+		var seconds_left := drive_at-(clock-stage_start)
+		swing_age=clampf((.132-seconds_left*1.20)/factor,.009/factor,.20/factor)
+		live_swing_phase=swing_age
 	var precise_landing := uses_precise_contact()
 	var height := jump.assisted_height*jump.takeoff_effectiveness
 	var momentum:float=jump.horizontal_velocity().slide(Vector3.UP).length()
@@ -542,6 +551,10 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		# Leading a fast lateral feed puts the pad on the far side of the ball.
 		ahead*=1.-quick_crossing()
 		intercept=pose_frame.to_global(flight_point(pass_origin,pass_motion,clock-stage_start+ahead))
+		if inherited_quick_jump:
+			var at := clock-stage_start
+			var track := 1.-smoothstep(.045,.11,drive_at-at)
+			intercept=pose_frame.to_global(flight_point(pass_origin,pass_motion,lerpf(drive_at,at,track)))
 	var pose_aim := swing_aim
 	if hit:
 		var contact_blend := smoothstep(0.,.14,clock-stage_start)
@@ -551,7 +564,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing())
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

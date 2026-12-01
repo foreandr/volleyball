@@ -457,18 +457,13 @@ func check_block_fingers(game:Node3D) -> int:
 
 func check_set_arrival(game: Node3D) -> int:
 	var driver: Node3D = game.attackers[0]
-	var gap := Vector3(3.,.8,.4)
-	var carry := Vector3(2.,0.,.3)
-	var delivery: float = game.quick_set_minimum_time(gap,carry)
-	var actual_speed := (gap+carry*delivery).slide(Vector3.UP).length()/delivery
-	var tempo_ok := is_equal_approx(actual_speed,float(game.MAX_QUICK_SET_SPEED))
 	driver.planned_jump_effectiveness = 1.
 	var rested: float = driver.approach_reach_height()
 	driver.planned_jump_effectiveness = .45
 	var tired: float = driver.approach_reach_height()
 	driver.planned_jump_effectiveness = 1.
-	var failures := int(not (tempo_ok and rested>tired))
-	print("SET ARRIVAL failures ",failures," long quick horizontal speed ",actual_speed," rested reach ",rested," tired reach ",tired)
+	var failures := int(rested<=tired)
+	print("SET ARRIVAL failures ",failures," rested reach ",rested," tired reach ",tired)
 	return failures
 
 func check_lab_controls(page: Control) -> int:

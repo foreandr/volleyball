@@ -15,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0.) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -162,10 +162,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var arm_target := rig.to_local(ball_world)
 	if phase=="spike":
 		arm_target=author.point(pose,"upperarm_r")+strike_shoulder_offset
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(draw,smoothstep(0.,.065,swing_time)),reach,follow,maxf(draw,reach),0.,1. if follow>0. and shot_axis.x>.12 else 0.,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(draw,smoothstep(0.,.065,swing_time)),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,1. if follow>0. and shot_axis.x>.12 else 0.,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
-	if palm_weight>0. and follow==0.:
+	if palm_weight>0. and follow==0. and not quick_stroke:
 		var hand: Vector3=author.point(pose,"hand_r")
 		var elbow_point: Vector3=author.point(pose,"lowerarm_r")
 		var arm_axis := elbow_point.direction_to(hand)
@@ -218,6 +218,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		# Accelerate from behind the ball into its back face. A vertical reach from
 		# underneath can brush a ball, but cannot drive it toward the target.
 		var drive_axis:=ball_world.direction_to(landing)
+		if quick_stroke: drive_axis=hitter.get_parent_node_3d().global_basis.z.normalized().slerp(drive_axis,.32)
 		if shovel: drive_axis=(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*.55).normalized()
 		var travel:=lerpf(.33,-.11,smoothstep(.083,.146,swing_time*speed_factor))
 		if precise_pad_contact:
@@ -225,14 +226,19 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			# Hold the draw a little longer when the set is moving away from the net.
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
 			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
+			if quick_stroke: travel=lerpf(.30,-.09,smoothstep(.063,.136,swing_time*speed_factor))
 		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
 		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
+		if quick_stroke: crossing_offset=Vector3.UP*.055*crossing_quick
 		var desired:=rig.to_local(ball_world+crossing_offset-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
 		var wrist_at:Vector3=author.point(pose,"hand_r")
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
 		var pad:=wrist_at.lerp(knuckle,.64)
 		var pole:Vector3=author.point(pose,"lowerarm_r")-author.point(pose,"upperarm_r")
-		var weight:=smoothstep(.10,.72,reach)
+		if quick_stroke:
+			# Keep the elbow on the hitting side even when the set crosses the face.
+			pole=(author.point(pose,"upperarm_r")-author.point(pose,"upperarm_l")).normalized()+Vector3.UP*.18
+		var weight:=smoothstep(.10,.60 if quick_stroke else .72,reach)
 		if not precise_pad_contact:
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",wrist_at+(desired-pad).limit_length(.27),pole,weight,178.,true)
 		var forearm:Vector3=author.point(pose,"lowerarm_r").direction_to(author.point(pose,"hand_r"))
@@ -249,6 +255,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var palm_face:Vector3=loaded_fingers.cross(hand_edge).normalized()
 		# Lay the fingers behind the pad on a descending pin set.
 		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.82 if early_palm else (.55 if pin_contact else .17)))).normalized()
+		if quick_stroke: face_goal=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.DOWN*.10)).normalized()
 		var tilt:=palm_face.cross(face_goal)
 		if precise_pad_contact:
 			var hand_id_r := rig.find_bone("hand_r")

@@ -562,11 +562,15 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	if remaining>.55 or (remaining>.30 and (gap>.60 or separation<MIDDLE_RUNWAY_DISTANCE)):
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
-	if remaining<-.05: return
+	if remaining<-.05 or separation<MIDDLE_RUNWAY_DISTANCE: return
 	var jump:=set_jumps[i]
 	jump.front_limit=minf(3.45,lane.z+.15)
 	jump.attack_arm_lift=true
 	var height:=jump_inches(i,attack_vertical,"Attack jump")*.0254
+	# Set jump intent before the plant. Longer runways and higher feeds use more of the athlete's reach.
+	var runway_load := smoothstep(1.85,2.65,separation)
+	var feed_load := smoothstep(2.55,3.12,meet.y)
+	height*=lerpf(.90,1.,maxf(runway_load,feed_load))
 	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	var steps:=3 if remaining>.34 else 2
 	var lead:=.19 if steps==3 else 0.
@@ -610,9 +614,7 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		if is_human(middle):
 			quick = true
 		else:
-			var jump := set_jumps[middle]
-			var available: float = jump.air_time*.77-(jump.elapsed-jump.load_duration())
-			quick = quick_set_minimum_time(players[middle].position-point,jump.horizontal_velocity())<=available
+			quick = not airborne_quick_feed(middle,point,0).is_empty()
 	var best := {}
 	var best_score := -INF
 	var scores := {}
@@ -2148,19 +2150,35 @@ func aim_receive(index: int) -> void:
 
 const MAX_QUICK_SET_SPEED := 5.25
 
-static func quick_shoulder_target(shoulder: Vector3, forward: Vector3, off_net: float) -> Vector3:
-	var lead := Vector3.BACK.lerp(forward.slide(Vector3.UP).normalized(),off_net)
-	var target := shoulder+lead*.34
-	target.z=maxf(target.z,shoulder.z+lerpf(.34,.45,off_net))
-	return target
-
-static func quick_set_minimum_time(offset: Vector3, hitter_velocity: Vector3) -> float:
-	var gap := offset.slide(Vector3.UP)
-	var carry := hitter_velocity.slide(Vector3.UP)
-	var speed_margin := MAX_QUICK_SET_SPEED*MAX_QUICK_SET_SPEED-carry.length_squared()
-	if speed_margin <= 0.: return INF
-	var approach := gap.dot(carry)
-	return (approach+sqrt(approach*approach+speed_margin*gap.length_squared()))/speed_margin
+func airborne_quick_feed(hitter: int, point: Vector3, tempo: int) -> Dictionary:
+	var runner := players[hitter]
+	var jump := set_jumps[hitter]
+	var age: float = jump.elapsed-jump.load_duration()
+	if age<=0. or jump.air_time<=0. or (runner.position-point).slide(Vector3.UP).length()<MIDDLE_RUNWAY_DISTANCE-.18:
+		return {}
+	var earliest := maxf(.13,jump.air_time*(.51 if tempo==0 else .55)-age)
+	var latest: float = jump.air_time*.73-age
+	if latest<earliest: return {}
+	var right := -runner.basis.x if not runner.mirror_animation else runner.basis.x
+	var shoulder_y: float = runner.height_cm*.00785
+	var forward := Vector3.BACK.lerp(runner.basis.z.slide(Vector3.UP).normalized(),.26)
+	for sample in 9:
+		var duration := lerpf(earliest,latest,sample/8.)
+		var phase: float = (age+duration)/jump.air_time
+		var root: Vector3 = runner.position+jump.projected_air_carry(duration)
+		root.y=jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase*(1.-phase)
+		root.z=minf(root.z,jump.front_limit)
+		var target := root+right*.18+forward*.38
+		target.z=minf(target.z,Net.NET_Z-.28)
+		var tight := smoothstep(Net.NET_Z-1.05,Net.NET_Z-.43,target.z)
+		# Bring tight feeds inside the shoulder's shorter forward-reach envelope.
+		target-=right*.075*tight
+		target.y=root.y+shoulder_y+runner.height_cm*.00248-.11*tight
+		var displacement := target-point
+		if displacement.slide(Vector3.UP).length()>MAX_QUICK_SET_SPEED*duration: continue
+		if displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
+		return {"target":target,"time":duration}
+	return {}
 
 func six_set_tempo(hitter:int,point:Vector3) -> int:
 	if manual and is_human(hitter): return manual.requested_tempo
@@ -2274,6 +2292,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		elif six_on_six() and not is_human(index):
 			choose_at_set_contact(index,point)
 		var hitter := rally_hitter if emergency_pin else hitter_for_set(index)
+		var quick_feed := {}
+		if six_on_six() and not is_human(index) and not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side):
+			quick_feed=airborne_quick_feed(hitter,point,0)
+			if quick_feed.is_empty():
+				rally_hitter=-1
+				hitter=hitter_for_set(index,false)
+				rally_hitter=hitter
 		var pin := attack_lane_for(hitter) if emergency_pin else set_pin_for(index,setter_x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
@@ -2367,28 +2392,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				set_decision+=" · %d cm %s"%[absi(roundi(depth_offset*100.)),"tighter" if depth_offset>0. else "off"]
 		var motion: Vector3 = driver.set_toward_pin(point,pin,apex,contact_height)
 		var controlled_outlet := diving_pin and not attackable_diving_outlet(hitter,pin,contact_height,duration)
-		var airborne_quick:=six_on_six() and not is_human(index) and not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side)
+		var airborne_quick:=not quick_feed.is_empty()
 		if airborne_quick:
-			var runner:=players[hitter]
-			var jump:=set_jumps[hitter]
-			var air_age:float=jump.elapsed-jump.load_duration()
-			var hit_phase := .59 if tempo==0 else .66
-			var latest := maxf(.13,jump.air_time*.77-air_age)
-			var rig: Skeleton3D = runner.skeleton
-			var shoulder := frame.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin))
-			var nominal := clampf(jump.air_time*hit_phase-air_age,.13,minf(latest,.40 if tempo==0 else .46))
-			var off_net := 1.-smoothstep(2.40,2.75,point.z)
-			var target := quick_shoulder_target(shoulder,runner.basis.z,off_net)
-			var carry_at_hit:Vector3=jump.projected_air_carry(nominal)
-			duration = clampf(quick_set_minimum_time(target-point,carry_at_hit/nominal),nominal,latest)
-			var phase_at_hit := clampf((air_age+duration)/jump.air_time,0.,1.)
-			var root_y: float = jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase_at_hit*(1.-phase_at_hit)
-			var projected:Vector3=runner.position+jump.projected_air_carry(duration)
-			projected.z=minf(projected.z,jump.front_limit)
-			pin=target+(projected-runner.position).slide(Vector3.UP)
-			pin.z=minf(maxf(pin.z,projected.z+.36*off_net),Net.NET_Z-.28)
-			pin.y = root_y+shoulder.y-runner.position.y+runner.height_cm*.00285
-			pin.y += .04*off_net
+			var selected := airborne_quick_feed(hitter,point,tempo)
+			if not selected.is_empty(): quick_feed=selected
+			duration=quick_feed.time
+			pin=quick_feed.target
+			contact_height=pin.y
 			motion=(pin-point)/duration+Vector3.UP*(.5*Flight.GRAVITY*duration)
 			apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
 			last_set_apex=apex
@@ -2697,7 +2707,7 @@ func advance_set_jumps(delta: float) -> void:
 						var t:=minf(age-swing_at+.11,.025)
 						var rig:Skeleton3D=players[index].skeleton
 						var strike_offset:=rig.to_local(goal)-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,attackers[side].CPU_ARM_DRAW)
+						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,attackers[side].CPU_ARM_DRAW,0.,true)
 			animated[index] = true
 
 # In team-local space +Z is straight across the net on either court.

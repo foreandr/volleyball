@@ -52,17 +52,12 @@ func check() -> void:
 	assert(depth[0]-depth[1]>.015)
 	print("PASS plant hips lower by %.1f cm at peak load" % ((depth[0]-depth[1])*100.))
 	check_crossing_quick(page)
+	check_middle_from_dig(page)
 	check_lab_pass_and_quick_lane(g)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
 
 func check_lab_pass_and_quick_lane(game: Node) -> void:
-	# The recorded #506 quick came from a dig off the net with a lateral run-in.
-	var shoulder := Vector3(2.15,2.62,1.66)
-	var lateral := Vector3(.94,0.,.34).normalized()
-	var lead: Vector3 = game.quick_shoulder_target(shoulder,lateral,1.)-shoulder
-	assert(lead.z>=.44 and lead.dot(lateral)>0.)
-	assert(is_equal_approx(float(game.quick_shoulder_target(shoulder,lateral,0.).z-shoulder.z),.34))
 	game.pass_random.seed=223042
 	for in_system: bool in [true,false]:
 		var min_x := INF
@@ -74,7 +69,7 @@ func check_lab_pass_and_quick_lane(game: Node) -> void:
 			assert(absf(target.x)<game.CourtDimensions.HALF_WIDTH)
 			assert((target.z>game.Net.NET_Z-3.)==in_system)
 		assert(min_x<-2.60 and max_x>.80)
-	print("PASS forward quick target and both Lab pass bands from zone 2 toward 3.5")
+	print("PASS both Lab pass bands from zone 2 toward 3.5")
 
 func check_crossing_quick(page: Node) -> void:
 	var game=page.game
@@ -99,3 +94,65 @@ func check_crossing_quick(page: Node) -> void:
 	assert(game.CpuShots.clears_tape(start,motion,game.Flight.spike_gravity(game.spin)))
 	assert(motion.length()*3.6>=45.)
 	print("PASS crossing tempo-zero quick, palm drive at %.1f km/h" % (motion.length()*3.6))
+
+func check_middle_from_dig(page: Node) -> void:
+	var game=page.game
+	for mirror: bool in [false,true]:
+		seed(506)
+		game.start_attack_plan(3,1,{"right":1},true)
+		var hitter: int=game.front_middle(0)
+		var setter: int=game.lineup_roles[0].find(0)
+		var runner: Node3D=game.players[hitter]
+		var sign_x := -1. if mirror else 1.
+		runner.position=Vector3(sign_x*1.895,.04,1.210)
+		runner.rotation.y = -sign_x*.0375
+		runner.handedness="Left" if mirror else "Right"
+		runner.set_animation_mirror(mirror)
+		game.phase=game.Phase.LIVE
+		game.possession_team=0
+		game.receiving_team=0
+		game.serve.moved_after_contact=true
+		game.touches=1
+		game.last_player=2
+		game.flight_kind="pass"
+		game.first_ball_source="spike"
+		game.rally_setter=setter
+		game.setter_can_run_middle[0]=true
+		var jump=game.set_jumps[hitter]
+		jump.front_limit=2.304
+		jump.attack_arm_lift=true
+		var lane := Vector3(sign_x*1.62,.065,2.154)
+		var height := .80 # Approximate the recorded effective takeoff.
+		jump.begin(runner,Vector2(sign_x*.268,.964),lane,.21,height,2,false,.80,false,.38)
+		jump.attack_plant_depth=game.attackers[0].ATTACK_PLANT_DEPTH
+		jump.release()
+		game.quick_actor[0]=hitter
+		game.quick_lanes[0]=lane
+		game.quick_flight[0]=game.flight_number
+		for tick in 24: game.advance_set_jumps(1./60.)
+		var from := Vector3(-sign_x*.555,3.13,1.244)
+		var legal: Dictionary=game.airborne_quick_feed(hitter,from,0)
+		assert(not legal.is_empty())
+		assert(game.airborne_quick_feed(hitter,runner.position+Vector3.UP*2.,0).is_empty())
+		assert(not game.rate_set_options(setter,runner.position+Vector3.UP*2.).options.has("middle"))
+		assert(game.airborne_quick_feed(hitter,from+Vector3.LEFT*sign_x*1.9,0).is_empty())
+		game.receive_contact(setter,from,Vector3.ZERO,2)
+		assert(game.expected_hitter==hitter)
+		var driver=game.attackers[0]
+		driver.swing_aim=Vector3(-sign_x*4.58,.145,12.35)
+		var rig: Skeleton3D=runner.skeleton
+		var shoulder := rig.find_bone("upperarm_r")
+		var minimum_chamber := INF
+		for tick in 45:
+			game.tick_match(1./60.,page.ground)
+			if game.flight_kind!="set": break
+			if tick<5: continue
+			var hand: Dictionary=Palm.sample(rig,driver)
+			var pad: Vector3=hand.points[Palm.PALM]
+			var upper: Vector3=driver.to_local(rig.to_global(rig.get_bone_global_pose(shoulder).origin))
+			minimum_chamber=minf(minimum_chamber,pad.y-upper.y)
+		assert(game.flight_kind=="spike" and game.last_player==hitter)
+		assert(driver.strike_sample.get("part",-1)==Palm.PALM)
+		assert(minimum_chamber>.12)
+		assert(game.CpuShots.clears_tape(game.origin,game.velocity,game.Flight.spike_gravity(game.spin)))
+		print("PASS #506 transition ",runner.handedness," palm, chamber clearance ",snappedf(minimum_chamber,.01)," m")
