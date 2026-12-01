@@ -1039,6 +1039,8 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			var leaving_reach := after.dot(after-before) >= 0.0 or drive+delta > swing_drive_duration+0.12
 			if tracked:
 				strike_sample=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001))
+				if not accepts_swing_contact(strike_sample):
+					strike_sample=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001),true)
 				fraction=strike_sample.get("fraction",-1.) if accepts_swing_contact(strike_sample) else -1.
 			elif uses_assisted_approach() and fraction < 0.0 and leaving_reach:
 				fraction = hand_contact_fraction(before,after,spike_assist_radius())

@@ -27,6 +27,7 @@ var intended_release_speed := 0.
 var fast_pin_set := false
 var cpu_c_attack := false
 var inherited_quick_jump := false
+var attack_contact_lean := Vector2.ZERO
 var cpu_middle_attack := false
 var off_net_shovel := false
 var chase_late_sets := false
@@ -80,6 +81,13 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		jump.front_limit=minf(jump.front_limit,approach_intercept.z-shoulder_space)
 	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
+	if planned_attack_plant.is_finite() and not timed_human and jump_height>0. and contact_air_time>0.:
+		var usable_reach := maxf(.25,approach_intercept.y-approach_hand_height()+.24)
+		var demand := usable_reach/maxf(.01,jump.COURT_VERTICAL_SCALE*approach_jump_effectiveness())
+		var selected := clampf(demand,jump_height*.82,jump_height)
+		contact_air_time*=sqrt(selected/jump_height)
+		plant_time+=maxf(0.,jump.flight_duration(jump_height,true)-jump.flight_duration(selected,true))*.46
+		jump_height=selected
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
 	jump.attack_plant_depth=ATTACK_PLANT_DEPTH
 	if run_into_plant and jump.active:
@@ -135,6 +143,7 @@ func blend_ground_stride(delta: float) -> void:
 
 func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector3, shot: Vector3, age: float, held: bool) -> void:
 	inherited_quick_jump=false
+	attack_contact_lean=Vector2.ZERO
 	quick_entry_arm.clear()
 	contact_arm.clear()
 	finish_speed=0.
@@ -366,10 +375,16 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
-	if not cpu_middle_attack or contact.is_empty(): return true
+	if contact.is_empty() or timed_human or not personalized_contact: return true
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
-	return StrikePalm.outgoing(contact,intended).z>.05
+	var outgoing := StrikePalm.outgoing(contact,intended)
+	if contact.part!=StrikePalm.PALM and clock-stage_start<pin_arrival+.028:
+		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
+		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
+		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):
+			return false
+	return not cpu_middle_attack or outgoing.z>.05
 
 func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
@@ -390,18 +405,25 @@ func approach_glide_distance() -> float:
 func uses_air_reach_assist() -> bool:
 	return true
 
+func align_attack_contact(contact: Vector3) -> void:
+	if timed_human or inherited_quick_jump: return
+	var shot := (swing_aim-contact).slide(Vector3.UP).normalized()
+	var desired := spike_body_target(contact)+shot.cross(Vector3.UP)*clampf(shot.x*.16,-.14,.14)
+	if planned_attack_plant.is_finite():
+		planned_attack_plant+=(desired-planned_attack_plant).slide(Vector3.UP).limit_length(.26)
+	var local := setter.basis.inverse()*shot
+	attack_contact_lean=Vector2(clampf(local.x,-1.,1.)*.19,clampf(local.z,0.,1.)*.13)
+
 func step_jump(delta: float) -> void:
 	var original := trace_input
 	if stage == Stage.SET and not inherited_quick_jump and jump.active and approach_intercept.is_finite() and jump.elapsed > jump.load_duration():
 		var air_age: float = jump.elapsed-jump.load_duration()
-		var predicted := setter.position+jump.horizontal_velocity()*0.10
-		if cpu_c_attack:
-			var until_contact := maxf(0.,approach_expected_hit_at-clock)
-			predicted=setter.position+jump.projected_air_carry(until_contact)
+		var until_contact := maxf(0.,approach_expected_hit_at-clock)
+		var predicted := setter.position+jump.projected_air_carry(minf(.32,until_contact))
 		var body_target := planned_attack_plant if planned_attack_plant.is_finite() else spike_body_target(approach_intercept)
 		var error := (body_target-predicted).slide(Vector3.UP)
 		var gain := smootherstep(0.10,0.29,air_age)*0.92
-		var steering := error.limit_length(0.46)*gain/0.46
+		var steering := error.limit_length(.58)*gain/.46
 		trace_input = original+Vector2(-steering.x,steering.z)
 	super.step_jump(delta)
 	trace_input = original
@@ -497,7 +519,7 @@ func grounded_middle_contact() -> bool:
 	return cpu_middle_attack and not inherited_quick_jump
 
 func uses_precise_contact() -> bool:
-	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack)
+	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack or (personalized_contact and absf(rally_set_target.x)>2.5))
 
 func quick_crossing() -> float:
 	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
@@ -564,7 +586,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

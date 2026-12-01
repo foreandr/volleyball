@@ -35,7 +35,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		var animation_label: Label3D = match_.animation_labels[i]
 		keys.append([key.text,key.visible,animation_label.text,animation_label.visible])
 	return {"meter":match_.manual.timing() if match_.manual else {},"action_stamina":match_.action_stamina_state(),
-		"stamina_name":match_.stamina_name,"scouting_coverage":match_.scouting_coverage,
+		"stamina_name":match_.stamina_name,"attack_block_stamina":match_.attack_block_stamina_state(),"scouting_coverage":match_.scouting_coverage,
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
@@ -162,6 +162,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 	var next_ring: Vector3=second.get("action_stamina",first_ring)
 	match_.replay_action_stamina=first_ring.lerp(next_ring,blend) if first_ring.x==next_ring.x else first_ring
 	match_.replay_stamina_name=first.get("stamina_name","")
+	match_.replay_attack_block_stamina=first.get("attack_block_stamina",{})
 	match_.held_input.reviewing=active
 	match_.held_input.display(first.get("held_buttons",-1))
 	for i in match_.players.size():

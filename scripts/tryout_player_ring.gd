@@ -9,6 +9,8 @@ var floor_rings := {}
 var displayed_timing := {}
 var match_meter:Callable
 var match_action_ring:Callable
+var match_role_rings:Callable
+var role_rings := {}
 var active_action_ring: MeshInstance3D
 var action_label := {}
 var named_actors := {}
@@ -87,8 +89,25 @@ func draw_action_stamina(state: Dictionary) -> void:
 func _draw() -> void:
 	if is_instance_valid(active_action_ring): active_action_ring.hide()
 	action_label={}
+	for ring in role_rings.values():
+		if is_instance_valid(ring): ring.hide()
 	named_actors.clear()
 	draw_indicators()
+	if match_role_rings.is_valid():
+		for state in match_role_rings.call():
+			var actor: Node3D=state.actor
+			if named_actors.has(actor) or action_label.get("actor")==actor: continue
+			if not role_rings.has(actor):
+				var ring:=preload("res://scripts/player_stamina_ring.gd").new()
+				add_child(ring)
+				role_rings[actor]=ring
+			var ring: Node3D=role_rings[actor]
+			var at:=actor.global_position
+			ring.global_position=Vector3(at.x,.058,at.z)
+			ring.set_fraction(snappedf(state.fraction,.01))
+			ring.set_opacity(state.alpha)
+			ring.show()
+			draw_player_name(actor,state.surname,Color.WHITE,state.alpha)
 	if not action_label.is_empty() and active_action_ring.visible and not named_actors.has(action_label.actor):
 		var label: String=action_label.get("surname","")
 		if label.is_empty(): label=surname(action_label.actor)

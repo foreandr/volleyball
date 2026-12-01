@@ -35,7 +35,7 @@ func _ready() -> void:
 func owns_pose(actor: Node3D) -> bool:
 	return not motion.is_empty() and mapper.player==actor
 
-func stop_pose(keep_reflection:=false) -> void:
+func stop_pose(keep_reflection:=false, play_idle:=true) -> void:
 	if not motion.is_empty():
 		var actor:Node3D=mapper.player
 		var facing:=actor.global_basis.z
@@ -46,8 +46,9 @@ func stop_pose(keep_reflection:=false) -> void:
 			fall_speed=0.
 		else: actor.position.y=.04
 		for modifier in actor.skeleton.get_children():
+			if modifier.has_method("resume_from_current_pose"): modifier.resume_from_current_pose()
 			if modifier is SkeletonModifier3D: modifier.active=true
-		actor.play_action("idle",.16)
+		if play_idle: actor.play_action("idle",.16)
 		mapper.player=null
 	motion={}
 	grade={}
@@ -157,10 +158,11 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	previous=maxf(previous,read_at)
 	if not motion.is_empty() and mapper.player!=actor: g.finish_cpu_dig_pose(self)
 	if motion.is_empty():
-		if g.elapsed<next_check: return false
+		if g.elapsed<next_check or g.cpu_dig_attempts.get(index,-1)==g.flight_number: return false
 		next_check=g.elapsed+.035
 		plan(g,previous,index)
 		if motion.is_empty(): return false
+		g.cpu_dig_attempts[index]=g.flight_number
 		g.platforms[index].reset()
 		g.trace.write("mapped_dig",g.match_clock,{"player":index,"clip":motion.id})
 	var offset:float=g.elapsed-contact_at

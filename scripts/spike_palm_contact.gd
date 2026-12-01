@@ -31,10 +31,10 @@ static func crossing(a:Vector3,b:Vector3,radius:float) -> float:
 	var t:=(-along-sqrt(disc))/length_sq
 	return t if t<=1. else INF
 
-static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_after:Vector3,delta:float) -> Dictionary:
+static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_after:Vector3,delta:float,palm_only:=false) -> Dictionary:
 	var first:=INF
 	var part:=-1
-	for i in PAD_RADII.size():
+	for i in (1 if palm_only else PAD_RADII.size()):
 		var t:=crossing(ball_before-Vector3(before.points[i]),ball_after-Vector3(after.points[i]),BALL_RADIUS+float(PAD_RADII[i]))
 		if t<first:
 			first=t

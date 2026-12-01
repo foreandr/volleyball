@@ -74,6 +74,13 @@ func finish_contact_pose(rig: Skeleton3D, prior: Array[Quaternion], delta: float
 		previous[joints.find(bone)]=rotation
 	strike_center=Vector3.INF
 
+func resume_from_current_pose() -> void:
+	# Mapped motion bypasses the limiter. Resume from the displayed contact pose.
+	var rig := get_skeleton()
+	if not rig: return
+	for j in joints.size():
+		previous[j]=rig.get_bone_pose_rotation(joints[j]).normalized()
+
 func _process_modification() -> void:
 	var rig := get_skeleton()
 	if joints.is_empty():

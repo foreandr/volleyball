@@ -15,7 +15,7 @@ var reach_assist := Vector3.ZERO
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -81,6 +81,11 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var contact_bend := deg_to_rad(28.)*smoothstep(-.19,-.025,apex_offset)*(1.-smoothstep(.055,.28,apex_offset))
 	author.rotate_world(pose,"spine_01",bend_axis,contact_bend*.45)
 	author.rotate_world(pose,"spine_02",bend_axis,contact_bend*.55)
+	var lean_weight := reach*airborne if phase=="set" else 1.-smoothstep(0.,.13,swing_time-contact_swing_time)
+	if not contact_lean.is_zero_approx() and lean_weight>0.:
+		author.rotate_world(pose,"spine_01",Vector3.BACK,contact_lean.x*lean_weight*.45)
+		author.rotate_world(pose,"spine_02",Vector3.BACK,contact_lean.x*lean_weight*.55)
+		author.rotate_world(pose,"spine_02",Vector3.RIGHT,contact_lean.y*lean_weight)
 	var tuck_age := maxf(0.,air_age-.015)
 	var since_hit := swing_time-contact_swing_time if phase=="spike" else 0.
 	var extension := smoothstep(-.085,.14,apex_offset)

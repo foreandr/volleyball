@@ -121,6 +121,49 @@ func run() -> void:
 			if actual.distance_to(marker.target)>=actual.distance_to(marker.base): failures+=1
 	if game.replay.capture(game).scouting_coverage!=plan: failures+=1
 	print("PRE-SET SCOUTING forecast ",plan.get("predicted",false)," hitter ",plan.get("hitter","")," primary ",plan.get("primary",-1)," total failures ",failures)
+	var emergency_setter: int=game.feed_hitter
+	var emergency_court: Node3D=game.frames[game.team(emergency_setter)]
+	var meet := Vector3(0.,2.65,2.4)
+	var outlet: int=game.available_pin_outlet(emergency_setter,meet)
+	if outlet<0 or outlet==emergency_setter or game.can_set_to(emergency_setter,emergency_setter,meet): failures+=1
+	if outlet>=0:
+		game.recoveries[outlet]={}
+		if game.can_set_to(emergency_setter,outlet,meet): failures+=1
+		game.recoveries.erase(outlet)
+		game.launch(emergency_court.to_global(meet),Vector3.UP*5.,"set",emergency_setter,0.,outlet,emergency_court.to_global(game.attack_lane_for(outlet)))
+		var defender: int=game.front_middle(1-game.team(outlet))
+		game.players[defender].position.z=3.42
+		game.start_block(defender,.30)
+		game.match_clock+=.2
+		var action_rings: Dictionary=game.attack_block_stamina_state()
+		if not action_rings.has(outlet) or not action_rings.has(defender) or game.replay.capture(game).attack_block_stamina!=action_rings: failures+=1
+		game.launch(emergency_court.to_global(meet),Vector3.BACK*3.,"spike",outlet)
+		game.cpu_dig_attempts[defender]=game.flight_number
+		game.elapsed=1.
+		if game.cpu_reception.cpu_dig(game,defender,.98) or game.backup_reception.cpu_dig(game,defender,.98): failures+=1
+		var actor: Node3D=game.players[defender]
+		var rig: Skeleton3D=actor.skeleton
+		var limiter: SkeletonModifier3D
+		for modifier in rig.get_children():
+			if modifier.has_method("resume_from_current_pose"): limiter=modifier
+		if not limiter: failures+=1
+		else:
+			limiter._process_modification()
+			var arm := rig.find_bone("upperarm_r")
+			var overhead := Quaternion(Vector3.RIGHT,1.10)*rig.get_bone_pose_rotation(arm)
+			rig.set_bone_pose_rotation(arm,overhead)
+			game.cpu_reception.mapper.player=actor
+			game.cpu_reception.motion={"contact":20}
+			game.recoveries.erase(defender)
+			game.finish_cpu_dig_pose()
+			var saved: Transform3D=game.recoveries[defender].pose[arm]
+			var prior: Quaternion=limiter.previous[limiter.joints.find(arm)]
+			if saved.basis.get_rotation_quaternion().angle_to(overhead)>.01 or prior.angle_to(overhead)>.01 or not game.cpu_reception.motion.is_empty(): failures+=1
+			game.blocks.erase(defender)
+			game.match_clock+=1./60.
+			game.advance_recoveries(1./60.)
+			if rig.get_bone_pose_rotation(arm).angle_to(overhead)>.01: failures+=1
+	print("SET eligibility, simultaneous hitter/blocker ring, one dig and pose handoff check, total failures ",failures)
 	game.scouting.flush()
 	for file in [page.roster_path,test_path+".cfg"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))

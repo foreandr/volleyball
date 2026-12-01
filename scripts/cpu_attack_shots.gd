@@ -7,7 +7,7 @@ const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -16,6 +16,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var open_single_block_cross := false
 	var reaiming := not palm.is_empty()
 	var committed := reaiming or not committed_motion.is_zero_approx()
+	var intended_lane := (preferred-contact).slide(Vector3.UP).normalized()
 	var edge_limit := CourtDimensions.HALF_WIDTH-(.65 if committed else .42)
 	var line_limit := 3.65 if committed else 4.08
 	var line := clampf(contact.x,-line_limit,line_limit)
@@ -27,6 +28,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		for depth: float in depths:
 			var target := Vector3(x,Flight.FLOOR,depth)
 			var offset := target-contact
+			if committed and read_seams and not intended_lane.is_zero_approx() and intended_lane.angle_to(offset.slide(Vector3.UP))>deg_to_rad(20.): continue
 			var crosscourt := absf(contact.x)>2.5 and signf(x)!=signf(contact.x) and absf(x)>=2.
 			var deep_cross := crosscourt and depth>=9.75
 			var sharp_cross := crosscourt and depth<=7.35
@@ -112,7 +114,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
 	for wall in walls:
-		if open_single_block_cross or (not reaiming and (c_ball or absf(wall.x)<3.25)) or wall.y<Net.NET_TOP+Net.RADIUS:
+		if not allow_wipe or open_single_block_cross or (not reaiming and (c_ball or absf(wall.x)<3.25)) or wall.y<Net.NET_TOP+Net.RADIUS:
 			continue
 		var outside := signf(wall.x)
 		var offsets := [-.32,.32] if reaiming else [outside*(.25 if committed else .41)]
@@ -139,6 +141,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 		var target:=Vector3(x,Flight.FLOOR,10.)
 		for duration:float in [.9,1.15,1.4,1.7,2.]:
 			var motion:=(target-contact)/duration+Vector3.UP*.5*gravity*duration
+			if committed and read_seams and not intended_lane.is_zero_approx() and intended_lane.angle_to(motion.slide(Vector3.UP))>deg_to_rad(20.): continue
 			if not accepts_release(committed_motion,motion) or not clears_tape(contact,motion,gravity): continue
 			var blocked:=false
 			for wall in walls:
