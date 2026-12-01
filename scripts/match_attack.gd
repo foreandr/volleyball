@@ -31,6 +31,7 @@ var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
 var cpu_middle_attack := false
+var middle_zero := false
 var set_pace: RefCounted
 var off_net_shovel := false
 var chase_late_sets := false
@@ -349,10 +350,10 @@ func try_queue_approach(log_rejection:bool) -> void:
 	if runway>=1.45 and time_left>=.79 and find_approach_intercept(true,1).is_finite(): approach_steps=3
 
 func approach_plant_extension() -> float:
-	return CPU_PIN_PLANT_EXTENSION if not timed_human and absf(rally_set_target.x)>2.5 else 0.
+	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if not timed_human and absf(rally_set_target.x)>2.5: return pin_arrival
+	if middle_zero or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 func approach_jump_height() -> float:
@@ -481,7 +482,7 @@ func can_drive_to(offset: Vector3,duration: float) -> bool:
 	return offset.slide(Vector3.UP).length()<=SWING_REACH and offset.y<=reach+minf(.60,available_rise)+.18
 
 func drive_lead_time(duration: float) -> float:
-	return duration+.055 if chase_late_sets or inherited_quick_jump else super.drive_lead_time(duration)
+	return duration+.055 if chase_late_sets or inherited_quick_jump or middle_zero else super.drive_lead_time(duration)
 
 func spike_assist_radius() -> float:
 	return PALM_RADIUS if chase_late_sets else .19

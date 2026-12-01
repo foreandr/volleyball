@@ -1,8 +1,8 @@
 extends RefCounted
 
-const SPEED_FACTOR := .35
-const ZONE_RADIUS := .34
-const MAX_SIDE_TIME := .085
+const SPEED_FACTOR := .75
+const ZONE_RADIUS := .28
+const MAX_SIDE_TIME := .060
 
 # Entry and exit are measured on the original ballistic path.
 var entry := 0.

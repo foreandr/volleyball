@@ -265,7 +265,9 @@ func prepare_fast_pin(hitter:int) -> bool:
 
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if planned_pass() and side==1 and feed_hitter==front_middle(side):
-		if feed_tempo>=2 or set_peaks.has(set_peak_key("middle",feed_tempo)): return
+		if feed_tempo>=2 or set_peaks.has(set_peak_key("middle",feed_tempo)):
+			stage_grounded_middle(feed_hitter,delta)
+			return
 	super.prepare_middle_quick(side,delta)
 
 func hitter_for_set(setter:int,allow_quick:bool=true) -> int:

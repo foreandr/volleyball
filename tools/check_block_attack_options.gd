@@ -112,6 +112,7 @@ func run() -> void:
 	check_short_pin_feed(page)
 	check_cross_pin_low_override(page)
 	check_off_net_tube(page)
+	check_custom_middle_zero(page)
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
@@ -236,7 +237,7 @@ func check_cross_pin_low_override(page:Node) -> void:
 	var driver:Node3D=g.attackers[1]
 	print("CROSS PIN ",g.set_decision," apex ",g.last_set_apex," ETA ",driver.pin_arrival)
 	assert(g.released_route=="left" and g.released_tempo==0 and is_equal_approx(g.last_set_apex,4.15))
-	assert(driver.pin_arrival>g.set_strike_pace.arc_time(driver.pin_arrival)+.05)
+	assert(driver.pin_arrival>g.set_strike_pace.arc_time(driver.pin_arrival)+.008)
 	var live:Dictionary=g.player_decision(setter).set_choice
 	assert(live.reason=="Only enabled route" and live.route=="left" and "Disabled" in live.candidates.right.reason)
 	var saved:Dictionary=page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice
@@ -287,6 +288,51 @@ func check_off_net_tube(page:Node) -> void:
 	print("OFF-NET TUBE CONTACT ",g.flight_kind," ",g.attack_decision)
 	assert(g.flight_kind=="spike" and g.last_player==hitter)
 
+func check_custom_middle_zero(page:Node) -> void:
+	var g=page.game
+	seed(509)
+	g.set_peaks={"middle/0":3.10}
+	assert(g.start_attack_plan(3,1,{"middle":0},true))
+	var hitter:int=g.front_middle(1)
+	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+	var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+	var frame:Node3D=g.frames[1]
+	var runner:Node3D=g.players[hitter]
+	var from:=Vector3(.54,1.40,.95)
+	var goal:=Vector3(.57,1.94,2.99)
+	var duration:=1.1
+	var motion:Vector3 = (goal-from)/duration+Vector3.UP*(.5*g.Flight.GRAVITY*duration)
+	g.phase=g.Phase.LIVE
+	g.possession_team=1
+	g.touches=1
+	g.serve.moved_after_contact=true
+	g.launch(frame.to_global(from),frame.global_basis*motion,"pass",passer)
+	g.feed_number=g.flight_number
+	g.rally_setter=setter
+	g.setter_can_run_middle[1]=true
+	g.middle_31[1]=true
+	runner.position=Vector3(.63,.04,1.45)
+	runner.rotation.y=0.
+	var before:=runner.position
+	for tick in 40:
+		g.elapsed=float(tick)/60.
+		g.match_clock+=1./60.
+		g.prepare_middle_quick(1,1./60.)
+	assert(runner.position.distance_to(before)>.40 and absf(runner.rotation.y)<=.61)
+	assert(not g.set_jumps[hitter].active)
+	g.receive_contact(setter,frame.to_global(goal),Vector3.UP*5.,2)
+	assert(g.expected_hitter==hitter and g.actual_tempo==0 and is_equal_approx(g.last_set_apex,3.10))
+	var driver:Node3D=g.attackers[1]
+	var left:float=driver.pin_arrival
+	var liftoff:=INF
+	for tick in 105:
+		g.tick_match(1./60.,page.ground)
+		if runner.position.y>.16 and not is_finite(liftoff): liftoff=float(tick)/60.
+		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
+	print("CUSTOM MIDDLE ZERO · staged ",before," → ",runner.position," · takeoff ",liftoff," · contact ETA ",left," · ",g.flight_kind," ",g.attack_decision)
+	assert(liftoff<left-.14 and g.flight_kind=="spike" and g.last_player==hitter)
+	g.set_peaks.clear()
+
 func check_strike_pace_by_route(page:Node) -> void:
 	var g=page.game
 	for attempt in [[1,"left"],[1,"right"],[3,"right"],[1,"middle"],[1,"pipe"]]:
@@ -307,7 +353,8 @@ func check_strike_pace_by_route(page:Node) -> void:
 		var sample:float=pace.clock_time(time)
 		assert(g.path_point(pace.entry-.01).is_equal_approx(g.flight_point(pace.entry-.01)))
 		assert(g.path_point(sample).is_equal_approx(frame.to_global(target)))
-		assert(is_equal_approx(pace.arc_time(sample+.01)-pace.arc_time(sample),.0035))
+		assert(is_equal_approx(pace.arc_time(sample+.01)-pace.arc_time(sample),.0075))
+		assert(sample-time<=.0201 and pace.clock_time(pace.exit)-pace.exit<=.0401)
 		var after:float=pace.clock_time(pace.exit)+.04
 		assert(is_equal_approx(pace.arc_time(after+.01)-pace.arc_time(after),.01))
 		var driver:Node3D=g.attackers[1]

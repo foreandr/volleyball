@@ -577,7 +577,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
 	var gap := (plant-actor.position).slide(Vector3.UP).length()
 	var separation := (meet-actor.position).slide(Vector3.UP).length()
-	if remaining>.55 or (remaining>.30 and (gap>.60 or separation<MIDDLE_RUNWAY_DISTANCE)):
+	if remaining>.64 or (remaining>.31 and (gap>.70 or separation<MIDDLE_RUNWAY_DISTANCE)):
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
 	if remaining<-.05 or separation<MIDDLE_RUNWAY_DISTANCE: return
@@ -592,7 +592,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	var steps:=3 if remaining>.34 else 2
 	var lead:=.19 if steps==3 else 0.
-	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.10,.08,.21),height,steps,false,.80,false,.38)
+	jump.begin(actor,Vector2(-heading.x,heading.z),lane,clampf(remaining-lead-.13,.08,.23),height,steps,false,.80,false,.38)
 	jump.attack_plant_depth=attackers[side].ATTACK_PLANT_DEPTH
 	quick_swing[side].last_shoulder_time=-1.
 	quick_swing[side].reach_assist=Vector3.ZERO
@@ -1727,6 +1727,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].cpu_pin_attack=six_on_six() and not is_human(hitter) and Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
 		attackers[side].fast_pin_set=six_on_six() and not is_human(hitter) and actual_tempo in [0,1] and absf(frame.to_local(set_pin).x)>2.5
 		attackers[side].cpu_middle_attack=six_on_six() and not is_human(hitter) and hitter==front_middle(side)
+		attackers[side].middle_zero=attackers[side].cpu_middle_attack and actual_tempo==0
 		var plan:Dictionary={}
 		attackers[side].off_net_shovel=false
 		attackers[side].controlled_outlet=diving_outlet and not is_human(hitter)
@@ -3559,6 +3560,7 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 			if Vector2(maxf(0.0,lane_gap-0.85),net_gap).length() <= closing_time*5.3: return false
 	set_cpu_swing_power(index)
 	driver.cpu_middle_attack=false
+	driver.middle_zero=false
 	driver.off_net_shovel=false
 	driver.deferred_shot_read=false
 	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false)
@@ -4395,7 +4397,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	var time_left: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
 	var plant_extension: float = driver.approach_plant_extension()
-	if six_on_six() and not driver.cpu_middle_attack and (driver.cpu_pin_attack or absf(pin.x)>2.5):
+	if six_on_six() and (driver.middle_zero or (not driver.cpu_middle_attack and (driver.cpu_pin_attack or absf(pin.x)>2.5))):
 		prepare_pin_approach(hitter,driver,time_left,plant_extension,delta)
 		return
 	var staging := GroundMovement.attack_staging(pin)
@@ -4449,8 +4451,11 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 	var run_length := maxf(0.,entry.length()-(.43 if early else .65))
 	if run_length>.12:
 		var frame:=frames[team(hitter)]
-		move_cpu(hitter,frame.to_global(actor.position+heading*run_length),delta,6.5 if early else 6.2,
-			Vector3.INF,true,true,17.,true)
+		var run_target:Vector3=actor.position+heading*run_length
+		if driver.middle_zero:
+			move_cpu_to_approach(hitter,run_target,delta,6.2)
+		else:
+			move_cpu(hitter,frame.to_global(run_target),delta,6.5 if early else 6.2,Vector3.INF,true,true,17.,true)
 
 func follow_run_into_plant(hitter: int, driver: Node3D, staging: Vector3, time_left: float, delta: float) -> bool:
 	var actor := players[hitter]
@@ -4572,7 +4577,7 @@ func cover_released_set(hitter:int,delta:float) -> void:
 	move_cpu(cover,goal,delta,GroundMovement.speed(not run,run),toward_incoming(cover,players[cover].global_position),run,run)
 
 func stage_grounded_middle(hitter: int, delta: float) -> void:
-	if owns_action(hitter) or interrupted_hitters.has(hitter): return
+	if is_human(hitter) or owns_action(hitter) or interrupted_hitters.has(hitter) or yielding.has(hitter): return
 	var side := team(hitter)
 	var receive_at := arrival(hand_contact_height(1))
 	var meet := frames[side].to_local(path_point(receive_at))
@@ -4582,7 +4587,7 @@ func stage_grounded_middle(hitter: int, delta: float) -> void:
 	var remaining := receive_at-elapsed
 	if grounded_middle_run_in[side]!=flight_number:
 		var separation := (players[hitter].position-meet).slide(Vector3.UP).length()
-		if remaining<=.52 or (remaining<=.90 and separation>=MIDDLE_RUNWAY_DISTANCE):
+		if remaining<=.70 or (remaining<=1.02 and separation>=MIDDLE_RUNWAY_DISTANCE):
 			grounded_middle_run_in[side]=flight_number
 		else:
 			var depth := staging.z-meet.z
