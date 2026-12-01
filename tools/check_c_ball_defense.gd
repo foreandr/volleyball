@@ -72,6 +72,7 @@ func check() -> void:
 	assert(two and saved)
 	check_second_ball_handoff(page)
 	check_deep_cross_digs(page)
+	check_shanked_pass_outlet(page)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
 
@@ -145,6 +146,50 @@ func check_deep_cross_digs(page: Node) -> void:
 		var saved: bool=game.flight_kind=="pass" and game.last_player==2 and game.touches==1
 		print("DEEP CROSS #504 overhead ",overhead," saved ",saved," shot ",shot+1)
 		assert(overhead and saved)
+
+func check_shanked_pass_outlet(page: Node) -> void:
+	# The 21:48 Lab point left #511 setting from 3.5 m outside the sideline.
+	var game=page.game
+	seed(511)
+	for force_far: bool in [false,true]:
+		game.start_attack_plan(3,1,{"right":2},true)
+		game.serve.moved_after_contact=true
+		var away: Node3D=game.frames[1]
+		var setter: int=game.first_on(1)+game.lineup_roles[1].find(4)
+		var far: int=game.feed_hitter
+		var near: int=game.first_on(1)+game.lineup_roles[1].find(3)
+		var passer: int=game.first_on(1)+game.lineup_roles[1].find(5)
+		var point := Vector3(8.51507,1.90494,-.55197)
+		var profile: Dictionary=game.roster.profile(1,4).duplicate(true)
+		profile["Strength"]=66 if force_far else 81
+		game.players[setter].apply_build(profile)
+		game.players[setter].position=Vector3(8.4206,.04,-.6176)
+		game.players[far].position=Vector3(-5.8174,.04,1.541)
+		game.players[far].rotation.y=-1.2756
+		game.players[near].position=Vector3(5.90,.04,1.55)
+		game.players[near].rotation.y=.55
+		game.phase=game.Phase.LIVE
+		game.possession_team=1
+		game.touches=1
+		game.launch(away.to_global(point),Vector3.UP*4.,"pass",passer)
+		game.feed_number=game.flight_number
+		game.rally_setter=setter
+		game.cpu_choice=setter
+		game.rally_hitter=far
+		if force_far: game.interrupted_hitters[near]=true
+		game.receive_contact(setter,away.to_global(point),Vector3.UP*5.,1)
+		var hitter := far if force_far else near
+		var driver: Node3D=game.attackers[1]
+		assert(game.expected_hitter==hitter and game.flight_kind=="set")
+		if force_far: assert(driver.controlled_outlet and absf(driver.rally_set_target.x)<2.5 and driver.pin_arrival>1.85)
+		for tick in 175:
+			game.tick_match(1./60.,page.ground)
+			if game.flight_kind=="spike" or game.phase==game.Phase.DEAD: break
+		var origin := away.to_local(game.origin)
+		var motion := away.global_basis.inverse()*Vector3(game.velocity)
+		var clears: bool=game.CpuShots.clears_tape(origin,motion,game.Flight.spike_gravity(game.spin))
+		print("EMERGENCY PIN ",game.set_decision," · ",game.attack_decision," · clears ",clears)
+		assert(game.flight_kind=="spike" and game.last_player==hitter and clears)
 
 func check_c_ball(page: Node, tempo: int, runner: Vector3, yaw: float, apex: float,
 		release: Vector3, motion: Vector3, target: Vector3, require_drive: bool) -> void:

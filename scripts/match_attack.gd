@@ -25,6 +25,7 @@ var finish_speed := 0.
 var release_transfer := 0.
 var intended_release_speed := 0.
 var fast_pin_set := false
+var cpu_pin_attack := false
 var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
@@ -79,7 +80,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		# Keep the ball in front of the shoulder when the high outlet drifts toward the pin.
 		var shoulder_space := .22 if rally_set_target.z>=2.55 else .10
 		jump.front_limit=minf(jump.front_limit,approach_intercept.z-shoulder_space)
-	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or absf(approach_intercept.x)>2.5):
+	if personalized_contact and not timed_human and approach_intercept.is_finite() and (cpu_middle_attack or cpu_pin_attack or absf(approach_intercept.x)>2.5):
 		planned_attack_plant = spike_body_target(approach_intercept)
 	if planned_attack_plant.is_finite() and not timed_human and jump_height>0. and contact_air_time>0.:
 		var usable_reach := maxf(.25,approach_intercept.y-approach_hand_height()+.24)
@@ -355,7 +356,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		var reach := float(setter.attributes.wingspan_in)*.0254
 		side_space=clampf(reach*.10,.17,.28)
 		forward_space=clampf(reach*.13,.25,.36)
-	var front_pin := personalized_contact and not timed_human and not cpu_c_attack and absf(ball_target.x)>2.5
+	var front_pin := personalized_contact and not timed_human and not cpu_c_attack and (cpu_pin_attack or absf(ball_target.x)>2.5)
 	if front_pin and not cpu_long_left_outlet():
 		forward_space = .30
 		side_space = .27
@@ -519,7 +520,7 @@ func grounded_middle_contact() -> bool:
 	return cpu_middle_attack and not inherited_quick_jump
 
 func uses_precise_contact() -> bool:
-	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack or (personalized_contact and absf(rally_set_target.x)>2.5))
+	return not timed_human and (controlled_outlet or is_finite(jump.plant_limit) or cpu_long_left_outlet() or cpu_middle_attack or (personalized_contact and (cpu_pin_attack or absf(rally_set_target.x)>2.5)))
 
 func quick_crossing() -> float:
 	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
