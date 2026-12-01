@@ -420,7 +420,14 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
 		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):
 			return false
-	return not cpu_middle_attack or outgoing.z>.05
+	if not cpu_middle_attack: return true
+	if inherited_quick_jump and contact.part==StrikePalm.PALM and clock-stage_start<pin_arrival and not off_net_shovel:
+		var hand:Vector3=contact.hand_velocity
+		var reach:Vector3=contact.reach
+		# A crossing set can clip the palm during the lift, before the hand has driven through.
+		if hand.z<-.8 and reach.z<.06 and StrikePalm.transfer(contact,intended)<.08:
+			return false
+	return outgoing.z>.05
 
 func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
@@ -567,7 +574,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))
 	var hit := stage==Stage.HIT
 	# Fast crossing balls reach the striking shoulder before their nominal target.
-	var quick_lead := .018*smoothstep(4.9,5.28,absf(pass_motion.x)) if inherited_quick_jump else 0.
+	var quick_lead := .040*smoothstep(3.25,4.10,absf(pass_motion.x)) if inherited_quick_jump else 0.
 	var physical_arrival:float=set_pace.arc_time(pin_arrival) if set_pace else pin_arrival
 	var falling_speed := Flight.GRAVITY*physical_arrival-pass_motion.y
 	var steep_pin := cpu_pin_attack and not cpu_c_attack and not controlled_outlet and absf(rally_set_target.x)>2.5 \

@@ -14,6 +14,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var best := {}
 	var best_score := -INF
 	var open_single_block_cross := false
+	var formed_block := walls.size()>=2
 	var reaiming := not palm.is_empty()
 	var committed := reaiming or not committed_motion.is_zero_approx()
 	var intended_lane := (preferred-contact).slide(Vector3.UP).normalized()
@@ -23,22 +24,26 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var lanes := [line,-edge_limit,-2.35,0.0,2.35,edge_limit]
 	if read_seams: lanes.append_array([-1.20,1.20])
 	var depths := [4.95,5.55,6.35,7.35,9.75,12.10 if committed else 12.35]
+	if formed_block: depths.append(12.65)
 	var palm_paces := [1.0,.78,.58,.42,.30,.22] if reaiming else []
 	for x: float in lanes:
 		for depth: float in depths:
 			var target := Vector3(x,Flight.FLOOR,depth)
 			var offset := target-contact
-			if committed and read_seams and not intended_lane.is_zero_approx() and intended_lane.angle_to(offset.slide(Vector3.UP))>deg_to_rad(20.): continue
+			if committed and not reaiming and read_seams and not intended_lane.is_zero_approx() and intended_lane.angle_to(offset.slide(Vector3.UP))>deg_to_rad(20.): continue
 			var crosscourt := absf(contact.x)>2.5 and signf(x)!=signf(contact.x) and absf(x)>=2.
 			var deep_cross := crosscourt and depth>=9.75
 			var sharp_cross := crosscourt and depth<=7.35
 			var line_shot := absf(contact.x)>2.5 and absf(x-line)<.40
 			var seam := read_seams and absf(x)<=1.20 and (depth>7.35 or (shallow_seams and contact.y>=Net.NET_TOP+.85)) and seam_at(target,defenders)
 			if absf(x)==1.20 and not seam: continue
-			var high_cross := deep_cross and (high_pin_ball or walls.size()==1)
-			var paces := palm_paces if reaiming else ([1.0,.78,.58] if high_cross or (c_ball and (line_shot or seam)) else [1.0,.58])
+			var high_cross := deep_cross and (high_pin_ball or not walls.is_empty())
+			var paces := [1.0,.58]
+			if reaiming: paces=palm_paces
+			elif formed_block and (deep_cross or line_shot): paces=[1.0,.90,.78,.70,.58]
+			elif high_cross or (c_ball and (line_shot or seam)): paces=[1.0,.78,.58]
 			for pace: float in paces:
-				var cut := pace<.65 and not high_cross
+				var cut := pace<.65 and not high_cross and not (formed_block and line_shot and depth>=9.75)
 				if cut and (depth>7.35 or absf(x-contact.x)<2.):
 					if not reaiming: continue
 					cut=false
@@ -74,9 +79,10 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				# Short in-court landings and downward launches reward a sharp available lane.
 				var sharpness := (1.-smoothstep(Net.NET_Z+1.,Net.NET_Z+5.6,depth))*smoothstep(.05,.45,steepness)
 				score+=sharpness*(.62+.85*open_floor)*smoothstep(1.5,3.0,absf(contact.x))
-				if deep_cross and (high_pin_ball or committed):
+				if deep_cross and (high_pin_ball or committed or formed_block):
 					score += .55+1.15*open_floor if high_pin_ball else .9+.40*open_floor
 					type = "Deep crosscourt"
+					if formed_block and pace>=.78: score+=.48+.45*open_floor
 				if crosscourt and walls.size()==1 and not near_block and gap>=1.6 and pace>=.78:
 					open_single_block_cross = true
 					if not high_pin_ball and not near_block:
@@ -95,6 +101,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					if type!="Sharp crosscourt": type = "Steep drive"
 				elif near_block and depth >= 9.75 and absf(x-line) < 0.40:
 					score += (.20 if committed else .48)+minf(height_over_block,.55)*(.32 if committed else .48)
+					if formed_block and pace>=.78: score+=.70+.55*open_floor
 					type = "High line"
 				if seam and gap>=1.5:
 					score += smoothstep(1.45,2.4,gap)*(1.40 if c_ball else .90)
@@ -117,13 +124,22 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
 	for wall in walls:
-		if not allow_wipe or open_single_block_cross or (not reaiming and (c_ball or absf(wall.x)<3.25)) or wall.y<Net.NET_TOP+Net.RADIUS:
+		if not allow_wipe or open_single_block_cross or wall.y<Net.NET_TOP+Net.RADIUS:
 			continue
+		if not formed_block and not reaiming and (c_ball or absf(wall.x)<3.25): continue
 		var outside := signf(wall.x)
+		if formed_block:
+			var inside_wall := false
+			for neighbor in walls:
+				if (neighbor.x-wall.x)*outside>.18 and absf(neighbor.z-wall.z)<.65:
+					inside_wall=true
+					break
+			if inside_wall: continue
 		var offsets := [-.32,.32] if reaiming else [outside*(.25 if committed else .41)]
+		if formed_block and not reaiming: offsets=[outside*.36,outside*.52]
 		var paces := palm_paces if reaiming else [1.]
 		for edge_offset: float in offsets:
-			var edge := wall+Vector3(edge_offset,-.05,0)
+			var edge := wall+Vector3(edge_offset,.04 if formed_block else -.05,0)
 			var offset := edge-contact
 			for pace: float in paces:
 				var time := Flight.strike_time(offset,Vector3.DOWN*gravity,speed*pace)
@@ -132,7 +148,8 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if reaiming and path(contact,motion,gravity,time).distance_to(edge)>.05: continue
 				if not can_release(committed_motion,motion,palm) or not clears_tape(contact,motion,gravity): continue
 				var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
-				score-=wipe_penalty+(.35 if high_pin_ball else 0.)+(1.-pace)*.25
+				if formed_block: score+=.66
+				score-=wipe_penalty/(1.+.65*wipe_penalty)+(.35 if high_pin_ball else 0.)+(1.-pace)*.25
 				if score>best_score:
 					best_score=score
 					best={"type":"Wipe block","target":edge,"motion":motion}

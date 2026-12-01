@@ -80,9 +80,9 @@ func run_case(page:Node,tempo:int,rep:int) -> Dictionary:
 	game.first_ball_source="block" if rep%3==0 else "spike"
 	game.transition_possession[1]=true
 	game.serve.moved_after_contact=true
-	game.launch(frame.to_global(from),frame.global_basis*motion,"pass",passer)
 	game.feed_number=-1
-	game.planned_flight=game.flight_number
+	game.planned_flight=game.flight_number+1
+	game.launch(frame.to_global(from),frame.global_basis*motion,"pass",passer)
 	game.feed_hitter=hitter
 	game.feed_tempo=tempo
 	game.select_receiver()
@@ -104,6 +104,7 @@ func run_case(page:Node,tempo:int,rep:int) -> Dictionary:
 				result.other_flight=game.flight_kind
 				break
 			attack_flight=game.flight_number
+			result.release_tick=tick
 			result.eta=game.attackers[1].pin_arrival
 			result.root=str(game.players[hitter].position)
 			result.set_target=str(game.attackers[1].rally_set_target)
@@ -115,6 +116,11 @@ func run_case(page:Node,tempo:int,rep:int) -> Dictionary:
 					result.outcome="contact"
 					result.hand=attack.strike_sample.get("part",-1)
 					result.net=game.net_hit.get("kind","")
+					if not result.net.is_empty():
+						result.attack=game.attack_decision
+						result.contact_seconds=STEP*(tick-int(result.release_tick))
+						result.hand_motion=str(attack.strike_sample.get("hand_velocity"))
+						result.shoulder_offset=str(attack.strike_sample.get("reach"))
 				else: result.outcome="swing_miss" if is_finite(attack.swing_drive_started) else "no_swing"
 				break
 			result.outcome="swing_miss" if is_finite(attack.swing_drive_started) else ("no_swing" if attack.jump.active else "no_plant")

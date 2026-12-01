@@ -64,19 +64,43 @@ func run() -> void:
 	assert(g.start_attack_plan(3,1,mix,true))
 	var found:Dictionary={}
 	var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
-	g.receiving_team=1
-	g.possession_team=1
-	g.flight_kind="pass"
-	g.touches=1
-	for possession in 60:
-		g.flight_number=g.feed_number+possession+1
+	for opening in 60:
+		assert(g.start_attack_plan(3,1,mix,true,true))
+		g.receiving_team=1
+		g.possession_team=1
+		g.flight_kind="pass"
+		g.touches=1
+		g.flight_number=g.feed_number
 		var hitter:int=g.hitter_for_set(setter)
 		var lane:String=g.Formation.attack_route(g.lineup_role(hitter),1)
 		assert(mix[lane]>=0 and g.six_set_tempo(hitter,Vector3.ZERO)==mix[lane])
 		for frame in 12: assert(g.hitter_for_set(setter)==hitter)
 		found[lane]=int(found.get(lane,0))+1
 	assert(found.size()==3 and not found.has("right"))
-	print("PASS random choices stay fixed through contact and disabled lanes never enter the mix: ",found)
+	var right_transition:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("right",1))
+	assert(not g.attack_route_allowed(setter,right_transition))
+	g.flight_number+=4
+	g.transition_possession[1]=true
+	assert(not g.planned_pass() and g.attack_route_allowed(setter,right_transition))
+	assert(g.scenario_set_choice(setter,right_transition).is_empty())
+	assert(not is_finite(g.requested_set_peak(setter,right_transition,1,Vector3.ZERO,Vector3.ZERO)))
+	var side:Node3D=g.frames[1]
+	var contact:=Vector3(-1.4,2.55,1.8)
+	var world_contact:=side.to_global(contact)
+	g.phase=g.Phase.LIVE
+	g.serve.moved_after_contact=true
+	g.first_ball_source="spike"
+	var passer:int=g.front_middle(1)
+	g.launch(world_contact,Vector3.UP*4.,"pass",passer)
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	for index:int in g.slots_for(1):
+		if index!=right_transition and index!=setter: g.interrupted_hitters[index]=true
+	g.players[right_transition].position=g.attack_lane_for(right_transition)-Vector3.BACK*1.9
+	g.receive_contact(setter,world_contact,Vector3.UP*4.,1)
+	assert(g.flight_kind=="set" and g.expected_hitter==right_transition and g.actual_tempo>=2)
+	assert(not "lab selection" in g.set_decision)
+	print("PASS opening draws from enabled options; transition may set the previously disabled right pin")
 	var times:Array[float]=[]
 	for tempo in 3:
 		seed(185)
@@ -91,10 +115,14 @@ func run() -> void:
 	assert(times[1]-times[0]>=.10 and times[2]-times[1]>=.10)
 	var left:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("left",1))
 	var right_index:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("right",1))
+	g.flight_kind="pass"
+	g.flight_number=g.feed_number
 	assert(g.libero_outlet(setter,left)==right_index)
 	assert(not g.attack_route_allowed(setter,left))
 	assert(g.attack_route_allowed(setter,right_index))
 	assert(g.start_attack_plan(3,1,{"middle":1},true))
+	g.flight_kind="pass"
+	g.flight_number=g.feed_number
 	assert(g.libero_outlet(setter,left)==-1)
 	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
 	# Verify the configured peak reaches the physical flight, after AI runway fitting.

@@ -180,7 +180,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	return super.six_set_tempo(hitter,point)
 
 func attack_route_allowed(setter:int,hitter:int) -> bool:
-	if team(setter)!=1 or attack_options.is_empty(): return true
+	if team(setter)!=1 or not planned_pass() or attack_options.is_empty(): return true
 	var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
 	return attack_options.has(route)
 
@@ -320,14 +320,7 @@ func hitter_for_set(setter:int,allow_quick:bool=true) -> int:
 			feed_hitter=outlet
 			feed_tempo=attack_options.get(route,2)
 		return outlet
-	if team(setter)==1 and receiving_team==1 and flight_kind=="pass":
-		if scripted_pass(): return feed_hitter
-		if not attack_options.is_empty() and possession_team==1 and touches==1 and planned_flight!=flight_number:
-			var route:String=attack_options.keys().pick_random()
-			feed_hitter=first_on(1)+lineup_roles[1].find(role_for_route(route,setter_zones[1]))
-			feed_tempo=attack_options[route]
-			planned_flight=flight_number
-		if planned_flight==flight_number: return feed_hitter
+	if team(setter)==1 and planned_pass(): return feed_hitter
 	return super.hitter_for_set(setter,allow_quick)
 
 func scenario_set_choice(setter:int,hitter:int) -> Dictionary:
@@ -430,7 +423,8 @@ func scenario_pass_apex(in_system: bool) -> float:
 	return pass_random.randf_range(3.6,6.8) if in_system else pass_random.randf_range(4.1,8.5)
 
 func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
-	var release:=team(index)==1 and flight_kind=="pass" and (planned_pass() or not attack_options.is_empty())
+	var setting_contact:=flight_kind=="pass"
+	var opening:=team(index)==1 and planned_pass()
 	if flight_kind=="serve" and flight_number+1==feed_number and team(index)==1:
 		var target_height := minf(2.70,pass_apex-.42) if is_finite(pass_apex) and feed_hitter==front_middle(1) and feed_tempo in [0,1] and pass_target.z>=Net.NET_Z-MIDDLE_SET_DEPTH else 1.94
 		var target:=frames[1].to_global(Vector3(pass_target.x,target_height,pass_target.z))
@@ -442,10 +436,11 @@ func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> vo
 			var seconds:=clampf(.85+distance/3.,1.65,2.65)
 			motion=(target-point)/seconds+Vector3.UP*(.5*Flight.GRAVITY*seconds)
 	super.receive_contact(index,point,motion,technique)
-	if release and flight_kind=="set" and expected_hitter>=0:
-		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[1])
+	if setting_contact and flight_kind=="set" and expected_hitter>=0:
+		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[team(expected_hitter)])
 		released_tempo=actual_tempo
-		var requested: int=attack_options.get(released_route,feed_tempo)
-		if actual_tempo==requested: set_decision+=" · lab selection"
-		else: set_decision+=" · requested %d"%requested
+		if opening:
+			var requested: int=attack_options.get(released_route,feed_tempo)
+			if actual_tempo==requested: set_decision+=" · lab selection"
+			else: set_decision+=" · requested %d"%requested
 		set_decision+=" · %.2f s to hitter"%attackers[1].pin_arrival

@@ -637,7 +637,8 @@ func begin_middle_plant(hitter:int,lane:Vector3,height:float,steps:int,load_time
 	var side:=team(hitter)
 	var actor:=players[hitter]
 	var jump:=set_jumps[hitter]
-	jump.front_limit=minf(3.45,lane.z+.15)
+	# The shoulder needs room behind the set at the top of the approach.
+	jump.front_limit=minf(3.25 if planned_middle_tempo(side)==0 else 3.45,lane.z+.15)
 	jump.attack_arm_lift=true
 	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	jump.begin(actor,Vector2(-heading.x,heading.z),lane,load_time,height,steps,false,.80,false,.38)
@@ -2080,7 +2081,12 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var reaimed := false
 		var needs_alternative: bool = tactic.get("type","")=="Roll shot"
 		if tactic.is_empty():
-			needs_alternative=not clean or not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate))
+			var blockers := 0
+			if six_on_six():
+				for blocker:int in blocks:
+					if team(blocker)!=team(index) and not blocks[blocker].overpass_swing and blocks[blocker].age>Block.START:
+						blockers+=1
+			needs_alternative=not clean or blockers>=2 or not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate))
 		var can_reaim:bool=part==0 and not drive.strike_sample.is_empty() and not drive.off_net_shovel and not drive.controlled_outlet and drive.rally_shot!="tip"
 		if needs_alternative and can_reaim:
 			var stamina:float=actor.stamina.effectiveness()
@@ -2166,6 +2172,11 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 			var left := frame.to_local(block.hands[0])
 			var right := frame.to_local(block.hands[1])
 			var height := maxf(left.y,right.y)
+			if not committed and six_on_six() and block.age<=Block.START+.10 and position.z<Net.NET_Z+.82:
+				# A synchronized blocker may still be loading at the hitter's last read.
+				height=maxf(height,Net.NET_TOP+.46)
+				walls.append(Vector3(position.x,height,Net.NET_Z+.16))
+				continue
 			if height > Net.NET_TOP-0.03:
 				walls.append(Vector3((left.x+right.x)*0.5,height,maxf(Net.NET_Z+0.12,(left.z+right.z)*0.5)))
 				continue
@@ -2183,7 +2194,7 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 		var crossing_speed := absf(attackers[side].pass_motion.x)
 		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false))
+		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false))
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])
@@ -2474,12 +2485,15 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 		if seconds<.35: continue
 		var root: Vector3 = runner.position+jump.projected_air_carry(seconds-maxf(0.,-age))
 		var contact := root+right*.20+forward*.22
-		contact.z=minf(contact.z,Net.NET_Z-.72)
+		contact.y=point.y+(upward-.5*Flight.GRAVITY*seconds)*seconds
+		# Leave a crossing feed in front of the shoulder even when the runner closes to the tape.
+		var crossing := point.y>=2.70 and contact.y>=3.30 \
+			and absf(contact.x-point.x)>1.30 and root.z>Net.NET_Z-1.15
+		contact.z=minf(contact.z,Net.NET_Z-(.57 if crossing else .72))
 		# Let a rising feed cross a descending hitter's palm during the forward drive.
 		if phase>.68 and upward>Flight.GRAVITY*seconds:
 			contact.x+=signf(contact.x-point.x)*.18
 			contact.z-=.065
-		contact.y=point.y+(upward-.5*Flight.GRAVITY*seconds)*seconds
 		var hand_y: float = jump.start.y+4.*jump.assisted_height*jump.takeoff_effectiveness*Jump.COURT_VERTICAL_SCALE*phase*(1.-phase)+palm_height
 		var speed := (contact-point).slide(Vector3.UP).length()/seconds
 		var cost := absf(contact.y-hand_y)+.32*absf(phase-.53)+.12*maxf(0.,speed-6.4)
