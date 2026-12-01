@@ -113,6 +113,7 @@ func run() -> void:
 	check_cross_pin_low_override(page)
 	check_off_net_tube(page)
 	check_custom_middle_zero(page)
+	check_middle_block_commit(page)
 	check_strike_pace_by_route(page)
 	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
@@ -332,6 +333,57 @@ func check_custom_middle_zero(page:Node) -> void:
 	print("CUSTOM MIDDLE ZERO · staged ",before," → ",runner.position," · takeoff ",liftoff," · contact ETA ",left," · ",g.flight_kind," ",g.attack_decision)
 	assert(liftoff<left-.14 and g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
+
+func check_middle_block_commit(page:Node) -> void:
+	var g=page.game
+	for variant in ["quick","off-net","grounded"]:
+		assert(g.start_attack_plan(3,1,{"middle":0,"left":1},true))
+		var attacker:int=g.front_middle(1)
+		var blocker:int=g.front_middle(0)
+		var setter:int=g.first_on(1)+g.lineup_roles[1].find(0)
+		var passer:int=g.first_on(1)+g.lineup_roles[1].find(5)
+		var frame:Node3D=g.frames[1]
+		var runner:Node3D=g.players[attacker]
+		var defender:Node3D=g.players[blocker]
+		var from:=Vector3(-.50,1.4,1.50)
+		var target:=Vector3(-.50,2.8,1.75 if variant=="off-net" else 2.90)
+		var time:=.65
+		var motion:Vector3=(target-from)/time+Vector3.UP*.5*g.Flight.GRAVITY*time
+		g.phase=g.Phase.LIVE
+		g.possession_team=1
+		g.touches=1
+		g.serve.moved_after_contact=true
+		g.launch(frame.to_global(from),frame.global_basis*motion,"pass",passer)
+		g.feed_number=g.flight_number
+		g.rally_setter=setter
+		g.cpu_choice=setter
+		g.setter_can_run_middle[1]=true
+		g.next_touch_cue=time
+		g.elapsed=time-.17
+		runner.position=Vector3(1.25,.04,1.83)
+		defender.position=Vector3(-1.25,.04,3.42)
+		defender.attributes.Reflexes=100
+		if variant!="grounded":
+			var jump=g.set_jumps[attacker]
+			jump.begin(runner,Vector2(0.,1.),runner.position+Vector3.BACK,.20,.8,2)
+			jump.release()
+			jump.elapsed=jump.load_duration()-.014
+			g.quick_actor[1]=attacker
+			g.quick_lanes[1]=runner.position+Vector3.BACK
+			g.quick_flight[1]=g.flight_number
+		g.position_defense(1./60.)
+		assert(g.blocks.has(blocker)==(variant=="quick"),variant)
+		if variant=="quick":
+			assert(g.blocks[blocker].committed_to_hitter and g.blocks[blocker].square_block)
+			var liftoff:=INF
+			for tick in 10:
+				g.tick_blocks(1./60.,g.elapsed-1./60.)
+				if defender.position.y>.075:
+					liftoff=float(tick+1)/60.
+					break
+			assert(liftoff<.17 and g.flight_kind=="pass")
+			print("MIDDLE BLOCK · liftoff %.0f ms before setter release"%[(.17-liftoff)*1000.])
+	print("PASS middle block commits to a credible zero before release and waits on off-net and grounded cues")
 
 func check_strike_pace_by_route(page:Node) -> void:
 	var g=page.game

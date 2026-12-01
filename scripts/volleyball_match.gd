@@ -5101,6 +5101,8 @@ func position_defense(delta: float) -> void:
 		return
 	var second_ball := flight_kind == "pass" and possession_team == hitter_side and touches == 1
 	var second_ball_eta := INF
+	var quick_setter_eta := INF
+	var quick_pass_point := Vector3.INF
 	var forecast := {}
 	if second_ball:
 		var setter := setter_for_pass(last_player)
@@ -5112,6 +5114,10 @@ func position_defense(delta: float) -> void:
 		var contact_depth := attack_frame.to_local(contact).z
 		if six_on_six() and not ordered and not setter_approaching:
 			forecast=forecast_pin(defense_side,Scouting.pass_zone(attack_frame.to_local(contact)))
+			if setter_can_run_middle[hitter_side]:
+				var quick_release := next_touch_cue if is_finite(next_touch_cue) else contact_time
+				quick_setter_eta=quick_release-elapsed
+				quick_pass_point=attack_frame.to_local(path_point(quick_release))
 		if setter_approaching:
 			threat = attack_frame.to_global(driver.rally_set_target)
 			second_ball_eta = contact_time-elapsed
@@ -5133,6 +5139,8 @@ func position_defense(delta: float) -> void:
 	# eventually goes to a pin. Keep the jump decision tied to the actual set.
 	var shadow_middle:=-1
 	var shadow_x:=0.
+	var quick_commit_eta:=INF
+	var quick_commit_x:=INF
 	var release_pin:=-1
 	var wide_base:=0.
 	if second_ball and six_on_six() and not ordered:
@@ -5154,6 +5162,14 @@ func position_defense(delta: float) -> void:
 						wide_base=move_toward(home_x,signf(home_x-base_x)*3.55,.95)
 						break
 			quick_read_flight[defense_side]=flight_number
+			var runner_age:float=approach.elapsed-approach.load_duration()
+			if quick_setter_eta>=-.035 and quick_setter_eta<=.18 and runner_age>=-.035 and runner_age<=.22 and quick_pass_point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and quick_pass_point.z<Net.NET_Z-.12:
+				var separation:float=(players[runner].position-quick_pass_point).slide(Vector3.UP).length()
+				if separation>=MIDDLE_RUNWAY_DISTANCE-.18 and separation<=3.0:
+					var crossing:=clampf(separation/MAX_QUICK_SET_SPEED,.22,.39)
+					quick_commit_eta=quick_setter_eta+crossing
+					var target:Vector3=players[runner].position+approach.projected_air_carry(quick_commit_eta)
+					quick_commit_x=frame.to_local(frames[hitter_side].to_global(target)).x
 	var x := frame.to_local(threat).x
 	var first := first_on(defense_side)
 	var near: int = defender_assignment[defense_side]
@@ -5178,6 +5194,8 @@ func position_defense(delta: float) -> void:
 				nearest_lane=lane_gap
 	if middle_set:
 		near=front_middle(defense_side)
+	elif shadow_middle>=0 and is_finite(quick_commit_eta):
+		near=shadow_middle
 	if six_on_six() and Formation.zone(lineup_role(near),setter_zones[defense_side]) not in [2,3,4]:
 		var best:=INF
 		for i in range(first,first+6):
@@ -5292,7 +5310,7 @@ func position_defense(delta: float) -> void:
 			save_scouting_coverage(defense_side,forecast.hitter,attack,read,roles,pin_coverage_x(attack,read,0.),primary,neighbor,true)
 			pre_markers=scouting_coverage.get("positions",[])
 	if not is_human(near) and not blocks.has(near) and (not tracking_set or read_quick or elapsed>=players[near].reaction_seconds()):
-		if near==shadow_middle: x=shadow_x
+		if near==shadow_middle: x=quick_commit_x if is_finite(quick_commit_x) else shadow_x
 		if near==release_pin and not cpu_second_spike: x=wide_base
 		if middle_set: x=frame.to_local(threat).x
 		if not pre_markers.is_empty() and near==pre_pin: x=pre_markers[near-first].target.x
@@ -5301,8 +5319,14 @@ func position_defense(delta: float) -> void:
 		var attack_ready := remaining >= -0.04 and remaining <= (.57 if commit and absf(frame.to_local(threat).x)<1.8 else .41)
 		var dump_ready := (shadow_middle<0 or cpu_second_spike) and near!=shadow_middle and near!=pre_pin and second_ball_eta >= -0.06 and second_ball_eta <= 0.30
 		var lane_gap:=absf(players[near].position.x-clampf(x,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35))
-		var late_quick:=middle_set and remaining<=.30
-		if (lane_gap<.62 or late_quick) and (attack_ready or dump_ready):
+		var late_quick:=middle_set and remaining<=.36
+		var pre_quick := near==shadow_middle and quick_commit_eta<=.58 and lane_gap<.72
+		if pre_quick:
+			start_block(near,quick_commit_eta)
+			if blocks.has(near):
+				blocks[near].square_block=true
+				trace.write("middle_quick_block",match_clock,{"blocker":near,"setter_eta":quick_setter_eta,"attack_eta":quick_commit_eta,"lane_gap":lane_gap})
+		elif (lane_gap<.62 or late_quick) and (attack_ready or dump_ready):
 			var timing := remaining if attack_ready else second_ball_eta+0.035
 			start_block(near,timing,dump_ready)
 			if middle_set and blocks.has(near):
