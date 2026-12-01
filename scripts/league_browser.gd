@@ -1,12 +1,16 @@
 extends VBoxContainer
 
 const World = preload("res://scripts/volleyball_world.gd")
+const Art = preload("res://scripts/editor_art.gd")
 const Profile = preload("res://scripts/player_profile.gd")
 var database: RefCounted
 var format := 0
 var league_id := ""
 var club_ids: Array[String] = ["",""]
 var managing := false
+var editor_section := ""
+var company_id := ""
+var refocus_logo := false
 var remember_selection := false
 const CLUB_POINT_TARGETS := [7,11,15,21,25]
 const CLUB_SET_FORMATS := [3,5]
@@ -14,9 +18,18 @@ var points_per_set := 11
 var best_of := 3
 var launch_match: Callable
 
-func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null) -> void:
+func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, section:="") -> void:
 	database=source if source else World.new()
 	managing=admin
+	editor_section=section
+	if editor_section=="Companies":
+		var top:=HBoxContainer.new()
+		add_child(top)
+		button(top,"Back",back).grab_focus()
+		add_child(body)
+		add_child(feedback)
+		build_companies()
+		return
 	launch_match=launch
 	remember_selection=not managing and source==null
 	if remember_selection:
@@ -29,16 +42,19 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null) 
 		if not best_of in CLUB_SET_FORMATS: best_of=3
 		var previous:Array=recent.get("clubs",[])
 		if previous.size()==2: club_ids.assign(previous)
+	if editor_section=="Playbooks": format=0
 	var bar:=HBoxContainer.new()
 	add_child(bar)
 	var formats:=OptionButton.new()
 	bar.add_child(formats)
+	formats.visible=editor_section!="Playbooks"
 	for title in World.FORMATS: formats.add_item(title)
 	formats.select(format)
 	formats.item_selected.connect(func(index:int):
 		format=index
 		league_id=""
 		update_leagues())
+	leagues=OptionButton.new()
 	bar.add_child(leagues)
 	leagues.item_selected.connect(func(index:int):
 		league_id=leagues.get_item_metadata(index)
@@ -47,9 +63,10 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null) 
 	add_child(body)
 	add_child(feedback)
 	update_leagues()
-	formats.grab_focus()
+	if formats.visible: formats.grab_focus()
+	else: leagues.grab_focus()
 
-var leagues := OptionButton.new()
+var leagues:OptionButton
 var body := VBoxContainer.new()
 var feedback := Label.new()
 
@@ -107,6 +124,7 @@ func update_teams() -> void:
 		MenuPresentation.section_label(column,"Home" if side==0 else "Away")
 		club_picker(column,ids,side)
 		var team:Dictionary=database.teams[club_ids[side]]
+		column.add_child(Art.logo(team,72.))
 		label(column,team.arena.name+"  ·  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
 		label(column,"Coach "+team.staff["Head coach"].name)
 		label(column," · ".join(database.profiles(club_ids[side]).map(func(p): return p.name)))
@@ -144,28 +162,38 @@ func club_picker(parent:Container,ids:Array,side:int) -> void:
 		if side<pickers.size(): pickers[side].grab_focus())
 
 func build_management(ids:Array) -> void:
-	var add_league:=HBoxContainer.new()
-	body.add_child(add_league)
-	var new_league:=field(add_league,"League name")
-	button(add_league,"Create league",func():
-		var id:String=database.create_league(new_league.text,format)
-		if not id.is_empty():
-			league_id=id
-			commit_changes()
-			update_leagues())
-	var add_club:=HBoxContainer.new()
-	body.add_child(add_club)
-	var new_club:=field(add_club,"Team name")
-	button(add_club,"Create team",func():
-		var id:String=database.create_team(league_id,new_club.text)
-		if not id.is_empty():
-			club_ids[0]=id
-			commit_changes()
-			update_teams())
-	if ids.is_empty(): return
+	if editor_section in ["","Leagues"]:
+		league_controls(ids)
+		if editor_section=="Leagues": return
+	if editor_section in ["","Teams"]:
+		var add_club:=HBoxContainer.new()
+		body.add_child(add_club)
+		var new_club:=field(add_club,"Team name")
+		button(add_club,"Create team",func():
+			var id:String=database.create_team(league_id,new_club.text)
+			if not id.is_empty():
+				club_ids[0]=id
+				commit_changes()
+				update_teams())
+	if ids.is_empty():
+		label(body,"No teams in this league.")
+		return
 	if club_ids[0] not in ids: club_ids[0]=ids[0]
-	club_picker(body,ids,0)
+	if editor_section.is_empty(): club_picker(body,ids,0)
+	else: logo_picker(ids,database.teams,club_ids[0],func(id:String):
+		club_ids[0]=id
+		refocus_logo=true
+		update_teams())
 	var team:Dictionary=database.teams[club_ids[0]]
+	if editor_section=="Coaches":
+		staff_controls(body,team)
+		return
+	if editor_section=="Playbooks":
+		playbook_controls(body,team)
+		return
+	if editor_section=="Teams":
+		edit_name(body,team,update_teams)
+		logo_controls(body,team,update_teams)
 	var tabs:=TabContainer.new()
 	tabs.custom_minimum_size.y=275
 	body.add_child(tabs)
@@ -175,11 +203,22 @@ func build_management(ids:Array) -> void:
 	var members:=OptionButton.new()
 	roster.add_child(members)
 	for id in team.roster: members.add_item(database.athletes[id].profile.name)
-	var details:=label(roster,"")
+	var facts:=HBoxContainer.new()
+	roster.add_child(facts)
+	var portrait:TextureRect
+	if editor_section=="Teams":
+		portrait=TextureRect.new()
+		portrait.custom_minimum_size=Vector2(92,92)
+		portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		facts.add_child(portrait)
+	var details:=label(facts,"")
+	details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var show_player:=func(index:int):
 		var member:Dictionary=database.athletes[team.roster[index]]
+		if portrait: portrait.texture=SchoolHeadshots.request(member.profile,0,team.kit)
 		var agent:Dictionary=World.AGENTS[member.agent]
-		var sponsor:Dictionary=World.BRANDS.get(member.sponsor,{})
+		var sponsor:Dictionary=database.companies.get(member.sponsor,{})
 		details.text="%s  ·  %d years  ·  $%d / year\n%s  ·  %d%% commission  ·  %d negotiation\n%s"%[
 			member.profile.position,member.contract.years,member.contract.annual,agent.name,roundi(agent.commission*100),agent.negotiation,
 			"Open sponsorship" if sponsor.is_empty() else "%s  ·  $%d / year  ·  %s"%[sponsor.name,sponsor.annual,sponsor.gear]]
@@ -205,36 +244,9 @@ func build_management(ids:Array) -> void:
 	label(club,"Merchandise sold  %d   /   Revenue  $%d"%[int(team.get("merch_units",0)),int(team.get("merch_revenue",0))])
 	label(club,"%s  ·  %d seats\n%s  ·  Grade %d\n%d fans  ·  $%d market value  ·  $%d / $%d player payroll"%[
 		team.arena.name,team.arena.capacity,team.training_gym,team.training_grade,team.fans,team.market_value,database.payroll(club_ids[0]),team.payroll_budget])
-	var staff:=OptionButton.new()
-	club.add_child(staff)
-	for role in World.STAFF: staff.add_item(role)
-	var staff_details:=label(club,"")
-	var staff_name:=field(club,"Staff name")
-	var show_staff:=func(index:int):
-		var member:Dictionary=team.staff[World.STAFF[index]]
-		staff_details.text="$%d / year  ·  %d years  ·  %d skill"%[member.annual_pay,member.term_years,member.skill]
-		staff_name.text=member.name
-	staff.item_selected.connect(show_staff)
-	show_staff.call(0)
-	button(club,"Assign staff",func():
-		if staff_name.text.strip_edges().is_empty(): return
-		team.staff[World.STAFF[staff.selected]].name=staff_name.text.strip_edges().left(32)
-		commit_changes())
-	if format==0:
-		MenuPresentation.section_label(club,"Serve-receive playbook")
-		var calls:=HBoxContainer.new()
-		club.add_child(calls)
-		var rotation:=OptionButton.new()
-		var route:=OptionButton.new()
-		calls.add_child(rotation)
-		calls.add_child(route)
-		for i in 6: rotation.add_item("Setter in %d"%(i+1))
-		for play in preload("res://scripts/pre_serve_calls.gd").ROUTES: route.add_item(play)
-		route.select(int(team.rotation_calls[0]))
-		rotation.item_selected.connect(func(i:int): route.select(int(team.rotation_calls[i])))
-		route.item_selected.connect(func(i:int):
-			team.rotation_calls[rotation.selected]=i
-			commit_changes())
+	if editor_section.is_empty():
+		staff_controls(club,team)
+		if format==0: playbook_controls(club,team)
 	var facilities:=VBoxContainer.new()
 	facilities.name="Facilities"
 	tabs.add_child(facilities)
@@ -266,8 +278,23 @@ func build_management(ids:Array) -> void:
 	var brands:=OptionButton.new()
 	deal.add_child(brands)
 	brands.add_item("No sponsor")
-	for brand in World.BRANDS.values():
+	for id:String in database.companies:
+		var brand:Dictionary=database.companies[id]
 		brands.add_item("%s  ·  $%d  ·  %s"%[brand.name,brand.annual,brand.gear])
+		brands.set_item_metadata(brands.item_count-1,id)
+	var brand_mark:=CenterContainer.new()
+	brand_mark.custom_minimum_size.y=62
+	deal.add_child(brand_mark)
+	var preview_brand:=func(index:int):
+		for child in brand_mark.get_children():
+			brand_mark.remove_child(child)
+			child.queue_free()
+		if index>0:
+			brand_mark.add_child(Art.logo(database.companies[brands.get_item_metadata(index)],62.))
+	brand_mark.hide()
+	brands.item_selected.connect(func(index:int):
+		brand_mark.visible=index>0
+		preview_brand.call(index))
 	var offer:=label(deal,"")
 	var price:=func(_index:int):
 		var agent_id:String=World.AGENTS.keys()[agents.selected]
@@ -276,12 +303,212 @@ func build_management(ids:Array) -> void:
 	agents.item_selected.connect(price)
 	price.call(0)
 	button(deal,"Sign created player",func():
-		var sponsor:String="" if brands.selected==0 else World.BRANDS.keys()[brands.selected-1]
+		var sponsor:String="" if brands.selected==0 else str(brands.get_selected_metadata())
 		var error:String=database.sign_created_player(club_ids[0],profile,World.AGENTS.keys()[agents.selected],sponsor)
 		if error.is_empty():
 			commit_changes()
 			update_teams()
 		else: feedback.text=error)
+
+func league_controls(ids:Array) -> void:
+	var current:Dictionary=database.leagues[league_id]
+	var add_league:=HBoxContainer.new()
+	body.add_child(add_league)
+	var new_league:=field(add_league,"League name")
+	button(add_league,"Create league",func():
+		var id:String=database.create_league(new_league.text,format)
+		if not id.is_empty():
+			league_id=id
+			commit_changes()
+			update_leagues())
+	if editor_section=="Leagues":
+		var photo:=TextureRect.new()
+		photo.texture=preload("res://assets/menu/match/venue0.jpg") if format==0 else preload("res://assets/menu/match/venue1.jpg")
+		photo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		photo.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		photo.custom_minimum_size.y=145
+		body.add_child(photo)
+		edit_name(body,current,update_leagues)
+		if not ids.is_empty(): logo_picker(ids,database.teams,"",Callable())
+
+func edit_name(host:Container,record:Dictionary,refresh:Callable) -> void:
+	var row:=HBoxContainer.new()
+	host.add_child(row)
+	var name_edit:=field(row,"Name")
+	name_edit.text=record.name
+	button(row,"Rename",func():
+		var title:=name_edit.text.strip_edges().left(36)
+		if title.is_empty(): return
+		record.name=title
+		commit_changes()
+		refresh.call())
+
+func logo_picker(ids:Array,records:Dictionary,selected:String,choose:Callable) -> void:
+	var grid:=GridContainer.new()
+	grid.columns=4
+	grid.add_theme_constant_override("h_separation",6)
+	grid.add_theme_constant_override("v_separation",6)
+	body.add_child(grid)
+	for id:String in ids:
+		var record:Dictionary=records[id]
+		var card:=Button.new()
+		card.custom_minimum_size=Vector2(125,87)
+		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		card.tooltip_text=record.name
+		card.toggle_mode=true
+		card.button_pressed=id==selected
+		grid.add_child(card)
+		if choose.is_valid():
+			card.pressed.connect(choose.bind(id))
+			if id==selected and refocus_logo:
+				card.grab_focus()
+				refocus_logo=false
+		else:
+			card.focus_mode=Control.FOCUS_NONE
+			card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var visual:=Art.logo(record)
+		card.add_child(visual)
+		visual.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		visual.offset_bottom=-25
+		var title:=Label.new()
+		title.text=record.name
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		card.add_child(title)
+		title.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		title.offset_left=4
+		title.offset_right=-4
+		title.offset_top=-25
+		title.offset_bottom=-4
+
+func logo_controls(host:Container,record:Dictionary,refresh:Callable) -> void:
+	var browse:=button(host,"Import logo",func():
+		var picker:=FileDialog.new()
+		picker.title="Choose a logo"
+		picker.access=FileDialog.ACCESS_FILESYSTEM
+		picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+		picker.filters=PackedStringArray(["*.png, *.webp, *.jpg, *.jpeg ; Images"])
+		add_child(picker)
+		picker.file_selected.connect(func(path:String):
+			picker.queue_free()
+			var image:=Image.load_from_file(path)
+			if image==null or image.is_empty():
+				feedback.text="Could not open this image."
+				return
+			var longest:=maxi(image.get_width(),image.get_height())
+			if longest>192:
+				var fit:=Vector2(image.get_size())*(192./float(longest))
+				image.resize(maxi(1,roundi(fit.x)),maxi(1,roundi(fit.y)),Image.INTERPOLATE_LANCZOS)
+			record.logo=image.save_png_to_buffer()
+			commit_changes()
+			refresh.call())
+		picker.canceled.connect(picker.queue_free)
+		picker.popup_centered_ratio(.70))
+	browse.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	browse.tooltip_text="Choose a PNG, WebP or JPEG."
+
+func build_companies() -> void:
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	var add:=HBoxContainer.new()
+	body.add_child(add)
+	var new_name:=field(add,"Company name")
+	button(add,"Create company",func():
+		var id:String=database.create_company(new_name.text)
+		if id.is_empty(): return
+		company_id=id
+		commit_changes()
+		build_companies())
+	if not database.companies.has(company_id): company_id=database.companies.keys()[0]
+	logo_picker(database.companies.keys(),database.companies,company_id,func(id:String):
+		company_id=id
+		refocus_logo=true
+		build_companies())
+	var company:Dictionary=database.companies[company_id]
+	edit_name(body,company,build_companies)
+	logo_controls(body,company,build_companies)
+	var amount:=number_field(body,"Annual sponsorship ($)",company.annual,0,10000000)
+	var terms:=HBoxContainer.new()
+	body.add_child(terms)
+	var gear:=OptionButton.new()
+	terms.add_child(gear)
+	gear.add_item("No gear")
+	for item:Dictionary in World.BRANDS.values():
+		gear.add_item(item.gear)
+		if item.gear==company.gear: gear.select(gear.item_count-1)
+	if gear.selected<0: gear.select(0)
+	button(terms,"Save deal",func():
+		company.annual=int(amount.value)
+		company.gear=gear.get_item_text(gear.selected)
+		company.kit={} if gear.selected==0 else World.BRANDS.values()[gear.selected-1].kit.duplicate(true)
+		commit_changes())
+
+func staff_controls(host:Container,team:Dictionary) -> void:
+	var staff:=OptionButton.new()
+	host.add_child(staff)
+	for role in World.STAFF: staff.add_item(role)
+	var staff_details:=label(host,"")
+	var staff_name:=field(host,"Staff name")
+	var annual:SpinBox
+	var term:SpinBox
+	var skill:SpinBox
+	if editor_section=="Coaches":
+		annual=number_field(host,"Annual pay",0,0,10000000)
+		term=number_field(host,"Years",2,1,20)
+		skill=number_field(host,"Skill",60,0,100)
+	var show_staff:=func(index:int):
+		var member:Dictionary=team.staff[World.STAFF[index]]
+		staff_details.text="$%d / year  ·  %d years  ·  %d skill"%[member.annual_pay,member.term_years,member.skill]
+		staff_name.text=member.name
+		if annual:
+			staff_details.hide()
+			annual.value=member.annual_pay
+			term.value=member.term_years
+			skill.value=member.skill
+	staff.item_selected.connect(show_staff)
+	show_staff.call(0)
+	button(host,"Assign staff",func():
+		if staff_name.text.strip_edges().is_empty(): return
+		var member:Dictionary=team.staff[World.STAFF[staff.selected]]
+		member.name=staff_name.text.strip_edges().left(32)
+		if annual:
+			member.annual_pay=int(annual.value)
+			member.term_years=int(term.value)
+			member.skill=int(skill.value)
+		commit_changes())
+
+func playbook_controls(host:Container,team:Dictionary) -> void:
+	var tactics:Control
+	if editor_section=="Playbooks":
+		tactics=Art.new()
+		tactics.play_call=int(team.rotation_calls[0])
+		tactics.mark="Playbooks"
+		tactics.custom_minimum_size.y=150
+		host.add_child(tactics)
+	MenuPresentation.section_label(host,"Serve-receive playbook")
+	var calls:=HBoxContainer.new()
+	host.add_child(calls)
+	var rotation:=OptionButton.new()
+	var route:=OptionButton.new()
+	calls.add_child(rotation)
+	calls.add_child(route)
+	for i in 6: rotation.add_item("Setter in %d"%(i+1))
+	for play in preload("res://scripts/pre_serve_calls.gd").ROUTES: route.add_item(play)
+	route.select(int(team.rotation_calls[0]))
+	rotation.item_selected.connect(func(i:int):
+		route.select(int(team.rotation_calls[i]))
+		if tactics:
+			tactics.setter_zone=i+1
+			tactics.play_call=route.selected
+			tactics.queue_redraw())
+	route.item_selected.connect(func(i:int):
+		team.rotation_calls[rotation.selected]=i
+		if tactics:
+			tactics.play_call=i
+			tactics.queue_redraw()
+		commit_changes())
 
 func number_field(parent:Container,caption:String,value:float,minimum:float,maximum:float) -> SpinBox:
 	var row:=HBoxContainer.new()

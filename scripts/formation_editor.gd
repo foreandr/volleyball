@@ -154,7 +154,7 @@ func save() -> void:
 
 func leave() -> void:
 	save()
-	MenuPresentation.return_page="Settings"
+	if MenuPresentation.return_page!="Create / Edit": MenuPresentation.return_page="Settings"
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func _unhandled_input(event:InputEvent) -> void:

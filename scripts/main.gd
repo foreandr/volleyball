@@ -1,6 +1,8 @@
 extends Control
 
 const Xbox = preload("res://scripts/xbox_controls.gd")
+const EditorHub = preload("res://scripts/editor_hub.gd")
+const LeagueBrowser = preload("res://scripts/league_browser.gd")
 const Setup = preload("res://scripts/exhibition_setup.gd")
 const SETTINGS := ["Sound","Video","Controls","Clips","Formations"]
 var column := VBoxContainer.new()
@@ -37,15 +39,16 @@ func open_page(target: String) -> void:
 	match target:
 		"Play": show_play()
 		"Offline","Match setup": show_roster()
-		"Quick Play": show_leagues(false)
-		"Leagues": show_leagues(true)
+		"Quick Play": show_quick_play()
+		"Create / Edit": show_editor_hub()
+		"Leagues","Teams","Coaches","Playbooks","Companies": show_world_editor(target)
 		"Settings": show_settings()
 		_: show_home()
 
 func page(title: String, current: String) -> void:
 	route=current
 	for film in get_tree().get_nodes_in_group("menu_reel_surface"):
-		if is_ancestor_of(film): film.visible=(current not in ["Match setup","Quick Play","Leagues"])
+		if is_ancestor_of(film): film.visible=(current not in ["Match setup","Quick Play","Create / Edit","Leagues","Teams","Coaches","Playbooks","Companies"])
 	MenuPresentation.return_page=current
 	for child in column.get_children():
 		column.remove_child(child)
@@ -60,24 +63,43 @@ func show_home() -> void:
 	page("Volleyball","Home")
 	add_menu_button(column,"Career","My Career",go.bind("story")).grab_focus()
 	add_menu_button(column,"Play","Play",show_play)
-	add_menu_button(column,"Create","Create player",go.bind("create"))
-	add_menu_button(column,"Leagues","Leagues & teams",show_leagues.bind(true))
+	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)
 
+func show_editor_hub() -> void:
+	page("Create / Edit","Create / Edit")
+	var cards:=EditorHub.new()
+	cards.columns=4
+	cards.add_theme_constant_override("h_separation",10)
+	cards.add_theme_constant_override("v_separation",10)
+	column.add_child(cards)
+	var player_card:=cards.add_editor("Players",go.bind("create"))
+	for title:String in ["Leagues","Teams","Coaches","Playbooks","Companies"]:
+		cards.add_editor(title,show_world_editor.bind(title))
+	cards.add_editor("Formations",go.bind("formation_editor"))
+	add_menu_button(column,"Back","Back",show_home)
+	player_card.grab_focus()
+
+func show_world_editor(section:String) -> void:
+	page(section,section)
+	var browser:=LeagueBrowser.new()
+	column.add_child(browser)
+	browser.configure(true,Callable(),show_editor_hub,null,section)
+
 func show_play() -> void:
 	page("Play","Play")
-	add_menu_button(column,"QuickPlay","Quick Play",show_leagues.bind(false)).grab_focus()
+	add_menu_button(column,"QuickPlay","Quick Play",show_quick_play).grab_focus()
 	add_menu_button(column,"Offline","Custom match",show_roster)
 	add_menu_button(column,"BlockDefense","Block defense scenario",go.bind("block_defense_scenario"))
 	add_menu_button(column,"Online","Online",Callable()).disabled=true
 	add_menu_button(column,"Back","Back",show_home)
 
-func show_leagues(manage:bool) -> void:
-	page("Leagues & teams" if manage else "Quick Play","Leagues" if manage else "Quick Play")
-	var browser:=preload("res://scripts/league_browser.gd").new()
+func show_quick_play() -> void:
+	page("Quick Play","Quick Play")
+	var browser:=LeagueBrowser.new()
 	column.add_child(browser)
-	browser.configure(manage,go.bind("offline_match"),show_home if manage else show_play)
+	browser.configure(false,go.bind("offline_match"),show_play)
 	section_prompts(false)
 
 func show_roster() -> void:

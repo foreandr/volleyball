@@ -22,6 +22,7 @@ const BRANDS := {
 var leagues: Dictionary = {}
 var teams: Dictionary = {}
 var athletes: Dictionary = {}
+var companies: Dictionary = BRANDS.duplicate(true)
 var path: String
 
 func _init(save_path := SAVE_PATH) -> void:
@@ -31,6 +32,7 @@ func _init(save_path := SAVE_PATH) -> void:
 		leagues=config.get_value("world","leagues",{})
 		teams=config.get_value("world","teams",{})
 		athletes=config.get_value("world","athletes",{})
+		companies.merge(config.get_value("world","companies",{}),true)
 	if leagues.is_empty():
 		seed_world()
 		save()
@@ -47,6 +49,7 @@ func save() -> Error:
 	config.set_value("world","leagues",leagues)
 	config.set_value("world","teams",teams)
 	config.set_value("world","athletes",athletes)
+	config.set_value("world","companies",companies)
 	return config.save(path)
 
 func seed_world() -> void:
@@ -65,6 +68,13 @@ func create_league(name:String,format:int) -> String:
 	if name.strip_edges().is_empty() or format<0 or format>=FORMATS.size(): return ""
 	var id:=next_id(leagues,"league")
 	leagues[id]={"name":name.strip_edges().left(36),"format":format,"teams":[]}
+	return id
+
+func create_company(name:String) -> String:
+	var title:=name.strip_edges().left(36)
+	if title.is_empty(): return ""
+	var id:=next_id(companies,"company")
+	companies[id]={"name":title,"annual":2500,"gear":"No gear","kit":{}}
 	return id
 
 func create_team(league_id:String,name:String,seed_index:=-1) -> String:
@@ -119,7 +129,7 @@ func quote_salary(profile:Dictionary,agent_id:String) -> int:
 
 func sign_created_player(team_id:String,profile:Dictionary,agent_id:String,sponsor_id:String) -> String:
 	if not teams.has(team_id) or not AGENTS.has(agent_id): return "Select a club and agent."
-	if not sponsor_id.is_empty() and not BRANDS.has(sponsor_id): return "Select a listed sponsor."
+	if not sponsor_id.is_empty() and not companies.has(sponsor_id): return "Select a listed sponsor."
 	var player_id:="created-player"
 	if athletes.has(player_id) and athletes[player_id].team==team_id: return "Already on this roster."
 	var salary:=quote_salary(profile,agent_id)
@@ -143,7 +153,7 @@ func sign_created_player(team_id:String,profile:Dictionary,agent_id:String,spons
 	profile.scouting_id=CareerSession.scouting_identity(profile)
 	if profile.position=="Unassigned": profile.position="P1"
 	if not sponsor_id.is_empty():
-		for slot in BRANDS[sponsor_id].kit: profile[slot]=BRANDS[sponsor_id].kit[slot]
+		for slot in companies[sponsor_id].kit: profile[slot]=companies[sponsor_id].kit[slot]
 	athletes[player_id]={"profile":profile,"team":team_id,"agent":agent_id,"sponsor":sponsor_id,"contract":{"annual":salary,"years":2}}
 	teams[team_id].roster.append(player_id)
 	return ""

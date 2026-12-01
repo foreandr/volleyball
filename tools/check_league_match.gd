@@ -17,7 +17,17 @@ func run() -> void:
 	var club: String = db.create_team(league,"Test Club")
 	var player:=Profile.clean({"name":"Test Setter","position":"Setter"})
 	var before: int = db.payroll(club)
-	assert(db.sign_created_player(club,player,"northline","brightside").is_empty())
+	var sponsor:String=db.create_company("Test Sponsor")
+	db.companies[sponsor].annual=12345
+	db.companies[sponsor].gear="Performance shoes"
+	db.companies[sponsor].kit={"Shoe color":"Teal"}
+	var logo:=Image.create_empty(24,18,false,Image.FORMAT_RGBA8)
+	logo.fill(Color("fcbd36"))
+	var bytes:=logo.save_png_to_buffer()
+	db.companies[sponsor].logo=bytes
+	db.teams[club].logo=bytes
+	assert(db.sign_created_player(club,player,"northline",sponsor).is_empty())
+	assert(db.athletes["created-player"].sponsor==sponsor)
 	assert(db.payroll(club)>before and db.profiles(club).back()["Shoe color"]=="Teal")
 	var base_sales: int = db.sell_match_merch(club,600,0)
 	assert(db.sell_match_merch(club,600,3)>base_sales)
@@ -26,7 +36,10 @@ func run() -> void:
 	db.teams[no_budget].payroll_budget=0
 	assert(not db.sign_created_player(no_budget,player,"northline","").is_empty())
 	assert(db.athletes["created-player"].team==club)
-	assert(db.save()==OK and World.new(path).teams[club].roster.has("created-player"))
+	assert(db.save()==OK)
+	var restored:RefCounted=World.new(path)
+	assert(restored.teams[club].roster.has("created-player") and restored.teams[club].logo==bytes)
+	assert(restored.companies[sponsor].logo==bytes and restored.companies[sponsor].annual==12345)
 	var management: Control = Browser.new()
 	root.add_child(management)
 	management.configure(true,func(): pass,func(): pass,db)
