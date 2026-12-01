@@ -88,6 +88,8 @@ var pin_tool_reads := {}
 var attack_decision := ""
 var attack_plan_at_contact := ""
 var setter_option_read := {}
+var setter_late_routes := {}
+var setter_ready_time := 0.
 var setter_option_player := -1
 var setter_option_flight := -1
 var set_decision := ""
@@ -607,6 +609,8 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 	if not rate.is_empty():
 		rally_hitter = rate.hitter
 		setter_option_read = rate.options
+		setter_late_routes = rate.late
+		setter_ready_time = rate.get("ready",0.)
 		setter_option_player = setter
 		setter_option_flight = flight_number
 		trace.write("setter_read",match_clock,rate)
@@ -639,13 +643,15 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 		return hitter==front_middle(team(hitter)) and not airborne_quick_feed(hitter,point,0).is_empty()
 	return not owns_action(hitter,true) and (lane-players[hitter].position).slide(Vector3.UP).length()<5.75
 
-func available_pin_outlet(setter: int, point: Vector3) -> int:
+func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) -> int:
 	var side := team(setter)
 	var best := -1
 	var shortest := INF
 	for hitter in slots_for(side):
 		if Formation.attack_route(lineup_role(hitter),setter_zones[side]) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
-		var gap := (attack_lane_for(hitter)-players[hitter].position).slide(Vector3.UP).length_squared()
+		var lane := attack_lane_for(hitter)
+		if respect_timing and not is_human(hitter) and pin_contact_window(setter,hitter,point,lane).slack<0.: continue
+		var gap := (lane-players[hitter].position).slide(Vector3.UP).length_squared()
 		if gap<shortest:
 			best=hitter
 			shortest=gap
@@ -671,6 +677,55 @@ func emergency_pin_target(setter: int, preferred: int, point: Vector3, airborne:
 			best_cost=cost
 	return best
 
+func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dictionary:
+	var actor := players[hitter]
+	var c_ball := is_back_row_opposite(hitter)
+	var jump_height:float=jump_inches(hitter,attack_vertical,"Attack jump")*.0254*actor.stamina.effectiveness()
+	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
+	var extra := maxf(0.,standing+jump_height*Jump.COURT_VERTICAL_SCALE-3.78)
+	var reach := Attack.set_contact_band(standing+jump_height*.91+.40*extra,extra)
+	var emergency:bool=lineup_role(setter)!=0 or active_identities.get(setter,-1)==6
+	var runway := (lane-actor.position).slide(Vector3.UP).length()
+	# Check the quickest ordinary pin arc the setter may release in this situation.
+	var quick:bool=not emergency and first_ball_source in ["serve","free"] and point.z>=Net.NET_Z-3. and runway<=3.9
+	quick=quick and lane.z-actor.position.z>=.85 and actor.basis.z.dot((lane-actor.position).slide(Vector3.UP).normalized())>=.30
+	var tempo := 1 if quick else (3 if point.z<0. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10 else 2)
+	var apex := maxf(point.y+.18,six_set_apex(point.y,reach,tempo))
+	var full_rise:float=attackers[team(hitter)].jump.flight_duration(jump_height,true)
+	var flight_budget := fast_pin_flight_budget(runway,full_rise*.46,tempo) if quick else high_pin_flight_budget(lane.x,runway,.10 if active_identities.get(setter,-1)==6 else 0.)
+	if c_ball:
+		apex=maxf(apex,maxf(reach+1.65+.65*smoothstep(3.60,4.07,reach),point.y+1.45))
+		flight_budget=maxf(flight_budget,1.04+maxf(0.,actor.position.z-pin_staging(hitter,lane).z-.18)/3.55)
+	elif not quick and lane.x>2.5 and actor.position.x>CourtDimensions.HALF_WIDTH-.05:
+		flight_budget=maxf(flight_budget,zone_four_flight_time(lane.x-point.x))
+	if not quick:
+		if tempo==2 and not emergency and first_ball_source in ["serve","free"]: flight_budget+=.12
+		flight_budget+=.24*smoothstep(3.60,4.07,reach)
+		if diagonal_pin_entry(hitter,lane): flight_budget+=.29*smoothstep(5.1,6.45,absf(actor.position.x))
+	apex=Attack.apex_for_contact_time(point.y,apex,reach,flight_budget)
+	var arrival_time := Attack.set_flight_time(point.y,apex,reach)
+	var plant := Vector3(lane.x,actor.position.y,minf(lane.z-.30,Net.NET_Z-3.18) if c_ball else lane.z-.30)
+	var approach := plant-actor.position
+	var direction := approach.normalized()
+	var initial := Vector3(court_velocities.get(hitter,Vector3.ZERO)).dot(direction)
+	var speed := CPU_SPRINT_SPEED*lerpf(.76,1.,clampf(actor.effective_rating("Speed")*.01,0.,1.))
+	var distance := maxf(0.,approach.length()-(.60 if c_ball else 1.25))
+	var run_time := approach_run_time(distance,initial,speed)
+	var turn := .12*(1.-clampf(actor.basis.z.dot(direction),0.,1.)) if distance>.10 else 0.
+	# A back-row takeoff needs time to organize the plant behind the line and reach forward.
+	var ready_time := run_time+turn+full_rise*.42+(.44 if c_ball else .28)
+	return {"arrival":arrival_time,"ready":ready_time,"slack":arrival_time-ready_time}
+
+static func approach_run_time(distance:float,initial_speed:float,speed:float) -> float:
+	if distance<=0.: return 0.
+	const ACCELERATION := 8.
+	var start := clampf(initial_speed,-speed,speed)
+	var acceleration_time := (speed-start)/ACCELERATION
+	var acceleration_distance := start*acceleration_time+.5*ACCELERATION*acceleration_time**2
+	if distance>=acceleration_distance:
+		return acceleration_time+(distance-acceleration_distance)/speed
+	return (sqrt(start*start+2.*ACCELERATION*distance)-start)/ACCELERATION
+
 func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 	if not six_on_six(): return {}
 	var side := team(setter)
@@ -684,6 +739,7 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 	var best := {}
 	var best_score := -INF
 	var scores := {}
+	var late := {}
 	for i in slots_for(side):
 		if not can_set_to(setter,i,point): continue
 		var lane := attack_lane_for(i)
@@ -697,6 +753,14 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		var travel := (lane-actor.position).slide(Vector3.UP).length()
 		var pace: float = preload("res://scripts/swing_speed.gd").kmh(actor)*actor.stamina.effectiveness()
 		var readiness := 1.-smoothstep(1.25,3.9,travel) if route!="middle" else 1.
+		var ready_time := 0.
+		if route in ["left","right"] and not is_human(i):
+			var window := pin_contact_window(setter,i,point,lane)
+			if window.slack<0.:
+				late[route]=window
+				continue
+			ready_time=window.ready
+			readiness=smoothstep(0.,.40,float(window.slack))
 		var supply := (lane-point).slide(Vector3.UP).length()
 		var closing := .18 if route=="middle" else clampf(supply/7.,.30,1.)
 		var block_risk := 0.
@@ -719,8 +783,11 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		scores[route] = score
 		if score>best_score:
 			best_score = score
-			best = {"hitter":i,"route":route,"score":score}
-	if not best.is_empty(): best["options"] = scores
+			best = {"hitter":i,"route":route,"score":score,"ready":ready_time}
+	if best.is_empty() and late.is_empty(): return best
+	if best.is_empty(): best={"hitter":-1,"score":0.}
+	best["options"]=scores
+	best["late"]=late
 	return best
 
 func pipe_runner_ready(index:int) -> bool:
@@ -2394,7 +2461,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			rally_hitter = libero_outlet(index,hitter_for_set(index))
 		elif six_on_six() and not is_human(index):
 			choose_at_set_contact(index,point)
-		var hitter := rally_hitter if emergency_pin else hitter_for_set(index)
+		var timed_read := setter_option_player==index and setter_option_flight==flight_number
+		var hitter := rally_hitter if emergency_pin or timed_read else hitter_for_set(index)
 		var cpu_sixes := six_on_six() and not is_human(index)
 		var airborne: bool=players[index].position.y>PLAYER_GROUND_Y+.12
 		var carry: Vector3=set_jumps[index].horizontal_velocity() if airborne and set_jumps[index].active else Vector3.ZERO
@@ -2405,10 +2473,11 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if cpu_sixes or not pattern_available:
 			if not pattern_available or not can_set_to(index,hitter,point):
 				var unavailable := hitter
-				hitter=available_pin_outlet(index,point)
+				hitter=available_pin_outlet(index,point,timed_read)
 				rally_hitter=hitter
 				trace.write("set_target_unavailable",match_clock,{"setter":index,"unavailable":unavailable,"outlet":hitter})
 			if hitter<0:
+				if timed_read: set_decision="Free ball · no hitter ready"
 				var target := Vector3(clampf(point.x,-2.8,2.8),Flight.FLOOR,Net.NET_Z+6.)
 				var duration := 1.30
 				launch(world_point,frame.global_basis*((target-point)/duration+Vector3.UP*.5*Flight.GRAVITY*duration),"free",index)
@@ -2501,6 +2570,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if diagonal_pin_entry(hitter,pin):
 				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
 			apex=driver.apex_for_set_time(point.y,apex,minimum_flight)
+		if timed_read and hitter==called_hitter and setter_ready_time>0.:
+			apex=driver.apex_for_set_time(point.y,apex,setter_ready_time)
 		var custom_peak := requested_set_peak(index,hitter,tempo,point,pin)
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
@@ -5734,11 +5805,15 @@ func player_decision(index: int) -> Dictionary:
 		read.plan = attack_plan_at_contact
 		if driver.controlled_outlet: read.reason = "Controlled return off a loose set"
 		read.detail = attack_decision
-	elif set_contact:
-		read.action = "Set released"
+	elif set_contact or (last_player==index and flight_kind=="free" and setter_option_player==index and setter_option_flight==flight_number-1):
+		read.action = "Set released" if set_contact else "Free ball released"
 		read.detail = set_decision
 		if setter_option_player==index and setter_option_flight==flight_number-1:
 			read.options = setter_option_read
+			for route:String in setter_late_routes:
+				var window:Dictionary=setter_late_routes[route]
+				read.reason="%s needs %.2f s · set arrives in %.2f s"%[route.capitalize(),window.ready,window.arrival]
+				break
 	elif phase==Phase.READY:
 		read.action = "Serve" if index==server_index() else "Get into formation"
 	elif phase!=Phase.LIVE:

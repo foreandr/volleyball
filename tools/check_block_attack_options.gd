@@ -110,6 +110,7 @@ func run() -> void:
 	g.set_peaks.clear()
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_short_pin_feed(page)
+	check_set_selection_against_arrival(page)
 	check_set_patterns(page)
 	await check_manual_middle()
 	quit()
@@ -199,6 +200,51 @@ func check_short_pin_feed(page: Node) -> void:
 			assert(airborne and g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
 	print("PASS short emergency zero stays lower and faster, hitter attacks; an unready hitter gets tempo two")
+
+func check_set_selection_against_arrival(page:Node) -> void:
+	var g=page.game
+	# Contact window from Costa's 23:18:19 replay leading to #504's miss.
+	assert(g.start_attack_plan(3,1,{"left":2},true))
+	var setter:int=g.lineup_roles[0].find(0)
+	var left:int=g.lineup_roles[0].find(g.role_for_route("left",3))
+	var right:int=g.lineup_roles[0].find(g.role_for_route("right",3))
+	var passer:int=g.lineup_roles[0].find(5)
+	var frame:Node3D=g.frames[0]
+	var point:=Vector3(-1.045,3.13,2.76)
+	var world_point:=frame.to_global(point)
+	g.phase=g.Phase.LIVE
+	g.serve.moved_after_contact=true
+	g.possession_team=0
+	g.touches=1
+	g.launch(world_point,Vector3.UP*5.,"pass",passer)
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.first_ball_source="spike"
+	g.setter_can_run_middle[0]=false
+	g.players[setter].position=Vector3(-1.32,.94,2.85)
+	g.players[left].position=Vector3(5.90,.04,1.55)
+	g.players[right].position=Vector3(-4.15,.04,-1.066)
+	var choice:Dictionary=g.rate_set_options(setter,point)
+	print("COSTA ROUTES Left ",g.pin_contact_window(setter,left,point,g.attack_lane_for(left)),
+		" Right ",g.pin_contact_window(setter,right,point,g.attack_lane_for(right))," choice ",choice)
+	assert(choice.get("hitter",-1)==left and choice.late.has("right"))
+	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
+	assert(g.flight_kind=="set" and g.expected_hitter==left)
+	assert("Right needs" in g.player_decision(setter).reason)
+	assert(g.attackers[0].pin_arrival>=g.setter_ready_time-.04)
+	# Remove the on-time outlet. The right-side score cannot sneak back in via fallback.
+	g.possession_team=0
+	g.touches=1
+	g.launch(world_point,Vector3.UP*5.,"pass",passer)
+	g.rally_setter=setter
+	g.cpu_choice=setter
+	g.first_ball_source="spike"
+	g.setter_can_run_middle[0]=false
+	g.players[left].position=Vector3(4.25,.04,-2.15)
+	g.court_velocities[left]=Vector3(0.,0.,-4.)
+	g.receive_contact(setter,world_point,Vector3.UP*5.,2)
+	assert(g.flight_kind=="free" and g.set_decision=="Free ball · no hitter ready")
+	print("PASS Costa case selects left, records why right was late and uses a free ball when neither pin is ready")
 
 func check_set_patterns(page: Node) -> void:
 	var g=page.game
