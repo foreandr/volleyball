@@ -92,6 +92,7 @@ func configure(host: Node, layer: Node = null) -> void:
 		for field in fields(): apply_field(field[0],saved(field),false)
 	hide()
 	visibility_changed.connect(func():
+		MenuPresentation.set_pause_music(visible)
 		if visible:
 			if practice:
 				panel_was_visible = game.panel.visible

@@ -2,9 +2,16 @@ extends Node
 
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
 const DEFAULT_MENU_CLICKS := 25.
+const MENU_PLAYLIST := [
+	preload("res://assets/menu/menu_theme.ogg"),
+	preload("res://assets/menu/night_session.wav"),
+]
+const MUSIC_CROSSFADE := 1.4
+const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
 var music := AudioStreamPlayer.new()
+var incoming_music := AudioStreamPlayer.new()
 var navigation := AudioStreamPlayer.new()
 var current_help: PanelContainer
 var reel_view := SubViewport.new()
@@ -13,6 +20,12 @@ var reel_surfaces := 0
 var highlights := preload("res://scripts/menu_highlights.gd").new()
 var last_click := -100
 var music_enabled := true
+var menu_music_requested := false
+var pause_music_requested := false
+var music_track := 0
+var music_gain_db := -10.
+var music_blend := 0.
+var music_crossfading := false
 var active_tweens := {}
 var skin := Theme.new()
 var overlay := CanvasLayer.new()
@@ -42,9 +55,10 @@ func _ready() -> void:
 	overlay.add_child(ribbon)
 	ribbon.color = Color("6df3ceaa")
 	ribbon.hide()
-	add_child(music)
-	music.stream = preload("res://assets/menu/menu_theme.ogg")
-	music.stream.loop = true
+	for deck:AudioStreamPlayer in [music,incoming_music]:
+		add_child(deck)
+		deck.finished.connect(advance_music.bind(deck))
+	load_music_track(music,music_track)
 	add_child(navigation)
 	navigation.stream=preload("res://assets/menu/navigation.wav")
 	navigation.max_polyphony = 3
@@ -73,7 +87,8 @@ func set_navigation_level(percent: float) -> void:
 	navigation.volume_db = linear_to_db(percent/100.)
 
 func set_music_level(percent: float) -> void:
-	music.volume_db = -10.0 + linear_to_db(percent/100.)
+	music_gain_db=-10.0+linear_to_db(percent/100.)
+	update_music_mix()
 
 func stat_help(control: Control,heading_control: Control,title: String,description: Variant,show_perks:=true) -> void:
 	var card := PanelContainer.new()
@@ -143,21 +158,72 @@ func attach_pause(host:Node) -> Control:
 
 func scene_entered() -> void:
 	var current := get_tree().current_scene
+	pause_music_requested=false
 	if current and current.is_in_group("gameplay_pause"):
 		attach_pause(current)
 	var scene := current as Control
 	if scene:
-		scene.theme = skin
+		scene.theme=skin
 		reveal(scene)
 		sweep()
-		if scene.scene_file_path in ["res://scenes/main.tscn","res://scenes/story.tscn","res://scenes/create.tscn"]:
-			set_music(true)
+		if scene.scene_file_path.get_file().get_basename() in MENU_SCENES:
+			menu_music_requested=true
+	refresh_music()
 
-func set_music(in_menu: bool) -> void:
-	if in_menu and music_enabled and music.stream:
-		if not music.playing: music.play()
+func set_music(in_menu:bool) -> void:
+	menu_music_requested=in_menu
+	refresh_music()
+
+func set_pause_music(paused:bool) -> void:
+	pause_music_requested=paused
+	refresh_music()
+
+func refresh_music() -> void:
+	var audible:=music_enabled and (menu_music_requested or pause_music_requested)
+	music.stream_paused=not audible
+	incoming_music.stream_paused=not audible
+	if audible and not music.playing:
+		music.play()
+
+func load_music_track(deck:AudioStreamPlayer, index:int) -> void:
+	deck.stream=MENU_PLAYLIST[index].duplicate() as AudioStream
+	if deck.stream is AudioStreamOggVorbis:
+		deck.stream.loop=false
+	elif deck.stream is AudioStreamWAV:
+		deck.stream.loop_mode=AudioStreamWAV.LOOP_DISABLED
+
+func step_music() -> void:
+	if not music.playing or music.stream_paused: return
+	if not music_crossfading:
+		var remaining:=music.stream.get_length()-music.get_playback_position()
+		if remaining>MUSIC_CROSSFADE or remaining<=0.: return
+		music_crossfading=true
+		load_music_track(incoming_music,(music_track+1)%MENU_PLAYLIST.size())
+		update_music_mix()
+		incoming_music.play()
+	music_blend=clampf(1.-(music.stream.get_length()-music.get_playback_position())/MUSIC_CROSSFADE,0.,1.)
+	update_music_mix()
+	if music_blend>=1.: advance_music(music)
+
+func update_music_mix() -> void:
+	var angle:=music_blend*PI*.5
+	music.volume_db=music_gain_db+linear_to_db(maxf(.0001,cos(angle)))
+	incoming_music.volume_db=music_gain_db+linear_to_db(maxf(.0001,sin(angle)))
+
+func advance_music(finished:AudioStreamPlayer) -> void:
+	if finished!=music: return
+	music_track=(music_track+1)%MENU_PLAYLIST.size()
+	if music_crossfading:
+		var previous:=music
+		music=incoming_music
+		incoming_music=previous
+		incoming_music.stop()
 	else:
-		music.stop()
+		load_music_track(music,music_track)
+	music_crossfading=false
+	music_blend=0.
+	update_music_mix()
+	refresh_music()
 
 func audio_options(host: Container) -> void:
 	var feedback:=CheckButton.new()
@@ -179,7 +245,7 @@ func audio_options(host: Container) -> void:
 		music_enabled=enabled
 		StorySession.game_options.set_value("audio","menu_music",enabled)
 		StorySession.save_options()
-		if not enabled or reel_surfaces>0: set_music(true))
+		refresh_music())
 	host.add_child(soundtrack)
 	var tests:=[["Test spike sound",StorySession.play_hand_contact],["Test navigation sound",navigation.play]]
 	for entry:Array in tests:
@@ -567,6 +633,7 @@ var repeat_direction := 0
 var repeat_at := 0
 
 func _process(_delta: float) -> void:
+	step_music()
 	var focus := get_viewport().gui_get_focus_owner()
 	var direction := 0
 	if focus and focus.is_visible_in_tree() and not is_instance_valid(loading_screen):
