@@ -397,9 +397,9 @@ func logo_picker(ids:Array,records:Dictionary,selected:String,choose:Callable) -
 func logo_controls(host:Container,record:Dictionary,refresh:Callable) -> void:
 	var browse:=button(host,"Import logo",func():
 		var picker:=FileDialog.new()
-		picker.title="Choose a logo"
 		picker.access=FileDialog.ACCESS_FILESYSTEM
 		picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+		picker.title="Choose a logo"
 		picker.filters=PackedStringArray(["*.png, *.webp, *.jpg, *.jpeg ; Images"])
 		add_child(picker)
 		picker.file_selected.connect(func(path:String):

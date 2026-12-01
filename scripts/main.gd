@@ -333,8 +333,8 @@ func preview_clip(id:String) -> void:
 func open_chooser() -> void:
 	if not is_instance_valid(chooser):
 		chooser=FileDialog.new()
-		chooser.title="Add video clip"
 		chooser.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+		chooser.title="Add video clip"
 		chooser.access=FileDialog.ACCESS_FILESYSTEM
 		chooser.filters=PackedStringArray(["*.ogv ; Ogg Theora video"])
 		if not MenuPresentation.highlights.converter().is_empty():

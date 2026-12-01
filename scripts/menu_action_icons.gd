@@ -7,6 +7,7 @@ const ACTIONS := {
 	"Save":"save", "Save and leave":"save", "Save for montage":"save",
 	"Report replay":"report", "Roster":"team",
 	"Load":"load", "Delete":"delete", "Quit":"exit", "Cancel":"close",
+	"Open":"load", "Run":"play", "Select country":"check", "Create athlete":"add",
 	"Create":"add", "Create / Edit":"edit", "Edit":"edit", "Settings":"settings", "Options":"settings",
 	"My Career":"profile", "Wardrobe":"jersey", "Player development":"growth",
 	"Sound":"sound", "Audio":"sound", "Test spike sound":"sound", "Test navigation sound":"sound",
@@ -22,12 +23,15 @@ static func apply(button: Button, symbol := "") -> void:
 	if symbol.is_empty():
 		symbol = ACTIONS.get(button.text, "")
 	if symbol.is_empty(): return
-	if not textures.has(symbol): textures[symbol] = make_icon(symbol)
-	var texture: Texture2D = textures[symbol]
-	if not texture: return
-	button.icon = texture
+	var art := texture(symbol)
+	if not art: return
+	button.icon = art
 	button.add_theme_constant_override("icon_max_width",20)
 	button.add_theme_constant_override("h_separation",8)
+
+static func texture(symbol: String) -> Texture2D:
+	if not textures.has(symbol): textures[symbol] = make_icon(symbol)
+	return textures[symbol]
 
 static func make_icon(symbol: String) -> Texture2D:
 	var drawing: String

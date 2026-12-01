@@ -185,9 +185,9 @@ func _ready() -> void:
 	highlights.text="Saved highlights"
 	settings.add_child(highlights)
 	var picker := FileDialog.new()
-	picker.title="Saved highlights"
 	picker.access=FileDialog.ACCESS_USERDATA
 	picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	picker.title="Saved highlights"
 	picker.add_filter("*.vreplay","Editable match replay")
 	add_child(picker)
 	picker.file_selected.connect(open_highlight)

@@ -177,6 +177,7 @@ func confirm_prestige(skill:String,title:String) -> void:
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Prestige "+title
 	dialog.dialog_text="Reset this skill to zero and raise its ceiling by two?"
+	dialog.ok_button_text="Prestige"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
 		if CareerSession.train_mastery(skill,true): development(skill)
@@ -221,50 +222,20 @@ func style_delete(button:Button) -> void:
 		button.add_theme_stylebox_override(state,style)
 
 func confirm_delete(id:String,athlete_name:String) -> void:
-	var dim:=ColorRect.new()
-	dim.color=Color("050d17bc")
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Delete player"
 	dialog.dialog_text="Permanently delete %s and their career progress?"%athlete_name
 	dialog.ok_button_text="Delete player"
-	dialog.exclusive=true
-	var palette:=MenuPresentation.skin.duplicate() as Theme
-	var surface:=MenuPresentation.box(Color("112330"),Color("43616d"),1)
-	surface.set_border_width_all(1)
-	surface.set_corner_radius_all(8)
-	surface.content_margin_left=22
-	surface.content_margin_right=22
-	surface.content_margin_top=18
-	surface.content_margin_bottom=18
-	var border:=surface.duplicate() as StyleBoxFlat
-	border.expand_margin_top=32.
-	border.shadow_color=Color("00000091")
-	border.shadow_size=12
-	palette.set_stylebox("panel","AcceptDialog",surface)
-	palette.set_stylebox("embedded_border","Window",border)
-	palette.set_stylebox("embedded_unfocused_border","Window",border)
-	palette.set_constant("title_height","Window",32)
-	palette.set_font_size("title_font_size","Window",18)
-	dialog.theme=palette
+	dialog.set_meta("destructive",true)
 	add_child(dialog)
-	dialog.get_label().autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	dialog.get_label().custom_minimum_size.x=380
-	dialog.get_cancel_button().custom_minimum_size=Vector2(112,42)
-	dialog.get_ok_button().custom_minimum_size=Vector2(132,42)
-	style_delete(dialog.get_ok_button())
-	var dismissed:=func():
-		dim.queue_free()
-		dialog.queue_free()
 	dialog.confirmed.connect(func():
 		dialog.hide()
 		if CareerSession.delete_athlete(id):
 			if CareerSession.data.has_section("athletes") or not StorySession.saved_stories().is_empty():
 				choose_athlete()
 			else: show_home()
-		dismissed.call())
-	dialog.canceled.connect(dismissed)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 	dialog.get_cancel_button().grab_focus()
 

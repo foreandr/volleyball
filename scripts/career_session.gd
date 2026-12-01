@@ -12,7 +12,7 @@ var outfitting := false
 var creating := false
 var enter_origin := false
 var defense_finished := false
-var prompt := AcceptDialog.new()
+var prompt := ConfirmationDialog.new()
 var command := LineEdit.new()
 var paused_before := false
 var show_commands := false
@@ -34,7 +34,7 @@ func _ready() -> void:
 	athlete_id = data.get_value("selection","athlete","")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	prompt.title = "Career console"
-	prompt.exclusive = true
+	prompt.ok_button_text = "Run"
 	var fields := VBoxContainer.new()
 	prompt.add_child(fields)
 	var commands := GridContainer.new()

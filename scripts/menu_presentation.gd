@@ -2,6 +2,7 @@ extends Node
 
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
 const ActionIcons = preload("res://scripts/menu_action_icons.gd")
+const Dialogs = preload("res://scripts/menu_dialogs.gd")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
 	{"title":"Acid House","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.37,"gain":-1.6,"bpm":128.,"beat_in":.12},
@@ -39,6 +40,8 @@ var skin := Theme.new()
 var overlay := CanvasLayer.new()
 var ribbon := Polygon2D.new()
 var wipe_tween: Tween
+var dialog_scrim := ColorRect.new()
+var visible_dialogs: Array[AcceptDialog] = []
 
 func _ready() -> void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -58,6 +61,14 @@ func _ready() -> void:
 	highlights.configure(reel)
 	reel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().root.theme=skin
+	var dialog_layer := CanvasLayer.new()
+	dialog_layer.layer=90
+	add_child(dialog_layer)
+	dialog_layer.add_child(dialog_scrim)
+	dialog_scrim.color=Dialogs.SCRIM
+	dialog_scrim.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	dialog_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dialog_scrim.hide()
 	overlay.layer = 20
 	add_child(overlay)
 	overlay.add_child(ribbon)
@@ -80,6 +91,14 @@ func _ready() -> void:
 	get_tree().scene_changed.connect(scene_entered)
 
 func watch_control(node: Node) -> void:
+	if node is AcceptDialog:
+		node.theme=skin
+		node.transparent_bg=true
+		node.about_to_popup.connect(Dialogs.decorate.bind(node))
+		node.visibility_changed.connect(dialog_visibility.bind(node))
+		node.tree_exiting.connect(remove_visible_dialog.bind(node))
+	elif node is PopupPanel:
+		node.theme=skin
 	if node is Control and not node.get_parent() is Control and node.theme==null:
 		node.theme=skin
 	if node is BaseButton:
@@ -87,6 +106,16 @@ func watch_control(node: Node) -> void:
 			ActionIcons.apply(node)
 		node.mouse_entered.connect(menu_click.bind(node))
 		node.button_down.connect(menu_click.bind(node))
+
+func dialog_visibility(dialog: AcceptDialog) -> void:
+	if dialog.visible:
+		if dialog not in visible_dialogs: visible_dialogs.append(dialog)
+		dialog_scrim.show()
+	else: remove_visible_dialog(dialog)
+
+func remove_visible_dialog(dialog: AcceptDialog) -> void:
+	visible_dialogs.erase(dialog)
+	dialog_scrim.visible=not visible_dialogs.is_empty()
 
 func menu_click(control: Control) -> void:
 	if not control or not control.is_visible_in_tree(): return
@@ -144,7 +173,7 @@ func stat_help(control: Control,heading_control: Control,title: String,descripti
 		target.mouse_exited.connect(card.hide)
 
 func refresh_menu_buttons() -> void:
-	for binding in [["ui_accept",JOY_BUTTON_A],["ui_cancel",JOY_BUTTON_B]]:
+	for binding in [["ui_accept",JOY_BUTTON_A],["ui_cancel",JOY_BUTTON_B],["ui_close_dialog",JOY_BUTTON_B]]:
 		for previous in InputMap.action_get_events(binding[0]):
 			if previous is InputEventJoypadButton: InputMap.action_erase_event(binding[0],previous)
 		bind_menu_button(binding[0],binding[1])
@@ -624,6 +653,7 @@ func build_theme() -> void:
 		skin.set_stylebox("focus",kind,focus)
 	skin.set_stylebox("panel","PopupMenu",box(Color("142c3d"),Color("59d7c4"),2))
 	skin.set_stylebox("normal","LineEdit",box(Color("102331"),Color("43727a"),2))
+	Dialogs.build_theme(skin)
 
 # Sources: FIVB indoor and beach rules and histories, and Volleyball World serve and venue guides.
 const FACTS := [

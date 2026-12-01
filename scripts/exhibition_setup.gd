@@ -316,6 +316,7 @@ func edit_height() -> void:
 	var profile:Dictionary=athletes[lineups[side][slot]]
 	var dialog:=ConfirmationDialog.new()
 	dialog.title=str(profile.name)+" / Height"
+	dialog.ok_button_text="Apply"
 	add_child(dialog)
 	var form:=VBoxContainer.new()
 	dialog.add_child(form)
@@ -333,7 +334,8 @@ func edit_height() -> void:
 	dialog.confirmed.connect(func():
 		profile.height_cm=slider.value*2.54
 		persist()
-		render("EditHeight"))
+		render("EditHeight")
+		dialog.queue_free())
 	dialog.close_requested.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()

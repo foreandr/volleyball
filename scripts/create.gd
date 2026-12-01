@@ -356,7 +356,8 @@ func add_country(host:VBoxContainer) -> void:
 
 func pick_country() -> void:
 	var dialog:=ConfirmationDialog.new()
-	dialog.title="Country"
+	dialog.title="Choose country"
+	dialog.ok_button_text="Select country"
 	add_child(dialog)
 	var list:=ItemList.new()
 	list.custom_minimum_size=Vector2(360,350)
@@ -364,7 +365,6 @@ func pick_country() -> void:
 	var codes:=countries.keys()
 	for code in codes: list.add_item(countries[code])
 	list.select(maxi(0,codes.find(profile.country)))
-	list.ensure_current_is_visible()
 	dialog.confirmed.connect(func():
 		profile.country=codes[list.get_selected_items()[0]]
 		update_profile()
@@ -373,6 +373,7 @@ func pick_country() -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	list.item_activated.connect(func(_i): dialog.confirmed.emit(); dialog.hide())
 	dialog.popup_centered()
+	list.ensure_current_is_visible.call_deferred()
 	list.grab_focus()
 
 func add_text(host: VBoxContainer,caption: String,key: String,limit: int) -> LineEdit:
@@ -477,7 +478,9 @@ func confirm_save() -> void:
 	dialog.dialog_text="Keep %d VP for later and create this athlete?"%remaining_points()
 	dialog.ok_button_text="Create athlete"
 	add_child(dialog)
-	dialog.confirmed.connect(save_player)
+	dialog.confirmed.connect(func():
+		save_player()
+		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 	dialog.get_cancel_button().grab_focus()
@@ -501,8 +504,12 @@ func save_player() -> void:
 
 func show_save_error() -> void:
 	var dialog := AcceptDialog.new()
+	dialog.title = "Player save failed"
 	dialog.dialog_text = "Unable to save player."
+	dialog.ok_button_text = "Close"
 	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 
 func build_preview(viewport: SubViewport) -> void:

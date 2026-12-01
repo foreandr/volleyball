@@ -21,12 +21,12 @@ func configure(host: Node, layer: Node = null) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 110
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	color = Color("06121bc8")
+	color = MenuPresentation.Dialogs.SCRIM
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dock := PanelContainer.new()
-	dock.add_theme_stylebox_override("panel",MenuPresentation.box(Color("102431f7"),Color("66d8bc"),3))
+	dock.add_theme_stylebox_override("panel",MenuPresentation.skin.get_stylebox("panel","AcceptDialog"))
 	center.add_child(dock)
 	dock.add_child(home)
 	dock.add_child(options)
@@ -34,6 +34,7 @@ func configure(host: Node, layer: Node = null) -> void:
 	MenuPresentation.section_label(home,"Paused")
 	home.add_theme_constant_override("separation",8)
 	primary = bar(home,"Resume",hide)
+	primary.theme_type_variation=MenuPresentation.Dialogs.PRIMARY
 	if game.has_method("can_take_timeout"):
 		var timeout_button:=bar(home,"Team timeout   /   30 sec",func(): game.take_timeout(); hide())
 		visibility_changed.connect(func(): if visible: timeout_button.disabled=not game.can_take_timeout())

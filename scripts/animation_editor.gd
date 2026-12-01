@@ -834,8 +834,12 @@ func save_copy() -> void:
 	var saved := Catalog.save_copy(edited,original,copy_name.text)
 	if saved.is_empty():
 		var dialog := AcceptDialog.new()
+		dialog.title = "Animation save failed"
 		dialog.dialog_text = "Unable to save animation."
+		dialog.ok_button_text = "Close"
 		add_child(dialog)
+		dialog.confirmed.connect(dialog.queue_free)
+		dialog.canceled.connect(dialog.queue_free)
 		dialog.popup_centered()
 		return
 	StorySession.edit_animation = null
