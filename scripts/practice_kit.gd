@@ -2,6 +2,46 @@ extends RefCounted
 
 const SCHOOL_CAPTAIN_VARIANT := 8
 const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
+static var spectator_surface: ArrayMesh
+
+static func apply_spectator(actor:Node3D,variant:int) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	var body:MeshInstance3D
+	var body_mesh=preload("res://assets/characters/volleyball/body.res")
+	var uniform=preload("res://assets/characters/volleyball/outfit.res")
+	for part:MeshInstance3D in rig.find_children("*","MeshInstance3D",true,false):
+		if part.mesh==body_mesh: body=part
+		if part.mesh==uniform: part.hide()
+	if not body: return
+	if not spectator_surface:
+		var original:=preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
+		var model:MeshInstance3D=original.find_child("SuperHero_Male",true,false)
+		spectator_surface=tailored_surface(model.mesh,0)
+		original.free()
+	var shell:=MeshInstance3D.new()
+	shell.mesh=spectator_surface
+	shell.skin=body.skin
+	rig.add_child(shell)
+	shell.skeleton=shell.get_path_to(rig)
+	var clothes:=ShaderMaterial.new()
+	clothes.shader=preload("res://assets/gym/spectator_clothes.gdshader")
+	var tops:=["657c8a","56716d","8b5762","bdbaaa","57789c","555058","72623d","9d6454"]
+	var pants:=["344863","383538","685846","38485f","353d3d"]
+	clothes.set_shader_parameter("top_color",Color(tops[variant%tops.size()]))
+	clothes.set_shader_parameter("pants_color",Color(pants[variant%pants.size()]))
+	clothes.set_shader_parameter("sleeve_end",[.47,.625,.57,.47][variant%4])
+	shell.material_override=clothes
+	actor.body_skin.albedo_color=Color(["fff0e2","b98a65","f1d2b8","906655","dac5ac"][variant%5])
+	for side in ["l","r"]: court_shoe(rig,side,true,variant)
+	var head:=rig.find_bone("Head")
+	var mount:=BoneAttachment3D.new()
+	mount.bone_name=rig.get_bone_name(head)
+	rig.add_child(mount)
+	var scalp:=Node3D.new()
+	mount.add_child(scalp)
+	var rest:=rig.get_bone_global_rest(head)
+	scalp.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,rest.origin)
+	haircut(scalp,Color(["31241b","1e1a18","5b402f","201816","805f3e","423029"][variant%6]),variant%6,actor)
 
 # Skinning transforms VERTEX before the material runs. Store bind-pose garment
 # coordinates separately so piping and screen printing follow the fabric.

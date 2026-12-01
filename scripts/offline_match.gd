@@ -31,8 +31,12 @@ var club_calls:Control
 var club_call_rally := -1
 var crowd_rally := 0
 var crowd_clap: AudioStreamPlayer
+var pause_menu:Control
+var crowd_court:Node3D
+var crowd_tick := 0.
 var club_merch_id := ""
 var club_attendance := 0
+var club_seat_capacity := 0
 var club_excitement := 0
 var merch_settled := false
 var crowd_base_volume := -22.
@@ -50,6 +54,7 @@ var game_plan: PanelContainer
 
 func _ready() -> void:
 	add_to_group("gameplay_pause")
+	pause_menu=MenuPresentation.attach_pause(self)
 	MenuPresentation.set_music(false)
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
 	add_child(world)
@@ -65,10 +70,13 @@ func _ready() -> void:
 		where=home.arena.venue
 		club_merch_id=home.get("id","")
 		club_attendance=mini(home.arena.capacity,home.fans)
-		crowd=clampi(roundi(float(club_attendance)/float(home.arena.capacity)*96.),0,96)
+		club_seat_capacity=mini(Venue.CLUB_SEATS,int(home.arena.capacity))
+		crowd=clampi(roundi(float(club_attendance)/float(home.arena.capacity)*club_seat_capacity),0,club_seat_capacity)
+		club_attendance=crowd
 	if StorySession.career_scrimmage: where=0
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
+	crowd_court=court
 	build_officials(court)
 	world.add_child(camera)
 	camera.current=true
@@ -113,7 +121,7 @@ func _ready() -> void:
 	if club_match:
 		var home:Dictionary=StorySession.offline_clubs[0]
 		var venue_name:=Label.new()
-		venue_name.text="%s  ·  %d / %d seats"%[home.arena.name,mini(home.arena.capacity,home.fans),home.arena.capacity]
+		venue_name.text="%s  ·  %d / %d seats"%[home.arena.name,club_attendance,club_seat_capacity]
 		venue_name.position=Vector2(24,125)
 		venue_name.add_theme_color_override("font_shadow_color",Color.BLACK)
 		venue_name.add_theme_constant_override("shadow_offset_x",2)
@@ -172,13 +180,22 @@ func official(pos:Vector3,yaw:float) -> Node3D:
 	return person
 
 func build_hud() -> void:
+	var pause:=Button.new()
+	pause.text="Pause"
+	add_child(pause)
+	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause.offset_left=-86
+	pause.offset_right=-16
+	pause.offset_top=44
+	pause.offset_bottom=72
+	pause.pressed.connect(pause_menu.show)
 	if StorySession.offline_size==6 and StorySession.offline_away_size==6:
 		var plan_button := Button.new()
 		plan_button.text="Game plan"
 		add_child(plan_button)
 		plan_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		plan_button.offset_left=-124
-		plan_button.offset_right=-16
+		plan_button.offset_left=-202
+		plan_button.offset_right=-94
 		plan_button.offset_top=44
 		plan_button.offset_bottom=72
 		game_plan=preload("res://scripts/match_game_plan.gd").new()
@@ -246,7 +263,7 @@ func build_hud() -> void:
 	rally_end_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	rally_end_menu.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	rally_end_menu.hide()
-	for title in ["Rematch","My Career" if StorySession.career_scrimmage else "Match setup"]:
+	for title in ["Rematch","My Career" if StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")]:
 		var b:=Button.new()
 		b.text=title
 		rally_end_menu.add_child(b)
@@ -272,7 +289,7 @@ func leave_match() -> void:
 		StorySession.career_scrimmage=false
 		MenuPresentation.load_scene("res://scenes/story.tscn")
 		return
-	MenuPresentation.return_page="Match setup"
+	MenuPresentation.return_page="Quick Play" if not club_merch_id.is_empty() else "Match setup"
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func refresh_prompts() -> void:
@@ -407,6 +424,7 @@ func _process(delta:float) -> void:
 		step_cinematic_replay(delta)
 		return
 	if not game.replay.active:
+		update_spectators(delta)
 		if game.rallies<crowd_rally:
 			crowd_rally=0
 			replay_event_point=-1
@@ -474,9 +492,17 @@ func _process(delta:float) -> void:
 		rally_end_menu.get_child(0).grab_focus()
 	refresh_prompts()
 
+func update_spectators(delta:float) -> void:
+	crowd_tick+=delta
+	if crowd_tick<.075: return
+	var target:Vector3=game.ball.global_position if game.ball.visible else game.serve.ball.global_position
+	Venue.watch_crowd(crowd_court,target,crowd_tick)
+	crowd_tick=0.
+
 func react_to_point() -> void:
 	crowd_rally=game.rallies
 	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
+	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill")
 	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1
 	if crowd_clap:
 		crowd_clap.volume_db=crowd_base_volume+(6. if featured else 0.)
@@ -620,6 +646,10 @@ func toggle_match_replay() -> void:
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and not get_tree().paused and is_instance_valid(pause_menu):
+		pause_menu.show()
+		get_viewport().set_input_as_handled()
+		return
 	if cinematic_replay:
 		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
 		if event is InputEventJoypadButton and event.pressed:

@@ -99,7 +99,7 @@ func update_teams() -> void:
 		MenuPresentation.section_label(column,"Home" if side==0 else "Away")
 		club_picker(column,ids,side)
 		var team:Dictionary=database.teams[club_ids[side]]
-		label(column,team.arena.name+"  ·  "+str(team.arena.capacity)+" seats")
+		label(column,team.arena.name+"  ·  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
 		label(column,"Coach "+team.staff["Head coach"].name)
 		label(column," · ".join(database.profiles(club_ids[side]).map(func(p): return p.name)))
 	var controls:=HBoxContainer.new()

@@ -128,13 +128,22 @@ func bind_menu_button(action: StringName, button: JoyButton) -> void:
 	if not InputMap.action_has_event(action,event):
 		InputMap.action_add_event(action,event)
 
+func attach_pause(host:Node) -> Control:
+	var existing:=host.get_node_or_null("GameplayPause/Menu")
+	if existing: return existing
+	var layer:=CanvasLayer.new()
+	layer.name="GameplayPause"
+	layer.layer=15
+	host.add_child(layer)
+	var menu:=preload("res://scripts/tryout_pause.gd").new()
+	menu.name="Menu"
+	menu.configure(host,layer)
+	return menu
+
 func scene_entered() -> void:
 	var current := get_tree().current_scene
 	if current and current.is_in_group("gameplay_pause"):
-		var pause_layer := CanvasLayer.new()
-		pause_layer.layer = 15
-		current.add_child(pause_layer)
-		preload("res://scripts/tryout_pause.gd").new().configure(current,pause_layer)
+		attach_pause(current)
 	var scene := current as Control
 	if scene:
 		scene.theme = skin

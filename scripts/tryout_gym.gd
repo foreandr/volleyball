@@ -14,6 +14,7 @@ var digits: Array[Array] = []
 var board_headings: Array[Label3D] = []
 var board_values := Vector2i(-1,-1)
 var benches: Array[MeshInstance3D] = []
+var spectator_seats: Array = []
 
 func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshInstance3D:
 	var part := super.box(label_,size_,center,style)
@@ -140,7 +141,7 @@ func _ready() -> void:
 	probe.intensity = 0.65
 	add_child(probe)
 
-func seat_teammates(create_player: Callable, profile: Callable = Callable(), limit := 10, partners := false, seat_plan:Array = []) -> Array:
+func seat_teammates(create_player: Callable, profile: Callable = Callable(), limit := 10, partners := false, seat_plan:Array = [], spectators:=false) -> Array:
 	var occupied := []
 	var seats := [[-1,1,-3.0],[1,0,-.6],[-1,1,0.9],[1,0,1.4],[-1,2,3.3],[1,1,4.2],[-1,0,5.5],[1,2,6.0],[-1,2,8.6],[1,1,8.8]]
 	if partners:
@@ -154,7 +155,9 @@ func seat_teammates(create_player: Callable, profile: Callable = Callable(), lim
 		var athlete_: Node3D = create_player.call(get_parent_node_3d().to_local(seat_world),["892b3b","a34d31","334357"][i%3])
 		if profile.is_valid(): profile.call(athlete_,20+i)
 		athlete_.set_height_cm(172+(i*7)%29)
-		preload("res://scripts/practice_kit.gd").apply(athlete_,false,20+i)
+		var kit=preload("res://scripts/practice_kit.gd")
+		if spectators: kit.apply_spectator(athlete_,i)
+		else: kit.apply(athlete_,false,20+i)
 		var inward:=global_basis*Vector3(-side,0,0)
 		athlete_.look_at(athlete_.global_position+inward,Vector3.UP,true)
 		athlete_.play_action("base/Sitting_Talking",0)

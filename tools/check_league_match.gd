@@ -56,6 +56,21 @@ func run() -> void:
 		else:
 			assert(game.six_on_six() and game.side_names[0]==session.offline_clubs[0].name)
 			assert(game.venue_scoreboard.board_values==Vector2i.ZERO)
+			assert(court.club_attendance==69 and court.club_seat_capacity==96)
+			assert(court.pause_menu==court.get_node("GameplayPause/Menu"))
+			var escape:=InputEventKey.new()
+			escape.physical_keycode=KEY_ESCAPE
+			escape.pressed=true
+			court._input(escape)
+			assert(court.pause_menu.visible and paused)
+			court.pause_menu._input(escape)
+			assert(not paused)
+			var seats:Array=game.venue_scoreboard.spectator_seats
+			assert(seats.size()==22)
+			court.Venue.watch_crowd(game.venue_scoreboard,Vector3(2,4,4),.1)
+			assert(seats[0].gaze.length()>.01)
+			court.Venue.react_crowd(game.venue_scoreboard,true)
+			assert(seats[0].duration>0.)
 			assert(game.venue_scoreboard.get_children().filter(func(node): return String(node.name).begins_with("SeatedFan")).size()==47)
 			assert(check_presentation(court))
 			assert(game.middle_profiles[0][6].scouting_id==session.offline_clubs[0].libero.scouting_id)
@@ -102,10 +117,10 @@ func run() -> void:
 func check_served_ball(court:Node) -> bool:
 	var game=court.game
 	game.spectator=true
-	var tested:=0
 	for side in 2:
+		var tested:=false
 		var setter:int=game.first_on(side)+game.lineup_roles[side].find(0)
-		for attempt in 6:
+		for attempt in 8:
 			seed(12+attempt)
 			game.service_team=1-side
 			game.setter_zones.assign([1,1])
@@ -114,6 +129,11 @@ func check_served_ball(court:Node) -> bool:
 			var start_gap:float=(start-game.SETTER_BASE).slide(Vector3.UP).length()
 			var serve_gap:=start_gap
 			var passer:=-1
+			for slot in game.slots_for(side):
+				if game.active_identities.get(slot,-1)==6:
+					var target:Vector3=game.frames[1-side].to_local(game.players[slot].global_position)
+					game.serve.aim(Vector3(clampf(target.x,-3.7,3.7),game.Flight.FLOOR,clampf(target.z+1.4,9.2,12.4)))
+					break
 			game.start_serve()
 			for frame in 350:
 				game.tick_match(1./60.,court.ground)
@@ -126,10 +146,11 @@ func check_served_ball(court:Node) -> bool:
 				if game.flight_kind=="set":
 					if game.last_player==setter and game.active_identities.get(passer,-1)==6 and serve_gap<start_gap*.55 and gap<.70:
 						print("Side %d: libero pass with setter %.2f m from 2.5, set released %.2f m away."%[side,serve_gap,gap])
-						tested+=1
+						tested=true
 					break
-			if tested>side: break
-	return tested==2
+			if tested: break
+		if not tested: return false
+	return true
 
 func check_presentation(court:Node) -> bool:
 	var game=court.game

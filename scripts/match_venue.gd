@@ -1,5 +1,6 @@
 extends "res://scripts/preview_court.gd"
 
+const CLUB_SEATS := 96
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
 const Gym = preload("res://scripts/tryout_gym.gd")
 const FAN_TEXTURES = [
@@ -92,6 +93,8 @@ func build_enclosure() -> void:
 			add_child(crown)
 
 static func populate(court: Node3D, venue: int, count: int, posed_limit: int) -> void:
+	var cards: Array[Sprite3D]=[]
+	court.set_meta("crowd_cards",cards)
 	if venue==0:
 		var seats: Array=[]
 		for i in count:
@@ -107,8 +110,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			actor.animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 			actor.get_node("DirectionArrows").hide()
 			return actor
-		for seat in court.seat_teammates(spawn,Callable(),posed_limit,false,seats):
-			seat.actor.fabric_interval=.25
+		court.spectator_seats=court.seat_teammates(spawn,Callable(),posed_limit,false,seats,true)
 		for i in range(posed_limit,seats.size()):
 			var seat:Array=seats[i]
 			var side:int=seat[0]
@@ -122,6 +124,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.17),.81+row*.37,seat[2])
 			fan.rotation.y=-side*PI*.75
 			court.add_child(fan)
+			cards.append(fan)
 		return
 	# One seated in-game fan is photographed in three shirt colors. Cards share textures.
 	for i in count:
@@ -131,10 +134,39 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var z := -8.5 + ((seat*7+row*3)%16)*1.48
 		var person := Sprite3D.new()
 		person.name = "Spectator%d" % i
-		person.texture = FAN_TEXTURES[(seat+side+4)%3]
-		person.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		person.texture = FAN_TEXTURES[(seat+side+6)%FAN_TEXTURES.size()]
+		person.rotation.y=-side*PI*.75
 		person.double_sided = true
 		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		person.pixel_size = .0064
 		person.position = Vector3(side*(11.62+row*(.69 if venue==0 else .78)),.82+row*.38,z)
 		court.add_child(person)
+		cards.append(person)
+
+static func watch_crowd(court:Node3D,ball:Vector3,delta:float) -> void:
+	if not is_instance_valid(court): return
+	if "spectator_seats" in court:
+		for seat in court.spectator_seats:
+			seat.watch(ball,delta)
+			if seat.duration>0.:
+				seat.update()
+				seat.applause(delta)
+	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-delta)
+	court.set_meta("crowd_reaction",reaction)
+	var cards:Array=court.get_meta("crowd_cards",[])
+	for i in cards.size():
+		var fan:Sprite3D=cards[i]
+		var flank:=signf(fan.position.x)
+		var relative:=court.to_local(ball)-fan.position
+		var base:=-flank*PI*.75
+		var glance:=clampf(angle_difference(-flank*PI*.5,atan2(relative.x,relative.z)),-.25,.25)
+		fan.rotation.y=rotate_toward(fan.rotation.y,base+glance,delta*.75)
+		fan.rotation.x=sin(reaction*16.+i*.80)*minf(.105,reaction*.16) if i%3!=0 else 0.
+
+static func react_crowd(court:Node3D,featured:bool) -> void:
+	if not is_instance_valid(court): return
+	court.set_meta("crowd_reaction",1.75 if featured else .65)
+	if "spectator_seats" in court:
+		for i in court.spectator_seats.size():
+			if i%(3 if featured else 6)==0:
+				court.spectator_seats[i].celebrate(i,featured)

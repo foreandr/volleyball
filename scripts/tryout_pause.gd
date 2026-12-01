@@ -287,9 +287,9 @@ func _input(event: InputEvent) -> void:
 			return
 	if event is InputEventKey and event.echo: return
 	var menu: bool = event is InputEventJoypadButton and event.button_index == Xbox.physical(JOY_BUTTON_START) and event.pressed
-	var escape: bool = event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed
+	var escape: bool = event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE) and event.pressed
 	if visible:
-		if menu or event.is_action_pressed("ui_cancel"):
+		if menu or escape or event.is_action_pressed("ui_cancel"):
 			if (options.visible or (attack_setup and attack_setup.is_visible_in_tree())) and not menu: show_home()
 			else: hide()
 			get_viewport().set_input_as_handled()

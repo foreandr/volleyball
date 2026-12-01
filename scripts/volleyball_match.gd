@@ -2805,6 +2805,11 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			pin.z=clampf(pin.z,Net.NET_Z-2.48,Net.NET_Z-1.88)
 		if not is_human(index) and absf(set_width) >= 1.0 and (pin.x-setter_x)*signf(set_width) < 1.0:
 			pin.x = setter_x+signf(set_width)
+		if cpu_sixes and not external_point_reset and not c_outlet and not is_human(hitter):
+			if absf(pin.x)>2.5 and Formation.zone(lineup_role(hitter),setter_zones[side]) in [2,3,4]:
+				# Keep a wide ball within front-pin approach and hitting-shoulder reach.
+				var pin_limit:=CourtDimensions.HALF_WIDTH-.95
+				pin.x=clampf(pin.x,-pin_limit,pin_limit)
 		apex = maxf(maxf(2.74,point.y+0.18),apex+set_height_error(error.y))
 		if c_outlet:
 			var contact_target:float=driver.set_contact_height()
