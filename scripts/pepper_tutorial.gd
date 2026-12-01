@@ -546,7 +546,7 @@ func tick(delta:float) -> void:
 				if active and gap<=0.: pair.touched_at=t
 				if human and active and gap<=0.: touched_at=t
 			var human_hit:=human and not released.is_empty() and bool(released.playable) and t-touched_at<=.095
-			var cpu_touch:=not human and moving and pair.get("touched_at",-INF)==t
+			var cpu_touch:bool=not human and moving and pair.get("touched_at",-INF)==t
 			if not pair.caught and (human_hit or cpu_touch or t>=arrival+(.14 if human or moving else 0.)):
 				if human and not human_hit: ContactTiming.missed_reception(released.get("offset",INF),closest_receive_gap)
 				if human: active=human_hit
