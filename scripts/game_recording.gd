@@ -3,7 +3,11 @@ extends Node
 # Self-contained Motion JPEG capture of the game viewport, including its HUD.
 const FOLDER := "user://recordings"
 const FPS := 20
+const CAPTURE_INTERVAL_MS := 1000/FPS
 const PRESSURE_CAPTURE_INTERVAL_MS := 100
+const CRITICAL_CAPTURE_INTERVAL_MS := 250
+const CAPTURE_GAP_MS := 750
+const SCENE_CAPTURE_DELAY_MS := 750
 const SIZE := Vector2i(960,540)
 const SEGMENT := 30.0
 const RETENTION := 1800
@@ -14,12 +18,15 @@ var next_recent_frame := 0
 var alert_jobs: Array[int]=[]
 var clip: FileAccess
 var index := PackedInt32Array()
-var started := 0
 var movi := 0
 var frame_count_at := 0
 var stream_length_at := 0
 var next_frame := 0
 var last_jpeg := PackedByteArray()
+var live_frames: Array[PackedByteArray]=[]
+var live_segment_started := -1
+var last_capture_at := -1
+var live_write := -1
 var cleanup_at := 0
 var fps_label: Label
 var net_alert_label: Label
@@ -100,6 +107,8 @@ func _ready() -> void:
 	plate_panel.add_theme_stylebox_override("panel",plate)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FOLDER))
 	prune()
+	get_tree().scene_changed.connect(func():
+		next_request=Time.get_ticks_msec()+SCENE_CAPTURE_DELAY_MS)
 
 func report_latest_replay() -> void:
 	var scene := get_tree().current_scene
@@ -133,9 +142,7 @@ func patch(offset: int,value: int) -> void:
 	clip.store_32(value)
 	clip.seek(end)
 
-func begin_clip(path := "") -> void:
-	var stamp := Time.get_datetime_string_from_system().replace(":","-")
-	if path.is_empty(): path=FOLDER+"/tryout-capture-%s-%d-%d.avi"%[stamp,OS.get_process_id(),Time.get_ticks_msec()]
+func begin_clip(path: String) -> void:
 	clip=FileAccess.open(path,FileAccess.WRITE)
 	if not clip:
 		push_error("Game recording folder is unwritable")
@@ -172,8 +179,6 @@ func begin_clip(path := "") -> void:
 	movi=clip.get_position()
 	clip.store_32(0)
 	tag("movi")
-	started=Time.get_ticks_msec()
-	next_frame=started
 
 func append_frame(jpeg: PackedByteArray) -> void:
 	index.append(clip.get_position()-movi-4)
@@ -197,7 +202,6 @@ func finish() -> void:
 	clip.close()
 	clip=null
 	index.clear()
-	last_jpeg.clear()
 
 # Keep readbacks and JPEG conversions ordered without blocking court simulation.
 # Four slots cover the rendering device's buffered frames at the 20 Hz capture rate.
@@ -240,6 +244,7 @@ var jobs:Array[Capture]=[]
 var fallback_read := false
 var next_request := 0
 var capture_pressure_until := 0
+var critical_capture_until := 0
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -258,6 +263,9 @@ func _process(_dt: float) -> void:
 		var fps := InteractionTrace.display_fps
 		fps_label.text="%d FPS"%fps
 		fps_label.modulate=Color("72dc8b") if fps>55 else (Color("ffda61") if fps>=50 else Color("ff6565"))
+	if live_write>=0 and WorkerThreadPool.is_task_completed(live_write):
+		WorkerThreadPool.wait_for_task_completion(live_write)
+		live_write=-1
 	if not capture_available: return
 	for i in range(alert_jobs.size()-1,-1,-1):
 		if WorkerThreadPool.is_task_completed(alert_jobs[i]):
@@ -279,12 +287,9 @@ func _process(_dt: float) -> void:
 	# A sustained slow frame window gives the renderer priority over new readbacks.
 	# store_frame keeps the AVI timeline at 20 FPS by filling missing samples.
 	if InteractionTrace.display_fps<=55: capture_pressure_until=now+1500
+	if InteractionTrace.display_fps<50: critical_capture_until=now+1500
 	if now<next_request or jobs.size()>=4: return
-	if not clip or now-started>=SEGMENT*1000:
-		if not jobs.is_empty(): return
-		finish()
-		begin_clip()
-		if not clip: return
+	if live_write>=0 and (live_frames.size()>=SEGMENT*FPS or now-last_capture_at>CAPTURE_GAP_MS): return
 	var frame:=Capture.new()
 	frame.timestamp=now
 	var texture:=get_viewport().get_texture()
@@ -295,18 +300,41 @@ func _process(_dt: float) -> void:
 	else:
 		RenderingServer.call_on_render_thread(frame.read_gpu.bind(texture.get_rid()))
 	jobs.append(frame)
-	next_request=now+(PRESSURE_CAPTURE_INTERVAL_MS if now<capture_pressure_until else 1000/FPS)
+	var interval := CAPTURE_INTERVAL_MS
+	if now<critical_capture_until: interval=CRITICAL_CAPTURE_INTERVAL_MS
+	elif now<capture_pressure_until: interval=PRESSURE_CAPTURE_INTERVAL_MS
+	next_request=now+interval
 
 func store_frame(jpeg: PackedByteArray,now:int) -> void:
-	while next_frame+1000/FPS<=now and not last_jpeg.is_empty():
+	var gap := last_capture_at>=0 and now-last_capture_at>CAPTURE_GAP_MS
+	if not live_frames.is_empty() and (gap or now-live_segment_started>=SEGMENT*1000):
+		if live_write>=0: return
+		queue_live_segment()
+	if gap:
+		recent_frames.clear()
+		next_recent_frame=0
+	if live_frames.is_empty():
+		live_segment_started=now
+		next_frame=now
+		last_jpeg=PackedByteArray()
+	# Bridge ordinary skipped samples. A long stall starts a fresh clip.
+	while next_frame+CAPTURE_INTERVAL_MS<=now and not last_jpeg.is_empty():
 		append_live_frame(last_jpeg)
-		next_frame+=1000/FPS
+		next_frame+=CAPTURE_INTERVAL_MS
 	append_live_frame(jpeg)
 	last_jpeg=jpeg
-	next_frame+=1000/FPS
+	last_capture_at=now
+	next_frame+=CAPTURE_INTERVAL_MS
+
+func queue_live_segment() -> void:
+	if live_frames.is_empty(): return
+	var stamp := Time.get_datetime_string_from_system().replace(":","-")
+	var path := FOLDER+"/tryout-capture-%s-%d-%d.avi"%[stamp,OS.get_process_id(),live_segment_started]
+	live_write=WorkerThreadPool.add_task(write_avi.bind(get_script(),path,live_frames))
+	live_frames=[]
 
 func append_live_frame(jpeg:PackedByteArray) -> void:
-	append_frame(jpeg)
+	live_frames.append(jpeg)
 	if recent_frames.size()<NET_ALERT_FRAMES: recent_frames.append(jpeg)
 	else: recent_frames[next_recent_frame]=jpeg
 	next_recent_frame=(next_recent_frame+1)%NET_ALERT_FRAMES
@@ -335,23 +363,34 @@ func save_incident_clip(details:Dictionary) -> String:
 	alert_jobs.append(WorkerThreadPool.add_task(write_attack_alert.bind(get_script(),path,frames,details.duplicate(true))))
 	return path
 
-static func write_attack_alert(writer_script:Script,path:String,frames:Array[PackedByteArray],details:Dictionary) -> void:
+static func write_avi(writer_script: Script,path: String,frames: Array[PackedByteArray]) -> bool:
 	var writer=writer_script.new()
 	writer.begin_clip(path+".tmp")
-	if writer.clip:
+	var opened: bool = writer.clip!=null
+	if opened:
 		for jpeg in frames: writer.append_frame(jpeg)
 		writer.finish()
-		if DirAccess.rename_absolute(path+".tmp",path)==OK:
-			details["clip"]=ProjectSettings.globalize_path(path)
-			var entry:=FileAccess.open(path.get_basename()+".json",FileAccess.WRITE)
-			if entry: entry.store_string(JSON.stringify(details,"\t"))
 	writer.free()
+	return opened and DirAccess.rename_absolute(path+".tmp",path)==OK
+
+static func write_attack_alert(writer_script:Script,path:String,frames:Array[PackedByteArray],details:Dictionary) -> void:
+	if write_avi(writer_script,path,frames):
+		details["clip"]=ProjectSettings.globalize_path(path)
+		var entry:=FileAccess.open(path.get_basename()+".json",FileAccess.WRITE)
+		if entry: entry.store_string(JSON.stringify(details,"\t"))
 
 func _exit_tree() -> void:
 	for alert in alert_jobs:
 		WorkerThreadPool.wait_for_task_completion(alert)
+	if live_write>=0:
+		WorkerThreadPool.wait_for_task_completion(live_write)
+		live_write=-1
 	for job in jobs:
 		if job.worker>=0:
 			WorkerThreadPool.wait_for_task_completion(job.worker)
-			if clip and not job.jpeg.is_empty(): store_frame(job.jpeg,job.timestamp)
-	finish()
+			if not job.jpeg.is_empty(): store_frame(job.jpeg,job.timestamp)
+		if live_write>=0:
+			WorkerThreadPool.wait_for_task_completion(live_write)
+			live_write=-1
+	queue_live_segment()
+	if live_write>=0: WorkerThreadPool.wait_for_task_completion(live_write)

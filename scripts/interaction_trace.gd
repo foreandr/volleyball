@@ -33,6 +33,9 @@ func _process(_delta: float) -> void:
 		fields["render_gpu_ms"]=RenderingServer.viewport_get_measured_render_time_gpu(viewport)
 		fields["render_cpu_ms"]=RenderingServer.viewport_get_measured_render_time_cpu(viewport)
 		fields["physics_ms"]=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.
+		fields["process_ms"]=Performance.get_monitor(Performance.TIME_PROCESS)*1000.
+		var recorder := get_node_or_null("/root/GameRecording")
+		if recorder: fields["capture_jobs"]=recorder.jobs.size()
 		if scene and "phase" in scene: fields["phase"]=scene.get("phase")
 		record(["fps_recovered","fps_warning","fps_critical"][band],fields)
 		last_report_us=now
