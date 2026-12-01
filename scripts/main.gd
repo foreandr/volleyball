@@ -214,7 +214,18 @@ func video_settings() -> void:
 	sync.toggled.connect(func(on:bool):
 		option("video","vsync",on)
 		StorySession.apply_video_options())
+	display_toggle("Show time","show_time")
+	display_toggle("Show FPS","show_fps")
 	ContactTiming.speed_options(sound_panel)
+
+func display_toggle(caption:String,key:String) -> void:
+	var toggle:=CheckButton.new()
+	toggle.text=caption
+	toggle.button_pressed=StorySession.game_options.get_value("video",key,true)
+	toggle.toggled.connect(func(on:bool):
+		option("video",key,on)
+		GameRecording.apply_display_options())
+	sound_panel.add_child(toggle)
 
 func video_choices(caption:String,names:Array,index:int) -> OptionButton:
 	var row:=HBoxContainer.new()

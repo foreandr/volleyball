@@ -28,6 +28,7 @@ var live_segment_started := -1
 var last_capture_at := -1
 var live_write := -1
 var cleanup_at := 0
+var plate_panel:PanelContainer
 var fps_label: Label
 var net_alert_label: Label
 var net_alert_fade: Tween
@@ -54,7 +55,7 @@ func _ready() -> void:
 	clock_label=Button.new()
 	clock_label.flat=true
 	clock_label.focus_mode=Control.FOCUS_NONE
-	var plate_panel := PanelContainer.new()
+	plate_panel=PanelContainer.new()
 	overlay.add_child(plate_panel)
 	net_alert_label=Label.new()
 	overlay.add_child(net_alert_label)
@@ -105,15 +106,26 @@ func _ready() -> void:
 	plate.content_margin_top=2
 	plate.content_margin_bottom=2
 	plate_panel.add_theme_stylebox_override("panel",plate)
+	apply_display_options()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FOLDER))
 	prune()
 	get_tree().scene_changed.connect(func():
 		next_request=Time.get_ticks_msec()+SCENE_CAPTURE_DELAY_MS)
 
+func apply_display_options() -> void:
+	if not is_instance_valid(plate_panel): return
+	clock_label.visible=StorySession.game_options.get_value("video","show_time",true)
+	fps_label.visible=StorySession.game_options.get_value("video","show_fps",true)
+	update_plate_visibility()
+	plate_panel.reset_size.call_deferred()
+
+func update_plate_visibility() -> void:
+	plate_panel.visible=clock_label.visible or fps_label.visible or replay_report_button.visible or montage_save_button.visible
+
 func report_latest_replay() -> void:
 	var scene := get_tree().current_scene
 	if not is_instance_valid(scene) or not scene.has_method("queue_replay_report"): return
-	var queued: bool = scene.queue_replay_report(clock_label.text)
+	var queued: bool = scene.queue_replay_report(local_clock())
 	replay_report_button.text="Queued" if queued else "No replay yet"
 	replay_report_status_until=Time.get_ticks_msec()+1800
 
@@ -250,13 +262,18 @@ func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	if now>=next_clock_update:
 		next_clock_update=now+50
-		clock_label.text=local_clock()
+		if clock_label.visible: clock_label.text=local_clock()
 		var scene := get_tree().current_scene
-		replay_report_button.visible=is_instance_valid(scene) and scene.has_method("queue_replay_report")
+		var report:=is_instance_valid(scene) and scene.has_method("queue_replay_report")
+		var montage:=is_instance_valid(scene) and scene.has_method("save_replay_for_montage")
+		if report!=replay_report_button.visible or montage!=montage_save_button.visible:
+			replay_report_button.visible=report
+			montage_save_button.visible=montage
+			update_plate_visibility()
+			plate_panel.reset_size.call_deferred()
 		if replay_report_status_until>0 and now>=replay_report_status_until:
 			replay_report_button.text="Report replay"
 			replay_report_status_until=0
-		montage_save_button.visible=is_instance_valid(scene) and scene.has_method("save_replay_for_montage")
 		if montage_save_status_until>0 and now>=montage_save_status_until:
 			montage_save_button.text="Save for montage"
 			montage_save_status_until=0
