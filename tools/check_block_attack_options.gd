@@ -110,7 +110,10 @@ func run() -> void:
 	g.set_peaks.clear()
 	print("PASS custom peak reaches the live set and Auto restores the reference arc")
 	check_short_pin_feed(page)
-	check_cross_pin_low_override(page)
+	var steady := check_cross_pin_low_override(page,[1./60.])
+	var stuttered := check_cross_pin_low_override(page,[1./120.,1./24.,.110,1./72.,1./30.])
+	assert(steady.origin.distance_to(stuttered.origin)<.005 and steady.velocity.distance_to(stuttered.velocity)<.015)
+	print("PASS #510 hits the same point and launches at the same velocity with steady and irregular frame delivery")
 	check_off_net_tube(page)
 	check_custom_middle_zero(page)
 	check_middle_block_commit(page)
@@ -207,7 +210,7 @@ func check_short_pin_feed(page: Node) -> void:
 	g.set_peaks.clear()
 	print("PASS short emergency zero stays lower and faster, hitter attacks; an unready hitter gets tempo two")
 
-func check_cross_pin_low_override(page:Node) -> void:
+func check_cross_pin_low_override(page:Node,frame_times:Array[float]) -> Dictionary:
 	var g=page.game
 	seed(510)
 	g.set_peaks={"left/0":4.15}
@@ -244,12 +247,13 @@ func check_cross_pin_low_override(page:Node) -> void:
 	var saved:Dictionary=page.recorded_player_decision(g.trace_snapshot(),setter,0).set_choice
 	assert(saved==live)
 	for tick in 150:
-		g.tick_match(1./60.,page.ground)
+		g.tick_match(frame_times[tick%frame_times.size()],page.ground)
 		if g.flight_kind=="spike" or g.phase==g.Phase.DEAD: break
 	print("CROSS PIN CONTACT ",g.flight_kind," ",g.attack_decision)
 	assert(g.flight_kind=="spike" and g.last_player==hitter)
 	g.set_peaks.clear()
 	print("PASS #510 cross-court tempo zero retains its selected apex and gains time only at contact")
+	return {"origin":g.origin,"velocity":g.velocity}
 
 func check_off_net_tube(page:Node) -> void:
 	var g=page.game

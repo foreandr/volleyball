@@ -1134,6 +1134,7 @@ func set_player_blocks(value: bool) -> void:
 var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("res://scripts/coverage_read.gd").new()]
 
 func begin_point() -> void:
+	live_step_debt=0.
 	scouting_coverage={}
 	attack_block_stamina.clear()
 	released_set_reads.clear()
@@ -5632,24 +5633,44 @@ func save_pending_highlight() -> void:
 		highlight_writes.append(task_id)
 	pending_highlight={}
 
+const LIVE_STEP := 1./60.
+const MAX_LIVE_STEPS := 3
+var live_step_debt := 0.
+
 func tick_match(delta: float, controls: RefCounted) -> void:
 	while not highlight_writes.is_empty() and WorkerThreadPool.is_task_completed(highlight_writes.front()):
 		WorkerThreadPool.wait_for_task_completion(highlight_writes.pop_front())
 	if replay.active:
+		live_step_debt=0.
+		for actor in players: actor.step_live_turn(0.)
 		replay.step(self,delta)
 		return
-	delta *= live_speed
+	if not six_on_six() or phase!=Phase.LIVE:
+		live_step_debt=0.
+		tick_match_step(delta*live_speed,controls,true)
+		return
+	# A display stall may slow the rally, but every contact still receives the same simulation steps.
+	live_step_debt=minf(live_step_debt+delta,LIVE_STEP*MAX_LIVE_STEPS)
+	while live_step_debt+0.000001>=LIVE_STEP:
+		live_step_debt=maxf(0.,live_step_debt-LIVE_STEP)
+		tick_match_step(LIVE_STEP*live_speed,controls,live_step_debt+0.000001<LIVE_STEP)
+		if replay.active or phase!=Phase.LIVE:
+			live_step_debt=0.
+			break
+
+func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool) -> void:
 	var previous_rallies := rallies
 	var previous_flight:=flight_number
 	var previous_incidents:=incident_count
 	var defense_roots := save_defender_roots()
 	step_match(delta,controls)
 	limit_defender_roots(defense_roots,delta)
+	for actor in players: actor.step_live_turn(delta)
 	var strike_frame:=flight_number!=previous_flight and flight_kind=="spike"
 	if lab_incidents and phase==Phase.LIVE and flight_number==previous_flight:
 		check_defender_turn(defense_roots)
 	var impact_frame:=incident_count!=previous_incidents
-	if impact_frame or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or match_clock+0.0005 >= next_replay_sample)):
+	if impact_frame or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or (record_rendered_frame and match_clock+0.0005 >= next_replay_sample))):
 		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
 		replay.record(self)
 		next_replay_sample = match_clock+1.0/60.0

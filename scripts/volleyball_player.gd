@@ -439,7 +439,7 @@ func limit_live_turns(replay_controller: Object) -> void:
 	turn_replay=replay_controller
 	process_priority=49 # after gameplay steering, before replay capture
 
-func _process(dt: float) -> void:
+func step_live_turn(dt: float) -> void:
 	if is_instance_valid(turn_replay):
 		if turn_replay.active or not is_visible_in_tree():
 			last_live_yaw=INF
@@ -459,6 +459,8 @@ func _process(dt: float) -> void:
 				var correction := angle_difference(yaw,last_live_yaw)
 				if absf(correction)>.00001: basis=Basis(Vector3.UP,correction)*pose_basis
 			last_live_reflected=reflected
+
+func _process(dt: float) -> void:
 	if jersey_materials.is_empty() or dt<=0.: return
 	if is_instance_valid(turn_replay) and turn_replay.active:
 		var replay_time:float=turn_replay.clock
