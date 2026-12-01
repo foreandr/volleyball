@@ -277,7 +277,11 @@ func prepare_fast_pin(hitter:int) -> bool:
 func middle_set_lane(side:int,meet:Vector3) -> Vector3:
 	if planned_middle_tempo(side) not in [0,1] and not (side==1 and (phase==Phase.READY or flight_kind=="serve") and feed_hitter==front_middle(side)):
 		return super.middle_set_lane(side,meet)
-	var across := -1. if (pass_target.x if flight_number<=feed_number else meet.x)>0. else 1.
+	var anchor_x := pass_target.x if flight_number<=feed_number else meet.x
+	if flight_kind=="pass" and transition_possession[side] and not scripted_pass():
+		# The hand cue and release may straddle center. Keep the approach on the same side.
+		anchor_x=frames[side].to_local(path_point(arrival(hand_contact_height(1)))).x
+	var across := -1. if anchor_x>0. else 1.
 	return Vector3(clampf(meet.x+across*2.15,-2.75,2.75),.065,clampf(meet.z+.60,2.75,3.24))
 
 func assign_emergency_setter() -> void:
@@ -295,9 +299,9 @@ func planned_middle_tempo(side:int) -> int:
 		return feed_tempo
 	return -1
 
-func planned_middle_zero_peak(side:int) -> float:
-	if side==1 and planned_pass() and feed_tempo==0 and feed_hitter==front_middle(side):
-		return set_peaks.get(set_peak_key("middle",0),INF)
+func planned_middle_peak(side:int,tempo:int) -> float:
+	if side==1 and planned_pass() and feed_hitter==front_middle(side):
+		return set_peaks.get(set_peak_key("middle",tempo),INF)
 	return INF
 
 func prepare_middle_quick(side:int,delta:float) -> void:

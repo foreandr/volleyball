@@ -571,7 +571,7 @@ func middle_set_lane(side:int,meet:Vector3) -> Vector3:
 func planned_middle_tempo(_side:int) -> int:
 	return -1
 
-func planned_middle_zero_peak(_side:int) -> float:
+func planned_middle_peak(_side:int,_tempo:int) -> float:
 	return INF
 
 func prepare_middle_quick(side:int,delta:float) -> void:
@@ -586,7 +586,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
 	var gap := (plant-actor.position).slide(Vector3.UP).length()
 	var separation := (meet-actor.position).slide(Vector3.UP).length()
-	var peak := planned_middle_zero_peak(side)
+	var peak := planned_middle_peak(side,0)
 	if planned_middle_tempo(side)==0:
 		prepare_planned_middle_zero(i,meet,lane,remaining,peak,delta)
 		return
@@ -614,7 +614,13 @@ func prepare_planned_middle_zero(hitter:int,meet:Vector3,lane:Vector3,remaining:
 	var contact := Attack.set_contact_band(reach+.40*extra,extra,apex)
 	var flight := Attack.set_flight_time(meet.y,apex,contact)
 	var palm_height := minf(standing,float(actor.height_cm)*.011)
-	var jump_height := clampf((contact-palm_height-PLAYER_GROUND_Y)/(Jump.COURT_VERTICAL_SCALE*effectiveness),height*.82,height)
+	var transition_custom: bool = transition_possession[team(hitter)] and is_finite(peak)
+	if transition_custom:
+		# The setter can release below the forecast jump-set height. Size the takeoff for the chosen low peak.
+		palm_height=float(actor.height_cm)*.0107
+		contact=minf(contact,peak-.06)
+	var minimum_jump := height*(.54 if transition_custom else .82)
+	var jump_height := clampf((contact-palm_height-PLAYER_GROUND_Y)/(Jump.COURT_VERTICAL_SCALE*effectiveness),minimum_jump,height)
 	var rise:float=set_jumps[hitter].flight_duration(jump_height*effectiveness,true)*.52
 	var until_liftoff := remaining+flight-rise
 	if rally_setter>=0 and cpu_choice==rally_setter and cpu_technique>0:
@@ -684,8 +690,24 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if not attack_route_allowed(setter,hitter) or not set_pattern_available(setter,hitter,point): return false
 	if excluded_from_attack(hitter) or interrupted_hitters.has(hitter) or blocks.has(hitter) or recoveries.has(hitter): return false
 	var side := team(hitter)
-	var planned_quick := hitter==front_middle(side) and planned_middle_tempo(side) in [0,1]
+	var tempo := planned_middle_tempo(side)
+	var planned_quick := hitter==front_middle(side) and tempo in [0,1]
 	var lane := middle_set_lane(side,point) if planned_quick else attack_lane_for(hitter)
+	if planned_quick and transition_possession[side] and not is_human(hitter):
+		if point.z>Net.NET_Z or Net.gap_squared(point)<Net.RADIUS*Net.RADIUS: return false
+		if quick_actor[side]!=hitter or quick_flight[side]!=flight_number:
+			var configured_peak := planned_middle_peak(side,tempo)
+			var available_time := .74 if tempo==0 else .94
+			if is_finite(configured_peak):
+				var apex := maxf(point.y+.18,configured_peak)
+				var actor := players[hitter]
+				var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
+				var jump_height: float = jump_inches(hitter,attack_vertical,"Attack jump")*.0254*actor.stamina.effectiveness()
+				var extra := maxf(0.,standing+jump_height*Jump.COURT_VERTICAL_SCALE-3.78)
+				var reach := Attack.set_contact_band(standing+jump_height*.91+.40*extra,extra,apex)
+				available_time=Attack.set_flight_time(point.y,apex,reach)
+			var gap := (lane-players[hitter].position).slide(Vector3.UP).length()
+			if available_time<.40+maxf(0.,gap-1.75)/5.6: return false
 	if not lane.is_finite(): return false
 	if is_human(hitter): return true
 	if set_jumps[hitter].active:
@@ -2443,7 +2465,7 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 	var upward := sqrt(2.*Flight.GRAVITY*(apex-point.y))
 	var right := runner.basis.x if runner.mirror_animation else -runner.basis.x
 	var forward := Vector3.BACK.lerp(runner.basis.z.slide(Vector3.UP).normalized(),.26)
-	var palm_height: float = runner.height_cm*.01045
+	var palm_height: float = runner.height_cm*(.0112 if transition_possession[team(hitter)] else .01045)
 	var best := INF
 	var plan := {}
 	for sample in 31:
@@ -2764,7 +2786,11 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var committed_planned_quick := planned_quick and tempo==0 and quick_actor[side]==hitter and quick_flight[side]==flight_number
 		if planned_quick and not is_finite(custom_peak):
 			var minimum_time := (0. if committed_planned_quick else .74) if tempo==0 else .94
-			apex=driver.apex_for_set_time(point.y,maxf(point.y+.18,3.10),minimum_time)
+			var peak_floor := 3.46 if committed_planned_quick and transition_possession[side] else 3.10
+			apex=driver.apex_for_set_time(point.y,maxf(point.y+.18,peak_floor),minimum_time)
+		if committed_planned_quick and transition_possession[side] and is_finite(custom_peak) and point.y>custom_peak+.25:
+			# A high hand release already exceeds the selected peak. Use only enough lift to clear the hands.
+			apex=point.y+.08
 		var contact_height: float = driver.set_contact_height(apex)
 		var falling_pin := six_on_six() and tempo>=2 and not is_human(hitter) and not c_outlet \
 			and absf(pin.x)>2.5 and point.z<1.45 and lineup_role(hitter) in [1,3,4]
@@ -2786,6 +2812,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			duration=fit.time
 		if planned_quick and not committed_planned_quick:
 			pin=middle_set_lane(side,point)+error.slide(Vector3.UP).limit_length(.10)
+		if not fit.is_empty() and airborne and transition_possession[side]:
+			var precision := clampf(players[index].effective_rating("Hand setting")/100.,0.,1.)
+			pin-=carry.slide(Vector3.UP)*(.22*duration*(1.-precision))
 		pin=players[index].reachable_set(point,pin,airborne,carry,duration)
 		var diving_pin := diving_set and not is_human(hitter) and absf(pin.x)>2.5
 		if diving_pin:
