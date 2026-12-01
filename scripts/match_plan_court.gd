@@ -17,7 +17,7 @@ var set_share_caption := "Set share"
 var compact := false
 
 func _ready() -> void:
-	custom_minimum_size.y=155 if compact else 245
+	custom_minimum_size.y=142 if compact else 245
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
@@ -61,7 +61,7 @@ func display(game: Node3D, side: int, player: String, area: int, route_filter: i
 		if id not in candidates: candidates[id]={}
 		candidates[id][plan_route]=point
 		if (player.is_empty() or id==player) and (route_filter<0 or route_filter==plan_route):
-			var label := "#%d %s"%[jersey,route_name.capitalize()]
+			var label := route_name.capitalize() if compact else "#%d %s"%[jersey,route_name.capitalize()]
 			if scripted_routes.has(route_name): label+=" T%d"%scripted_routes[route_name]
 			sets.append({"point":point,"label":label,"count":count})
 	for option in sets: option["total"]=total_sets
@@ -162,16 +162,16 @@ func _draw() -> void:
 			[Vector2(.17,.13),"4"],[Vector2(.17,.82),"5"],[Vector2(.5,.82),"6"]]:
 		var at:=Vector2(top.x+float(cell[0].x)*court_box.size.x,net+float(cell[0].y)*(court_box.end.y-net))
 		draw_string(font,at,str(cell[1]),HORIZONTAL_ALIGNMENT_CENTER,-1,14,Color("#7996a3"))
-	for shot in kills:
+	for shot in (kills.slice(0,3) if compact else kills):
 		var start := court_point(shot.from)
 		var finish := court_point(shot.to)
 		var spread := 19.+minf(14.,shot.count*2.)
 		var edge := (finish-start).normalized().orthogonal()*spread
 		draw_colored_polygon(PackedVector2Array([start,finish+edge,finish-edge]),Color(KILL,.13))
 		arrow(start,finish,Color(KILL,.75),true)
-		draw_circle(finish,clampf(14.+sqrt(float(shot.count))*2.,16.,23.),Color(KILL,.94),true,-1.,true)
-		caption(finish-Vector2(0.,4.),rate(shot.count,shot.total),Color("#29171b"))
-		caption(finish+Vector2(0.,8.),"%d/%d"%[shot.count,shot.total],Color("#29171b"))
+		draw_circle(finish,12. if compact else clampf(14.+sqrt(float(shot.count))*2.,16.,23.),Color(KILL,.94),true,-1.,true)
+		caption(finish if compact else finish-Vector2(0.,4.),rate(shot.count,shot.total),Color("#29171b"))
+		if not compact: caption(finish+Vector2(0.,8.),"%d/%d"%[shot.count,shot.total],Color("#29171b"))
 	draw_line(Vector2(top.x,net),Vector2(court_box.end.x,net),INK,2.,true)
 	var source := court_point(get_meta("set_source",Vector3(1.4,.04,4.85)))
 	for option in sets:
@@ -179,9 +179,19 @@ func _draw() -> void:
 		arrow(source,end,SET,option.count==0)
 		var label: String=option.label
 		var x := clampf(end.x,top.x+58.,court_box.end.x-58.)
-		caption(Vector2(x,end.y-28.),label,SET)
-		if option.total>0:
-			caption(Vector2(x,end.y-15.),"%s · %d/%d"%[rate(option.count,option.total),option.count,option.total],SET)
+		if compact:
+			var summary:=label
+			if option.total>0: summary+=" "+rate(option.count,option.total)
+			var label_y:=maxf(top.y+6.,end.y-10.)
+			var label_x:=clampf(end.x,top.x+32.,court_box.end.x-32.)
+			if label=="Pipe":
+				label_y=maxf(top.y+5.,end.y+10.)
+				label_x=maxf(top.x+24.,label_x-30.)
+			caption(Vector2(label_x,label_y),summary,SET)
+		else:
+			caption(Vector2(x,end.y-28.),label,SET)
+			if option.total>0:
+				caption(Vector2(x,end.y-15.),"%s · %d/%d"%[rate(option.count,option.total),option.count,option.total],SET)
 	draw_circle(source,5.,SET,true,-1.,true)
 	if serve_target.is_finite():
 		var at := court_point(serve_target)
@@ -198,7 +208,7 @@ func _draw() -> void:
 	draw_string(font,Vector2(top.x,court_box.end.y+20.),set_share_caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13,SET)
 	draw_string(font,Vector2(top.x+94.,court_box.end.y+20.),"Kills per swing",HORIZONTAL_ALIGNMENT_LEFT,-1,13,KILL)
 	draw_string(font,Vector2(top.x+233.,court_box.end.y+20.),"Block / defense",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SHIFT)
-	if serve_target.is_finite():
+	if serve_target.is_finite() and not compact:
 		draw_string(font,Vector2(top.x+350.,court_box.end.y+20.),"Serve pressure",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SERVE)
 
 func arrow(start: Vector2, finish: Vector2, color: Color, dashed: bool) -> void:

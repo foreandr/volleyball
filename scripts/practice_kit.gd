@@ -3,8 +3,38 @@ extends RefCounted
 const SCHOOL_CAPTAIN_VARIANT := 8
 const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
 static var spectator_surface: ArrayMesh
+static var woman_surface: ArrayMesh
+static var woman_body: ArrayMesh
+
+static func woman_spectator(seat:int) -> bool:
+	return seat%4 in [0,3]
+
+static func shape_woman(source:ArrayMesh) -> ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays:=source.surface_get_arrays(surface)
+		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var point:=vertices[i]
+			var width:=absf(point.x)
+			var shoulder:=exp(-pow((point.y-1.46)/.125,2.))*(1.-smoothstep(.22,.48,width))
+			var waist:=exp(-pow((point.y-1.16)/.13,2.))*(1.-smoothstep(.18,.27,width))
+			var hip:=exp(-pow((point.y-.99)/.115,2.))*(1.-smoothstep(.19,.34,width))
+			var arm:=smoothstep(.20,.32,width)*(1.-smoothstep(.60,.72,width))*smoothstep(1.25,1.40,point.y)
+			var jaw:=exp(-pow((point.y-1.655)/.037,2.))*(1.-smoothstep(.095,.13,width))
+			point.x*=1.-.155*shoulder-.105*waist+.105*hip-.17*jaw
+			point.y=lerpf(point.y,1.485,arm*.25)
+			point.z=lerpf(point.z,-.028,arm*.27)
+			point.z+=.023*exp(-pow((point.y-1.355)/.095,2.))*smoothstep(.045,.15,point.z)*(1.-smoothstep(.15,.24,width))
+			vertices[i]=point
+		arrays[Mesh.ARRAY_VERTEX]=vertices
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},source.surface_get_format(surface)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		mesh.surface_set_material(surface,source.surface_get_material(surface))
+	return mesh
 
 static func apply_spectator(actor:Node3D,variant:int) -> void:
+	var woman:=woman_spectator(variant)
+	actor.set_meta("woman_spectator",woman)
 	var rig:Skeleton3D=actor.skeleton
 	var body:MeshInstance3D
 	var body_mesh=preload("res://assets/characters/volleyball/body.res")
@@ -18,8 +48,12 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 		var model:MeshInstance3D=original.find_child("SuperHero_Male",true,false)
 		spectator_surface=tailored_surface(model.mesh,0)
 		original.free()
+	if woman:
+		if not woman_surface: woman_surface=shape_woman(spectator_surface)
+		if not woman_body: woman_body=shape_woman(body_mesh)
+		body.mesh=woman_body
 	var shell:=MeshInstance3D.new()
-	shell.mesh=spectator_surface
+	shell.mesh=woman_surface if woman else spectator_surface
 	shell.skin=body.skin
 	rig.add_child(shell)
 	shell.skeleton=shell.get_path_to(rig)
@@ -41,7 +75,43 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 	mount.add_child(scalp)
 	var rest:=rig.get_bone_global_rest(head)
 	scalp.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,rest.origin)
-	haircut(scalp,Color(["31241b","1e1a18","5b402f","201816","805f3e","423029"][variant%6]),variant%6,actor)
+	var hair_color:=Color(["31241b","1e1a18","5b402f","201816","805f3e","423029"][variant%6])
+	if woman and variant%3!=0:
+		add_spectator_hair(scalp,hair_color,variant)
+	else:
+		haircut(scalp,hair_color,5 if woman else variant%6,actor)
+
+static func add_spectator_hair(scalp:Node3D,color:Color,style:int) -> void:
+	var tool:=SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps:=32
+	var rows:=9
+	for ring in rows:
+		for section in steps:
+			for corner in [Vector2i(0,0),Vector2i(0,1),Vector2i(1,0),Vector2i(1,0),Vector2i(0,1),Vector2i(1,1)]:
+				var angle:float=float(section+corner.x)*TAU/steps
+				var t:float=float(ring+corner.y)/rows
+				var front:=maxf(0.,cos(angle))
+				var temples:=smoothstep(.28,.83,absf(sin(angle)))
+				var drop:=lerpf(.045,-.104 if style%2==0 else -.065,temples*(1.-front*.63))
+				if cos(angle)<0.: drop=-.113 if style%2==0 else -.080
+				var roundness:=sin(lerpf(.006,PI*.63,t))
+				var ridges:=1.+.035*cos(17.*angle+2.8*t)
+				var width:=roundness*ridges*(.092+.014*temples*t)
+				var height:=lerpf(.217,drop,1.-cos(t*PI*.5))
+				var depth:=roundness*(.093+.015*t*temples)*cos(angle)-.012
+				tool.set_color(Color.WHITE.lerp(Color(.65,.62,.60),.5+.5*cos(angle*17.+t*2.8)))
+				tool.add_vertex(Vector3(sin(angle)*width,height,depth))
+	tool.generate_normals()
+	var locks:=MeshInstance3D.new()
+	locks.mesh=tool.commit()
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=color
+	material.vertex_color_use_as_albedo=true
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	material.roughness=.60
+	locks.material_override=material
+	scalp.add_child(locks)
 
 # Skinning transforms VERTEX before the material runs. Store bind-pose garment
 # coordinates separately so piping and screen printing follow the fabric.

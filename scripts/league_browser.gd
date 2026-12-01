@@ -8,6 +8,10 @@ var league_id := ""
 var club_ids: Array[String] = ["",""]
 var managing := false
 var remember_selection := false
+const CLUB_POINT_TARGETS := [7,11,15,21,25]
+const CLUB_SET_FORMATS := [3,5]
+var points_per_set := 11
+var best_of := 3
 var launch_match: Callable
 
 func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null) -> void:
@@ -19,6 +23,10 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null) 
 		var recent:Dictionary=StorySession.match_preference("club_quick_play",{})
 		format=clampi(recent.get("format",0),0,World.FORMATS.size()-1)
 		league_id=recent.get("league","")
+		points_per_set=int(recent.get("points",11))
+		best_of=int(recent.get("best_of",3))
+		if not points_per_set in CLUB_POINT_TARGETS: points_per_set=11
+		if not best_of in CLUB_SET_FORMATS: best_of=3
 		var previous:Array=recent.get("clubs",[])
 		if previous.size()==2: club_ids.assign(previous)
 	var bar:=HBoxContainer.new()
@@ -102,6 +110,18 @@ func update_teams() -> void:
 		label(column,team.arena.name+"  ·  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
 		label(column,"Coach "+team.staff["Head coach"].name)
 		label(column," · ".join(database.profiles(club_ids[side]).map(func(p): return p.name)))
+	var rules:=HBoxContainer.new()
+	body.add_child(rules)
+	var points:=OptionButton.new()
+	rules.add_child(points)
+	for target in CLUB_POINT_TARGETS: points.add_item("%d points per set"%target)
+	points.select(CLUB_POINT_TARGETS.find(points_per_set))
+	points.item_selected.connect(func(i:int): points_per_set=CLUB_POINT_TARGETS[i])
+	var series:=OptionButton.new()
+	rules.add_child(series)
+	for count in CLUB_SET_FORMATS: series.add_item("Best of %d"%count)
+	series.select(CLUB_SET_FORMATS.find(best_of))
+	series.item_selected.connect(func(i:int): best_of=CLUB_SET_FORMATS[i])
 	var controls:=HBoxContainer.new()
 	body.add_child(controls)
 	var controller:=OptionButton.new()
@@ -200,6 +220,21 @@ func build_management(ids:Array) -> void:
 		if staff_name.text.strip_edges().is_empty(): return
 		team.staff[World.STAFF[staff.selected]].name=staff_name.text.strip_edges().left(32)
 		commit_changes())
+	if format==0:
+		MenuPresentation.section_label(club,"Serve-receive playbook")
+		var calls:=HBoxContainer.new()
+		club.add_child(calls)
+		var rotation:=OptionButton.new()
+		var route:=OptionButton.new()
+		calls.add_child(rotation)
+		calls.add_child(route)
+		for i in 6: rotation.add_item("Setter in %d"%(i+1))
+		for play in preload("res://scripts/pre_serve_calls.gd").ROUTES: route.add_item(play)
+		route.select(int(team.rotation_calls[0]))
+		rotation.item_selected.connect(func(i:int): route.select(int(team.rotation_calls[i])))
+		route.item_selected.connect(func(i:int):
+			team.rotation_calls[rotation.selected]=i
+			commit_changes())
 	var facilities:=VBoxContainer.new()
 	facilities.name="Facilities"
 	tabs.add_child(facilities)
@@ -265,9 +300,11 @@ func commit_changes() -> void:
 func start_club_match(controller:int) -> void:
 	if club_ids[0]==club_ids[1]: return
 	var size_:int=World.SIZES[format]
-	if remember_selection: StorySession.save_match_preference("club_quick_play",{"format":format,"league":league_id,"clubs":club_ids.duplicate()})
+	if remember_selection: StorySession.save_match_preference("club_quick_play",{"format":format,"league":league_id,"clubs":club_ids.duplicate(),"points":points_per_set,"best_of":best_of})
 	StorySession.career_scrimmage=false
 	StorySession.offline_controller=controller
+	StorySession.club_match_points=points_per_set
+	StorySession.club_best_of=best_of
 	StorySession.offline_size=size_
 	StorySession.offline_away_size=size_
 	StorySession.offline_roster.clear()
@@ -280,4 +317,5 @@ func start_club_match(controller:int) -> void:
 		StorySession.kit_colors[side]=team.kit
 		for player in roster.slice(0,size_): StorySession.offline_roster.append(player)
 		if size_==6: team["libero"]=roster[6]
+		team["reserves"]=roster.slice(size_+int(size_==6))
 	launch_match.call()

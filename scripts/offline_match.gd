@@ -33,6 +33,8 @@ var crowd_rally := 0
 var crowd_clap: AudioStreamPlayer
 var pause_menu:Control
 var crowd_court:Node3D
+var team_benches:Node3D
+var benches_for_rally:=-1
 var crowd_tick := 0.
 var club_merch_id := ""
 var club_attendance := 0
@@ -44,6 +46,11 @@ var cinematic_replay := false
 var cinematic_caption := Label.new()
 var cinematic_focus := Vector3.ZERO
 var cinematic_slide := Vector3.ZERO
+var cinematic_angle:=0
+var cinematic_point:=0.
+var cinematic_ace:=false
+const CAMERA_DEFAULTS := {"Camera orbit":0.,"Elevation":18.,"Distance":16.5,"Tilt":0.,"Field of view":55.}
+var camera_settings:=CAMERA_DEFAULTS.duplicate()
 var replay_event_point := -1
 var replay_speed_before_cut := .25
 const CROWD_HIGHLIGHTS := ["Stuff block","Bounce","Spin serve ace"]
@@ -80,9 +87,10 @@ func _ready() -> void:
 	build_officials(court)
 	world.add_child(camera)
 	camera.current=true
-	camera.position=Vector3(0,6.0,-15.3)
-	camera.fov=StorySession.game_options.get_value("tryout_camera","Field of view",55.)
-	camera.look_at(Vector3(0,.90,.4))
+	for key in camera_settings:
+		var section:="tryout_camera" if key=="Field of view" else "match_camera"
+		camera_settings[key]=float(StorySession.game_options.get_value(section,key,camera_settings[key]))
+	apply_match_camera()
 	add_child(preview)
 	preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -101,6 +109,9 @@ func _ready() -> void:
 	if club_match:
 		for side in 2: game.side_names[side]=StorySession.offline_clubs[1-side if away else side].name
 	game.win_score=5 if StorySession.career_scrimmage else clampi(config.get("points",21),1,99)
+	if club_match:
+		game.win_score=StorySession.club_match_points
+		game.sets_to_win=(StorySession.club_best_of+1)/2
 	game.gym_wall_contacts=where==0
 	if DisplayServer.get_name()!="headless":
 		game.scouting.open("user://scouting_lab.cfg" if game.external_point_reset else "user://scouting_matches.cfg")
@@ -119,16 +130,20 @@ func _ready() -> void:
 	game.serve_style=3
 	game.set_serve_style(3)
 	if club_match:
+		team_benches=preload("res://scripts/team_benches.gd").new()
+		team_benches.name="TeamBenches"
+		world.add_child(team_benches)
+		team_benches.configure(court,game,StorySession.offline_clubs)
+	if club_match:
 		var home:Dictionary=StorySession.offline_clubs[0]
 		var venue_name:=Label.new()
 		venue_name.text="%s  ·  %d / %d seats"%[home.arena.name,club_attendance,club_seat_capacity]
-		venue_name.position=Vector2(24,125)
 		venue_name.add_theme_color_override("font_shadow_color",Color.BLACK)
 		venue_name.add_theme_constant_override("shadow_offset_x",2)
 		venue_name.add_theme_constant_override("shadow_offset_y",2)
 		venue_name.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		add_child(venue_name)
-		if full_match and not game.spectator:
+		status.get_parent().add_child(venue_name)
+		if full_match:
 			club_calls=preload("res://scripts/pre_serve_calls.gd").new()
 			add_child(club_calls)
 		if crowd>0:
@@ -138,6 +153,27 @@ func _ready() -> void:
 			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
 	refresh_prompts()
+
+func match_camera_value(key:String) -> float:
+	return float(camera_settings[key])
+
+func set_match_camera(key:String,value:float,save:bool) -> void:
+	camera_settings[key]=value
+	if not game.replay.active: apply_match_camera()
+	if save:
+		var section:="tryout_camera" if key=="Field of view" else "match_camera"
+		StorySession.game_options.set_value(section,key,value)
+		StorySession.save_options()
+
+func apply_match_camera() -> void:
+	var focus:=Vector3(0,.90,.40)
+	var yaw:=deg_to_rad(camera_settings["Camera orbit"])
+	var pitch:=deg_to_rad(camera_settings.Elevation)
+	var radius:float=camera_settings.Distance
+	camera.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))*radius
+	camera.look_at(focus)
+	camera.rotate_object_local(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
+	camera.fov=camera_settings["Field of view"]
 
 func build_officials(court:Node3D) -> void:
 	var stand_x := CourtDimensions.HALF_WIDTH+1.16
@@ -172,7 +208,7 @@ func official(pos:Vector3,yaw:float) -> Node3D:
 	person.position=pos
 	person.rotation.y=yaw
 	Kit.apply(person,true)
-	person.shirt_fabric.set_shader_parameter("fabric",Color("e8ece9"))
+	person.shirt_fabric.set_shader_parameter("official",true)
 	person.get_node("DirectionArrows").hide()
 	person.play_action("base/Idle",0)
 	person.animator.advance(0)
@@ -210,9 +246,14 @@ func build_hud() -> void:
 	add_child(plate)
 	var box:=VBoxContainer.new()
 	plate.add_child(box)
-	MenuPresentation.section_label(box,"%dv%d   /   First to %d   /   Win by two"%[StorySession.offline_size,StorySession.offline_away_size,game.win_score])
+	var format:="%dv%d   /   %d points   /   Win by two"%[StorySession.offline_size,StorySession.offline_away_size,game.win_score]
+	if game.sets_to_win>1: format+="   /   Best of %d"%(2*game.sets_to_win-1)
+	MenuPresentation.section_label(box,format)
 	box.add_child(board)
 	board.add_theme_font_size_override("font_size",24)
+	if game.sets_to_win>1:
+		game.sets_label=Label.new()
+		box.add_child(game.sets_label)
 	box.add_child(status)
 	status.add_theme_font_size_override("font_size",15)
 	var rail:=PanelContainer.new()
@@ -420,6 +461,10 @@ func greet_between_points(delta:float) -> bool:
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if team_benches and game.phase==game.Phase.READY and benches_for_rally!=game.rallies:
+		benches_for_rally=game.rallies
+		team_benches.update_lineup()
+	if team_benches and not game.replay.active: team_benches.advance(delta)
 	if cinematic_replay:
 		step_cinematic_replay(delta)
 		return
@@ -438,6 +483,7 @@ func _process(delta:float) -> void:
 			club_call_rally=game.rallies
 			banner.hide()
 			club_calls.open_call(game)
+			if is_instance_valid(game_plan) and game_plan.visible: game_plan.hide()
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		if not club_calls.advance(delta): return
 	elif club_calls and club_calls.visible:
@@ -523,7 +569,7 @@ func try_cinematic_replay() -> bool:
 	var cut_start:=point_time-(2.30 if title=="Spin serve ace" else 1.34)
 	var clip:Array[Dictionary]=[]
 	for sample:Dictionary in game.replay.current:
-		if sample.time>=cut_start and sample.time<=point_time+.42: clip.append(sample)
+		if sample.time>=cut_start and sample.time<=point_time+.55: clip.append(sample)
 	if clip.size()<2: return false
 	var landing:Vector3=clip.back().ball.origin
 	var start:Vector3=clip.front().ball.origin
@@ -540,17 +586,32 @@ func try_cinematic_replay() -> bool:
 	cinematic_replay=true
 	cinematic_focus=start.lerp(landing,.48)
 	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
-	var flank:=1. if cinematic_focus.x>=0. else -1.
-	cinematic_slide=Vector3(-flank*1.25,.45,.58)
-	camera.global_position=cinematic_focus+Vector3(flank*7.,2.05,-5.8 if title=="Spin serve ace" else -2.8)
-	camera.fov=52. if title=="Spin serve ace" else 45.
-	camera.look_at(cinematic_focus)
+	cinematic_point=point_time-float(clip.front().time)
+	cinematic_ace=title=="Spin serve ace"
+	cinematic_angle=0
+	frame_cinematic_angle()
 	banner.hide()
 	cinematic_caption.text="Replay  ·  "+title
 	cinematic_caption.show()
 	status.hide()
 	refresh_prompts()
 	return true
+
+func frame_cinematic_angle() -> void:
+	var flank:=1. if cinematic_focus.x>=0. else -1.
+	var camera_offsets: Array[Vector3]=[
+		Vector3(flank*7.2,.22,-4.4),
+		Vector3(-flank*5.6,.42,3.8),
+		Vector3(flank*4.8,-.26,-6.4 if cinematic_ace else -3.0)]
+	var eye:=cinematic_focus+camera_offsets[cinematic_angle]
+	eye.y=clampf(eye.y,1.16,2.40)
+	camera.global_position=eye
+	camera.fov=[51.,47.,49. if cinematic_ace else 44.][cinematic_angle]
+	camera.look_at(cinematic_focus)
+	cinematic_slide=Vector3(-signf(camera_offsets[cinematic_angle].x)*.6,0.,.31)
+	var lead:float=([1.28,1.00,99.] if cinematic_ace else [.94,.66,99.])[cinematic_angle]
+	game.replay.seek(game,maxf(0.,cinematic_point-lead))
+	game.replay.playing=true
 
 func step_cinematic_replay(delta:float) -> void:
 	var review=game.replay
@@ -559,14 +620,18 @@ func step_cinematic_replay(delta:float) -> void:
 		return
 	var age:float=review.clock
 	var span:float=review.duration()
-	review.speed=.62 if age<span*.22 else .42
+	review.speed=.60 if cinematic_angle<2 else (.48 if age<span*.22 else .31)
 	game.tick_match(delta,ground)
 	camera.global_position+=cinematic_slide*delta
 	var ball_focus:Vector3=game.ball.global_position
 	var target:=cinematic_focus.lerp(ball_focus,.30)
 	target.y=clampf(target.y,1.1,3.2)
 	camera.look_at(target)
-	if not review.playing: finish_cinematic_replay()
+	if cinematic_angle<2 and (review.clock>=cinematic_point-.045 or not review.playing):
+		cinematic_angle+=1
+		frame_cinematic_angle()
+	elif not review.playing:
+		finish_cinematic_replay()
 
 func finish_cinematic_replay() -> void:
 	cinematic_replay=false

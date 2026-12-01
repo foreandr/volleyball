@@ -34,6 +34,13 @@ func _init(save_path := SAVE_PATH) -> void:
 	if leagues.is_empty():
 		seed_world()
 		save()
+	else:
+		var changed:=false
+		for id in teams:
+			if teams[id].format==0 and teams[id].roster.size()==7:
+				add_roster_player(id,7,0)
+				changed=true
+		if changed: save()
 
 func save() -> Error:
 	var config := ConfigFile.new()
@@ -78,18 +85,23 @@ func create_team(league_id:String,name:String,seed_index:=-1) -> String:
 	}
 	teams[id]=team
 	leagues[league_id].teams.append(id)
-	for slot in SIZES[format]+int(format==0):
-		var profile:=Profile.generate()
-		profile.age=19+(slot+variant)%9
-		profile.jersey_number=slot+1
-		profile.position=ROLES[slot] if format==0 else ["P1","Opposite","Setter","P2"][slot]
-		profile.height_cm=183.+variant*3.+slot*2.
-		if format==0 and profile.position in ["M1","M2"]: profile.height_cm+=8.
-		var player_id:=next_id(athletes,"athlete")
-		profile.scouting_id="league:"+player_id
-		athletes[player_id]={"profile":Profile.clean(profile),"team":id,"agent":AGENTS.keys()[slot%AGENTS.size()],"sponsor":"","contract":{"annual":11000+variant*1200+slot*550,"years":2}}
-		team.roster.append(player_id)
+	for slot in SIZES[format]+(2 if format==0 else 0):
+		add_roster_player(id,slot,variant)
 	return id
+
+func add_roster_player(id:String,slot:int,variant:int) -> void:
+	var team:Dictionary=teams[id]
+	var format:int=team.format
+	var profile:=Profile.generate()
+	profile.age=19+(slot+variant)%9
+	profile.jersey_number=slot+1
+	profile.position=(ROLES[slot] if slot<ROLES.size() else "P1") if format==0 else ["P1","Opposite","Setter","P2"][slot]
+	profile.height_cm=183.+variant*3.+slot*2.
+	if format==0 and profile.position in ["M1","M2"]: profile.height_cm+=8.
+	var player_id:=next_id(athletes,"athlete")
+	profile.scouting_id="league:"+player_id
+	athletes[player_id]={"profile":Profile.clean(profile),"team":id,"agent":AGENTS.keys()[slot%AGENTS.size()],"sponsor":"","contract":{"annual":11000+variant*1200+slot*550,"years":2}}
+	team.roster.append(player_id)
 
 func profiles(team_id:String) -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]

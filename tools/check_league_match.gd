@@ -51,6 +51,7 @@ func run() -> void:
 		var game=court.game
 		if format!=0:
 			assert(game.team_size==World.SIZES[format])
+			assert(game.win_score==11 and game.sets_to_win==2)
 			assert(court.world.get_children().any(func(node): return "sand" in node and node.sand))
 			assert(court.club_calls==null)
 		else:
@@ -67,6 +68,17 @@ func run() -> void:
 			assert(not paused)
 			var seats:Array=game.venue_scoreboard.spectator_seats
 			assert(seats.size()==22)
+			assert(seats.filter(func(seat): return seat.actor.get_meta("woman_spectator")).size()==11)
+			assert(court.Venue.spectator_texture(0) in court.Venue.WOMEN_FAN_TEXTURES)
+			assert(court.Venue.spectator_texture(1) in court.Venue.FAN_TEXTURES)
+			assert(court.team_benches.teams.size()==2)
+			assert(court.team_benches.get_children().any(func(node): return node.get_meta("bench_role","")=="Warm-up"))
+			assert(court.ref.shirt_fabric.get_shader_parameter("official"))
+			court.set_match_camera("Tilt",8.,false)
+			assert(is_equal_approx(court.match_camera_value("Tilt"),8.))
+			court.set_match_camera("Tilt",0.,false)
+			assert(game.win_score==11 and game.sets_to_win==2)
+			assert(check_set_length(court))
 			court.Venue.watch_crowd(game.venue_scoreboard,Vector3(2,4,4),.1)
 			assert(seats[0].gaze.length()>.01)
 			court.Venue.react_crowd(game.venue_scoreboard,true)
@@ -183,7 +195,23 @@ func check_presentation(court:Node) -> bool:
 	game.replay.record(game)
 	assert(court.try_cinematic_replay())
 	assert(game.replay.active and gym.board_values==Vector2i(17,12))
-	court.finish_cinematic_replay()
+	var angles:Array[Vector3]=[]
+	for i in 3:
+		angles.append(court.camera.global_position)
+		assert(angles[i].y>=1.159 and angles[i].y<=2.401)
+		if i<2:
+			court.step_cinematic_replay(1.0)
+			assert(court.cinematic_angle==i+1)
+	assert(angles[0].distance_to(angles[1])>2. and angles[0].distance_to(angles[2])>2.)
+	court.step_cinematic_replay(.02)
+	assert(game.replay.active and is_equal_approx(game.replay.speed,.48))
+	while court.cinematic_replay and game.replay.clock<game.replay.duration()*.25:
+		court.step_cinematic_replay(.02)
+	court.step_cinematic_replay(.02)
+	assert(game.replay.active and is_equal_approx(game.replay.speed,.31))
+	for frame in 300:
+		if not court.cinematic_replay: break
+		court.step_cinematic_replay(.02)
 	assert(not game.replay.active and gym.board_values==Vector2i(18,12))
 	game.venue_home_side=1
 	game.update_score()
@@ -201,11 +229,42 @@ func check_presentation(court:Node) -> bool:
 			var server:int=game.server_index()
 			if game.lineup_role(server) not in [2,5]: continue
 			assert(game.active_identities[server]==game.lineup_role(server))
+			court.team_benches.update_lineup()
+			assert(court.team_benches.teams[side].identity==6)
 			game.service_team=1-side
 			game.begin_point()
 			assert(game.active_identities[server]==6)
+			court.team_benches.update_lineup()
+			assert(court.team_benches.teams[side].identity==game.lineup_role(server))
 			rotations+=1
 		assert(rotations==2)
 	game.spectator=false
+	game.reset_match()
+	return true
+
+func check_set_length(court:Node) -> bool:
+	var game=court.game
+	game.score=[10,10]
+	game.phase=game.Phase.LIVE
+	game.award(0,"Test point")
+	assert(game.score==[11,10] and game.sets_won==Vector2i.ZERO)
+	game.phase=game.Phase.LIVE
+	game.award(0,"Test point")
+	assert(game.between_sets and game.sets_won==Vector2i(1,0))
+	game.begin_point()
+	assert(game.score==[0,0] and game.service_team==1)
+	game.score=[10,4]
+	game.phase=game.Phase.LIVE
+	game.award(0,"Test point")
+	assert(game.phase==game.Phase.FINISHED and game.sets_won==Vector2i(2,0))
+	game.sets_to_win=3
+	game.reset_match()
+	for n in 3:
+		game.score=[10,2]
+		game.phase=game.Phase.LIVE
+		game.award(0,"Test point")
+		assert((game.phase==game.Phase.FINISHED)==(n==2))
+		if n<2: game.begin_point()
+	game.sets_to_win=2
 	game.reset_match()
 	return true

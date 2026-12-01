@@ -1,0 +1,112 @@
+extends Node3D
+
+const Court = preload("res://scripts/court_dimensions.gd")
+const Player = preload("res://scripts/volleyball_player.gd")
+const Kit = preload("res://scripts/practice_kit.gd")
+const Seat = preload("res://scripts/bleacher_seat.gd")
+var game:Node3D
+var teams: Array[Dictionary]=[]
+
+func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
+	game=match_game
+	var runout:=Court.HALF_WIDTH+3.25
+	for side in 2:
+		var club:Dictionary=clubs[1-side if game.venue_home_side==1 else side]
+		var depth:=.8 if side==0 else 7.2
+		var box_depth:=-6.7 if side==0 else 14.7
+		var wood:Material=court.material("453d37")
+		var steel:Material=court.material("29313c")
+		var paint:Material=court.material("e1dccf")
+		var bench:MeshInstance3D=court.box("Team bench %d"%side,Vector3(.68,.11,3.9),Vector3(runout,.46,depth),wood)
+		court.box("Team bench back",Vector3(.10,.40,3.9),Vector3(runout+.31,.78,depth),wood)
+		for end in [-1.58,1.58]:
+			court.box("Team bench base",Vector3(.55,.44,.12),Vector3(runout,.219,depth+end),steel)
+		for offset in [-1.18,1.18]:
+			court.box("Warm-up box line",Vector3(2.4,.009,.045),Vector3(runout,.014,box_depth+offset),paint)
+			court.box("Warm-up box line",Vector3(.045,.009,2.4),Vector3(runout+offset,.014,box_depth),paint)
+		var label:=Label3D.new()
+		label.text=String(club.name)+"\nWarm-up"
+		label.font_size=33
+		label.pixel_size=.004
+		label.position=Vector3(runout-.14,.025,box_depth)
+		label.rotation=Vector3(-PI*.5,0.,-PI*.5)
+		court.add_child(label)
+		var seat_z:=depth+1.10
+		for role in ["Assistant coach","Trainer"]:
+			var staff:=actor(club.kit,true)
+			staff.display_name=club.staff[role].name
+			staff.set_meta("bench_role",role)
+			sit(staff,bench,seat_z)
+			seat_z-=1.10
+		var entry:=Vector3(Court.HALF_WIDTH+.55,.045,depth-1.2)
+		var incoming:Node3D
+		if game.six_on_six():
+			incoming=actor(club.kit,false)
+			incoming.set_meta("bench_role","Next substitution")
+		teams.append({"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
+			"entry":entry,"color":club.kit,"moving":false})
+		var reserves:Array=club.get("reserves",[])
+		for i in mini(reserves.size(),2):
+			var standby:=actor(club.kit,false)
+			standby.set_meta("bench_role","Warm-up")
+			standby.apply_profile(reserves[i])
+			standby.position=Vector3(runout+.14,.045,box_depth+(i-.5)*.86)
+			standby.rotation.y=-PI*.5
+			standby.play_action("base/Idle",0.)
+			standby.animator.seek(.36+i*.62,true)
+	update_lineup(true)
+
+func actor(kit_color:Color,staff:bool) -> Node3D:
+	var person:=Player.new()
+	person.team_color=kit_color
+	add_child(person)
+	person.animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	person.get_node("DirectionArrows").hide()
+	if staff:
+		Kit.apply(person,true)
+		person.shirt_fabric.set_shader_parameter("club_staff",true)
+	else:
+		Kit.apply(person,false,0,false)
+	person.shirt_fabric.set_shader_parameter("fabric",kit_color)
+	return person
+
+func sit(person:Node3D,bench:MeshInstance3D,depth:float) -> void:
+	person.position=Vector3(bench.position.x,.04,depth)
+	person.rotation.y=-PI*.5
+	person.play_action("base/Sitting_Talking",0.)
+	person.animator.seek(.54,true)
+	var constraint:=Seat.new()
+	constraint.configure(person,bench,null,1,depth)
+
+func update_lineup(initial:=false) -> void:
+	if not game.six_on_six(): return
+	for side in teams.size():
+		var row:=teams[side]
+		var identity:=6
+		for index in game.slots_for(side):
+			if game.active_identities.get(index,-1)==6:
+				identity=game.lineup_role(index)
+				break
+		if row.identity==identity: continue
+		row.identity=identity
+		var player:Node3D=row.player
+		player.apply_profile(game.middle_profiles[side][identity])
+		player.shirt_fabric.set_shader_parameter("fabric",Color("f9f1cb") if identity==6 else row.color)
+		if initial:
+			sit(player,row.bench,row.target.z)
+		else:
+			player.position=row.entry
+			player.rotation.y=PI*.5
+			player.play_action("run",.10)
+			row.moving=true
+
+func advance(delta:float) -> void:
+	for row in teams:
+		if not row.moving: continue
+		var person:Node3D=row.player
+		var target:Vector3=row.target
+		person.position=person.position.move_toward(target,delta*3.6)
+		person.animator.advance(delta*1.25)
+		if person.position.distance_squared_to(target)<.016:
+			row.moving=false
+			sit(person,row.bench,target.z)

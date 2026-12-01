@@ -304,15 +304,21 @@ func active_camera() -> Camera3D:
 	return get_viewport().get_camera_3d()
 
 func fields() -> Array:
+	if game.has_method("match_camera_value"):
+		return [["Field of view",35,85,55,"\u00b0"],["Camera orbit",-125,125,0,"\u00b0"],["Elevation",4,68,18,"\u00b0"],["Distance",6,26,16.5," m"],["Tilt",-24,24,0,"\u00b0"],["Master volume",0,100,80,"%"]]
 	if not practice: return [["Field of view",35,85,50,"\u00b0"],["Master volume",0,100,80,"%"]]
 	return [["Camera orbit",-145,145,12,"\u00b0"],["Elevation",-12,82,18,"\u00b0"],["Distance",2,26,10," m"],["Master volume",0,100,80,"%"]]
 
 func saved(field: Array) -> float:
+	if field[0]!="Master volume" and game.has_method("match_camera_value"): return game.match_camera_value(field[0])
 	if field[0]=="Field of view" and active_camera(): return active_camera().fov
 	if field[0]=="Master volume": return StorySession.master_volume
 	return StorySession.game_options.get_value("tryout_camera",field[0],field[3])
 
 func apply_field(key: String,value: float,save: bool) -> void:
+	if key!="Master volume" and game.has_method("set_match_camera"):
+		game.set_match_camera(key,value,save)
+		return
 	match key:
 		"Field of view":
 			if active_camera(): active_camera().fov = value

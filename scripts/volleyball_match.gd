@@ -155,6 +155,10 @@ var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := 0
 var cpu_serve_override := -1
 var score := [0,0]
+var sets_won:=Vector2i.ZERO
+var sets_to_win:=1
+var sets_label:Label
+var between_sets:=false
 var venue_scoreboard:Node3D
 var venue_home_side:=0
 var server_slot := [0,0]
@@ -402,6 +406,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	player_label.modulate = Color("86f2ff")
 	player_label.pixel_size = 0.007
 	player_label.no_depth_test = true
+	player_label.visible=not spectator and not exhibition
 	add_child(player_label)
 	for index in players.size():
 		var key := Label3D.new()
@@ -1226,6 +1231,8 @@ func reset_match() -> void:
 	dump_look_flight.fill(-1)
 	last_ordinary_dump.fill(0)
 	score = [0,0]
+	sets_won=Vector2i.ZERO
+	between_sets=false
 	service_team = 0
 	server_slot = [0,0]
 	if six_on_six():
@@ -1289,6 +1296,12 @@ func begin_point() -> void:
 	released_set_reads.clear()
 	cpu_dig_attempts.clear()
 	save_pending_highlight()
+	if between_sets:
+		between_sets=false
+		score=[0,0]
+		service_team=(sets_won.x+sets_won.y)%2
+		server_slot=[0,0]
+		if six_on_six(): setter_zones.assign([1,1])
 	pin_depth_trial.clear()
 	attacking_31_side=-1
 	if manual: manual.reception.stop_pose()
@@ -1567,8 +1580,12 @@ func present_wall_score(points:Vector2i) -> void:
 	if is_instance_valid(venue_scoreboard):
 		venue_scoreboard.set_match_score(points if venue_home_side==0 else Vector2i(points.y,points.x))
 
+func present_sets(value:Vector2i) -> void:
+	if is_instance_valid(sets_label): sets_label.text="Sets   %d – %d"%[value.x,value.y]
+
 func update_score() -> void:
 	present_wall_score(Vector2i(score[0],score[1]))
+	present_sets(sets_won)
 	score_label.text = "%s   %d   -   %d   %s" % [str(side_names[0]).to_upper(),score[0],score[1],str(side_names[1]).to_upper()]
 	if not players.is_empty():
 		displayed_stamina=roundi(players[0].stamina.value)
@@ -1695,8 +1712,14 @@ func award(side: int, reason: String) -> void:
 			driver.stage = driver.Stage.MISS
 	for index in players.size():
 		if not owns_action(index) and not recoveries.has(index): begin_recovery(index)
+	var set_won:bool=score[side]>=win_score and score[side]-score[1-side]>=2
+	if set_won: sets_won[side]+=1
 	update_score()
-	if score[side] >= win_score and score[side]-score[1-side] >= 2:
+	if set_won and sets_won[side]<sets_to_win:
+		phase=Phase.DEAD
+		between_sets=true
+		info.text="%s wins set %d"%( [side_names[side],sets_won.x+sets_won.y] )
+	elif set_won:
 		phase = Phase.FINISHED
 		scouting.flush()
 		remember_opponent_reads()
@@ -2677,6 +2700,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	if flight_kind=="serve": serve_coverage[team(index)].covered()
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
 	var assigned_cpu_set := six_on_six() and not is_human(index) and index==rally_setter and cpu_is_setting(index)
+	if assigned_cpu_set:
+		var meet:=frames[team(index)].to_local(world_point)
+		if meet.z>=Net.NET_Z and meet.y<Net.NET_TOP+Net.RADIUS:
+			# A low pass already in the net plane cannot become a clean outlet to the pin.
+			trace.write("setter_net_contact",match_clock,{"setter":index,"contact":meet})
+			return
 	if not can_touch(index): return
 	if six_on_six() and flight_kind=="serve" and last_player>=0:
 		scouting.record_serve(scouting_id(last_player),Vector3.ZERO,false)

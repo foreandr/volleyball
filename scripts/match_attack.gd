@@ -377,10 +377,10 @@ func approach_jump_effectiveness() -> float:
 func spike_body_target(ball_target: Vector3) -> Vector3:
 	# A grounded middle plants behind the set even if the shot goes across the body.
 	var shot := Vector3.BACK if grounded_middle_contact() or deferred_shot_read else (swing_aim-ball_target).slide(Vector3.UP).normalized()
-	if cpu_c_attack and deferred_shot_read:
-		# Leave the ball in front of the hitting shoulder for a crosscourt swing.
-		# This is a body position, and the shot itself is still chosen in the air.
-		shot=Vector3(-signf(ball_target.x)*.78,0.,.63).normalized()
+	if deferred_shot_read and (cpu_c_attack or (cpu_pin_attack and not controlled_outlet and ball_target.z<Net.NET_Z-1.05)):
+		# Keep an off-net pin set in front of the hitting shoulder for the crosscourt swing.
+		# The hitter can still turn the shot or choose a seam in the air.
+		shot=Vector3(-signf(ball_target.x)*.65,0.,.76).normalized()
 	if inherited_quick_jump:
 		var crossing_axis := Vector3(signf(pass_motion.x)*.70,0.,.71).normalized()
 		shot=shot.lerp(crossing_axis,quick_crossing()).normalized()

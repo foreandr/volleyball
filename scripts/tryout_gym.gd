@@ -156,7 +156,9 @@ func seat_teammates(create_player: Callable, profile: Callable = Callable(), lim
 		if profile.is_valid(): profile.call(athlete_,20+i)
 		athlete_.set_height_cm(172+(i*7)%29)
 		var kit=preload("res://scripts/practice_kit.gd")
-		if spectators: kit.apply_spectator(athlete_,i)
+		if spectators:
+			if kit.woman_spectator(i): athlete_.set_height_cm(158+(i*7)%21)
+			kit.apply_spectator(athlete_,i)
 		else: kit.apply(athlete_,false,20+i)
 		var inward:=global_basis*Vector3(-side,0,0)
 		athlete_.look_at(athlete_.global_position+inward,Vector3.UP,true)

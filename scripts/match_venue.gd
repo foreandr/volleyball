@@ -8,6 +8,11 @@ const FAN_TEXTURES = [
 	preload("res://assets/menu/match/fan1.png"),
 	preload("res://assets/menu/match/fan2.png")
 ]
+const WOMEN_FAN_TEXTURES = [
+	preload("res://assets/menu/match/woman_fan0.png"),
+	preload("res://assets/menu/match/woman_fan1.png"),
+	preload("res://assets/menu/match/woman_fan2.png")
+]
 var sand:=false
 var stadium := false
 
@@ -117,7 +122,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			var row:int=seat[1]
 			var fan:=Sprite3D.new()
 			fan.name="SeatedFan%d"%i
-			fan.texture=FAN_TEXTURES[i%FAN_TEXTURES.size()]
+			fan.texture=spectator_texture(i)
 			fan.pixel_size=.0064
 			fan.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
 			fan.shaded=true
@@ -126,7 +131,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			court.add_child(fan)
 			cards.append(fan)
 		return
-	# One seated in-game fan is photographed in three shirt colors. Cards share textures.
+	# Use the same seated crowd renderings in outdoor venues.
 	for i in count:
 		var side := -1 if i%2==0 else 1
 		var seat: int = i/2
@@ -134,7 +139,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var z := -8.5 + ((seat*7+row*3)%16)*1.48
 		var person := Sprite3D.new()
 		person.name = "Spectator%d" % i
-		person.texture = FAN_TEXTURES[(seat+side+6)%FAN_TEXTURES.size()]
+		person.texture=spectator_texture(i)
 		person.rotation.y=-side*PI*.75
 		person.double_sided = true
 		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
@@ -142,6 +147,11 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		person.position = Vector3(side*(11.62+row*(.69 if venue==0 else .78)),.82+row*.38,z)
 		court.add_child(person)
 		cards.append(person)
+
+static func spectator_texture(seat:int) -> Texture2D:
+	var women:=preload("res://scripts/practice_kit.gd").woman_spectator(seat)
+	var pictures:=WOMEN_FAN_TEXTURES if women else FAN_TEXTURES
+	return pictures[(seat/2)%pictures.size()]
 
 static func watch_crowd(court:Node3D,ball:Vector3,delta:float) -> void:
 	if not is_instance_valid(court): return

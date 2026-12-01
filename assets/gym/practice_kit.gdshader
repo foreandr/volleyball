@@ -13,6 +13,8 @@ uniform float signal_lift = 0.;
 uniform bool tucked;
 uniform vec4 waist_color : source_color;
 uniform bool jacket = false;
+uniform bool official = false;
+uniform bool club_staff = false;
 
 uniform vec3 inertia;
 uniform vec2 arm_lift;
@@ -279,6 +281,14 @@ void fragment(){
 	}
 	float weave=sin(rest.x*2100.)*sin(y*2500.);
 	float fade=1.-smoothstep(.0001,.0015,max(fwidth(rest.x),fwidth(y)));
+	if (official) {
+		float shoulder = smoothstep(1.41,1.44,y)*smoothstep(.18,.30,x);
+		float outer = smoothstep(.37,.45,x);
+		float badge = (1.-smoothstep(.029,.034,abs(rest.x-.125)))*(1.-smoothstep(.024,.029,abs(y-1.41)))*smoothstep(.08,.134,rest.z);
+		base=mix(vec3(.71,.76,.80),vec3(.025,.044,.075),max(badge,max(shoulder,outer)));
+	} else if (club_staff) {
+		base=fabric.rgb*(.80+.19*smoothstep(1.05,1.48,y));
+	}
 	ALBEDO=base*(1.+.04*weave*fade);
 	float knit=sin(rest.x*1650.+sin(y*1300.))*cos(y*1300.);
 	if(!jacket){

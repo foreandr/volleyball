@@ -18,9 +18,9 @@ var column := VBoxContainer.new()
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	grow_vertical=Control.GROW_DIRECTION_BEGIN
-	offset_left=-398
+	offset_left=-352
 	offset_right=-20
-	offset_top=-270
+	offset_top=-238
 	offset_bottom=-66
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1b2cec"),Color("68d7bd"),3))
 	add_child(column)
@@ -36,10 +36,10 @@ func _ready() -> void:
 
 func open_call(match_game:Node3D) -> void:
 	game=match_game
-	remaining=5.
+	remaining=2.5 if game.spectator else 5.
 	receiving=game.service_team==1
 	selection=maxi(0,game.club_default_call(0)) if receiving else 0
-	title.text="Your serve receive" if receiving else "Block defense  ·  Setter in %d"%game.setter_zones[1]
+	title.text=("%s offense"%game.side_names[0] if game.spectator else "Your serve receive") if receiving else "Block defense  ·  Setter in %d"%game.setter_zones[1]
 	if is_instance_valid(diagram):
 		column.remove_child(diagram)
 		diagram.queue_free()
@@ -72,6 +72,8 @@ func open_call(match_game:Node3D) -> void:
 		prompts.add_child(keys)
 	else:
 		Xbox.prompts(prompts,[[JOY_BUTTON_DPAD_LEFT,"Previous"],[JOY_BUTTON_DPAD_RIGHT,"Next"],["A","Confirm"]])
+	controls.visible=not game.spectator
+	prompts.visible=not game.spectator
 	show()
 	select(selection)
 
@@ -79,10 +81,10 @@ func select(choice:int) -> void:
 	selection=posmod(choice,controls.get_child_count())
 	for i in controls.get_child_count(): controls.get_child(i).set_pressed_no_signal(i==selection)
 	if receiving:
-		game.call_service_play(selection)
+		if not game.spectator: game.call_service_play(selection)
 		diagram.display(game,selection)
 	else:
-		game.called_block_tactic=selection
+		if not game.spectator: game.called_block_tactic=selection
 		diagram.display(game,0,"",-1,-1)
 		if not diagram.sets.any(func(route): return route.count>0):
 			var default_call:int=game.club_default_call(1)
@@ -91,7 +93,7 @@ func select(choice:int) -> void:
 func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)
 	count.text="%.1f s"%remaining
-	if receiving: game.pose_service_signal(selection)
+	if receiving and not game.spectator: game.pose_service_signal(selection)
 	if remaining<=0.: hide()
 	return not visible
 
@@ -107,7 +109,7 @@ func handle_input(event:InputEvent) -> bool:
 		previous=previous or event.button_index==JOY_BUTTON_DPAD_LEFT
 		next=next or event.button_index==JOY_BUTTON_DPAD_RIGHT
 		confirm=confirm or event.button_index==Xbox.physical(JOY_BUTTON_A)
-	if previous or next:
+	if (previous or next) and not game.spectator:
 		select(selection+(1 if next else -1))
 	elif confirm:
 		remaining=0.
