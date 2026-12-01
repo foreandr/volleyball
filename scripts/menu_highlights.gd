@@ -3,7 +3,8 @@ extends Node
 signal changed
 signal import_finished(message: String)
 
-const TITLES := {"spike":"Spike", "block":"Stuff block", "serve":"Jump spin serve", "dig":"Forearm dig","career_stuff":"Career - left-hand stuff","career_touch":"Career - right-hand touch", "lab-double-block":"Lab - #9 and #506 stuff block"}
+const MENU_MONTAGE := "menu-montage"
+const TITLES := {MENU_MONTAGE:"Menu montage", "spike":"Spike", "block":"Stuff block", "serve":"Jump spin serve", "dig":"Forearm dig","career_stuff":"Career - left-hand stuff","career_touch":"Career - right-hand touch", "lab-double-block":"Lab - #9 and #506 stuff block"}
 const DIRECTORY := "user://menu_highlights"
 var entries := {}
 var rotation: Array = []
@@ -22,7 +23,7 @@ func configure(screen: VideoStreamPlayer) -> void:
 		for id in custom:
 			if custom[id] is Dictionary and FileAccess.file_exists(custom[id].get("file","")):
 				entries[id] = custom[id]
-	for id in StorySession.game_options.get_value("highlights","rotation",TITLES.keys()):
+	for id in StorySession.game_options.get_value("highlights","rotation",[MENU_MONTAGE]):
 		if entries.has(id) and not rotation.has(id): rotation.append(id)
 	player.finished.connect(next_clip)
 	set_process(false)
