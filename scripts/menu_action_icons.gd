@@ -1,0 +1,71 @@
+extends RefCounted
+
+const ACTIONS := {
+	"Play":"play", "Quick Play":"play", "Start match":"play", "Continue":"play", "Resume":"play",
+	"Pause":"pause", "Replay":"replay", "Restart":"replay", "Reset":"replay",
+	"Back":"back", "Close":"close", "Done":"check", "Apply":"check",
+	"Save":"save", "Save and leave":"save", "Save for montage":"save",
+	"Report replay":"report", "Roster":"team",
+	"Load":"load", "Delete":"delete", "Quit":"exit", "Cancel":"close",
+	"Create":"add", "Create / Edit":"edit", "Edit":"edit", "Settings":"settings", "Options":"settings",
+	"My Career":"profile", "Wardrobe":"jersey", "Player development":"growth",
+	"Sound":"sound", "Audio":"sound", "Test spike sound":"sound", "Test navigation sound":"sound",
+	"Video":"video", "Camera":"video", "Clips":"video", "Controls":"controls", "Online":"online",
+	"Club teams":"team", "Custom match":"settings", "Drills":"court", "Move player":"move",
+	"Passing":"passing", "Setting":"setting", "Attacking":"attacking",
+	"Serving":"serving", "Digging":"digging", "Blocking":"blocking",
+}
+
+static var textures: Dictionary = {}
+
+static func apply(button: Button, symbol := "") -> void:
+	if symbol.is_empty():
+		symbol = ACTIONS.get(button.text, "")
+	if symbol.is_empty(): return
+	if not textures.has(symbol): textures[symbol] = make_icon(symbol)
+	var texture: Texture2D = textures[symbol]
+	if not texture: return
+	button.icon = texture
+	button.add_theme_constant_override("icon_max_width",20)
+	button.add_theme_constant_override("h_separation",8)
+
+static func make_icon(symbol: String) -> Texture2D:
+	var drawing: String
+	match symbol:
+		"play": drawing = '<path fill="#9de5d7" stroke="none" d="M9 5l11 7-11 7z"/>'
+		"pause": drawing = '<path d="M9 6v12m6-12v12"/>'
+		"replay": drawing = '<path d="M5 11a7 7 0 1 1 3 7M5 6v5h5"/>'
+		"back": drawing = '<path d="M11 6l-6 6 6 6M5 12h14"/>'
+		"close": drawing = '<path d="m6 6 12 12M18 6 6 18"/>'
+		"check": drawing = '<path d="m5 12 5 5 9-10"/>'
+		"save": drawing = '<path d="M5 4h12l3 3v13H4V4zm3 0v6h8V4m0 16v-6H8v6"/>'
+		"report": drawing = '<path d="M5 21V4m0 1q4-3 8 0t7 0v10q-4 3-8 0t-7 0"/>'
+		"load": drawing = '<path d="M3 19V5h7l2 3h8m-17 11 4-8h14l-3 8z"/>'
+		"delete": drawing = '<path d="M5 7h14m-12 3 1 10h8l1-10M9 7V4h6v3m-5 4v5m4-5v5"/>'
+		"exit": drawing = '<path d="M12 5H5v14h7m-1-7h10m-4-4 4 4-4 4"/>'
+		"create", "profile":
+			drawing = '<circle cx="10" cy="7" r="3"/><path d="M4 19v-2a6 6 0 0 1 12 0v2z"/>'
+			if symbol == "create": drawing += '<path d="M18 8h5m-2.5-2.5v5"/>'
+		"add": drawing = '<path d="M12 5v14M5 12h14"/>'
+		"edit": drawing = '<path d="m5 15-1 5 5-1L20 8l-4-4zM14 6l4 4"/>'
+		"settings": drawing = '<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>'
+		"jersey": drawing = '<path d="m8 4 4 3 4-3 6 4-3 4-3-2v10H8V10l-3 2-3-4z"/>'
+		"growth": drawing = '<path d="M4 4v16h16M7 15l4-4 3 2 6-7m-5 0h5v5"/>'
+		"sound": drawing = '<path d="M4 9h4l5-5v16l-5-5H4zm12-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
+		"video": drawing = '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/>'
+		"controls": drawing = '<path d="M8 7h8a5 5 0 0 1 5 4l1 4q0 4-3 2l-3-3H8l-3 3q-3 2-3-2l1-4a5 5 0 0 1 5-4Zm-1 3v4m-2-2h4m7-1h.1m3 2h.1"/>'
+		"online": drawing = '<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a19 19 0 0 0 0 16m0-16a19 19 0 0 1 0 16"/>'
+		"team": drawing = '<circle cx="10" cy="7" r="3"/><path d="M4 19v-2a6 6 0 0 1 12 0v2zm13-15a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 5v2"/>'
+		"court": drawing = '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M8 5v14m8-14v14"/>'
+		"move": drawing = '<path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3m-9-9-3 3 3 3m12-6 3 3-3 3"/>'
+		"passing": drawing = '<circle cx="16" cy="6" r="2.5"/><path d="m4 17 5 1 10-6M5 20l5 1 10-6"/>'
+		"setting": drawing = '<circle cx="12" cy="5" r="2.5"/><path d="M7 19 5 11l2-2 3 5m7 5 2-8-2-2-3 5"/>'
+		"attacking": drawing = '<circle cx="16" cy="6" r="2.5"/><path d="m5 6 5 4-2 5 5 5m-3-10 6 1 4 4m-12 0-5 4"/>'
+		"serving": drawing = '<circle cx="16" cy="7" r="2.5"/><path d="M4 17a13 13 0 0 1 7-12m1 11 7-4m-4 8 7-4"/>'
+		"digging": drawing = '<circle cx="17" cy="7" r="2.5"/><path d="M4 20h16M3 15l5-4 5 5 6-4"/>'
+		"blocking": drawing = '<path d="M4 15h16m-16 4h16m-10-4V5m4 10V5M7 9l3-4 3 4m-2 0 3-4 3 4"/>'
+		_: return null
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke="#9de5d7" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">%s</g></svg>' % drawing
+	var source := Image.new()
+	if source.load_svg_from_string(svg, 2.) != OK: return null
+	return ImageTexture.create_from_image(source)

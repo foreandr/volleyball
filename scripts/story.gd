@@ -1,6 +1,5 @@
 extends Control
 
-const CareerIcon=preload("res://scripts/career_menu_icon.gd")
 const ENTRY := "MY CAREER"
 const ATHLETE := "ATHLETE"
 const LOAD := "LOAD ATHLETE"
@@ -44,25 +43,9 @@ func add_button(text:String, action:Callable, symbol:="", host:Container=null) -
 	result.add_theme_font_size_override("font_size",20)
 	result.custom_minimum_size.y=52
 	result.pressed.connect(action)
+	if not symbol.is_empty(): MenuPresentation.ActionIcons.apply(result,symbol)
 	(host if host else column).add_child(result)
-	if not symbol.is_empty(): decorate(result,symbol)
 	return result
-
-func decorate(button:Button,symbol:String) -> void:
-	var art:=CareerIcon.new()
-	art.symbol=symbol
-	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	art.size=Vector2(28,28)
-	button.add_child(art)
-	art.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	art.offset_left=14
-	art.offset_top=-14
-	art.offset_right=art.offset_left+28
-	art.offset_bottom=14
-	for state:String in ["normal","hover","pressed","disabled"]:
-		var style:=button.get_theme_stylebox(state).duplicate() as StyleBox
-		style.content_margin_left=55.
-		button.add_theme_stylebox_override(state,style)
 
 func show_home() -> void:
 	CareerSession.athlete_menu=false

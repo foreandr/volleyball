@@ -127,7 +127,7 @@ func update_teams() -> void:
 		column.add_child(Art.logo(team,72.))
 		label(column,team.arena.name+"  ·  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
 		label(column,"Coach "+team.staff["Head coach"].name)
-		label(column," · ".join(database.profiles(club_ids[side]).map(func(p): return p.name)))
+		roster_button(column,database.profiles(club_ids[side]))
 	var rules:=HBoxContainer.new()
 	body.add_child(rules)
 	var points:=OptionButton.new()
@@ -148,6 +148,18 @@ func update_teams() -> void:
 	var start:=button(controls,"Start match",func(): start_club_match([0,-1,1][controller.selected]))
 	start.disabled=club_ids[0]==club_ids[1]
 	if start.disabled: label(body,"Pick a different away team.")
+
+func roster_button(parent: Container, players: Array) -> void:
+	var panel := PanelContainer.new()
+	var roster := button(parent,"Roster",func(): panel.visible=not panel.visible)
+	roster.toggle_mode=true
+	parent.add_child(panel)
+	panel.hide()
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation",6)
+	panel.add_child(list)
+	for player: Dictionary in players:
+		label(list,"#%s   %s" % [player.jersey_number,player.name])
 
 func club_picker(parent:Container,ids:Array,side:int) -> void:
 	var choices:=OptionButton.new()

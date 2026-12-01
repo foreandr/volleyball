@@ -94,10 +94,20 @@ func show_categories() -> void:
 	category = ""
 	heading.text = "DRILLS"
 	clear_list()
+	var cards := GridContainer.new()
+	cards.columns = 2
+	cards.add_theme_constant_override("h_separation",12)
+	cards.add_theme_constant_override("v_separation",12)
+	list.add_child(cards)
 	for name_ in CATEGORIES:
 		var action := show_category.bind(name_)
-		var item := add_item(name_,action)
-		if name_ == previous or (previous.is_empty() and list.get_child_count() == 1):
+		var item := add_item(name_,action,cards)
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		item.custom_minimum_size.y = 92
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.add_theme_constant_override("icon_max_width",34)
+		item.add_theme_constant_override("h_separation",14)
+		if name_ == previous or (previous.is_empty() and cards.get_child_count() == 1):
 			item.grab_focus()
 
 func show_category(name_: String) -> void:
@@ -395,13 +405,13 @@ func setting_panel(width: float) -> VBoxContainer:
 	scrolling.add_child(content)
 	return content
 
-func add_item(title: String, action: Callable) -> Button:
+func add_item(title: String, action: Callable, host: Container = null) -> Button:
 	var item := Button.new()
 	item.text = title
 	item.custom_minimum_size.y = 58
 	item.add_theme_font_size_override("font_size",23)
 	item.pressed.connect(action)
-	list.add_child(item)
+	(host if host else list).add_child(item)
 	return item
 
 func go_back() -> void:

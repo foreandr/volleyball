@@ -5,8 +5,5 @@ https://opengameart.org/sites/default/files/menu_3.ogg
 Menu playlist track 1: Acid House Electronic Show Background Music.
 User-supplied MP3 credited to Rare Audio in the source filename.
 
-Menu playlist track 2: Acid Techno Sound Package.
-User-supplied MP3.
-
-Menu playlist tracks 3 and 4: Cyberacid and 4 Am.
+Menu playlist tracks 2 and 3: Cyberacid and 4 Am.
 User-supplied MP3s credited to Infraction in the source filenames.

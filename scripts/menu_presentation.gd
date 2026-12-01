@@ -1,14 +1,14 @@
 extends Node
 
 const BACKDROP = preload("res://assets/menu/court_identity.gdshader")
+const ActionIcons = preload("res://scripts/menu_action_icons.gd")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
-	{"title":"Acid House","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.85,"gain":-1.6},
-	{"title":"Acid Techno Sound Package","stream":preload("res://assets/menu/acid-techno.mp3"),"end":0.,"gain":.8},
-	{"title":"Cyberacid","stream":preload("res://assets/menu/cyberacid.ogg"),"end":336.1,"gain":-8.1},
-	{"title":"4 Am","stream":preload("res://assets/menu/four-am.ogg"),"end":189.5,"gain":-9.2},
+	{"title":"Acid House","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.37,"gain":-1.6,"bpm":128.,"beat_in":.12},
+	{"title":"Cyberacid","stream":preload("res://assets/menu/cyberacid.ogg"),"end":335.73,"gain":-8.1,"bpm":128.,"beat_in":.105},
+	{"title":"4 Am","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
 ]
-const MUSIC_CROSSFADE := 1.4
+const CROSSFADE_BEATS := 4.
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
@@ -83,6 +83,8 @@ func watch_control(node: Node) -> void:
 	if node is Control and not node.get_parent() is Control and node.theme==null:
 		node.theme=skin
 	if node is BaseButton:
+		if node.get_class()=="Button" and not node.icon and not node.flat:
+			ActionIcons.apply(node)
 		node.mouse_entered.connect(menu_click.bind(node))
 		node.button_down.connect(menu_click.bind(node))
 
@@ -262,6 +264,8 @@ func clear_crossfade() -> void:
 	music_crossfading=false
 	incoming_music_track=-1
 	music_blend=0.
+	music.pitch_scale=1.
+	incoming_music.pitch_scale=1.
 	update_music_mix()
 
 func load_music_track(deck:AudioStreamPlayer, index:int) -> void:
@@ -273,15 +277,25 @@ func step_music() -> void:
 	if remaining<=0.:
 		advance_music(music)
 		return
+	# Keep both decks on the same beat while they glide from the old BPM to the new one.
+	var outgoing_bpm:float=MENU_PLAYLIST[music_track].bpm
+	var fade_length:=CROSSFADE_BEATS*60./outgoing_bpm
+	var fade_elapsed:=fade_length-remaining
 	if not music_crossfading:
-		if remaining>MUSIC_CROSSFADE: return
+		if fade_elapsed<0.: return
 		incoming_music_track=next_music_track(music_track)
 		if incoming_music_track<0: return
 		music_crossfading=true
 		load_music_track(incoming_music,incoming_music_track)
 		update_music_mix()
-		incoming_music.play()
-	music_blend=clampf(1.-remaining/MUSIC_CROSSFADE,0.,1.)
+		var next:Dictionary=MENU_PLAYLIST[incoming_music_track]
+		incoming_music.pitch_scale=outgoing_bpm/next.bpm
+		incoming_music.play(next.beat_in+fade_elapsed*outgoing_bpm/next.bpm)
+	music_blend=clampf(fade_elapsed/fade_length,0.,1.)
+	var incoming_bpm:float=MENU_PLAYLIST[incoming_music_track].bpm
+	var bpm:=lerpf(outgoing_bpm,incoming_bpm,smoothstep(0.,1.,music_blend))
+	music.pitch_scale=bpm/outgoing_bpm
+	incoming_music.pitch_scale=bpm/incoming_bpm
 	update_music_mix()
 
 func update_music_mix() -> void:
@@ -427,6 +441,7 @@ func mount_menu(parent: Control, column: VBoxContainer) -> void:
 	center.anchor_bottom = 1
 	center.offset_left = 24
 	center.offset_right = -12
+	center.offset_top = 42
 	center.name="MenuColumn"
 	center.offset_bottom=-40
 	parent.add_child(center)
