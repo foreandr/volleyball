@@ -48,18 +48,17 @@ func add_button(text:String, action:Callable, symbol:="", host:Container=null) -
 	if not symbol.is_empty(): decorate(result,symbol)
 	return result
 
-func decorate(button:Button,symbol:String,icon_only:=false) -> void:
+func decorate(button:Button,symbol:String) -> void:
 	var art:=CareerIcon.new()
 	art.symbol=symbol
 	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	art.size=Vector2(28,28)
 	button.add_child(art)
-	art.set_anchors_and_offsets_preset(Control.PRESET_CENTER if icon_only else Control.PRESET_CENTER_LEFT)
-	art.offset_left=-14 if icon_only else 14
+	art.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	art.offset_left=14
 	art.offset_top=-14
 	art.offset_right=art.offset_left+28
 	art.offset_bottom=14
-	if icon_only: return
 	for state:String in ["normal","hover","pressed","disabled"]:
 		var style:=button.get_theme_stylebox(state).duplicate() as StyleBox
 		style.content_margin_left=55.
@@ -109,6 +108,7 @@ func show_athlete() -> void:
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
+	add_button("Delete player",confirm_delete.bind(CareerSession.athlete_id,saved.name),"delete")
 	add_button("Back",show_home,"back")
 
 func development(selected := "") -> void:
@@ -217,11 +217,9 @@ func choose_athlete() -> void:
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		entry.tooltip_text="%s · Age %d"%[athlete.hometown,athlete.age]
 		if not first: first=entry
-		var remove:=add_button("",confirm_delete.bind(id,athlete.name),"",row)
+		var remove:=add_button("Delete",confirm_delete.bind(id,athlete.name),"delete",row)
 		remove.name="Delete_"+id
-		remove.custom_minimum_size.x=52
 		remove.tooltip_text="Delete "+str(athlete.name)
-		decorate(remove,"delete",true)
 	if not StorySession.saved_stories().is_empty():
 		var legacy:=add_button("Legacy careers",show_load,"load")
 		if not first: first=legacy
@@ -230,12 +228,16 @@ func choose_athlete() -> void:
 
 func confirm_delete(id: String,athlete_name: String) -> void:
 	var dialog := ConfirmationDialog.new()
-	dialog.title="Delete athlete"
-	dialog.dialog_text="Delete %s and their career progress?" % athlete_name
+	dialog.title="Delete player"
+	dialog.dialog_text="Permanently delete %s and their career progress?" % athlete_name
 	dialog.ok_button_text="Delete"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
-		if CareerSession.delete_athlete(id): choose_athlete()
+		dialog.hide()
+		if CareerSession.delete_athlete(id):
+			if CareerSession.data.has_section("athletes") or not StorySession.saved_stories().is_empty():
+				choose_athlete()
+			else: show_home()
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()

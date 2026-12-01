@@ -185,7 +185,7 @@ func delete_athlete(id: String) -> bool:
 	if not data.has_section_key("athletes",id): return false
 	var snapshot := data.encode_to_text()
 	var previous := athlete_id
-	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed"]:
+	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed","circuits","perk_xp"]:
 		if data.has_section_key(section,id): data.erase_section_key(section,id)
 	var chapter := "indoor_setter_6v6_"+id
 	if data.has_section(chapter): data.erase_section(chapter)
