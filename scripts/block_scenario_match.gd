@@ -130,8 +130,7 @@ func step_match(delta:float,controls:RefCounted) -> void:
 			if opening_quick:
 				var facing := Bump.HandPose.zone_four_facing(ready,ZONE_FOUR)
 				ready=pass_target-facing*.41-Vector3.BACK*.16
-			var destination:=frames[1].to_global(ready)
-			move_cpu(setter,destination,delta,5.3,toward_incoming(setter,destination),true,true)
+			release_cpu_setter(setter,ready,delta,true)
 			if opening_quick and feed_hitter!=cpu_choice:
 				var lane:=middle_set_lane(1,pass_target)
 				var runway:=middle_runway_start(pass_target,lane,lane-Vector3.BACK*1.55)

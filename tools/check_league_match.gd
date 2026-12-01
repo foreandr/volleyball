@@ -73,10 +73,6 @@ func run() -> void:
 			game.cpu_choice=libero
 			assert(game.cpu_pass_target(libero)==game.SETTER_BASE)
 			assert(game.cpu_pass_target(setter)==game.players[libero].position)
-			var before_release:float=game.players[setter].position.distance_to(game.SETTER_BASE)
-			assert(before_release>1.)
-			for step in 18: game.position_attack(1./60.)
-			assert(game.players[setter].position.distance_to(game.SETTER_BASE)<before_release-.2)
 			game.spectator=false
 			court.club_calls.select(2)
 			assert(game.middle_31[0] and game.called_service_route=="middle")
@@ -90,8 +86,41 @@ func run() -> void:
 			court.club_calls.open_call(game)
 			court.club_calls.select(2)
 			assert(not court.club_calls.receiving and game.called_block_tactic==2)
+			assert(check_served_ball(court))
 		court.queue_free()
 		await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("PASS league creation, clubs, contract budget, sponsors, saved rosters, four formats, registered libero, setter release and pre-serve calls")
 	quit()
+
+func check_served_ball(court:Node) -> bool:
+	var game=court.game
+	game.spectator=true
+	var tested:=0
+	for side in 2:
+		var setter:int=game.first_on(side)+game.lineup_roles[side].find(0)
+		for attempt in 6:
+			seed(12+attempt)
+			game.service_team=1-side
+			game.setter_zones.assign([1,1])
+			game.begin_point()
+			var start:Vector3=game.players[setter].position
+			var start_gap:float=(start-game.SETTER_BASE).slide(Vector3.UP).length()
+			var serve_gap:=start_gap
+			var passer:=-1
+			game.start_serve()
+			for frame in 350:
+				game.tick_match(1./60.,court.ground)
+				if game.phase in [game.Phase.DEAD,game.Phase.FINISHED]: break
+				if game.phase!=game.Phase.LIVE: continue
+				var gap:float=(game.players[setter].position-game.SETTER_BASE).slide(Vector3.UP).length()
+				if game.flight_kind=="pass" and passer<0:
+					passer=game.last_player
+					serve_gap=gap
+				if game.flight_kind=="set":
+					if game.last_player==setter and game.active_identities.get(passer,-1)==6 and serve_gap<start_gap*.55 and gap<.70:
+						print("Side %d: libero pass with setter %.2f m from 2.5, set released %.2f m away."%[side,serve_gap,gap])
+						tested+=1
+					break
+			if tested>side: break
+	return tested==2

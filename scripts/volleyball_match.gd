@@ -3395,7 +3395,11 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if sprint and index==backup_digger and flight_kind=="block":
 		acceleration=maxf(acceleration,7.2)
 	var setting_footwork := index==rally_setter and cpu_is_setting(index)
-	if setting_footwork:
+	var setter_release := not external_point_reset and six_on_six() and chase and turn_to_travel and index!=cpu_choice \
+		and team(index)==receiving_team and lineup_role(index)==0 and flight_kind in ["serve","free"]
+	if setter_release:
+		acceleration=maxf(acceleration,10.0)
+	elif setting_footwork:
 		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
@@ -4816,6 +4820,13 @@ func open_cover_spot(index:int, base:Vector3) -> Vector3:
 		best=spot
 	return Vector3(best.x,PLAYER_GROUND_Y,best.z)
 
+func release_cpu_setter(index:int, target:Vector3, delta:float, scripted_stage := false) -> void:
+	if is_human(index) or index==cpu_choice: return
+	var lane := target if external_point_reset else route_around_passer(index,target)
+	var destination := frames[team(index)].to_global(lane)
+	var facing := toward_incoming(index,destination) if scripted_stage or not external_point_reset else Vector3.BACK
+	move_cpu(index,destination,delta,5.3 if scripted_stage else CPU_SPRINT_SPEED,facing,true,true)
+
 func release_setter_for_cover(side:int,first_contact:int,delta:float) -> void:
 	var setter:=first_on(side)+lineup_roles[side].find(0)
 	if setter==first_contact or is_human(setter) or owns_action(setter): return
@@ -4901,7 +4912,7 @@ func position_attack(delta: float) -> void:
 				if role in [2,5]: target.z=1.55
 			elif role==0:
 				if flight_kind=="serve":
-					move_cpu(i,frames[side].to_global(SETTER_BASE),delta,6.2,Vector3.BACK,true,true)
+					release_cpu_setter(i,SETTER_BASE,delta)
 					continue
 				target=open_cover_spot(i,SETTER_BASE)
 			peel_cpu_off_net(i,target,delta,i==front_middle(side))
@@ -4913,7 +4924,11 @@ func position_attack(delta: float) -> void:
 		var own_block := last_was_block and last_player >= 0 and team(last_player) == side
 		if six_on_six() and (flight_kind=="free" or last_was_block):
 			if cpu_choice<0: select_receiver()
-			release_setter_for_cover(side,cpu_choice,delta)
+			if flight_kind=="free" and not last_was_block and not external_point_reset:
+				var setter:=first_on(side)+lineup_roles[side].find(0)
+				release_cpu_setter(setter,SETTER_BASE,delta)
+			else:
+				release_setter_for_cover(side,cpu_choice,delta)
 		if ball_behind_block or own_block:
 			if cpu_choice < 0: select_receiver()
 			var blocker: int = last_player if own_block else defender_assignment[side]
