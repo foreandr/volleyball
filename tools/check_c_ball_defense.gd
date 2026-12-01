@@ -70,8 +70,42 @@ func check() -> void:
 		if game.phase==game.Phase.DEAD: break
 	print("SHORT TIP backup pursued ",two," saved with one legal contact ",saved)
 	assert(two and saved)
+	check_second_ball_handoff(page)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()
+
+func check_second_ball_handoff(page: Node) -> void:
+	# Lab replay at 20:02:10. Recreate the high dig and Costa's momentum at the aborted jump-set plant.
+	var game=page.game
+	seed(507)
+	game.start_attack_plan(3,1,{"right":2},true)
+	var setter:int=game.lineup_roles[0].find(0)
+	var actor:Node3D=game.players[setter]
+	var profile:Dictionary=game.roster.profile(0,0).duplicate(true)
+	profile.merge({"height_cm":81.*2.54,"reach_in":97.,"wingspan_in":76.,"vertical_in":37.,"handedness":"Left"},true)
+	actor.apply_build(profile)
+	game.serve.moved_after_contact=true
+	game.phase=game.Phase.LIVE
+	game.possession_team=0
+	game.touches=1
+	var positions: Array[Vector3]=[
+		Vector3(3.638,.04,3.158),Vector3(2.631,.04,-2.013),Vector3(-3.460,.04,-.401),
+		Vector3(.146,.04,-2.932),Vector3(1.268,.04,3.419),Vector3(-.82,.04,1.57)]
+	for index in positions.size(): game.players[index].position=positions[index]
+	actor.rotation.y=1.88
+	game.launch(Vector3(3.778,2.2597,3.4455),Vector3(-3.09357,6.3061957,-1.73585),"pass",0)
+	game.elapsed=.70
+	game.court_velocities[setter]=Vector3(3.9,0.,-1.2)
+	game.movement_times[setter]=game.match_clock
+	game.cpu_choice=setter
+	game.cpu_technique=2
+	game.cancel_cpu_jump_set(setter,"Plant still out of reach",.84)
+	for frame in 75:
+		game.tick_match(1./60.,page.ground)
+		if game.flight_kind=="set" or game.phase==game.Phase.DEAD: break
+	var released:bool=game.flight_kind=="set" and game.last_player==setter and game.touches==2
+	print("COSTA SECOND BALL set released ",released," from ",game.origin)
+	assert(released)
 
 func check_c_ball(page: Node, tempo: int, runner: Vector3, yaw: float, apex: float,
 		release: Vector3, motion: Vector3, target: Vector3, require_drive: bool) -> void:

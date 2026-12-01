@@ -131,6 +131,8 @@ CPU setters choose a takeoff lead and release offset per toss. In solo camp a ce
 
 Solo setting camp samples tosses across a one-metre disk around the setting spot. The player moves with the left stick and the CPU shuffles under the feed. Lateral placement is independent of toss height.
 
+On a six-on-six second ball, CPU setter footwork brakes into the new contact spot when the set changes technique. If the standing-set window cannot be reached, the setter can prepare for a reachable lower forearm contact before the ball passes their hands.
+
 A CPU preparing second contact holds focus and turns its shoulders toward its own zone four. This applies to standing, jump and forearm sets, including a libero taking second ball. A set to two travels behind that stance. Turns have a per-frame limit and can finish through the release on a late pass.
 
 During setting practice LT tracks the live incoming ball. Holding a target button with LT turns the setter toward the appropriate set heading. CPU setters keep zone four as their focus heading across all set calls. Turning away increases placement spread while leaving over-the-shoulder sets available.

@@ -2932,12 +2932,13 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
 	if sprint and index==backup_digger and flight_kind=="block":
 		acceleration=maxf(acceleration,7.2)
-	if setter_chasing==index and cpu_is_setting(index):
+	var setting_footwork := index==rally_setter and cpu_is_setting(index)
+	if setting_footwork:
 		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
 	var long_pin_run: bool = paced_run and expected_hitter==index and attackers[team(index)].cpu_long_left_outlet()
-	if (shuffle_pace>0. or long_pin_run) and velocity.dot(heading)<0.:
+	if (shuffle_pace>0. or long_pin_run or setting_footwork) and velocity.dot(heading)<0.:
 		acceleration*=2.
 	if long_pin_run and sprint:
 		acceleration=maxf(acceleration,9.0)
@@ -3116,14 +3117,14 @@ func second_ball_reach(index:int,opportunities:Array[Vector2]) -> float:
 		best=maxf(best,.68+travel-lane.length())
 	return best
 
-func forearm_set_cue(index: int) -> float:
+func forearm_set_cue(index: int, require_reach := false) -> float:
 	var first := flight_end()
 	for height:float in SECOND_BALL_FOREARM_HEIGHTS:
 		var at := arrival(height)
 		if at>=flight_end()-.025: continue
 		first=minf(at,first)
 		if second_ball_reach(index,[Vector2(at,height)])>=0.: return at
-	return first
+	return flight_end() if require_reach else first
 
 func assign_emergency_setter() -> void:
 	if not six_on_six() or flight_kind!="pass" or last_player<0 or not cpu_is_setting(last_player) or elapsed<next_setter_read or held_ball: return
@@ -3248,7 +3249,9 @@ func cancel_cpu_jump_set(index: int, reason: String, plant_gap := INF) -> void:
 	var remaining := next_touch_cue-elapsed
 	platforms[index].reset()
 	jump_set_started[index]=false
-	cpu_technique=1 if previous==2 and overhead_available(index,1) else 0
+	var standing_at := arrival(hand_contact_height(1)) if previous==2 else INF
+	var standing_window: Array[Vector2] = [Vector2(standing_at,hand_contact_height(1))]
+	cpu_technique=1 if previous==2 and overhead_available(index,1) and second_ball_reach(index,standing_window)>=0. else 0
 	cpu_fake_dump=false
 	cpu_dump=cpu_dump and cpu_technique==1
 	next_touch_cue=INF
@@ -3485,6 +3488,11 @@ func tick_receive(delta: float, previous: float) -> void:
 		if technique != 0 and elapsed>next_touch_cue+.035 and not set_jumps[index].active:
 			cancel_cpu_jump_set(index,"Standing contact window passed" if technique==1 else "Jump-set contact window passed")
 			return
+		if technique==1 and next_touch_cue-elapsed<.22 and not set_jumps[index].active:
+			var standing_window: Array[Vector2] = [Vector2(next_touch_cue,height)]
+			if second_ball_reach(index,standing_window)<0. and forearm_set_cue(index,true)<flight_end():
+				cancel_cpu_jump_set(index,"Lower contact gives the setter time to plant")
+				return
 		if technique==0 and elapsed>next_touch_cue+.025:
 			next_touch_cue=forearm_set_cue(index)
 	var cue := next_touch_cue
