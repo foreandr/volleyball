@@ -99,7 +99,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity,planned_attack_plant)
 	if planned_attack_plant.is_finite() and jump.active and contact_air_time>0.:
-		if cpu_c_attack:
+		if cpu_c_attack or (cpu_pipe_attack and absf(pass_motion.x)>3.2):
 			jump.fit_back_row_contact(planned_attack_plant,contact_air_time)
 		else:
 			jump.fit_spike_carry(planned_attack_plant,contact_air_time)
@@ -385,7 +385,10 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		shot=shot.lerp(crossing_axis,quick_crossing()).normalized()
 	var hitting_side := shot.cross(Vector3.UP)
 	if setter.mirror_animation: hitting_side = -hitting_side
-	var forward_space := .52 if cpu_c_attack or cpu_pipe_attack else (.29 if cpu_long_left_outlet() else .38)
+	var forward_space := .52 if cpu_c_attack else (.29 if cpu_long_left_outlet() else .38)
+	if cpu_pipe_attack:
+		# The low crossing feed needs the shoulder closer so the palm can reach up through it.
+		forward_space=lerpf(.52,.34,smoothstep(2.85,4.40,absf(pass_motion.x)))
 	var side_space := .32
 	if cpu_c_attack and personalized_contact:
 		var reach := float(setter.attributes.wingspan_in)*.0254
@@ -581,6 +584,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var steep_pin := cpu_pin_attack and not cpu_c_attack and not controlled_outlet and absf(rally_set_target.x)>2.5 \
 		and feed_origin.z<1.20 and rally_set_target.z<2.65 and falling_speed>=5.20
 	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.050 if steep_pin else (.030 if not inherited_quick_jump else quick_lead)))
+	if cpu_pipe_attack:
+		drive_at-=.023*smoothstep(2.85,4.40,absf(pass_motion.x))
 	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor
 	if not hit:
 		var nominal_start := drive_at-(.13-FIRST_AIR_PHASE)/factor
