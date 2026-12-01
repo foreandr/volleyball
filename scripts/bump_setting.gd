@@ -23,6 +23,7 @@ const GREEN_END := 0.37
 const APPROACH_TIME := 0.60
 const PLATFORM_PREP_TIME := 0.26
 const FOREARM_RECOVERY_TIME := 0.47
+const BUMP_SET_FOLLOW_RATE := 0.62
 
 var setter: Node3D
 var hand_setting := false
@@ -93,7 +94,7 @@ var lunge_bend_depth := 0.0
 var defense_ground_y := 0.0
 var contact_destination := Vector2.ZERO
 var bump_contact_pose: Array[Transform3D] = []
-var bump_playback_rate := 1.0
+var bump_back_set := false
 var planned_bump_effort := -1.0
 var bump_load_depth := 0.0
 var bump_receive_phase := 0.0
@@ -170,7 +171,7 @@ func reset() -> void:
 	forearm_bend=0.
 	bump_load_depth=0.0
 	planned_bump_effort=-1.0
-	bump_playback_rate=1.0
+	bump_back_set=false
 	bump_contact_pose.clear()
 	early_dig_arms.clear()
 	hard_dig = false
@@ -923,7 +924,8 @@ func follow_forearm(time: float, incoming: Vector3) -> void:
 		Drive.recoil_platform(setter.skeleton,time-touch_time,forearm_bend)
 
 func pose_forearm_follow(time: float, incoming: Vector3) -> void:
-	var follow := (time-touch_time)*bump_playback_rate
+	var rate := BUMP_SET_FOLLOW_RATE if bump_back_set or forearm_setting or planned_bump_effort>=0. else 1.0
+	var follow := (time-touch_time)*rate
 	rear_follow = follow
 	if follow <= 0.0 or follow >= FOREARM_RECOVERY_TIME: return
 	var blend := 1.0-smoothstep(0.13,FOREARM_RECOVERY_TIME,follow)
@@ -935,7 +937,7 @@ func pose_forearm_follow(time: float, incoming: Vector3) -> void:
 			var pose := rig.get_bone_pose(bone).interpolate_with(bump_contact_pose[bone],plant)
 			rig.set_bone_pose_position(bone,pose.origin)
 			rig.set_bone_pose_rotation(bone,pose.basis.get_rotation_quaternion())
-		Drive.apply(rig,setter.get_pose_author(),outgoing,Drive.effort(incoming,outgoing),follow,true,incoming,planned_bump_effort)
+		Drive.apply(rig,setter.get_pose_author(),global_basis*outgoing,Drive.effort(incoming,outgoing),follow,true,global_basis*incoming,planned_bump_effort,bump_back_set or forearm_setting)
 		return
 	if reach.has("custom_clip"):
 		apply_custom_backward(custom_backward_time+follow,blend)
@@ -943,7 +945,7 @@ func pose_forearm_follow(time: float, incoming: Vector3) -> void:
 	apply_pose(contact_frame+follow,blend)
 	pose_reach(smoothstep(0.0,1.0,reach_progress)*(1.0-smoothstep(0.10,0.40,follow)),touch)
 	pose_bump_receive(bump_receive_phase+follow)
-	Drive.apply(setter.skeleton,setter.get_pose_author(),outgoing,Drive.effort(incoming,outgoing),follow,true,incoming,planned_bump_effort if planned_bump_effort>=0. else Drive.swing_effort(touch,outgoing))
+	Drive.apply(setter.skeleton,setter.get_pose_author(),global_basis*outgoing,Drive.effort(incoming,outgoing),follow,true,global_basis*incoming,planned_bump_effort if planned_bump_effort>=0. else Drive.swing_effort(touch,outgoing),bump_back_set or forearm_setting)
 
 func pose_reach(weight: float, intercept: Vector3) -> void:
 	if reach.is_empty() or weight <= 0.0: return

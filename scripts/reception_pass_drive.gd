@@ -13,7 +13,7 @@ static func effort(incoming: Vector3, outgoing: Vector3) -> float:
 	var demand := outgoing.length()+0.30*maxf(0.0,(outgoing-incoming).length()-20.0)
 	return smoothstep(9.0,28.0,demand)
 
-static func apply(rig: Skeleton3D, author: RefCounted, outgoing: Vector3, power: float, pose_offset: float, struck: bool, incoming := Vector3.ZERO, swing := -1.0) -> void:
+static func apply(rig: Skeleton3D, author: RefCounted, outgoing: Vector3, power: float, pose_offset: float, struck: bool, incoming := Vector3.ZERO, swing := -1.0, back_set := false) -> void:
 	var arms := swing if swing >= 0.0 else smoothstep(0.0,0.65,power)
 	var torso := smoothstep(0.22,0.85,power)
 	var load := clampf(-pose_offset/0.14,0.0,1.0) if not struck else 0.0
@@ -30,12 +30,13 @@ static func apply(rig: Skeleton3D, author: RefCounted, outgoing: Vector3, power:
 	# Follow the intended pass and account for how much the incoming ball must turn.
 	var flat := direction.slide(Vector3.UP).normalized()
 	var rear := smoothstep(0.05,0.85,-flat.z)
+	var set_lift := rear if back_set else 0.
 	var yaw := clampf(flat.x*0.70+impulse.x*0.12,-0.72,0.72)
 	# For a straight back bump, open around the staggered stance even with no lateral aim.
 	var stance: Vector3=author.point(original,"foot_l")-author.point(original,"foot_r")
 	var pivot_sign := 1.0 if stance.z>=0.0 else -1.0
 	if absf(flat.x)>0.08: pivot_sign=signf(flat.x)
-	var hip_turn := lerpf(yaw*0.38,pivot_sign*deg_to_rad(29.),rear)*steer
+	var hip_turn := lerpf(yaw*0.38,pivot_sign*deg_to_rad(29.+7.*set_lift),rear)*steer
 	author.rotate_world(pose,"pelvis",Vector3.UP,hip_turn)
 	if absf(hip_turn)>0.0001:
 		for side in ["l","r"]:
@@ -51,12 +52,13 @@ static func apply(rig: Skeleton3D, author: RefCounted, outgoing: Vector3, power:
 	author.rotate_world(pose,"spine_02",Vector3.UP,yaw*steer*0.32)
 	author.rotate_world(pose,"spine_03",Vector3.UP,yaw*steer*0.48)
 	author.rotate_world(pose,"spine_03",Vector3.BACK,-impulse.x*0.12*steer)
-	author.rotate_world(pose,"spine_03",Vector3.RIGHT,-rear*0.16*steer)
+	author.rotate_world(pose,"spine_03",Vector3.RIGHT,-(rear*.16+set_lift*.10)*steer)
 	var chest: Vector3 = author.point(pose,"spine_03")
 	var hand_center: Vector3 = (author.point(pose,"hand_l")+author.point(pose,"hand_r"))*0.5
-	var sweep := Vector3(flat.x*0.30,0.18+0.20*lift+0.32*rear,flat.z*0.23)
-	var target := hand_center+sweep*arms*drive
-	target.y = minf(target.y,chest.y+lerpf(0.32,0.55,rear))
+	var sweep := Vector3(flat.x*.30,.18+.20*lift+.32*rear,flat.z*.23)
+	var extra_lift := Vector3(0.,.17,-.055)*set_lift
+	var target := hand_center+(sweep*arms+extra_lift)*drive
+	target.y = minf(target.y,chest.y+lerpf(.32,.55,rear)+.07*set_lift)
 	# Keep the joined wrists lined up with the turning shoulders.
 	var across: Vector3=(author.point(pose,"upperarm_l")-author.point(pose,"upperarm_r")).normalized()
 	var lateral := across.rotated(Vector3.UP,yaw*steer*0.16)

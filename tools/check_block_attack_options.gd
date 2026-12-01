@@ -75,4 +75,24 @@ func run() -> void:
 		found[lane]=int(found.get(lane,0))+1
 	assert(found.size()==3 and not found.has("right"))
 	print("PASS random choices stay fixed through contact and disabled lanes never enter the mix: ",found)
+	var times:Array[float]=[]
+	for tempo in 3:
+		seed(185)
+		g.start_feed(3,1,g.role_for_route("right",1),true,tempo,{"right":tempo})
+		for tick in 480:
+			g.step_match(1./60.,page.ground)
+			if g.released_route!="": break
+		print("Tempo ",tempo," released ",g.released_route," ",g.set_decision)
+		assert(g.released_route=="right" and g.released_tempo==tempo)
+		times.append(g.attackers[1].pin_arrival)
+	print("Opening pin tempo 0/1/2 flight times in seconds ",times)
+	assert(times[1]-times[0]>=.10 and times[2]-times[1]>=.10)
+	var left:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("left",1))
+	var right_index:int=g.first_on(1)+g.lineup_roles[1].find(g.role_for_route("right",1))
+	assert(g.libero_outlet(setter,left)==right_index)
+	assert(not g.attack_route_allowed(setter,left))
+	assert(g.attack_route_allowed(setter,right_index))
+	assert(g.start_attack_plan(3,1,{"middle":1},true))
+	assert(g.libero_outlet(setter,left)==-1)
+	print("PASS disabled zone 4 excluded from libero and emergency pin selection")
 	quit()

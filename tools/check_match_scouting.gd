@@ -131,6 +131,7 @@ func run() -> void:
 			if actual.distance_to(marker.target)>=actual.distance_to(marker.base): failures+=1
 	if game.replay.capture(game).scouting_coverage!=plan: failures+=1
 	print("PRE-SET SCOUTING forecast ",plan.get("predicted",false)," hitter ",plan.get("hitter","")," primary ",plan.get("primary",-1)," total failures ",failures)
+	game.attack_options={"left":2,"right":2}
 	var emergency_setter: int=game.feed_hitter
 	var emergency_court: Node3D=game.frames[game.team(emergency_setter)]
 	var meet := Vector3(0.,2.65,2.4)

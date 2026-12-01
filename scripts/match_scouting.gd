@@ -12,9 +12,11 @@ var imports := []
 var serves := {}
 var dirty := false
 var revision := 0
+var coverage_cache := {}
 
 func open(file: String) -> void:
 	path=file
+	coverage_cache.clear()
 	var data:=ConfigFile.new()
 	if not path.is_empty() and data.load(path)==OK:
 		players=data.get_value("scouting","players",{})
@@ -37,6 +39,7 @@ func import_previous(file: String) -> void:
 	for athlete: String in old_serves:
 		if not serves.has(athlete) or old_serves[athlete][2]>serves[athlete][2]:
 			serves[athlete]=old_serves[athlete]
+	coverage_cache.clear()
 	imports.append(file)
 	dirty=true
 
@@ -74,6 +77,7 @@ func record(player: String, pass_area: int, attack_route: int, landing: Vector3,
 	if rotation>0:
 		var by_rotation: Dictionary=rotations.get_or_add(rotation,{})
 		add_result(by_rotation.get_or_add(player,{}),key,landing,result)
+	coverage_cache.erase(player)
 	dirty=true
 	revision+=1
 
@@ -124,9 +128,19 @@ func read(player: String, pass_area: int, attack_route: int, rotation := 0) -> V
 	return Vector3(landing.x,minf(1.,.65+.175*(strongest-2))*share,landing.y)
 
 func coverage_read(player: String, pass_area: int, attack_route: int, rotation: int) -> Vector3:
+	var cache: Dictionary=coverage_cache.get_or_add(player,{})
+	var key := Vector3i(pass_area,attack_route,rotation)
+	if not cache.has(key): cache[key]=calculate_coverage(player,pass_area,attack_route,rotation)
+	return cache[key]
+
+func calculate_coverage(player: String, pass_area: int, attack_route: int, rotation: int) -> Vector3:
 	var age_rotation := rotation if has_rotation_history(player) else 0
 	var exact := read(player,pass_area,attack_route,age_rotation)
-	if exact.y>0.: return exact
+	if exact.y>=.65: return exact
+	var pooled := route_coverage_read(rows(player,age_rotation),attack_route)
+	if exact.y>0.:
+		var same_landing := Vector2(exact.x,exact.z).distance_squared_to(Vector2(pooled.x,pooled.z))<=1.65*1.65
+		return pooled if same_landing and pooled.y>exact.y else exact
 	# A nearby pass can inherit a weaker read for the same hitter and route.
 	var best := Vector3.ZERO
 	for area in range(1,PASS_LABELS.size()):
@@ -135,7 +149,6 @@ func coverage_read(player: String, pass_area: int, attack_route: int, rotation: 
 		var distance := absi(area-pass_area)
 		sample.y*=.76 if area<6 and pass_area>0 and pass_area<6 and distance==1 else .58
 		if sample.y>best.y: best=sample
-	var pooled := route_coverage_read(rows(player,age_rotation),attack_route)
 	if pooled.y>best.y: best=pooled
 	return best
 

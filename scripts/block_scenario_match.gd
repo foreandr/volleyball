@@ -146,8 +146,22 @@ func set_height_error(error:float) -> float:
 	return super.set_height_error(error)
 
 func six_set_tempo(hitter:int,point:Vector3) -> int:
-	if planned_pass() and hitter==feed_hitter: return feed_tempo
+	if planned_pass() and team(hitter)==1:
+		var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
+		if attack_options.has(route): return attack_options[route]
+		if hitter==feed_hitter: return feed_tempo
 	return super.six_set_tempo(hitter,point)
+
+func attack_route_allowed(setter:int,hitter:int) -> bool:
+	if team(setter)!=1 or attack_options.is_empty(): return true
+	var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
+	return attack_options.has(route)
+
+func cpu_set_apex(index:int,point:Vector3,pin:Vector3,pace:float,tempo:=-1) -> float:
+	var apex := super.cpu_set_apex(index,point,pin,pace,tempo)
+	if team(index)==1 and planned_pass() and tempo in [1,2]:
+		apex+=.15 if tempo==1 else .58
+	return apex
 
 func prepare_fast_pin(hitter:int) -> bool:
 	if team(hitter)==1 and planned_pass():
@@ -161,7 +175,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 func hitter_for_set(setter:int,allow_quick:bool=true) -> int:
 	if active_identities.get(setter,-1)==6:
 		var outlet:=super.hitter_for_set(setter,allow_quick)
-		if team(setter)==1 and planned_pass():
+		if outlet>=0 and team(setter)==1 and planned_pass():
 			var route:=Formation.attack_route(lineup_role(outlet),setter_zones[1])
 			feed_hitter=outlet
 			feed_tempo=attack_options.get(route,2)
@@ -259,7 +273,7 @@ func scenario_pass_apex(in_system: bool) -> float:
 	return pass_random.randf_range(3.6,6.8) if in_system else pass_random.randf_range(4.1,8.5)
 
 func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
-	var release:=planned_pass() and team(index)==1
+	var release:=team(index)==1 and flight_kind=="pass" and (planned_pass() or not attack_options.is_empty())
 	if flight_kind=="serve" and flight_number+1==feed_number and team(index)==1:
 		var target:=frames[1].to_global(pass_target+Vector3.UP*1.9)
 		if is_finite(pass_apex):
@@ -273,4 +287,7 @@ func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> vo
 	if release and flight_kind=="set" and expected_hitter>=0:
 		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[1])
 		released_tempo=actual_tempo
-		if actual_tempo==feed_tempo: set_decision+=" · lab selection"
+		var requested: int=attack_options.get(released_route,feed_tempo)
+		if actual_tempo==requested: set_decision+=" · lab selection"
+		else: set_decision+=" · requested %d"%requested
+		set_decision+=" · %.2f s to hitter"%attackers[1].pin_arrival

@@ -11,6 +11,7 @@ var last_elbow := Quaternion.IDENTITY
 var last_shoulder := Quaternion.IDENTITY
 var last_shoulder_time := -1.
 var reach_assist := Vector3.ZERO
+var previous_drive_wrist_height := -INF
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
@@ -219,7 +220,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var axis := lever.cross(target)
 		if axis.length_squared()>.00000001:
 			author.rotate_world(pose,bone,axis.normalized(),minf(lever.angle_to(target),deg_to_rad(5. if bone=="spine_02" else 8.)))
-	if track_contact and phase=="set" and reach>.10 and not tip_shot:
+	var tracked_drive := track_contact and phase=="set" and not tip_shot
+	if tracked_drive and reach>.10:
 		# Accelerate from behind the ball into its back face. A vertical reach from
 		# underneath can brush a ball, but cannot drive it toward the target.
 		var drive_axis:=ball_world.direction_to(landing)
@@ -240,9 +242,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
 		var pad:=wrist_at.lerp(knuckle,.64)
 		var pole:Vector3=author.point(pose,"lowerarm_r")-author.point(pose,"upperarm_r")
-		if quick_stroke:
-			# Keep the elbow on the hitting side even when the set crosses the face.
-			pole=(author.point(pose,"upperarm_r")-author.point(pose,"upperarm_l")).normalized()+Vector3.UP*.18
+		var shoulder_r:Vector3=author.point(pose,"upperarm_r")
+		var outside := (shoulder_r-Vector3(author.point(pose,"upperarm_l"))).normalized()
+		# Use the same bend plane when handing the chamber over to contact IK.
+		pole=(outside+Vector3.UP*.18) if quick_stroke else pole.normalized().lerp((outside+Vector3.UP*.30).normalized(),smoothstep(.10,.54,reach))
 		var weight:=smoothstep(.10,.60 if quick_stroke else .72,reach)
 		if not precise_pad_contact:
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",wrist_at+(desired-pad).limit_length(.27),pole,weight,178.,true)
@@ -251,7 +254,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var edge:Vector3=author.point(pose,"pinky_01_r")-author.point(pose,"index_01_r")
 		var normal:=striking_fingers.cross(edge).slide(forearm)
 		var toward:=(rig.global_basis.inverse()*drive_axis).slide(forearm)
-		if normal.length_squared()>.001 and toward.length_squared()>.001:
+		if not precise_pad_contact and normal.length_squared()>.001 and toward.length_squared()>.001:
 			var roll:=clampf(normal.signed_angle_to(toward,forearm),-1.25,1.25)
 			author.rotate_world(pose,"lowerarm_r",forearm,roll*weight)
 		# Keep the wrist laid back through approach. Finger turnover follows impact.
@@ -270,7 +273,11 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var hand_basis := hand_pose_r.basis.orthonormalized().slerp(fitted.orthonormalized(),weight)
 			var pad_offset:Vector3 = hand_pose_r.basis.inverse()*(author.point(pose,"middle_01_r")-hand_pose_r.origin)*.64
 			var pad_target := desired-hand_basis*pad_offset-face_goal*.014
-			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",wrist_at+(pad_target-wrist_at).limit_length(.48),pole,weight,178.,true)
+			var fitted_wrist := wrist_at.lerp(wrist_at+(pad_target-wrist_at).limit_length(.48),weight)
+			if pad_target.y>shoulder_r.y+.07 and is_finite(previous_drive_wrist_height):
+				# A high-ball drive must rise from its chamber in one sweep.
+				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-.01)
+			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,1.,178.,true)
 			author.set_world_basis(pose,"hand_r",hand_basis)
 			# Keep extended fingertips behind the pad until the ball clears the hand.
 			for digit in ["index","middle","ring","pinky"]:
@@ -280,6 +287,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 					author.rotate_world(pose,digit+"_01_r",layback.normalized(),deg_to_rad(38. if early_palm else 24.)*weight)
 		elif tilt.length_squared()>.0001:
 			author.rotate_world(pose,"hand_r",tilt.normalized(),minf(1.35 if pin_contact else .92,palm_face.angle_to(face_goal))*weight)
+	if tracked_drive:
+		previous_drive_wrist_height=float(author.point(pose,"hand_r").y)-float(author.point(pose,"upperarm_r").y)
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
 	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])

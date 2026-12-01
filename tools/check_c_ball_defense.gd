@@ -152,7 +152,8 @@ func check_shanked_pass_outlet(page: Node) -> void:
 	var game=page.game
 	seed(511)
 	for force_far: bool in [false,true]:
-		game.start_attack_plan(3,1,{"right":2},true)
+		game.start_attack_plan(3,1,{"left":2,"right":2},true)
+		game.feed_hitter=game.first_on(1)+game.lineup_roles[1].find(1)
 		game.serve.moved_after_contact=true
 		var away: Node3D=game.frames[1]
 		var setter: int=game.first_on(1)+game.lineup_roles[1].find(4)

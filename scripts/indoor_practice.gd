@@ -1186,7 +1186,7 @@ func play_bump(previous: Vector3, incoming: Vector3, dt: float) -> void:
 	feedback="Bump set   /   Target made" if success else "Bump set   /   Off target"
 	energy[setter].spend(2)
 	rings.pulse_stamina(setter)
-	sampler.bump_playback_rate=.75 if target==2 else .94
+	sampler.bump_back_set=target==2
 	sampler.capture_bump_contact()
 	sampler.touch=source
 	sampler.touch_time=elapsed

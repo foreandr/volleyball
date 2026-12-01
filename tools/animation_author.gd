@@ -186,15 +186,11 @@ func aim_joint(pose: Array, joint: String, end: String, target: Vector3) -> void
 	set_world_basis(pose,joint,Basis(rotation)*world_pose(pose,rig.find_bone(joint)).basis)
 
 func limb(pose: Array, start: String, middle: String, end: String, target: Vector3, pole: Vector3, blend := 1.0, extension_limit := 180.0, preserve_twist := false) -> void:
-	var origin := point(pose,start)
-	var old_middle := point(pose,middle)
+	var upper_pose := world_pose(pose,rig.find_bone(start))
+	var lower_pose := world_pose(pose,rig.find_bone(middle))
+	var origin := upper_pose.origin
+	var old_middle := lower_pose.origin
 	var old_end := point(pose,end)
-	var old_upper_basis := world_pose(pose,rig.find_bone(start)).basis
-	var old_lower_basis := world_pose(pose,rig.find_bone(middle)).basis
-	var reference_normal := (old_middle-origin).cross(old_end-old_middle).normalized()
-	if reference_normal.length_squared() < 0.01: reference_normal = pole.cross(old_end-origin).normalized()
-	var reference_upper := limb_frame(old_middle-origin,reference_normal)
-	var reference_lower := limb_frame(old_end-old_middle,reference_normal)
 	var upper := origin.distance_to(old_middle)
 	var lower := old_middle.distance_to(old_end)
 	var from_axis := (old_end-origin).normalized()
@@ -213,12 +209,16 @@ func limb(pose: Array, start: String, middle: String, end: String, target: Vecto
 	if preserve_twist:
 		var upper_swing := Quaternion((old_middle-origin).normalized(),(elbow-origin).normalized())
 		var lower_swing := Quaternion((old_end-old_middle).normalized(),(end_point-elbow).normalized())
-		set_world_basis(pose,start,Basis(upper_swing)*old_upper_basis)
-		set_world_basis(pose,middle,Basis(lower_swing)*old_lower_basis)
+		set_world_basis(pose,start,Basis(upper_swing)*upper_pose.basis)
+		set_world_basis(pose,middle,Basis(lower_swing)*lower_pose.basis)
 		return
+	var reference_normal := (old_middle-origin).cross(old_end-old_middle).normalized()
+	if reference_normal.length_squared() < 0.01: reference_normal = pole.cross(old_end-origin).normalized()
+	var reference_upper := limb_frame(old_middle-origin,reference_normal)
+	var reference_lower := limb_frame(old_end-old_middle,reference_normal)
 	var normal := (elbow-origin).cross(end_point-elbow).normalized()
-	set_world_basis(pose,start,limb_frame(elbow-origin,normal)*reference_upper.inverse()*old_upper_basis)
-	set_world_basis(pose,middle,limb_frame(end_point-elbow,normal)*reference_lower.inverse()*old_lower_basis)
+	set_world_basis(pose,start,limb_frame(elbow-origin,normal)*reference_upper.inverse()*upper_pose.basis)
+	set_world_basis(pose,middle,limb_frame(end_point-elbow,normal)*reference_lower.inverse()*lower_pose.basis)
 
 func limb_frame(direction: Vector3, normal: Vector3) -> Basis:
 	var x := direction.normalized()

@@ -150,7 +150,7 @@ func _ready() -> void:
 	settings.add_child(resume_button)
 	resume_button.text="Back to rally"
 	resume_button.hide()
-	resume_button.pressed.connect(show_settings.bind(false))
+	resume_button.pressed.connect(resume_scenario)
 	run_button.grab_focus()
 	column.add_child(result_label)
 	result_label.hide()
@@ -243,6 +243,7 @@ func has_enabled_route() -> bool:
 func select_tempo(route:String,value:int) -> void:
 	selected_tempos[route]=value
 	run_button.disabled=not has_enabled_route()
+	resume_button.disabled=run_button.disabled
 	note.text="" if not run_button.disabled else "Choose at least one attack."
 
 func show_settings(open:bool) -> void:
@@ -270,6 +271,13 @@ func start_scenario() -> void:
 	show_settings(false)
 	run_feed(false)
 
+func resume_scenario() -> void:
+	if not has_enabled_route(): return
+	if selected_setup()==setup:
+		show_settings(false)
+	else:
+		start_scenario()
+
 func run_feed(repeating:bool) -> void:
 	formation_spots.clear()
 	game.start_attack_plan(setup.defense,setup.offense,setup.attacks,setup.in_system,repeating)
@@ -286,10 +294,7 @@ func run_feed(repeating:bool) -> void:
 
 func reset_scenario() -> void:
 	if not running: return
-	if editing: toggle_edit()
-	if game.replay.active: toggle_match_replay()
-	if settings.visible: show_settings(false)
-	run_feed(false)
+	start_scenario()
 
 func inspect_player(i:int) -> void:
 	game_plan.hide()
@@ -500,7 +505,9 @@ func _input(event:InputEvent) -> void:
 	if escape or start:
 		if game.replay.active: toggle_match_replay()
 		elif editing: toggle_edit()
-		elif running: show_settings(not settings.visible)
+		elif running:
+			if settings.visible: resume_scenario()
+			else: show_settings(true)
 		else: leave_match()
 		get_viewport().set_input_as_handled()
 		return

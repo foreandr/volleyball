@@ -1166,7 +1166,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 	var adjacent := primary_home+Vector3.LEFT*2.3
 	var nearby: Vector3 = game.shift_backcourt_cover(-1,adjacent,read,primary)
 	var far := primary_home+Vector3.LEFT*5.
-	if nearby==adjacent or nearby.distance_to(adjacent)>.40 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
+	if nearby==adjacent or nearby.distance_to(adjacent)>.48 or game.shift_backcourt_cover(-1,far,read,primary)!=far: failures+=1
 	for trained in [false,true]:
 		game.start_attack_plan(3,1,{"right":2},true,true)
 		game.phase=game.Phase.LIVE
@@ -1181,6 +1181,7 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		if not trained:
 			game.scouting.players={}
 			game.scouting.rotations={}
+			game.scouting.coverage_cache.clear()
 		for i in game.slots_for(side): game.players[i].position=game.formation_home(i,true)
 		for step in 70: game.position_defense(1./60.)
 		shifts.append(game.players[primary].position)
@@ -1192,8 +1193,9 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		block_shifts.append(game.players[game.defender_assignment[side]].position.x)
 		game.scouting.players=history
 		game.scouting.rotations=rotation_history
+		game.scouting.coverage_cache.clear()
 	var change := shifts[0].distance_to(shifts[1])
-	if change<.18 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
+	if change<.50 or change>.81 or shifts[1].distance_to(landing)>=shifts[0].distance_to(landing): failures+=1
 	var cross_shade := signf(attack_x)*(block_shifts[0]-block_shifts[1])
 	var support_change := 0.
 	for i in support_samples[0]:

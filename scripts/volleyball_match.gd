@@ -614,9 +614,13 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 	rally_hitter = -1
 	rally_hitter = hitter_for_set(setter,false)
 
+func attack_route_allowed(_setter:int,_hitter:int) -> bool:
+	return true
+
 # Estimate scoring opportunity from who can get to their lane and where the defense can close.
 func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if hitter<0 or hitter==setter or team(hitter)!=team(setter): return false
+	if not attack_route_allowed(setter,hitter): return false
 	if excluded_from_attack(hitter) or interrupted_hitters.has(hitter) or blocks.has(hitter) or recoveries.has(hitter): return false
 	var lane := attack_lane_for(hitter)
 	if not lane.is_finite(): return false
@@ -745,7 +749,7 @@ func libero_outlet(setter:int, preferred := -1) -> int:
 		if i==setter: continue
 		var role:=lineup_role(i)
 		var lane:=Formation.attack_route(role,setter_zones[side])
-		if lane not in ["left","right"] or not attack_lane_for(i).is_finite(): continue
+		if lane not in ["left","right"] or not attack_route_allowed(setter,i) or not attack_lane_for(i).is_finite(): continue
 		var score:float=-float(last_set_to.get(i,-1))
 		if interrupted_hitters.has(i): score-=100000.
 		if i==preferred and not interrupted_hitters.has(i): return i
@@ -2055,18 +2059,19 @@ func adjacent_back_row(side: int, primary: int, line: int, attack_x: float, plan
 	return closest
 
 func shift_backcourt_cover(index: int, home: Vector3, read: Vector3, primary: int, line := -1, attack_x := 0., neighbor := -1) -> Vector3:
-	if primary<0: return home
+	if primary<0 or read.y<=0.: return home
 	var lane := Vector3(clampf(read.x,-CourtDimensions.HALF_WIDTH+.25,CourtDimensions.HALF_WIDTH-.25),
 		home.y,clampf(read.z+.45,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25,2.10))
 	var primary_home := formation_home(primary,true)
 	if primary==line: primary_home=pin_line_cover(primary_home,attack_x)
+	var shift_limit := DEFENSE_ADJUSTMENT_RADIUS*lerpf(.55,1.,clampf(read.y,0.,1.))
 	if index==primary:
-		return home.move_toward(lane,DEFENSE_ADJUSTMENT_RADIUS*read.y)
+		return home.move_toward(lane,shift_limit)
 	var support := 1.-smoothstep(3.,5.,home.distance_to(primary_home))
 	if neighbor>=0 and index==neighbor: support=maxf(.70,support)
 	# Slide the adjacent lane with the lead defender while leaving space between them.
 	var shift := (lane-primary_home).slide(Vector3.UP)
-	var target := home+(shift*support).limit_length(DEFENSE_ADJUSTMENT_RADIUS*.55*support*read.y)
+	var target := home+(shift*support).limit_length(shift_limit*.70*support)
 	var width := CourtDimensions.HALF_WIDTH-.25
 	target.x=clampf(target.x,minf(home.x,-width),maxf(home.x,width))
 	target.z=maxf(target.z,minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.25))
@@ -2105,7 +2110,9 @@ func attackable_diving_outlet(hitter: int, pin: Vector3, contact_height: float, 
 		and (pin-players[hitter].position).slide(Vector3.UP).length()<=3.)
 
 func set_pin_for(index: int, setter_x := INF) -> Vector3:
-	if active_identities.get(index,-1)==6: return attack_lane_for(libero_outlet(index))
+	if active_identities.get(index,-1)==6:
+		var outlet := libero_outlet(index)
+		return attack_lane_for(outlet) if outlet>=0 else Vector3(0.,.065,3.20)
 	if manual and is_human(index) and manual.lane>=0: return manual.aim_set()
 	if drill_set_pin.is_finite(): return frames[team(index)].to_local(drill_set_pin)
 	var side := team(index)
@@ -2114,8 +2121,8 @@ func set_pin_for(index: int, setter_x := INF) -> Vector3:
 		var point := frame.to_local(aim_point)
 		if point.z <= Net.NET_Z: return Vector3(clampf(point.x,-4.6,4.6),0.065,clampf(point.z,-1.6,3.62))
 	var selected_hitter:=hitter_for_set(index)
-	var hitter := players[selected_hitter]
-	if six_on_six() and not is_human(index):
+	var hitter := players[selected_hitter] if selected_hitter>=0 else players[index]
+	if six_on_six() and selected_hitter>=0 and not is_human(index):
 		var lane:=attack_lane_for(selected_hitter)
 		if lane.is_finite(): return lane
 	if is_human(index) or (flight_kind != "pass" and not defensive_ball()):
@@ -2439,7 +2446,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var rise: float = driver.jump.flight_duration(jump_height,true)*.46
 			var gap := (pin-runner.position).slide(Vector3.UP).length()
 			var run_up := maxf(.05,(gap-1.55)/5.2)
-			var flight_budget: float = run_up+driver.jump.LEAD_STEP_TIME+.17+rise+.05
+			var flight_budget: float = run_up+driver.jump.LEAD_STEP_TIME+.17+rise+(.17 if tempo==1 else .05)
 			apex=driver.apex_for_set_time(point.y,apex,flight_budget)
 		var loose_emergency_pin := false
 		if tempo>=2 and six_on_six() and absf(pin.x)>2.5:
@@ -2467,6 +2474,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				if loose_emergency_pin:
 					var chase := (reachable-players[hitter].position).slide(Vector3.UP).length()
 					minimum_flight=maxf(minimum_flight,clampf(.99+chase/4.3,1.45,2.25))
+			if tempo==2 and first_ball_source in ["serve","free"] and not emergency_setter: minimum_flight+=.12
 			minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
 			if diagonal_pin_entry(hitter,pin):
 				minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
@@ -2500,6 +2508,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			motion=(pin-point)/duration+Vector3.UP*(.5*Flight.GRAVITY*duration)
 			apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
 			last_set_apex=apex
+		if technique==0 and not recoveries[index].has("save"):
+			var release := frame.global_basis*motion
+			var forward := players[index].global_basis.z.slide(Vector3.UP).normalized()
+			var back := release.slide(Vector3.UP).normalized().dot(forward)<-.20
+			recoveries[index]["bump_set"]={"outgoing":release,"incoming":frame.global_basis*incoming,"effort":ForearmDrive.swing_effort(point,motion),"back":back}
+			recoveries[index]["rise"]=maxf(Bump.FOREARM_RECOVERY_TIME/Bump.BUMP_SET_FOLLOW_RATE,recoveries[index].get("rise",0.))
 		if six_on_six() and not is_human(index):
 			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
 		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(pin),Vector3.INF,Vector3.INF,false,controlled_outlet)
@@ -2770,6 +2784,9 @@ func advance_recoveries(delta: float) -> void:
 			rig.set_bone_pose_rotation(bone,idle.basis.orthonormalized().get_rotation_quaternion().normalized().slerp(rotation,bone_weight))
 		if recovery.get("elbow_bend",0.)>0. and age > 0.0 and age < FAST_DIG_ELBOW_DURATION:
 			ForearmDrive.recoil_platform(rig,age,recovery.elbow_bend)
+		if recovery.has("bump_set"):
+			var bump: Dictionary=recovery.bump_set
+			ForearmDrive.apply(rig,actor.get_pose_author(),bump.outgoing,ForearmDrive.effort(bump.incoming,bump.outgoing),age*Bump.BUMP_SET_FOLLOW_RATE,true,bump.incoming,bump.effort,bump.back)
 		if recovery.has("set_push") and age<Bump.HandPose.CPU_FOLLOW_TIME:
 			var push:Dictionary=recovery.set_push
 			Bump.HandPose.standing_set(actor,push.point,push.direction,push.direction.normalized(),age,1.)
