@@ -3542,15 +3542,18 @@ func arrival(height: float) -> float:
 	if not touched_tape and not net_hit.is_empty() and net_hit.kind == "under":
 		end = minf(end,float(net_hit.time))
 	if beginning >= end: return end
+	var previous_y := path_point(start).y
 	for i in range(1,26):
 		var next := lerpf(beginning,end,i/25.0)
-		if path_point(start).y >= height and path_point(next).y <= height:
+		var next_y := path_point(next).y
+		if previous_y >= height and next_y <= height:
 			for refine in 8:
 				var middle := (start+next)*0.5
 				if path_point(middle).y > height: start = middle
 				else: next = middle
 			return next
 		start = next
+		previous_y = next_y
 	return end
 
 func select_receiver() -> void:

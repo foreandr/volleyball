@@ -2,6 +2,7 @@ extends "res://scripts/preview_court.gd"
 
 const CLUB_SEATS := 96
 const NEAR_SPECTATORS := 22
+const OUTDOOR_SKY_ENERGY := 1.35
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
 const Gym = preload("res://scripts/tryout_gym.gd")
 const FAN_TEXTURES = [
@@ -42,21 +43,20 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		court.stadium = venue == 2
 		if not court.stadium: court.floorboard_count=1
 		add_preview_lighting(world)
-		var env: WorldEnvironment
-		for node in world.get_children():
-			if node is WorldEnvironment:
-				env=node
-				break
-		if env:
-			var sky := Sky.new()
-			var palette := ProceduralSkyMaterial.new()
-			palette.sky_top_color = Color("5089b3") if venue==3 else (Color("527fa9") if venue != 2 else Color("162744"))
-			palette.sky_horizon_color = Color("d7e1df") if venue==3 else (Color("c8dacf") if venue != 2 else Color("748ca6"))
-			sky.sky_material = palette
-			env.environment.sky = sky
-			env.environment.background_mode = Environment.BG_SKY
-			env.environment.ambient_light_energy = .8
-		if not court.stadium: light_park(world,venue==3)
+		if court.stadium:
+			for node in world.get_children():
+				if node is WorldEnvironment:
+					var sky := Sky.new()
+					var palette := ProceduralSkyMaterial.new()
+					palette.sky_top_color = Color("162744")
+					palette.sky_horizon_color = Color("748ca6")
+					sky.sky_material = palette
+					node.environment.sky = sky
+					node.environment.background_mode = Environment.BG_SKY
+					node.environment.ambient_light_energy = .8
+					break
+		else:
+			light_park(world,court.sand)
 	world.add_child(court)
 	if attendance > 0:
 		var budget:=NEAR_SPECTATORS if full_indoor_match or arena.has("club") else attendance
@@ -64,16 +64,38 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 	return court
 
 static func light_park(world:Node3D,beach:bool) -> void:
+	var panorama := outdoor_panorama(beach)
+	# Equirectangular coordinates measured at the center of the photographed sun.
+	var sun_uv := Vector2(.642,.322) if beach else Vector2(.600,.403)
+	var azimuth := sun_uv.x*TAU
+	var inclination := sun_uv.y*PI
+	var sun := Vector3(sin(azimuth)*sin(inclination),cos(inclination),-cos(azimuth)*sin(inclination))
 	for child in world.get_children():
 		if child is WorldEnvironment:
-			child.environment.ambient_light_color=Color("f4ebda") if beach else Color("e5ecd8")
-			child.environment.ambient_light_energy=.69 if beach else .61
+			var palette := PanoramaSkyMaterial.new()
+			palette.panorama = panorama
+			palette.energy_multiplier = OUTDOOR_SKY_ENERGY
+			var sky := Sky.new()
+			sky.radiance_size = Sky.RADIANCE_SIZE_128
+			sky.sky_material = palette
+			child.environment.sky = sky
+			child.environment.background_mode = Environment.BG_SKY
+			child.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+			child.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+			child.environment.ambient_light_color = Color("f4ebda") if beach else Color("e5ecd8")
+			child.environment.ambient_light_energy = .69 if beach else .61
 		elif child is DirectionalLight3D and child.shadow_enabled:
-			child.light_color=Color("ffefdb") if beach else Color("fff2db")
-			child.light_energy=.94 if beach else .85
+			child.look_at_from_position(Vector3.ZERO,-sun)
+			child.directional_shadow_max_distance = 55.
+			child.light_color = Color("ffefdb") if beach else Color("fff2db")
+			child.light_energy = 1.10 if beach else .98
 		elif child is DirectionalLight3D:
-			child.light_color=Color("c3daf1")
-			child.light_energy=.20
+			child.light_color = Color("c3daf1")
+			child.light_energy = .20
+
+static func outdoor_panorama(beach:bool) -> Texture2D:
+	var filename := "secluded_beach" if beach else "je_gray_park"
+	return load("res://assets/gym/outdoor/"+filename+".hdr") as Texture2D
 
 func build_enclosure() -> void:
 	if stadium:
@@ -85,7 +107,15 @@ func build_enclosure() -> void:
 		surface.shader=preload("res://assets/gym/outdoor_surface.gdshader")
 		surface.set_shader_parameter("sand",sand)
 		surface.set_shader_parameter("court_half_size",Vector2(CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_LENGTH))
-		box("Park grounds",Vector3(350,.08,350),Vector3(0,-.22,4),surface)
+		surface.set_shader_parameter("panorama",outdoor_panorama(sand))
+		surface.set_shader_parameter("panorama_energy",OUTDOOR_SKY_ENERGY)
+		var material_path := "res://assets/gym/outdoor/" + ("sand_03" if sand else "grass_ground")
+		surface.set_shader_parameter("surface_color",load(material_path+"_diff.jpg"))
+		surface.set_shader_parameter("surface_normal",load(material_path+"_nor_gl.jpg"))
+		box("Park grounds",Vector3(96,.08,96),Vector3(0,-.22,4),surface)
+		if sand:
+			var tape: StandardMaterial3D = get_node("Sideline").material_override
+			tape.albedo_color = Color("22597a")
 		get_node("Runoff").material_override=surface
 		get_node("Floorboard0").material_override=surface
 	var seat := material("385770") if stadium else material("80654c")
@@ -107,19 +137,6 @@ func build_enclosure() -> void:
 			for row in 5:
 				var top := .6+row*.45
 				box("End stand",Vector3(22,top,.85),Vector3(0,top*.5,4+end*(14.8+row*.86)),seat)
-	else:
-		for i in 24:
-			var x := (-1 if i%2==0 else 1)*(21+i%4)
-			var z := -20.+(i/2)*4.4
-			box("Tree trunk",Vector3(.38,2.6,.38),Vector3(x,1.3,z),material("615246"))
-			var crown := MeshInstance3D.new()
-			var leaf := SphereMesh.new()
-			leaf.radius=2.+.18*(i%3)
-			leaf.height=5.+.3*(i%3)
-			crown.mesh=leaf
-			crown.material_override=material("456747" if i%3 else "557651")
-			crown.position=Vector3(x,4.,z)
-			add_child(crown)
 
 static func populate(court: Node3D, venue: int, count: int, posed_limit: int) -> void:
 	var cards: Array[Sprite3D]=[]
