@@ -6,6 +6,18 @@ const LOAD := "LOAD ATHLETE"
 var screen := ""
 var column: VBoxContainer
 var calendar: PanelContainer
+var calendar_grid: GridContainer
+var month_heading: Label
+var day_heading: Label
+var day_agenda: VBoxContainer
+var agenda_scroll: ScrollContainer
+var calendar_month: Dictionary
+var selected_date: int
+var day_buttons: Dictionary
+const DAY_SECONDS := 86400
+const TRYOUT_MONDAY := {"year":2026,"month":9,"day":7}
+const MONTHS := ["January","February","March","April","May","June","July","August","September","October","November","December"]
+const WEEKDAYS := ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
 const TRYOUT_EVENTS := [
 	["Tryouts", "", ["","origin","welcome","footwork","pepper","pepper_complete"]],
 	["Reception", "moving_reception", ["moving_reception"]],
@@ -95,7 +107,7 @@ func show_athlete() -> void:
 	row.add_child(facts)
 	MenuPresentation.section_label(facts,str(saved.hometown))
 	var details:=Label.new()
-	details.text="Age %d  ·  #%d"%[saved.age,saved.jersey_number]
+	details.text="Age %d  ·  #%d"%[saved.age,int(saved.get("jersey_number",7))]
 	facts.add_child(details)
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
@@ -121,27 +133,137 @@ func show_calendar() -> void:
 	content.add_theme_constant_override("separation",7)
 	padding.add_child(content)
 	MenuPresentation.section_label(content,"Career calendar")
-	var scroll:=ScrollContainer.new()
-	scroll.follow_focus=true
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	content.add_child(scroll)
-	var events:=VBoxContainer.new()
-	events.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	scroll.add_child(events)
+	var navigation:=HBoxContainer.new()
+	content.add_child(navigation)
+	var previous:=add_button("‹",move_month.bind(-1),"",navigation)
+	previous.tooltip_text="Previous month"
+	previous.accessibility_name="Previous month"
+	month_heading=Label.new()
+	month_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	month_heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	month_heading.add_theme_font_size_override("font_size",24)
+	navigation.add_child(month_heading)
+	var next:=add_button("›",move_month.bind(1),"",navigation)
+	next.tooltip_text="Next month"
+	next.accessibility_name="Next month"
+	for control in [previous,next]:
+		control.custom_minimum_size=Vector2(44,36)
+		control.alignment=HORIZONTAL_ALIGNMENT_CENTER
+
+	calendar_grid=GridContainer.new()
+	calendar_grid.columns=7
+	content.add_child(calendar_grid)
+	day_heading=MenuPresentation.section_label(content,"")
+	agenda_scroll=ScrollContainer.new()
+	agenda_scroll.follow_focus=true
+	agenda_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	agenda_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	content.add_child(agenda_scroll)
+	day_agenda=VBoxContainer.new()
+	day_agenda.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	agenda_scroll.add_child(day_agenda)
+
+	selected_date=event_date(current_event())
+	set_calendar_month(selected_date)
+	render_month()
+	render_agenda()
+	day_buttons[selected_date].grab_focus()
+
+func current_event() -> int:
 	var stage:=CareerSession.stage()
-	var current := TRYOUT_EVENTS.size()-1
 	for i in TRYOUT_EVENTS.size():
-		if stage in TRYOUT_EVENTS[i][2]:
-			current=i
-			break
+		if stage in TRYOUT_EVENTS[i][2]: return i
+	return TRYOUT_EVENTS.size()-1
+
+func event_date(index: int) -> int:
+	# The triad sessions share Monday's agenda. The scrimmage and results are Tuesday.
+	return Time.get_unix_time_from_datetime_dict(TRYOUT_MONDAY)+(0 if index<7 else DAY_SECONDS)
+
+func set_calendar_month(date: int) -> void:
+	var month:=Time.get_date_dict_from_unix_time(date)
+	calendar_month={"year":month.year,"month":month.month,"day":1}
+
+func move_month(direction: int) -> void:
+	var index:int=calendar_month.year*12+calendar_month.month-1+direction
+	var target:={"year":floori(index/12.),"month":posmod(index,12)+1,"day":1}
+	var date:=Time.get_unix_time_from_datetime_dict(target)
+	set_calendar_month(date)
+	selected_date=date
+	render_month()
+	render_agenda()
+
+func render_month() -> void:
+	for child in calendar_grid.get_children():
+		calendar_grid.remove_child(child)
+		child.queue_free()
+	day_buttons.clear()
+	month_heading.text="%s %d"%[MONTHS[calendar_month.month-1],calendar_month.year]
+	var first:=Time.get_unix_time_from_datetime_dict(calendar_month)
+	var weekday:int=Time.get_date_dict_from_unix_time(first).weekday
+	var start:=first-posmod(weekday-1,7)*DAY_SECONDS
+	var group:=ButtonGroup.new()
+	for heading in ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:
+		var label:=MenuPresentation.section_label(calendar_grid,heading)
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for i in 42:
+		var date:=start+i*DAY_SECONDS
+		var data:=Time.get_date_dict_from_unix_time(date)
+		if i>0 and i%7==0 and data.month!=calendar_month.month: break
+		var cell:=Button.new()
+		cell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		cell.custom_minimum_size.y=29
+		cell.flat=data.month!=calendar_month.month
+		cell.disabled=cell.flat
+		cell.text=str(data.day)
+		cell.add_theme_font_size_override("font_size",16)
+		calendar_grid.add_child(cell)
+		if cell.disabled: continue
+		var events:=events_on(date)
+		if not events.is_empty():
+			cell.text+=" ·"
+			cell.tooltip_text="\n".join(events)
+			cell.add_theme_color_override("font_color",Color("73e1d2"))
+		cell.accessibility_name="%s %s %d, %d"%[WEEKDAYS[data.weekday],MONTHS[data.month-1],data.day,data.year]
+		cell.toggle_mode=true
+		cell.button_group=group
+		cell.set_pressed_no_signal(date==selected_date)
+		cell.pressed.connect(select_calendar_day.bind(date))
+		day_buttons[date]=cell
+
+func events_on(date: int) -> PackedStringArray:
+	var result:=PackedStringArray()
 	for i in TRYOUT_EVENTS.size():
+		if event_date(i)==date: result.append(TRYOUT_EVENTS[i][0])
+	return result
+
+func select_calendar_day(date: int) -> void:
+	selected_date=date
+	render_agenda()
+
+func render_agenda() -> void:
+	for child in day_agenda.get_children():
+		day_agenda.remove_child(child)
+		child.queue_free()
+	agenda_scroll.set_deferred("scroll_vertical",0)
+	var date:=Time.get_date_dict_from_unix_time(selected_date)
+	day_heading.text="%s, %s %d, %d"%[WEEKDAYS[date.weekday],MONTHS[date.month-1],date.day,date.year]
+	if events_on(selected_date).is_empty():
+		var empty:=Label.new()
+		empty.text="No events scheduled"
+		day_agenda.add_child(empty)
+		return
+	var current:=current_event()
+	for i in TRYOUT_EVENTS.size():
+		if event_date(i)!=selected_date: continue
+		if i==1: MenuPresentation.section_label(day_agenda,"Triad practice")
 		var entry: Array=TRYOUT_EVENTS[i]
 		var playable:=i==current or (i<current and not str(entry[1]).is_empty())
 		var action:=resume if i==current else CareerSession.practice_lesson.bind(entry[1])
 		var row:=HBoxContainer.new()
-		events.add_child(row)
+		day_agenda.add_child(row)
 		var event:=add_button(entry[0],action,"play" if playable else "",row)
+		event.custom_minimum_size.y=35
 		event.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		event.disabled=not playable
 		var status:=Label.new()
@@ -150,7 +272,6 @@ func show_calendar() -> void:
 		status.modulate=Color("73e1d2") if i==current else Color("adbeca")
 		status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(status)
-		if i==current: event.grab_focus()
 
 func development() -> void:
 	CareerSession.developing=true
