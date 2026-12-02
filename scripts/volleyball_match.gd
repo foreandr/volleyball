@@ -662,7 +662,7 @@ func begin_middle_plant(hitter:int,lane:Vector3,height:float,steps:int,load_time
 	quick_lanes[side]=lane
 	quick_flight[side]=flight_number
 
-func choose_at_set_contact(setter:int,point:Vector3) -> void:
+func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	var side:=team(setter)
 	if active_identities.get(setter,-1)==6:
 		rally_hitter=libero_outlet(setter)
@@ -671,7 +671,7 @@ func choose_at_set_contact(setter:int,point:Vector3) -> void:
 	if rally_hitter>=0 and (team(rally_hitter)!=side or rally_hitter==setter or interrupted_hitters.has(rally_hitter) or excluded_from_attack(rally_hitter)):
 		rally_hitter=-1
 	if side==0 and called_this_pass and rally_hitter==0 and not interrupted_hitters.has(0): return
-	var rate := rate_set_options(setter,point)
+	var rate := rate_set_options(setter,point,pins_only)
 	if not rate.is_empty():
 		rally_hitter = rate.hitter
 		setter_option_read = rate.options
@@ -853,12 +853,12 @@ func reads_play_incorrectly(index:int,setting:bool) -> bool:
 	# Read once per flight and athlete, independently of frame rate and random animation calls.
 	var draw := float(posmod(hash([flight_number,index,int(setting)]),10000))*.0001
 	return draw<Player.Profile.decision_error_rate(iq,setting)
-func rate_set_options(setter: int, point: Vector3) -> Dictionary:
+func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictionary:
 	if not six_on_six(): return {}
 	var side := team(setter)
 	var middle := front_middle(side)
 	var quick := false
-	if setter_can_run_middle[side] and middle_showing_quick(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
+	if not pins_only and setter_can_run_middle[side] and middle_showing_quick(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
 		if is_human(middle):
 			quick = true
 		else:
@@ -875,6 +875,9 @@ func rate_set_options(setter: int, point: Vector3) -> Dictionary:
 		var route := Formation.attack_route(lineup_role(i),setter_zones[side])
 		var candidate := {"jersey":players[i].get_meta("school_jersey_number",i)}
 		candidates[route]=candidate
+		if pins_only and route not in ["left","right"]:
+			candidate.reason="Requires a hand set"
+			continue
 		if not can_set_to(setter,i,point):
 			candidate.reason="Unavailable"
 			if not set_pattern_available(setter,i,point):
@@ -2740,6 +2743,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	var point := frame.to_local(world_point)
 	var bump := platforms[index]
 	var diving_set: bool = six_on_six() and touches==2 and bump.low_save.active
+	var forearm_outlet := six_on_six() and touches==2 and technique==0
 	var emergency_pin := diving_set or (touches==2 and index==middle_set_takeover)
 	stroke = ["Forearm","Hands","Jump set"][technique]
 	if touches == 1 and not is_human(index):
@@ -2764,16 +2768,18 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		recoveries[index]["elbow_bend"] = bend
 		if bump.knee_bend_depth > 0.001:
 			recoveries[index]["hold"] = maxf(FAST_DIG_ELBOW_DURATION,recoveries[index].get("hold",0.))
-	var cpu_dump_attempt := touches == 2 and not emergency_pin and cpu_dump and index == cpu_choice and not is_human(index)
+	var planned_dump := cpu_dump and index==cpu_choice and not forearm_outlet
+	var cpu_dump_attempt := touches==2 and not emergency_pin and planned_dump and not is_human(index)
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
 	var called_set:=side==0 and called_this_pass and rally_hitter==0 and index==rally_setter and flight_kind=="pass"
-	if touches == 2 and (emergency_pin or assigned_cpu_set or called_set or cpu_dump_attempt or (not (cpu_dump and index == cpu_choice) and (bump.destination.y < 4.0 or (is_human(index) and technique != 0)))):
+	var aiming_to_set: bool = not planned_dump and (bump.destination.y<4.0 or (is_human(index) and technique!=0))
+	if touches==2 and (emergency_pin or assigned_cpu_set or called_set or cpu_dump_attempt or aiming_to_set):
 		var setter_x := players[index].position.x
 		if emergency_pin:
 			setter_can_run_middle[side] = false
 			rally_hitter = libero_outlet(index,hitter_for_set(index))
 		elif six_on_six() and not is_human(index):
-			choose_at_set_contact(index,point)
+			choose_at_set_contact(index,point,forearm_outlet)
 		var timed_read := setter_option_player==index and setter_option_flight==flight_number
 		var hitter := rally_hitter if emergency_pin or timed_read else hitter_for_set(index)
 		var cpu_sixes := six_on_six() and not is_human(index)
@@ -2784,7 +2790,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var called_hitter := hitter
 		var high_outlet := false
 		var pattern_available := set_pattern_available(index,hitter,point)
-		if cpu_sixes or not pattern_available:
+		if forearm_outlet and hitter>=0:
+			pattern_available=Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
+		if cpu_sixes or forearm_outlet or not pattern_available:
 			if not pattern_available or not can_set_to(index,hitter,point):
 				var unavailable := hitter
 				hitter=available_pin_outlet(index,point,timed_read)
@@ -2812,7 +2820,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					trace.write("emergency_pin_outlet",match_clock,{"setter":index,"planned":planned,"hitter":hitter,"contact":point})
 			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side) and planned_middle_tempo(side)<0:
 				quick_feed=airborne_quick_feed(hitter,point,0)
-		var pin := attack_lane_for(hitter) if (emergency_pin or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
+		var pin := attack_lane_for(hitter) if (emergency_pin or forearm_outlet or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]

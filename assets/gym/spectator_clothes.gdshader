@@ -4,6 +4,7 @@ render_mode cull_disabled;
 uniform vec4 top_color : source_color;
 uniform vec4 pants_color : source_color;
 uniform float sleeve_end = .46;
+uniform int uniform_role = 0;
 varying vec3 pattern;
 
 void vertex() {
@@ -28,7 +29,19 @@ void fragment() {
 	float hem = 1.0-smoothstep(1.033,1.046,y);
 	float denim = .10*(1.0-smoothstep(.04,.115,abs(x-.149)))*smoothstep(.16,.55,y);
 	float seam = (1.0-smoothstep(.002,.010,abs(pattern.z+.018)))*smoothstep(.18,.23,x);
-	ALBEDO = shirt ? top_color.rgb*(1.0-.18*max(collar,max(sleeve,hem))) : pants_color.rgb*(1.0+denim-.15*seam);
+	vec3 top = top_color.rgb;
+	float cuffs = smoothstep(sleeve_end-.034,sleeve_end-.012,x);
+	if (uniform_role == 1) {
+		float stripe_edge = abs(fract((pattern.x+pattern.z*.18)/.087)-.5);
+		float aa = max(.015, fwidth(pattern.x)/.087);
+		float stripe = 1.0-smoothstep(.22-aa,.22+aa,stripe_edge);
+		float sleeves = smoothstep(.22,.29,x);
+		top = mix(top,vec3(.025,.029,.035),max(stripe*(1.0-sleeves),max(cuffs,collar)));
+	} else if (uniform_role == 2) {
+		float trim = smoothstep(1.386,1.397,y)*(1.0-smoothstep(1.406,1.416,y));
+		top = mix(top,vec3(.68,.78,.82),max(.88*trim,cuffs*.65));
+	}
+	ALBEDO = shirt ? top*(1.0-.18*max(collar,max(sleeve,hem))) : pants_color.rgb*(1.0+denim-.15*seam);
 	ALBEDO *= 1.0+.018*weave+.026*sin(pattern.y*54.0+pattern.z*39.0);
 	ROUGHNESS = .91;
 }

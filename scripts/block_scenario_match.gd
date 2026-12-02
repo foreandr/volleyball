@@ -340,14 +340,14 @@ func scenario_set_choice(setter:int,hitter:int) -> Dictionary:
 	elif hitter!=feed_hitter or active_identities.get(setter,-1)==6: reason="Used an enabled route reachable on second contact"
 	return {"reason":reason,"candidates":candidates}
 
-func choose_at_set_contact(setter:int,point:Vector3) -> void:
+func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	if active_identities.get(setter,-1)==6:
-		super.choose_at_set_contact(setter,point)
+		super.choose_at_set_contact(setter,point,pins_only)
 		return
 	if planned_pass() and team(setter)==1:
 		rally_hitter=feed_hitter
 		return
-	super.choose_at_set_contact(setter,point)
+	super.choose_at_set_contact(setter,point,pins_only)
 
 func select_receiver() -> void:
 	super.select_receiver()

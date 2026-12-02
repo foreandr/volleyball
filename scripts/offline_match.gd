@@ -204,12 +204,14 @@ func build_officials(court:Node3D) -> void:
 	for x in [stand_x-.42,stand_x+.42]:
 		for z in [3.62,4.38]:
 			court.box("Platform leg",Vector3(.06,1.26,.06),Vector3(x,.64,z),stand)
-	ref=official(Vector3(stand_x,1.36,4),-PI/2)
+	ref=official(Vector3(stand_x,1.36,4),-PI/2,false,0)
 	whistle.fit_whistle(ref.skeleton)
 	whistle.sound.volume_db=0.
-	official(Vector3(-CourtDimensions.HALF_WIDTH-1.20,.045,4),PI/2)
+	official(Vector3(-CourtDimensions.HALF_WIDTH-1.20,.045,4),PI/2,false,1)
+	var variant := 2
 	for pos in [Vector3(-CourtDimensions.HALF_WIDTH-.45,.045,-5.6),Vector3(CourtDimensions.HALF_WIDTH+.45,.045,13.6)]:
-		var judge=official(pos,atan2(-pos.x,4-pos.z))
+		var judge=official(pos,atan2(-pos.x,4-pos.z),true,variant)
+		variant+=1
 		var grip:=BoneAttachment3D.new()
 		judge.skeleton.add_child(grip)
 		grip.bone_name="hand_r"
@@ -223,13 +225,12 @@ func build_officials(court:Node3D) -> void:
 		grip.add_child(flag)
 		flag.position=Vector3(.10,-.14,0)
 
-func official(pos:Vector3,yaw:float) -> Node3D:
+func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 	var person:=Player.new()
 	world.add_child(person)
 	person.position=pos
 	person.rotation.y=yaw
-	Kit.apply(person,true)
-	person.shirt_fabric.set_shader_parameter("official",true)
+	Kit.apply_official(person,line_judge,variant)
 	person.get_node("DirectionArrows").hide()
 	person.play_action("base/Idle",0)
 	person.animator.advance(0)

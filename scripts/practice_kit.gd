@@ -7,6 +7,8 @@ const PLAYER_HAIR := preload("res://assets/characters/hair/quaternius.res")
 const NATURAL_HAIR := ["Side part","Buzz cut","Slick back","Dreads","Close crop","Ponytail"]
 const NATURAL_HAIR_COLORS := ["503d31","211c1d","4f3328","2d211d","754c38","382a22"]
 const SHORTER_BASE_HAIR := ["Close crop","Long ponytail","Buns","Bob","Long hair","Long dreads"]
+const WOMEN_CROWD_HAIR := ["Bob","Long ponytail","Buns","Long hair","Close crop","Long dreads"]
+enum Uniform { CASUAL, REFEREE, LINE_JUDGE }
 static var hair_templates: Dictionary
 
 const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
@@ -47,6 +49,30 @@ static func shape_woman(source:ArrayMesh) -> ArrayMesh:
 static func apply_spectator(actor:Node3D,variant:int) -> void:
 	var woman:=woman_spectator(variant)
 	actor.set_meta("woman_spectator",woman)
+	var clothes := street_clothes(actor,woman)
+	if not clothes: return
+	var tops:=["657c8a","56716d","8b5762","bdbaaa","57789c","555058","72623d","9d6454"]
+	var pants:=["344863","383538","685846","38485f","353d3d"]
+	clothes.set_shader_parameter("top_color",Color(tops[variant%tops.size()]))
+	clothes.set_shader_parameter("pants_color",Color(pants[variant%pants.size()]))
+	clothes.set_shader_parameter("sleeve_end",[.47,.625,.57,.47][variant%4])
+	actor.body_skin.albedo_color=Color(["fff0e2","b98a65","f1d2b8","906655","dac5ac"][variant%5])
+	for side in ["l","r"]: court_shoe(actor.skeleton,side,true,variant)
+	var style: String=WOMEN_CROWD_HAIR[(variant/2)%WOMEN_CROWD_HAIR.size()] if woman else NATURAL_HAIR[(variant/2)%NATURAL_HAIR.size()]
+	style_hair(actor,make_scalp_mount(actor.skeleton),variant,style)
+
+static func apply_official(actor:Node3D,line_judge:bool,variant:int) -> void:
+	actor.set_height_cm([178.,182.,175.,183.][variant])
+	var clothes := street_clothes(actor,false)
+	if not clothes: return
+	clothes.set_shader_parameter("uniform_role",Uniform.LINE_JUDGE if line_judge else Uniform.REFEREE)
+	clothes.set_shader_parameter("top_color",Color("142c45") if line_judge else Color("f1f2ed"))
+	clothes.set_shader_parameter("pants_color",Color("212936"))
+	clothes.set_shader_parameter("sleeve_end",.42)
+	for side in ["l","r"]: court_shoe(actor.skeleton,side,true,variant)
+	style_hair(actor,make_scalp_mount(actor.skeleton),variant)
+
+static func street_clothes(actor:Node3D,woman:bool) -> ShaderMaterial:
 	var rig:Skeleton3D=actor.skeleton
 	var body:MeshInstance3D
 	var body_mesh=preload("res://assets/characters/volleyball/body.res")
@@ -54,7 +80,7 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 	for part:MeshInstance3D in rig.find_children("*","MeshInstance3D",true,false):
 		if part.mesh==body_mesh: body=part
 		if part.mesh==uniform: part.hide()
-	if not body: return
+	if not body: return null
 	var spectator_surface:=source_tailoring(false)
 	if woman:
 		if not woman_surface: woman_surface=shape_woman(spectator_surface)
@@ -67,14 +93,10 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 	shell.skeleton=shell.get_path_to(rig)
 	var clothes:=ShaderMaterial.new()
 	clothes.shader=preload("res://assets/gym/spectator_clothes.gdshader")
-	var tops:=["657c8a","56716d","8b5762","bdbaaa","57789c","555058","72623d","9d6454"]
-	var pants:=["344863","383538","685846","38485f","353d3d"]
-	clothes.set_shader_parameter("top_color",Color(tops[variant%tops.size()]))
-	clothes.set_shader_parameter("pants_color",Color(pants[variant%pants.size()]))
-	clothes.set_shader_parameter("sleeve_end",[.47,.625,.57,.47][variant%4])
 	shell.material_override=clothes
-	actor.body_skin.albedo_color=Color(["fff0e2","b98a65","f1d2b8","906655","dac5ac"][variant%5])
-	for side in ["l","r"]: court_shoe(rig,side,true,variant)
+	return clothes
+
+static func make_scalp_mount(rig:Skeleton3D) -> Node3D:
 	var head:=rig.find_bone("Head")
 	var mount:=BoneAttachment3D.new()
 	mount.bone_name=rig.get_bone_name(head)
@@ -83,11 +105,7 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 	mount.add_child(scalp)
 	var rest:=rig.get_bone_global_rest(head)
 	scalp.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,rest.origin)
-	var hair_color:=Color(["31241b","1e1a18","5b402f","201816","805f3e","423029"][variant%6])
-	if woman and variant%3!=0:
-		add_spectator_hair(scalp,hair_color,variant)
-	else:
-		haircut(scalp,hair_color,5 if woman else variant%6,actor)
+	return scalp
 
 static func add_spectator_hair(scalp:Node3D,color:Color,style:int) -> void:
 	var tool:=SurfaceTool.new()
@@ -270,14 +288,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 				actor.jersey_materials.append(shell_fabric)
 				node.set_surface_override_material(1,invisible)
 	if not coach:
-		var head := rig.find_bone("Head")
-		var mount := BoneAttachment3D.new()
-		mount.bone_name=rig.get_bone_name(head)
-		rig.add_child(mount)
-		var scalp := Node3D.new()
-		mount.add_child(scalp)
-		var rest := rig.get_bone_global_rest(head)
-		scalp.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,rest.origin)
+		var scalp := make_scalp_mount(rig)
 		for side in ["l","r"]:
 			tape_hand(rig,side,1+variant%3)
 		actor.set_meta("kit_scalp",scalp)
@@ -639,8 +650,8 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 	part.material_override=mat
 	return mat
 
-static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
-	var style := Profile.hair_style(actor.attributes.get("Hair","Natural"))
+static func style_hair(actor:Node3D,scalp:Node3D,variant:int,crowd_style:="") -> void:
+	var style := Profile.hair_style(actor.attributes.get("Hair","Natural")) if crowd_style.is_empty() else crowd_style
 	if style=="Natural": style=NATURAL_HAIR[variant%NATURAL_HAIR.size()]
 	var tone: String=actor.attributes.get("Hair color","Natural")
 	var natural_tint: String=NATURAL_HAIR_COLORS[variant%NATURAL_HAIR_COLORS.size()]
