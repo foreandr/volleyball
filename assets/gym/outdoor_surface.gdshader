@@ -73,10 +73,18 @@ void fragment() {
 			NORMAL_MAP_DEPTH = detail * (sand ? 0.40 : 0.27);
 		}
 	}
+	if (OUTPUT_IS_SRGB && sand) {
+		// Keep textured sand below highlight clipping in the SDR lighting pass.
+		ALBEDO *= 0.74;
+	}
 	if (backdrop > 0.0) {
 		vec3 ray = normalize(surface_point - CAMERA_POSITION_WORLD);
 		vec2 uv = vec2(fract(atan(ray.x, -ray.z) / TAU + 1.0), acos(clamp(ray.y, -1.0, 1.0)) / PI);
-		EMISSION = texture(panorama, uv).rgb * (panorama_energy * backdrop);
+		vec3 radiance = texture(panorama, uv).rgb * panorama_energy;
+		if (OUTPUT_IS_SRGB) {
+			radiance = pow(radiance / (vec3(1.0) + radiance), vec3(1.0 / 2.2));
+		}
+		EMISSION = radiance * backdrop;
 		ALBEDO *= 1.0 - backdrop;
 		SPECULAR *= 1.0 - backdrop;
 	}

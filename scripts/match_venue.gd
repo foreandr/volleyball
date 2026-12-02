@@ -64,7 +64,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 	return court
 
 static func light_park(world:Node3D,beach:bool) -> void:
-	var panorama := outdoor_panorama(beach)
+	var compatibility := RenderingServer.get_current_rendering_method()=="gl_compatibility"
 	# Equirectangular coordinates measured at the center of the photographed sun.
 	var sun_uv := Vector2(.642,.322) if beach else Vector2(.600,.403)
 	var azimuth := sun_uv.x*TAU
@@ -72,26 +72,28 @@ static func light_park(world:Node3D,beach:bool) -> void:
 	var sun := Vector3(sin(azimuth)*sin(inclination),cos(inclination),-cos(azimuth)*sin(inclination))
 	for child in world.get_children():
 		if child is WorldEnvironment:
-			var palette := PanoramaSkyMaterial.new()
-			palette.panorama = panorama
-			palette.energy_multiplier = OUTDOOR_SKY_ENERGY
+			var palette := ShaderMaterial.new()
+			palette.shader = preload("res://assets/gym/outdoor/photographic_sky.gdshader")
+			palette.set_shader_parameter("panorama",outdoor_panorama(beach))
+			palette.set_shader_parameter("exposure",OUTDOOR_SKY_ENERGY)
+			palette.set_shader_parameter("compatibility",compatibility)
 			var sky := Sky.new()
 			sky.radiance_size = Sky.RADIANCE_SIZE_128
 			sky.sky_material = palette
 			child.environment.sky = sky
 			child.environment.background_mode = Environment.BG_SKY
 			child.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-			child.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-			child.environment.ambient_light_color = Color("f4ebda") if beach else Color("e5ecd8")
-			child.environment.ambient_light_energy = .69 if beach else .61
+			child.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if compatibility else Environment.TONE_MAPPER_FILMIC
+			child.environment.ambient_light_color = Color("eff2f5") if compatibility else (Color("f4ebda") if beach else Color("e5ecd8"))
+			child.environment.ambient_light_energy = (.43 if beach else .50) if compatibility else (.69 if beach else .61)
 		elif child is DirectionalLight3D and child.shadow_enabled:
 			child.look_at_from_position(Vector3.ZERO,-sun)
 			child.directional_shadow_max_distance = 55.
-			child.light_color = Color("ffefdb") if beach else Color("fff2db")
-			child.light_energy = 1.10 if beach else .98
+			child.light_color = Color("fffdf7") if compatibility else (Color("ffefdb") if beach else Color("fff2db"))
+			child.light_energy = (.68 if beach else .83) if compatibility else (1.10 if beach else .98)
 		elif child is DirectionalLight3D:
 			child.light_color = Color("c3daf1")
-			child.light_energy = .20
+			child.light_energy = .13 if compatibility else .20
 
 static func outdoor_panorama(beach:bool) -> Texture2D:
 	var filename := "secluded_beach" if beach else "je_gray_park"
