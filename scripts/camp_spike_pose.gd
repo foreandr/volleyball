@@ -11,9 +11,17 @@ var last_elbow := Quaternion.IDENTITY
 var last_shoulder := Quaternion.IDENTITY
 var last_shoulder_time := -1.
 var reach_assist := Vector3.ZERO
+const DRIVE_CONTACT_JOINTS := ["pelvis","spine_01","spine_02","clavicle_r","upperarm_r","lowerarm_r","hand_r"]
+var drive_contact_pose: Dictionary = {}
 var previous_drive_wrist_height := -INF
 var previous_drive_ball_height := -INF
 var finish_hip := -1.
+
+func remember_drive_contact(rig:Skeleton3D) -> void:
+	drive_contact_pose.clear()
+	for joint in DRIVE_CONTACT_JOINTS:
+		var id := rig.find_bone(joint)
+		drive_contact_pose[id]=rig.get_bone_pose_rotation(id)
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
@@ -303,7 +311,9 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			if pad_target.y>shoulder_r.y+.07 and is_finite(previous_drive_wrist_height):
 				# Keep the chamber rising, then track the real drop through pin contact.
 				var downward_travel := .01
-				if pin_contact and not quick_stroke and is_finite(previous_drive_ball_height):
+				if drive_palm and is_finite(previous_drive_ball_height):
+					downward_travel+=clampf(previous_drive_ball_height-ball_world.y,0.,.12)
+				elif pin_contact and not quick_stroke and is_finite(previous_drive_ball_height):
 					var drop := clampf(previous_drive_ball_height-ball_world.y,0.,.13)
 					downward_travel+=drop*smoothstep(.080,.120,swing_time*speed_factor)
 				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-downward_travel)
@@ -324,20 +334,24 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
 	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
 	var elbow_compensation := Quaternion.IDENTITY
+	var contact_blend := smoothstep(0.,.095,since_hit) if drive_palm and phase=="spike" else 1.
 	for joint in joints:
 		var id := rig.find_bone(joint)
 		var release_blend := recovery
 		if phase=="spike" and joint in ["upperarm_r","lowerarm_r","hand_r"]:
 			release_blend=smoothstep(contact_swing_time+.32/speed_factor,.65,swing_time)
 		var rotation: Quaternion=pose[id].basis.get_rotation_quaternion().slerp(rig.get_bone_pose_rotation(id),release_blend)
+		if contact_blend<1. and drive_contact_pose.has(id):
+			rotation=Quaternion(drive_contact_pose[id]).slerp(rotation,contact_blend)
 		if joint=="upperarm_r":
 			# Near full extension the elbow solver can choose opposite shoulder twists on adjacent frames.
-			if is_finite(shoulder_step):
+			if is_finite(shoulder_step) or (drive_palm and phase=="set" and swing_time>.055):
 				var previous := last_shoulder if last_shoulder_time>=0. else rig.get_bone_pose_rotation(id)
 				var elbow := rig.find_bone("lowerarm_r")
 				if rig.get_bone_parent(elbow)==id:
 					var axis := rig.get_bone_pose_position(elbow).normalized()
-					var limited := limit_shoulder_twist(previous,rotation,axis,shoulder_step)
+					var twist_step := shoulder_step if is_finite(shoulder_step) else deg_to_rad(440.)*arm_dt
+					var limited := limit_shoulder_twist(previous,rotation,axis,twist_step)
 					# Keep the authored elbow direction and palm path while smoothing upper-arm roll.
 					elbow_compensation = limited.inverse()*rotation
 					rotation=limited

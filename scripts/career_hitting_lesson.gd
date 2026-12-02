@@ -213,11 +213,11 @@ func team_controls_approach() -> bool:
 	return phase in ["return_to_five","cart","walk","feed","between","drop","spike"]
 
 func attack_stick_axis(which:JoyAxis) -> float:
-	if cpu_hitter and phase=="return_to_five":
+	if cpu_hitter and (phase=="return_to_five" or (phase=="pass" and not approach_started)):
 		match which:
 			JOY_AXIS_LEFT_X: return cpu_movement.x
 			JOY_AXIS_LEFT_Y: return cpu_movement.y
-			JOY_AXIS_TRIGGER_LEFT: return 1.
+			JOY_AXIS_TRIGGER_LEFT: return 1. if phase=="return_to_five" else 0.
 	return super.attack_stick_axis(which)
 
 func step_practice(delta:float) -> void:
@@ -225,6 +225,20 @@ func step_practice(delta:float) -> void:
 	while step_remainder+0.000001>=STEP:
 		step_remainder=maxf(0.,step_remainder-STEP)
 		super.step_practice(STEP)
+
+func approach_runway() -> Vector3:
+	var target := zone_center()
+	var shot := (target-active_set).slide(Vector3.UP).normalized()
+	var across := smoothstep(.12,.78,absf(shot.x))
+	var lateral := -shot.x*1.25
+	if attack_lane!=1:
+		var inside := maxf(0.,-shot.x*signf(active_set.x))
+		lateral=signf(active_set.x)*lerpf(.40,1.55,smoothstep(.18,.78,inside))
+	return Vector3(active_set.x+lateral,START.y,active_set.z-lerpf(2.18,1.88,across))
+
+func aim_cpu_movement(direction:Vector3,amount:float) -> void:
+	var right:=camera.global_basis.x.slide(Vector3.UP).normalized()
+	cpu_movement=Vector2(direction.dot(right),direction.dot(right.cross(Vector3.UP)))*amount
 
 func step_attack(delta:float) -> void:
 	if phase=="return_to_five":
@@ -236,14 +250,17 @@ func step_attack(delta:float) -> void:
 			return
 		var waypoint:=rotation_drill.routes.waypoint(hitter,goal,delta)
 		var direction:=(waypoint-hitter.position).slide(Vector3.UP).normalized()
-		var right:=camera.global_basis.x.slide(Vector3.UP).normalized()
 		var input_amount:=lerpf(.16,1.,minf(1.,remaining.length()*2.5))
-		cpu_movement=Vector2(direction.dot(right),direction.dot(right.cross(Vector3.UP)))*input_amount
+		aim_cpu_movement(direction,input_amount)
 		var before:=hitter.position
 		super.step_attack(delta)
 		if (hitter.position-before).length()<.2*prep_velocity.length()*delta:
 			rotation_drill.routes.reroute(hitter,goal)
 		return
+	if cpu_hitter and phase=="pass" and not approach_started:
+		var remaining := (approach_runway()-hitter.position).slide(Vector3.UP)
+		var amount := lerpf(.16,1.,smoothstep(.10,.65,remaining.length()))
+		aim_cpu_movement(remaining.normalized(),amount)
 	var before_step:=hitter.position
 	super.step_attack(delta)
 	if not motion.is_empty(): reception.pose_origin.position+=(hitter.position-before_step).slide(Vector3.UP)

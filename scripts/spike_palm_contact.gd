@@ -78,7 +78,13 @@ static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> fl
 	# Shot speed already scales with the athlete's power. Judge the speed of
 	# the contacting hand against that swing so a slower clean swing can still connect cleanly.
 	var full_drive:=clampf(aim.length()*.121,1.8,3.8) if relative_drive else 3.8
-	var drive:=smoothstep(.35,full_drive,velocity.dot(aim.normalized()))
+	var aim_direction := aim.normalized()
+	var hand_drive := velocity.dot(aim_direction)
+	# A square hit also gains impulse from the ball moving into the palm.
+	if relative_drive and hand_drive>.35:
+		var impact_drive := (velocity-Vector3(contact.incoming)).dot(normal)*maxf(0.,normal.dot(aim_direction))
+		hand_drive=maxf(hand_drive,impact_drive)
+	var drive:=smoothstep(.35,full_drive,hand_drive)
 	var in_front:=smoothstep(-.12,.10,Vector3(contact.reach).dot(aim.slide(Vector3.UP).normalized()))
 	return facing*direction*drive*in_front
 

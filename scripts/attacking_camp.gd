@@ -826,6 +826,9 @@ func start_approach(steps := 3, cadence := 1.,destination := Vector3.INF) -> voi
 	if approach_started: return
 	if not destination.is_finite(): destination=endpoint
 	camp_swing.last_shoulder_time=-1.
+	camp_swing.drive_contact_pose.clear()
+	camp_swing.previous_drive_wrist_height=-INF
+	camp_swing.previous_drive_ball_height=-INF
 	camp_swing.reach_assist=Vector3.ZERO
 	closest_spike_gap=INF
 	approach_started=true
@@ -962,6 +965,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 				return miss_attack()
 			attack_floor_pending=true
 			contact_swing_time=swing_time
+			if driven and tracks_driven_palm(): camp_swing.remember_drive_contact(hitter.skeleton)
 			ball.position=nearest
 			strike_point=ball.position
 			if driven:
