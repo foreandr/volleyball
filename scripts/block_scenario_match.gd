@@ -442,7 +442,7 @@ func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int,send_f
 			motion=(target-point)/seconds+Vector3.UP*(.5*Flight.GRAVITY*seconds)
 	super.receive_contact(index,point,motion,technique,send_free_ball)
 	if setting_contact and flight_kind=="set" and expected_hitter>=0:
-		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[team(expected_hitter)])
+		released_route=attack_route_for(expected_hitter)
 		released_tempo=actual_tempo
 		if opening:
 			var requested: int=attack_options.get(released_route,feed_tempo)

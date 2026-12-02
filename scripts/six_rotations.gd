@@ -8,12 +8,12 @@ const ROLES := ["Setter","P1","M1","Opposite","P2","M2"]
 const SHORT := ["S","OH1","M1","RS","OH2","M2"]
 
 # The back-row opposite uses the right-side lane from behind the attack line.
-static func attack_route(role:int, rotation:int) -> String:
+static func attack_route(role:int, rotation:int, serving_team:=false) -> String:
 	var front:=zone(role,rotation) in [2,3,4]
 	if role in [1,4]:
 		if not front: return "pipe"
-		return "right" if rotation==1 else "left"
-	if role==3: return "left" if rotation==1 else "right"
+		return "right" if rotation==1 and not serving_team else "left"
+	if role==3: return "left" if rotation==1 and not serving_team else "right"
 	if front and role in [2,5]: return "middle"
 	return ""
 # Serve-receive marks from the supplied diagram, viewed looking toward the net.

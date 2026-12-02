@@ -41,7 +41,7 @@ func _draw() -> void:
 		draw_circle(spot,9.,Color("172d3f"))
 		var label: String = "L" if game.active_identities.get(i,-1)==6 else Formation.SHORT[role]
 		draw_string(font,spot+Vector2(11,4),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,INK)
-		var route:=Formation.attack_route(role,game.setter_zones[side])
+		var route: String=game.attack_route_for(i)
 		var lane:Vector3=game.attack_lane_for(i)
 		if not lane.is_finite() or route not in ROUTES: continue
 		if show_tempos:

@@ -537,11 +537,16 @@ func excluded_from_attack(index:int) -> bool:
 func is_back_row_opposite(index: int) -> bool:
 	return six_on_six() and lineup_role(index)==3 and Formation.zone(3,setter_zones[team(index)]) in [1,5,6]
 
+func attack_route_for(index:int,preview_rotation:=0) -> String:
+	var side:=team(index)
+	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
+	return Formation.attack_route(lineup_role(index),rotation,side==service_team)
+
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	var role:=lineup_role(index)
 	var rotation:=setter_zones[team(index)] if preview_rotation==0 else preview_rotation
 	var front:=Formation.zone(role,rotation) in [2,3,4]
-	match Formation.attack_route(role,rotation):
+	match attack_route_for(index,rotation):
 		"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,ZONE_FOUR.y,ZONE_FOUR.z)
 		"right":
 			if front: return Vector3(-CourtDimensions.HALF_WIDTH+.75,.065,3.20)
@@ -695,7 +700,7 @@ func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	if not six_on_six(): return true
 	if hitter<0: return false
 	var side := team(setter)
-	match Formation.attack_route(lineup_role(hitter),setter_zones[side]):
+	match attack_route_for(hitter):
 		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
 		"pipe": return setter!=front_middle(side) and middle_showing_quick(side) \
 			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
@@ -737,7 +742,7 @@ func available_high_pin(setter:int,point:Vector3,airborne:bool,carry:Vector3) ->
 	var best := -1
 	var best_score := -INF
 	for hitter:int in slots_for(side):
-		if Formation.attack_route(lineup_role(hitter),setter_zones[side]) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
+		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
 		var lane := attack_lane_for(hitter)
 		var actor := players[hitter]
 		var height:float=jump_inches(hitter,attack_vertical,"Attack jump")*.0254*actor.stamina.effectiveness()
@@ -758,7 +763,7 @@ func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) 
 	var best := -1
 	var shortest := INF
 	for hitter in slots_for(side):
-		if Formation.attack_route(lineup_role(hitter),setter_zones[side]) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
+		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
 		var lane := attack_lane_for(hitter)
 		if respect_timing and not is_human(hitter) and pin_contact_window(setter,hitter,point,lane).slack<0.: continue
 		var gap := (lane-players[hitter].position).slide(Vector3.UP).length_squared()
@@ -777,7 +782,7 @@ func emergency_pin_target(setter: int, preferred: int, point: Vector3, airborne:
 	var best_cost := INF
 	for hitter in slots_for(side):
 		if hitter==preferred or not can_set_to(setter,hitter,point): continue
-		if Formation.attack_route(lineup_role(hitter),setter_zones[side]) not in ["left","right"]: continue
+		if attack_route_for(hitter) not in ["left","right"]: continue
 		var lane := attack_lane_for(hitter)
 		var reachable: Vector3=actor.reachable_set(point,lane,airborne,carry,1.35)
 		if (lane-reachable).slide(Vector3.UP).length()>.65: continue
@@ -878,7 +883,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 	for i in slots_for(side):
 		var lane := attack_lane_for(i)
 		if not lane.is_finite(): continue
-		var route := Formation.attack_route(lineup_role(i),setter_zones[side])
+		var route := attack_route_for(i)
 		var candidate := {"jersey":players[i].get_meta("school_jersey_number",i)}
 		candidates[route]=candidate
 		if pins_only and route not in ["left","right"]:
@@ -997,8 +1002,7 @@ func libero_outlet(setter:int, preferred := -1) -> int:
 	var best_score:=-INF
 	for i in slots_for(side):
 		if i==setter: continue
-		var role:=lineup_role(i)
-		var lane:=Formation.attack_route(role,setter_zones[side])
+		var lane:=attack_route_for(i)
 		if lane not in ["left","right"] or not attack_route_allowed(setter,i) or not attack_lane_for(i).is_finite(): continue
 		var score:float=-float(last_set_to.get(i,-1))
 		if interrupted_hitters.has(i): score-=100000.
@@ -1078,6 +1082,7 @@ const SERVICE_ROUTES := ["left","middle","middle","pipe","right"]
 var called_service_route := ""
 var announced_service_side := -1
 var called_block_tactic := 0
+var pending_pin_exchange := {}
 
 func club_default_call(side:int) -> int:
 	if not exhibition or external_point_reset or StorySession.career_scrimmage or StorySession.offline_clubs.size()!=2: return -1
@@ -1094,7 +1099,7 @@ func announce_scrimmage_play() -> int:
 	var side:=announced_service_side
 	var choice:=2 if middle_31[side] else 1
 	if is_human(0) and side==0:
-		var route:=Formation.attack_route(lineup_role(0),setter_zones[side])
+		var route:=attack_route_for(0)
 		if route=="left": choice=0
 		elif route=="right": choice=4
 	# A pin call still uses the middle's 51 as the quick option.
@@ -1118,7 +1123,7 @@ func use_service_play(side:int) -> bool:
 	return side==caller and service_team!=side and not called_service_route.is_empty() and first_ball_source=="serve" and not transition_possession[side]
 
 func scrimmage_route_tempo(hitter:int) -> int:
-	match Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)]):
+	match attack_route_for(hitter):
 		"middle": return 0
 		"pipe": return 1
 		"left", "right": return 2
@@ -1301,7 +1306,7 @@ func scouting_id(index: int) -> String:
 func scouting_attack_route(index: int, lane: Vector3i, rotation: int) -> int:
 	if rotation<=0: return Scouting.route(lane)
 	var front := Formation.zone(lineup_role(index),rotation) in [2,3,4]
-	match Formation.attack_route(lineup_role(index),rotation):
+	match attack_route_for(index,rotation):
 		"middle": return 0
 		"pipe": return 3
 		"left": return Scouting.route(lane) if lane.y!=0 else (1 if front else 4)
@@ -1379,6 +1384,7 @@ func begin_point() -> void:
 	last_set_apex = 0.0
 	if measure_step_costs: point_started=measure_point_slice(0,point_started)
 	var service_marks := PackedVector2Array()
+	pending_pin_exchange.clear()
 	if six_on_six():
 		apply_receive_substitutions()
 		if measure_step_costs: point_started=measure_point_slice(1,point_started)
@@ -1406,6 +1412,9 @@ func begin_point() -> void:
 			if side!=service_team:
 				receive_marks[side]=Formation.stage_blocking_middle(receive_marks[side],defense,setter_zones[side])
 		service_marks=Formation.service_layout(defense_marks[service_team],setter_zones[service_team])
+		if setter_zones[service_team]==1:
+			for role in [1,3]:
+				pending_pin_exchange[first_on(service_team)+lineup_roles[service_team].find(role)]=true
 		var serving_home:=service_team==0
 		var ready_marks:=service_marks if serving_home else receive_marks[0]
 		human_pre_serve_bounds=Formation.receive_bounds(ready_marks,lineup_role(0),Formation.receive_edges(setter_zones[0],serving_home))
@@ -1566,7 +1575,7 @@ func call_for_set() -> void:
 	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or set_call_used: return
 	if excluded_from_attack(0) or interrupted_hitters.has(0) or cpu_second_spike: return
 	if six_on_six() and not attack_lane_for(0).is_finite(): return
-	if active_identities.get(rally_setter,-1)==6 and Formation.attack_route(lineup_role(0),setter_zones[0]) not in ["left","right"]: return
+	if active_identities.get(rally_setter,-1)==6 and attack_route_for(0) not in ["left","right"]: return
 	set_call_used=true
 	set_call_at=match_clock
 	var chance:=Player.Profile.set_call_chance(players[0].effective_rating("Charisma"))
@@ -2030,7 +2039,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].timed_human=manual!=null and is_human(hitter)
 		var lane := frame.to_local(set_pin)
 		attackers[side].diagonal_entry=six_on_six() and diagonal_pin_entry(hitter,lane)
-		var attack_route := Formation.attack_route(lineup_role(hitter),setter_zones[side]) if six_on_six() else ""
+		var attack_route := attack_route_for(hitter) if six_on_six() else ""
 		attackers[side].cpu_pin_attack=not is_human(hitter) and attack_route in ["left","right"]
 		attackers[side].cpu_pipe_attack=not is_human(hitter) and attack_route=="pipe"
 		attackers[side].fast_pin_set=six_on_six() and not is_human(hitter) and actual_tempo in [0,1] and absf(frame.to_local(set_pin).x)>2.5
@@ -2229,6 +2238,7 @@ func can_touch(index: int, block := false) -> bool:
 		award(1-side,"Double contact")
 		return false
 	if touches == 0:
+		if side==service_team: pending_pin_exchange.clear()
 		first_ball_source="block" if last_was_block else flight_kind
 		transition_possession[side]=first_ball_source not in ["serve","free"]
 	if touches == 3:
@@ -2808,7 +2818,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
 func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
-	var route:=Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)])
+	var route:=attack_route_for(hitter)
 	if route=="pipe": return 1
 	if route not in ["left","right"]: return requested_tempo
 	var lane:=attack_lane_for(hitter)
@@ -2960,7 +2970,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var high_outlet := false
 		var pattern_available := set_pattern_available(index,hitter,point)
 		if forearm_outlet and hitter>=0:
-			pattern_available=Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
+			pattern_available=attack_route_for(hitter) in ["left","right"]
 		if cpu_sixes or forearm_outlet or not pattern_available:
 			if not pattern_available or not can_set_to(index,hitter,point):
 				var unavailable := hitter
@@ -2972,7 +2982,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				high_outlet=hitter>=0
 				rally_hitter=hitter
 				if high_outlet:
-					var route:=Formation.attack_route(lineup_role(hitter),setter_zones[side])
+					var route:=attack_route_for(hitter)
 					setter_candidate_details[route].reason="Selected · reachable on a high ball"
 			if hitter<0:
 				if timed_read: set_decision="Free ball · no hitter ready"
@@ -2981,7 +2991,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				var duration := 1.30
 				launch(world_point,frame.global_basis*((target-point)/duration+Vector3.UP*.5*Flight.GRAVITY*duration),"free",index)
 				return
-			if emergency_setter and Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]:
+			if emergency_setter and attack_route_for(hitter) in ["left","right"]:
 				var planned := hitter
 				hitter=emergency_pin_target(index,hitter,point,airborne,carry)
 				rally_hitter=hitter
@@ -3007,7 +3017,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or planned_middle_tempo(side)>=0) and (tempo<=1 or point.z<2.55):
 				pin=middle_set_lane(side,point)
-			set_decision="%s · tempo %d · %s"%[Formation.attack_route(lineup_role(hitter),setter_zones[side]).capitalize(),tempo,set_decision]
+			set_decision="%s · tempo %d · %s"%[attack_route_for(hitter).capitalize(),tempo,set_decision]
 			attack_decision=""
 		var apex: float = bump.height if is_human(index) and not emergency_pin else cpu_set_apex(index,point,pin,incoming.length(),tempo)
 		if six_on_six() and is_human(index) and absf(pin.x)>2.5 and not emergency_pin:
@@ -3050,7 +3060,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var loose_emergency_pin := false
 		if tempo>=2 and six_on_six() and absf(pin.x)>2.5:
 			var tube := tempo==2 and not emergency_setter and not c_outlet and not is_human(index)
-			tube=tube and Formation.attack_route(lineup_role(hitter),setter_zones[side]) in ["left","right"]
+			tube=tube and attack_route_for(hitter) in ["left","right"]
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
 			var outlet_delay:=.10 if active_identities.get(index,-1)==6 else 0.
 			var minimum_flight := high_pin_flight_budget(pin.x,runway,outlet_delay)
@@ -3529,15 +3539,16 @@ func settle_point(delta: float) -> void:
 
 # Give the two crossing blockers separate paths behind the middle until the pins exchange.
 func block_pin_switch_target(index: int) -> Vector3:
-	if not six_on_six() or team(index)!=service_team or service_team==receiving_team or flight_kind not in ["serve","pass","set","free"]: return Vector3.INF
+	if not pending_pin_exchange.has(index) or service_team==receiving_team or flight_kind not in ["serve","pass","set","free"]: return Vector3.INF
 	var side:=team(index)
 	var role:=lineup_role(index)
-	if setter_zones[side]!=1 or role not in [1,3]: return Vector3.INF
 	var home:=formation_home(index,true)
 	var center:=formation_home(front_middle(side),true).x
 	var direction:=1. if role==1 else -1.
 	var current:=players[index].position
-	if direction*(current.x-center)>=Formation.BLOCKER_SPACING: return Vector3.INF
+	if direction*(current.x-center)>=Formation.BLOCKER_SPACING:
+		pending_pin_exchange.erase(index)
+		return Vector3.INF
 	var depth:float=minf(2.58,formation_home(front_middle(side),true).z-.70)
 	if role==3: depth-=.74
 	home.z=depth
@@ -6640,13 +6651,13 @@ func record_set_choice(setter:int,hitter:int,planned_hitter:int,rated:bool,emerg
 		elif called: reason="Hitter called for the ball"
 		elif emergency: reason="Backup setter chose a reachable pin"
 		elif rated:
-			var route:=Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)])
+			var route:=attack_route_for(hitter)
 			var scores:=setter_option_read.values()
 			reason="Chose another viable set" if not scores.is_empty() and float(setter_option_read.get(route,0.))<float(scores.max()) else "Highest eligible set rating"
 		details={"reason":reason,"candidates":setter_candidate_details if rated else {}}
 	if hitter>=0:
 		details.hitter=players[hitter].get_meta("school_jersey_number",hitter)
-		details.route=Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)])
+		details.route=attack_route_for(hitter)
 	details.action="Set released" if hitter>=0 else "Free ball released"
 	released_set_reads[setter]=details
 	trace.write("set_choice",match_clock,details)

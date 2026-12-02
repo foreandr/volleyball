@@ -49,7 +49,7 @@ func display(game: Node3D, side: int, player: String, area: int, route_filter: i
 			if serve.y>=serve_strength:
 				serve_strength=serve.y
 				serve_target=opponent_point(Vector3(serve.x,.04,serve.z))
-		var route_name := Formation.attack_route(role,rotation)
+		var route_name: String=game.attack_route_for(index,rotation)
 		if route_name.is_empty() or (not scripted_routes.is_empty() and not scripted_routes.has(route_name)): continue
 		var lane: Vector3=game.attack_lane_for(index,rotation)
 		if not lane.is_finite(): continue

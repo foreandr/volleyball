@@ -1273,6 +1273,37 @@ func check_palm_following_set(game: Node3D) -> int:
 	print("PASS matched palm and ball velocities reject a graze while closing impact still counts")
 	return 0
 
+func check_pin_exchange(game: Node3D) -> int:
+	game.start_feed(1,1,1,true)
+	var serving_p1:int=game.lineup_roles[0].find(1)
+	var serving_opposite:int=game.lineup_roles[0].find(3)
+	var receiving_p1:int=game.first_on(1)+game.lineup_roles[1].find(1)
+	var receiving_opposite:int=game.first_on(1)+game.lineup_roles[1].find(3)
+	game.phase=game.Phase.LIVE
+	game.flight_kind="serve"
+	game.receiving_team=1
+	var original: Vector3=game.players[serving_opposite].position
+	if not game.block_pin_switch_target(serving_opposite).is_finite(): return 1
+	game.players[serving_opposite].position=game.formation_home(serving_opposite,true)
+	if game.block_pin_switch_target(serving_opposite).is_finite(): return 1
+	game.players[serving_opposite].position=original
+	game.flight_kind="pass"
+	if game.block_pin_switch_target(serving_opposite).is_finite(): return 1
+	game.possession_team=0
+	game.touches=0
+	game.receiving_team=0
+	if not game.can_touch(game.first_on(0)+game.lineup_roles[0].find(0)): return 1
+	if not game.pending_pin_exchange.is_empty(): return 1
+	for attacker:int in [serving_p1,serving_opposite,receiving_p1,receiving_opposite]:
+		var lane:Vector3=game.attack_lane_for(attacker)
+		var block:Vector3=game.formation_home(attacker,true)
+		if signf(lane.x)!=signf(block.x): return 1
+		var expected: String="left" if block.x>0. else "right"
+		if game.attack_route_for(attacker)!=expected: return 1
+	if game.attack_route_for(serving_p1)!="left" or game.attack_route_for(receiving_p1)!="right": return 1
+	print("PASS setter-one pins keep the opening assignments through transition")
+	return 0
+
 func run() -> void:
 	change_scene_to_file("res://scenes/block_defense_scenario.tscn")
 	await scene_changed
@@ -1281,6 +1312,9 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
+	if "--pin-exchange" in OS.get_cmdline_user_args():
+		quit(check_pin_exchange(g))
+		return
 	if "--palm-drive" in OS.get_cmdline_user_args():
 		quit(check_palm_following_set(g))
 		return
@@ -1294,7 +1328,7 @@ func run() -> void:
 		g.lab_incidents = false
 		quit(check_deep_right_outlet(page))
 		return
-	var failures := check_palm_following_set(g)+check_deep_right_outlet(page)+check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_pin_exchange(g)+check_palm_following_set(g)+check_deep_right_outlet(page)+check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)
