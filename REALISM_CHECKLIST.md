@@ -98,9 +98,11 @@ First completed motion pass. The visual spring was exercised at 30 Hz and 60 Hz 
 - [ ] Check digital scoreboard readability at match exposure.
 - [ ] Keep benches, referee stand and substitute area legible during play.
 
+Outdoor surface pass. Grass custom 6v6 and beach club 2v2, 3v3 and 4v4 loaded the continuous court and reached live play in the headless check. The stadium still loads its hard court. The native visual review and outdoor frame-time measurements are pending.
+
 ## Beach
 
-- [ ] Verify the playable beach entry point and normal beach roster sizes.
+- [x] Verify the playable beach entry point and normal beach roster sizes.
 - [ ] Build a sunlit reference court with warm sand bounce on athletes.
 - [ ] Create varied packed and loose sand using filtered terrain detail.
 - [ ] Ground bare feet at rest, plant, toe-off and slide.
@@ -113,7 +115,7 @@ First completed motion pass. The visual spring was exercised at 30 Hz and 60 Hz 
 
 ## Grass
 
-- [ ] Verify the playable grass entry point and existing venue geometry.
+- [x] Verify the playable grass entry point and existing venue geometry.
 - [ ] Build a reference park court with believable outdoor light and shadows.
 - [ ] Add turf height and color variation at multiple scales.
 - [ ] Place wear in serving lanes, approaches and common landing areas.
@@ -166,3 +168,8 @@ First completed motion pass. The visual spring was exercised at 30 Hz and 60 Hz 
 - [ ] Record the test configuration, artifact paths, known issues and commit on each handoff.
 - [ ] Check only one game window is open on the new build.
 
+
+## Future match presentation
+
+- [ ] Show small trait icons beneath players with exceptional volleyball strengths. Try a heavy topspin server, a quick lateral blocker, a high-contact hitter, or a reliable passer. Tie the icon to an actual trait or rating, show it at relevant moments, and keep the ball and timing meter readable. Consider a setting to hide the icons.
+- [ ] Add crowd pressure during an away serve. From the serving player’s view, scale subtle camera shake and optional controller vibration with the actual crowd and its intensity. Test how Confidence or a composure trait can reduce the effect. Give players independent camera-shake and vibration controls.

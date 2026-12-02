@@ -39,6 +39,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		court = new()
 		court.sand=venue==3
 		court.stadium = venue == 2
+		if not court.stadium: court.floorboard_count=1
 		add_preview_lighting(world)
 		var env: WorldEnvironment
 		for node in world.get_children():
@@ -48,23 +49,42 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		if env:
 			var sky := Sky.new()
 			var palette := ProceduralSkyMaterial.new()
-			palette.sky_top_color = Color("527fa9") if venue != 2 else Color("162744")
-			palette.sky_horizon_color = Color("c8dacf") if venue != 2 else Color("748ca6")
+			palette.sky_top_color = Color("5089b3") if venue==3 else (Color("527fa9") if venue != 2 else Color("162744"))
+			palette.sky_horizon_color = Color("d7e1df") if venue==3 else (Color("c8dacf") if venue != 2 else Color("748ca6"))
 			sky.sky_material = palette
 			env.environment.sky = sky
 			env.environment.background_mode = Environment.BG_SKY
 			env.environment.ambient_light_energy = .8
+		if not court.stadium: light_park(world,venue==3)
 	world.add_child(court)
 	if attendance > 0: populate(court,venue,attendance,22 if arena.has("club") else attendance)
 	return court
 
+static func light_park(world:Node3D,beach:bool) -> void:
+	for child in world.get_children():
+		if child is WorldEnvironment:
+			child.environment.ambient_light_color=Color("f4ebda") if beach else Color("e5ecd8")
+			child.environment.ambient_light_energy=.69 if beach else .61
+		elif child is DirectionalLight3D and child.shadow_enabled:
+			child.light_color=Color("ffefdb") if beach else Color("fff2db")
+			child.light_energy=.94 if beach else .85
+		elif child is DirectionalLight3D:
+			child.light_color=Color("c3daf1")
+			child.light_energy=.20
+
 func build_enclosure() -> void:
-	var grass := material("d9bd86" if sand else "688c49")
-	if not stadium:
-		box("Park grounds",Vector3(350,.08,350),Vector3(0,-.22,4),material("dbca9e" if sand else "628249"))
-	var surface := material("348087") if stadium else grass
-	get_node("Runoff").material_override = material("364956") if stadium else material("c7ae7a" if sand else "608047")
-	for i in 30: get_node("Floorboard%d" % i).material_override = surface
+	if stadium:
+		var surface:=material("348087")
+		get_node("Runoff").material_override=material("364956")
+		for i in floorboard_count: get_node("Floorboard%d" % i).material_override=surface
+	else:
+		var surface:=ShaderMaterial.new()
+		surface.shader=preload("res://assets/gym/outdoor_surface.gdshader")
+		surface.set_shader_parameter("sand",sand)
+		surface.set_shader_parameter("court_half_size",Vector2(CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_LENGTH))
+		box("Park grounds",Vector3(350,.08,350),Vector3(0,-.22,4),surface)
+		get_node("Runoff").material_override=surface
+		get_node("Floorboard0").material_override=surface
 	var seat := material("385770") if stadium else material("80654c")
 	for side in [-1,1]:
 		for row in (8 if stadium else 3):
