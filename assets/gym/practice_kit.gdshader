@@ -305,7 +305,7 @@ void fragment(){
 		float facing=1.-smoothstep(.013,.018,from_edge);
 		ALBEDO*=1.-.095*facing-.21*seam;
 	}
-	ROUGHNESS=.79+.075*knit*fade;
+	ROUGHNESS=.72+.075*knit*fade;
 	if(!jacket){
 		vec3 grain=vec3(.10*knit*fade,.07*weave*fade,1.);
 		NORMAL_MAP=normalize(grain)*.5+.5;
@@ -359,6 +359,7 @@ void fragment(){
 	// Transfer film bridges the yarn valleys while retaining broad folds.
 	NORMAL_MAP.xy=mix(NORMAL_MAP.xy,vec2(.5),.39*print_coverage);
 	ROUGHNESS=mix(ROUGHNESS,.53,print_coverage);
+	SPECULAR=mix(.32,.43,print_coverage);
 	// The elastic waistband is the outer layer when the shirt is tucked.
 	if(!jacket && tucked && y<1.073){
 		float band_aa=max(.0005,fwidth(y));
@@ -366,7 +367,7 @@ void fragment(){
 		ALBEDO=waist_color.rgb*(.87+.18*edge+.045*weave*fade);
 		ROUGHNESS=.87;
 	}
-	RIM=.16;
+	RIM=.10;
 	RIM_TINT=.32;
 	SPECULAR=.28;
 }

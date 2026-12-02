@@ -3,7 +3,11 @@ uniform sampler2D crest : source_color,filter_linear_mipmap_anisotropic,repeat_d
 uniform vec2 court_half_size = vec2(5.,9.);
 varying vec3 court;
 void vertex(){court=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
-float hash(vec2 p){return fract(sin(dot(p,vec2(15.31,83.7)))*4375.2);}
+float hash(vec2 p){
+	vec3 q=fract(vec3(p.xyx)*.1031);
+	q+=dot(q,q.yzx+33.33);
+	return fract((q.x+q.y)*q.z);
+}
 float noise2(vec2 p){
 	vec2 i=floor(p),u=fract(p); u=u*u*(3.0-2.0*u);
 	return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),u.x),u.y);
@@ -14,11 +18,17 @@ void fragment(){
 	vec2 board=vec2(p.x/.095,p.y/1.68+hash(vec2(row,3.))*5.);
 	float seed=hash(floor(board));
 	vec2 q=fract(board);
-	float grain=noise2(vec2(p.x*92.+1.2*sin(p.y*2.+seed*30.),p.y*2.5));
-	vec3 maple=mix(vec3(.61,.436,.272),vec3(.70,.52,.345),seed*.55+grain*.45);
+	// Long growth rings follow each board. Fade fine grain as the viewing
+	// footprint widens so the boards don't shimmer from the match camera.
+	vec2 grain_uv=vec2(p.x*92.+1.2*sin(p.y*2.+seed*30.),p.y*2.5);
+	float grain_visibility=1.-smoothstep(.35,1.25,max(fwidth(grain_uv.x),fwidth(grain_uv.y)));
+	float grain=mix(.5,noise2(grain_uv),grain_visibility);
+	float growth=.5+.5*sin(q.x*17.+seed*5.+1.3*sin(p.y*1.15+seed*9.));
+	growth=mix(.5,growth,1.-smoothstep(.28,1.6,fwidth(q.x)*17.));
+	vec3 maple=mix(vec3(.575,.408,.255),vec3(.735,.552,.374),seed*.73+grain*.15+growth*.12);
 	float edge=min(min(q.x,1.-q.x)*.095,min(q.y,1.-q.y)*1.68);
 	float joint=1.-smoothstep(0.,max(.0015,fwidth(edge)),edge);
-	ALBEDO=maple*(1.-0.17*joint);
+	ALBEDO=maple*(1.-0.11*joint);
 	// Screen-printed school crest and perimeter paint sit beneath the varnish.
 	vec2 mark_uv=vec2(.5-p.x/3.6,.5+(p.y-6.25)/3.6);
 	if(all(greaterThanEqual(mark_uv,vec2(0.))) && all(lessThanEqual(mark_uv,vec2(1.)))){
@@ -38,9 +48,10 @@ void fragment(){
 	d=mat2(vec2(cos(spin),sin(spin)),vec2(-sin(spin),cos(spin)))*d;
 	float rub=(1.-smoothstep(.007,.027,abs(length(d*vec2(1.,1.65))-.23)))*smoothstep(.02,.13,d.x)*step(.85,hash(tile+3.))*noise2(p*95.);
 	ALBEDO=mix(ALBEDO,vec3(.17,.14,.10),dust*.32+rub*.46);
-	ROUGHNESS=dust*.26+rub*.30+.28+grain*.05+.17*smoothstep(.49,.72,scuff);
-	SPECULAR=.63;
+	float worn_finish=smoothstep(.22,.64,scuff);
+	ROUGHNESS=clamp(.32+grain*.045+dust*.22+rub*.24+.17*worn_finish,.30,.79);
+	SPECULAR=.46;
 	float lanes=exp(-pow((abs(p.x)-2.7)/1.25,2.))*smoothstep(-5.,-2.,p.y)*(1.-smoothstep(5.,8.,p.y));
-	CLEARCOAT=clamp(.55-.18*lanes-.35*dust-.22*rub,.05,.60);
-	CLEARCOAT_ROUGHNESS=.14+.13*lanes+.18*rub;
+	CLEARCOAT=clamp(.44-.14*lanes-.30*dust-.20*rub-.10*worn_finish,.05,.44);
+	CLEARCOAT_ROUGHNESS=.25+.13*lanes+.16*rub+.07*worn_finish;
 }

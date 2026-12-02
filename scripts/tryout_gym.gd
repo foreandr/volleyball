@@ -218,22 +218,22 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("34434c")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("d0d8df")
-	env.ambient_light_energy = .38
+	env.ambient_light_color = Color("d3deeb")
+	env.ambient_light_energy = .46
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var cinematic := RenderingServer.get_current_rendering_method()=="forward_plus"
 	if cinematic:
-		env.tonemap_exposure = 0.91
+		env.tonemap_exposure = 0.96
 		env.ssao_enabled = true
-		env.ssao_radius = 0.85
-		env.ssao_intensity = 1.5
+		env.ssao_radius = 0.62
+		env.ssao_intensity = 1.18
 		env.ssil_enabled = not match_lighting
 		env.ssil_radius = 2.2
 		env.ssil_intensity = 0.7
 		env.ssr_enabled = not match_lighting
 		env.ssr_max_steps = 48
 		env.glow_enabled = true
-		env.glow_intensity = 0.38
+		env.glow_intensity = 0.28
 		env.glow_strength = 0.7
 		env.volumetric_fog_enabled = not match_lighting
 		env.volumetric_fog_density = 0.0025
@@ -247,23 +247,27 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 		for x in [-5.0,5.0]:
 			var lamp := OmniLight3D.new()
 			lamp.position = Vector3(x,10.65,z)
-			lamp.light_color = Color("fff0d5") if x>0 else Color("dceafa")
+			lamp.light_color = Color("fff3e1") if x>0 else Color("e5effb")
 			lamp.omni_range = 16.5
 			lamp.omni_attenuation = 1.35
-			lamp.light_energy = 2.8
-			lamp.light_size=.22
+			lamp.light_energy = 2.65
+			lamp.light_specular=.45
+			lamp.light_size=.32
 			# Ceiling fixtures fill the gym. Daylight and window projectors cast the shadows.
 			world.add_child(lamp)
 	var bounce := OmniLight3D.new()
-	bounce.position = Vector3(0,3.1,-4)
-	bounce.light_color = Color("fff2df")
-	bounce.light_energy = 0.62
-	bounce.omni_range = 10
+	# A broad, low fill approximates warm light reflected up from the deck.
+	bounce.position = Vector3(0,1.15,4)
+	bounce.light_color = Color("ffe8cd")
+	bounce.light_energy = 0.48
+	bounce.light_specular=0.
+	bounce.omni_range = 13
 	world.add_child(bounce)
 	var daylight := SpotLight3D.new()
 	daylight.position = Vector3(-10.6,9.5,-1)
-	daylight.light_energy = 4.0
-	daylight.light_color = Color("e6f3ff")
+	daylight.light_energy = 3.6
+	daylight.light_color = Color("f1f6ff")
+	daylight.light_specular = .72
 	daylight.spot_angle = 51
 	daylight.spot_range = 24
 	daylight.shadow_enabled = true
@@ -277,8 +281,9 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 			sun.spot_angle = 21
 			sun.spot_range = 23
 			sun.spot_attenuation = 0.25
-			sun.light_color = Color("ffdfaa")
-			sun.light_energy = 2.25
+			sun.light_color = Color("fff0d9")
+			sun.light_energy = 2.05
+			sun.light_specular = .50
 			sun.light_volumetric_fog_energy = 1.1
 			sun.light_projector = preload("res://assets/gym/window_light.svg")
 			# Keep the daylight shadows and draw the window projectors as fill in sixes.
