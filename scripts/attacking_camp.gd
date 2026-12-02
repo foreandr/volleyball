@@ -969,7 +969,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			spin_acceleration=shot_spin_force(ball.position,landing,shot_time)
 			drop_velocity=launch_velocity(ball.position,landing,shot_time,spin_acceleration)
 			if driven:
-				var transfer:=StrikePalm.transfer(contact,drop_velocity)
+				var transfer:=StrikePalm.transfer(contact,drop_velocity,tracks_driven_palm())
 				var drive_direction:=drop_velocity.normalized()
 				trace("attack_palm",{
 					"pad":contact.part,"transfer":transfer,"speed_kmh":drop_velocity.length()*3.6,"target":str(landing),

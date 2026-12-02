@@ -67,13 +67,16 @@ static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_af
 	return {"point":ball,"reach":ball-shoulder,"fraction":first,"part":part,"outward":outward,"normal":normal,"pads":pads,
 		"hand_velocity":(b-a)/delta,"incoming":(ball_after-ball_before)/delta}
 
-static func transfer(contact:Dictionary,aim:Vector3) -> float:
+static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> float:
 	if contact.part!=PALM: return 0.
 	var normal:Vector3=contact.normal
 	var velocity:Vector3=contact.hand_velocity
 	var facing:=smoothstep(.12,.72,normal.dot(contact.outward))
 	var direction:=smoothstep(.05,.65,normal.dot(aim.normalized()))
-	var drive:=smoothstep(.35,3.8,velocity.dot(aim.normalized()))
+	# Shot speed already scales with the athlete's power. Judge the speed of
+	# the contacting hand against that swing so a slower clean swing can still connect cleanly.
+	var full_drive:=clampf(aim.length()*.121,1.8,3.8) if relative_drive else 3.8
+	var drive:=smoothstep(.35,full_drive,velocity.dot(aim.normalized()))
 	var in_front:=smoothstep(-.12,.10,Vector3(contact.reach).dot(aim.slide(Vector3.UP).normalized()))
 	return facing*direction*drive*in_front
 
@@ -88,6 +91,6 @@ static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false,
 	var closing:=maxf(0.,(hand-arriving).dot(normal))
 	var glance:=arriving+normal*closing*1.17
 	var soft_cap:=minf(intended.length(),clampf(arriving.length()*.65+hand.length()*.35,2.5,9.))
-	var quality := transfer(contact,intended)
+	var quality := transfer(contact,intended,drive_energy)
 	# A clean drive transfers energy. Velocity scales with its square root.
 	return glance.limit_length(soft_cap).lerp(intended,sqrt(quality) if drive_energy else quality)
