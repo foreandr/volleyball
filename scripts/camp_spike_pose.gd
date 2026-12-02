@@ -251,7 +251,9 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
 			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
 			if quick_stroke: travel=lerpf(.30,-.09,smoothstep(.063,.136,swing_time*speed_factor))
-			if drive_palm: travel=lerpf(.28,-.12,smoothstep(.065,.150,swing_time*speed_factor))
+			if drive_palm:
+				var cross_angle := smoothstep(.48,.78,absf(drive_axis.slide(Vector3.UP).normalized().dot(hitter.get_parent_node_3d().global_basis.x.normalized())))
+				travel=lerpf(.28,-.12,smoothstep(.065,lerpf(.150,.131,cross_angle),swing_time*speed_factor))
 		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
 		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
 		if quick_stroke: crossing_offset=Vector3.UP*.055*crossing_quick

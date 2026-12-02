@@ -152,6 +152,9 @@ func draw_indicators() -> void:
 	for actor in extra_jumps: draw_player(actor,true,true)
 	draw_player(human,true,not persistent_player_stamina)
 	if not setting_cues:
+		if game.has_method("attack_target_cue"):
+			var cue:Dictionary=game.attack_target_cue()
+			if not cue.is_empty(): draw_hold_cue(cue.anchor,cue.button,cue.key)
 		if not extra_jumps.is_empty() and not game.cpu_hitter and game.phase=="set" and game.aim_center.is_finite() and game.manual_shot>=0:
 			var center := Vector3(game.aim_center.x,.06,game.aim_center.y)
 			var points := PackedVector2Array()
@@ -175,19 +178,25 @@ func draw_indicators() -> void:
 	if game.phase in ["feed","pass"]:
 		var called: int=game.called()
 		var anchor: Vector3=game.targets[called].global_position+Vector3.UP*.43
-		if not game.camera.is_position_behind(anchor):
-			var point: Vector2=game.camera.unproject_position(anchor)
-			var icon := PromptControls.glyph(game.BUTTONS[called])
-			var font := ThemeDB.fallback_font
-			var width := font.get_string_size(game.TARGETS[called],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+74
-			draw_rect(Rect2(point-Vector2(width*.5,18),Vector2(width,32)),Color("14242eee"))
-			var left := point+Vector2(-width*.5+6,5)
-			draw_string(font,left,"Hold",HORIZONTAL_ALIGNMENT_LEFT,-1,16)
-			if PromptControls.keyboard_prompts():
-				draw_string(font,left+Vector2(33,0),"[" + OS.get_keycode_string(game.KEYS[called]) + "]",HORIZONTAL_ALIGNMENT_CENTER,27,16)
-			else:
-				draw_texture_rect(icon,Rect2(left+Vector2(33,-19),Vector2(27,24)),false)
-			draw_string(font,left+Vector2(62,0),game.TARGETS[called],HORIZONTAL_ALIGNMENT_LEFT,-1,16)
+		draw_hold_cue(anchor,game.BUTTONS[called],game.KEYS[called],game.TARGETS[called])
+
+func draw_hold_cue(anchor:Vector3,button:Variant,key:Key,label := "") -> void:
+	if game.camera.is_position_behind(anchor): return
+	var point:Vector2=game.camera.unproject_position(anchor)
+	var font := ThemeDB.fallback_font
+	var keyboard := PromptControls.keyboard_prompts()
+	var key_text := "[" + OS.get_keycode_string(key) + "]" if keyboard else ""
+	var key_width := maxf(27.,font.get_string_size(key_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)
+	var width := key_width+42.
+	if not label.is_empty(): width+=5.+font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	draw_rect(Rect2(point-Vector2(width*.5,18),Vector2(width,32)),Color("14242eee"))
+	var left := point+Vector2(-width*.5+6,5)
+	draw_string(font,left,"Hold",HORIZONTAL_ALIGNMENT_LEFT,-1,16)
+	if keyboard:
+		draw_string(font,left+Vector2(33,0),key_text,HORIZONTAL_ALIGNMENT_CENTER,key_width,16)
+	else:
+		draw_texture_rect(PromptControls.glyph(button),Rect2(left+Vector2(33,-19),Vector2(27,24)),false)
+	if not label.is_empty(): draw_string(font,left+Vector2(35.+key_width,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,16)
 
 
 func draw_set_path(actor: Node3D) -> void:

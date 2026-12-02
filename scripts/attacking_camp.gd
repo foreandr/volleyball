@@ -72,6 +72,7 @@ const RELEASE_LEAD := .10
 const SPIKE_STAMINA_COST := 4.0
 const ROLL_STAMINA_COST := 1.5
 const SHOT_BUTTONS := [JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
+const SHOT_KEYS := [KEY_SPACE,KEY_Y,KEY_B]
 const TIP_STAMINA_COST := .5
 var tip_shot := false
 var held_bumpers: Array[int] = []
@@ -573,7 +574,7 @@ func _input(event: InputEvent) -> void:
 		if (not cpu_hitter or simulated) and phase in ["cart","feed","pass","set_contact","set"] and not event.is_echo():
 			for index in SHOT_BUTTONS.size():
 				var button: bool=event is InputEventJoypadButton and event.button_index==Xbox.physical(SHOT_BUTTONS[index])
-				var key: bool=event is InputEventKey and event.physical_keycode==[KEY_SPACE,KEY_Y,KEY_B][index]
+				var key: bool=event is InputEventKey and event.physical_keycode==SHOT_KEYS[index]
 				if not (button or key): continue
 				attack_button(index,event.is_pressed())
 				get_viewport().set_input_as_handled()
@@ -681,9 +682,9 @@ func step_attack(delta: float) -> void:
 	if attack_jump.active:
 		# Bell can send the set wider or tighter after the hitter commits.
 		# Adjust the remaining drive while the hitter can still push off the floor.
-		if approach_started and phase in ["set_contact","set"] and quick_set_in_flight() and attack_jump.elapsed < attack_jump.load_duration():
+		if approach_started and phase in ["set_contact","set"] and (quick_set_in_flight() or tracks_driven_palm()) and attack_jump.elapsed < attack_jump.load_duration():
 			var actual := endpoint
-			var correction := (actual-planned_contact).slide(Vector3.UP).limit_length(.45)
+			var correction := (actual-planned_contact).slide(Vector3.UP).limit_length(.65 if tracks_driven_palm() else .45)
 			attack_jump.approach_lunge=attack_jump.approach_lunge.move_toward(planned_lunge+correction,2.4*delta)
 		attack_jump.step(hitter,delta,Vector2.ZERO)
 		hitter.position.z-=BallNet.pose_retreat(hitter,-1.)
@@ -969,7 +970,13 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			drop_velocity=launch_velocity(ball.position,landing,shot_time,spin_acceleration)
 			if driven:
 				var transfer:=StrikePalm.transfer(contact,drop_velocity)
-				trace("attack_palm",{"pad":contact.part,"transfer":transfer,"speed_kmh":drop_velocity.length()*3.6,"target":str(landing)})
+				var drive_direction:=drop_velocity.normalized()
+				trace("attack_palm",{
+					"pad":contact.part,"transfer":transfer,"speed_kmh":drop_velocity.length()*3.6,"target":str(landing),
+					"face":Vector3(contact.normal).dot(contact.outward),"alignment":Vector3(contact.normal).dot(drive_direction),
+					"drive_mps":Vector3(contact.hand_velocity).dot(drive_direction),
+					"forward_reach":Vector3(contact.reach).dot(drive_direction.slide(Vector3.UP).normalized())
+				})
 				spin_acceleration*=lerpf(.20,1.,sqrt(transfer) if tracks_driven_palm() else transfer)
 				drop_velocity=attack_contact_velocity(contact,drop_velocity)
 			strike_launch_speed=drop_velocity.length()

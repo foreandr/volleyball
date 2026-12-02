@@ -92,6 +92,11 @@ func shot_slot() -> int:
 func zone_center() -> Vector3:
 	return Vector3([2.9,0.,-2.9][shot_slot()],.065,BallNet.NET_Z+5.8)
 
+func attack_target_cue() -> Dictionary:
+	if phase not in ["receive_toss","pass","set_contact","set"] or is_finite(release_at): return {}
+	var slot := shot_slot()
+	return {"anchor":mark.global_position+Vector3.UP*.65,"button":SHOT_BUTTONS[slot],"key":SHOT_KEYS[slot]}
+
 func initial_attack_aim() -> Vector2:
 	return Vector2([2.9,0.,-2.9][manual_shot],BallNet.NET_Z+5.8)
 
