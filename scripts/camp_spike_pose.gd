@@ -24,6 +24,7 @@ func remember_drive_contact(rig:Skeleton3D) -> void:
 		drive_contact_pose[id]=rig.get_bone_pose_rotation(id)
 
 var leg_recovery_end := .33
+var leg_extension_rate := 1.
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
@@ -104,7 +105,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		author.rotate_world(pose,"spine_02",Vector3.RIGHT,contact_lean.y*lean_weight)
 	var tuck_age := maxf(0.,air_age-.015)
 	var since_hit := swing_time-contact_swing_time if phase=="spike" else 0.
-	var extension := smoothstep(-.085,.14,apex_offset)
+	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate)
+	var extension := smoothstep(-.085,.14,leg_apex_offset)
 	var landing_blend := 1.-smoothstep(.19,leg_recovery_end,since_hit)
 	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend if attack_jump.active else 0.
 	var athleticism := clampf(float(hitter.attributes.get("Athleticism",65))/100.,0.,1.)
