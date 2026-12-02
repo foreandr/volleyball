@@ -465,7 +465,8 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 		var views: Array[Dictionary]=[]
 		for index in states:
 			var state: Dictionary=states[index]
-			views.append({"actor":players[index],"alpha":state.alpha,"fraction":state.fraction,"surname":state.surname})
+			views.append({"actor":players[index],"alpha":state.alpha,"fraction":state.fraction,
+				"surname":state.surname,"persistent":state.get("persistent",false)})
 		return views
 	add_child(indicators)
 
@@ -1592,6 +1593,8 @@ func attack_block_stamina_state() -> Dictionary:
 		var alpha := PlayerRing.action_opacity(age,active)
 		if alpha>.01:
 			rings[index]={"alpha":alpha,"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
+	if exhibition and six_on_six() and is_human(0):
+		rings[0]={"alpha":1.,"fraction":human.stamina.fraction(),"surname":PlayerRing.surname(human),"persistent":true}
 	return rings
 
 func present_wall_score(points:Vector2i) -> void:

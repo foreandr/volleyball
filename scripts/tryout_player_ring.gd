@@ -97,7 +97,11 @@ func _draw() -> void:
 	if match_role_rings.is_valid():
 		for state in match_role_rings.call():
 			var actor: Node3D=state.actor
-			if named_actors.has(actor) or action_label.get("actor")==actor: continue
+			if named_actors.has(actor): continue
+			if action_label.get("actor")==actor:
+				if not state.get("persistent",false): continue
+				active_action_ring.hide()
+				action_label={}
 			if not role_rings.has(actor):
 				var ring:=preload("res://scripts/player_stamina_ring.gd").new()
 				add_child(ring)
