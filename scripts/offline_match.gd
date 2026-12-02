@@ -237,29 +237,28 @@ func official(pos:Vector3,yaw:float) -> Node3D:
 	return person
 
 func build_hud() -> void:
-	var pause:=Button.new()
-	pause.text="Pause"
-	add_child(pause)
-	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	pause.offset_left=-86
-	pause.offset_right=-16
-	pause.offset_top=44
-	pause.offset_bottom=72
-	pause.pressed.connect(pause_menu.show)
+	var actions := HBoxContainer.new()
+	add_child(actions)
+	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	actions.offset_left = -16
+	actions.offset_right = -16
+	actions.offset_top = 44
+	actions.offset_bottom = 72
+	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	actions.add_theme_constant_override("separation",8)
 	if StorySession.offline_size==6 and StorySession.offline_away_size==6:
 		var plan_button := Button.new()
 		plan_button.text="Game plan"
-		add_child(plan_button)
-		plan_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		plan_button.offset_left=-202
-		plan_button.offset_right=-94
-		plan_button.offset_top=44
-		plan_button.offset_bottom=72
+		actions.add_child(plan_button)
 		game_plan=preload("res://scripts/match_game_plan.gd").new()
 		add_child(game_plan)
 		plan_button.pressed.connect(func():
 			if game_plan.visible: game_plan.hide()
 			else: open_game_plan())
+	var pause:=Button.new()
+	pause.text="Pause"
+	actions.add_child(pause)
+	pause.pressed.connect(pause_menu.show)
 	var plate:=PanelContainer.new()
 	plate.position=Vector2(22,48)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
