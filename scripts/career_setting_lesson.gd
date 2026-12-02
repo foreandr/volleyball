@@ -103,6 +103,8 @@ func finish_set() -> void:
 	if not watching and success and (performed!=method() or target!=called()):
 		success=false
 		feedback="Try again: %s to %s"%[METHODS[method()],LANES[called()]]
+		if method()==1 and performed!=1:
+			ContactTiming.display("Jump set required  /  "+Xbox.hint("Hold LB with the target button","Hold Space with the target key"),Color("ffd571"))
 	super.finish_set()
 	if watching or not success or closing: return
 	completed_slots|=1<<next_slot()

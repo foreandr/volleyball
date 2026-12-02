@@ -840,6 +840,9 @@ func requested_set_arc() -> float:
 func effective_attack_height() -> float:
 	return attack_jump.assisted_height*attack_jump.takeoff_effectiveness if attack_jump.active else jump_height*hitter.stamina.effectiveness()
 
+func refresh_practice_athlete(actor:Node3D) -> void:
+	if actor==hitter: jump_height=preload("res://scripts/player_profile.gd").trained_jump_inches(actor.attributes,"Attack jump")*.0254
+
 func attack_speed() -> float:
 	var effort := float(review_setup.get("power",drill_hit_speed))
 	return preload("res://scripts/swing_speed.gd").kmh(hitter)/3.6*(effort/14.)
@@ -942,7 +945,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			if driven:
 				var transfer:=StrikePalm.transfer(contact,drop_velocity)
 				spin_acceleration*=lerpf(.20,1.,transfer)
-				drop_velocity=StrikePalm.outgoing(contact,drop_velocity)
+				drop_velocity=attack_contact_velocity(contact,drop_velocity)
 			strike_launch_speed=drop_velocity.length()
 			hard_spike_floor_pending=driven and strike_launch_speed>=Contact.HARD_SPIKE_SPEED
 			if not has_meta("live_sampler") and not has_meta("sampling_attack"):
@@ -977,6 +980,9 @@ func show_strike_speed() -> void:
 		if absf(contact_delta)>=.05: details+=speed_term(contact_delta,"hand contact")
 		details+=" = %.1f km/h"%(drop_velocity.length()*3.6)
 	ContactTiming.launch_speed(drop_velocity,details)
+
+func attack_contact_velocity(contact:Dictionary,intended:Vector3) -> Vector3:
+	return StrikePalm.outgoing(contact,intended)
 
 func speed_term(amount:float, label:String) -> String:
 	return " %s %.1f %s"%["+" if amount>=0. else "-",absf(amount),label]
@@ -1135,9 +1141,13 @@ func pose_swing() -> void:
 
 func apply_attack_swing() -> void:
 	var origin := strike_point if phase=="spike" else ball.position
+	var show_clean_contact := precise_demo_contact()
 	camp_swing.apply(hitter,attack_jump,phase,swing_time,contact_swing_time,ball.global_position,source,endpoint,strike_point,
 		shot_landing(origin),strike_shoulder_offset,effective_attack_height(),arm_speed_factor(),attack_speed(),
-		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true)
+		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,show_clean_contact)
+
+func precise_demo_contact() -> bool:
+	return false
 
 func frame_editor_attacker() -> Node3D:
 	return hitter

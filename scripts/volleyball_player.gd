@@ -10,6 +10,7 @@ const PassRecipes = preload("res://scripts/pass_recipe_library.gd")
 
 var stamina := preload("res://scripts/player_stamina.gd").new()
 var attributes: Dictionary = Profile.clean({})
+var base_attributes: Dictionary = attributes.duplicate(true)
 var kit_material: StandardMaterial3D
 var pose_author: RefCounted
 @export var team_color := Color("2c8fe5")
@@ -200,6 +201,7 @@ func apply_profile(profile: Dictionary) -> void:
 	display_name = values.name
 
 func apply_build(values: Dictionary) -> void:
+	base_attributes=values.duplicate(true)
 	attributes = values.duplicate()
 	var rules:=Profile.build_rules(values)
 	for stat in Profile.RATINGS: attributes[stat]=Profile.effective_skill(values,stat,rules)

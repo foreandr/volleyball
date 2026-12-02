@@ -20,6 +20,8 @@ var global_scope := CheckBox.new()
 var all_skills := HSlider.new()
 var apply_skills := Button.new()
 var current_profile := {}
+var practice_only := false
+var close_button:Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
@@ -27,6 +29,15 @@ func _ready() -> void:
 	offset_right=-16
 	offset_top=68
 	offset_bottom=-88
+	if practice_only:
+		anchor_left=.72
+		anchor_right=.72
+		anchor_top=.08
+		anchor_bottom=.83
+		offset_left=-346
+		offset_right=8
+		offset_top=0
+		offset_bottom=0
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("101c29f5"),Color("61cfb6"),2))
 	var column:=VBoxContainer.new()
 	add_child(column)
@@ -37,7 +48,8 @@ func _ready() -> void:
 	heading.add_theme_font_size_override("font_size",20)
 	header.add_child(heading)
 	var close:=Button.new()
-	close.text="Close"
+	close_button=close
+	close.text="Resume" if practice_only else "Close"
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(subtitle)
@@ -45,11 +57,13 @@ func _ready() -> void:
 	chart.text="Shot chart"
 	chart.pressed.connect(func(): chart_requested.emit())
 	column.add_child(chart)
+	chart.visible=not practice_only
 	global_scope.text="Global · both teams"
 	global_scope.tooltip_text="Apply skill edits to both teams, including both liberos."
 	var skill_tools := VBoxContainer.new()
 	column.add_child(skill_tools)
 	skill_tools.add_child(global_scope)
+	global_scope.visible=not practice_only
 	var skill_row := HBoxContainer.new()
 	skill_tools.add_child(skill_row)
 	var skill_value := Label.new()
@@ -155,7 +169,7 @@ func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 	identity=athlete
 	heading.text="#%d  %s"%[number,profile.name]
 	var height:=roundi(profile.height_cm/2.54)
-	subtitle.text="%s  ·  %s  ·  %d′%d″"%[["Home","Away"][side],profile.position,floori(height/12.),height%12]
+	subtitle.text="%s  ·  %d′%d″"%["Practice" if practice_only else "%s  ·  %s"%[["Home","Away"][side],profile.position],floori(height/12.),height%12]
 	var metres := Profile.spike_touch(profile)
 	var inches := roundi(metres/.0254)
 	spike_reach.text="%d′%d″  ·  %.2f m"%[floori(inches/12.),inches%12,metres]

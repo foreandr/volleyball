@@ -6,6 +6,7 @@ const FEED_LANES := [Vector3(2.85,.04,-.4),Vector3(0.,.04,-.4),Vector3(-2.85,.04
 const OFF_COURT := Vector3(-5.5,.04,-2.8)
 var demo_aim_error := Vector2.ZERO
 var demo_rep := 0
+var demo_retries := 0
 var human_height := 130.
 const HALF_ZONE:=1.35
 var feed_after_return:=""
@@ -104,13 +105,33 @@ func set_destination(origin:Vector3,aim:Vector3,height_index:int) -> Vector3:
 
 func shot_landing(origin:Vector3) -> Vector3:
 	if not cpu_hitter: return super.shot_landing(origin)
-	var target:=zone_center()+Vector3(demo_aim_error.x,0.,demo_aim_error.y+depth_error)
+	var target:=zone_center()+Vector3(demo_aim_error.x,0.,demo_aim_error.y)
 	target.y=Contact.BALL_RADIUS
 	return target
 
-func begin(next:String) -> void:
-	if cpu_hitter and next=="spike": demo_hit=true
-	super.begin(next)
+func select_attack_touch() -> void:
+	super.select_attack_touch()
+	if cpu_hitter:
+		roll_shot=demo_retries>0
+		tip_shot=false
+
+func precise_demo_contact() -> bool:
+	return cpu_hitter and not roll_shot
+
+func attack_contact_velocity(contact:Dictionary,intended:Vector3) -> Vector3:
+	var physical := super.attack_contact_velocity(contact,intended)
+	if not cpu_hitter or contact.part!=StrikePalm.PALM: return physical
+	var drive := StrikePalm.transfer(contact,intended)
+	var landing := shot_landing(strike_point)
+	if drive>=.45: return intended
+	# Recover a poor drive with a playable roll from the measured palm contact.
+	# A rim/fingertip or wrist collision still uses its normal physical deflection.
+	var time := soft_shot_duration(strike_point,landing,false)
+	roll_shot=true
+	feedback="Roll shot"
+	message.text=feedback
+	spin_acceleration=Vector3.DOWN*2.
+	return launch_velocity(strike_point,landing,time,spin_acceleration)
 
 func camp_title() -> String:
 	if cpu_hitter: return "Hitting   /   Reyes to zone %d" % ZONES[shot_slot()]
@@ -118,12 +139,17 @@ func camp_title() -> String:
 
 func reset_feed() -> void:
 	finish_reception()
-	if cpu_hitter and demo_hit: demo_rep=(demo_rep+1)%9
+	if cpu_hitter:
+		if demo_hit:
+			demo_rep=(demo_rep+1)%9
+			demo_retries=0
+		elif phase in ["between","drop","spike"]:
+			demo_retries+=1
 	demo_target=demo_rep%3
 	if cpu_hitter:
-		var spread:=lerpf(1.05,.52,placement_skill())
-		demo_aim_error=Vector2(randfn(0.,spread),randfn(0.,spread*1.15))
-	set_arc_percent=SET_HEIGHTS[2-demo_rep%2] if cpu_hitter else human_height
+		var spread:=lerpf(.58,.26,placement_skill())
+		demo_aim_error=Vector2(randfn(0.,spread),randfn(0.,spread)).limit_length(.60) if demo_retries==0 else Vector2.ZERO
+	set_arc_percent=SET_HEIGHTS[2 if demo_retries>0 else 2-demo_rep%2] if cpu_hitter else human_height
 	demo_hit=false
 	coach_station=Vector3(-.58,0,BallNet.NET_Z+2.6)
 	attack_lane=mini(2,(demo_rep if cpu_hitter else makes)/3)
@@ -210,6 +236,7 @@ func step_attack(delta:float) -> void:
 			contact_time=rise+sqrt(2.*(apex-catch_point.y)/9.81)
 			super.change_feed_phase("pass")
 		elif ball.position.y<=Contact.BALL_RADIUS:
+			play_drill_result(false)
 			ball.position=feed_point(LandingMarker.Flight.landing_time(toss_start,feed_velocity()))
 			finish_reception()
 			attack_floor_pending=true
@@ -330,7 +357,9 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	super.attack_surface_contact(point,floor_hit)
 	if not first_contact or not attack_decided or not attack_drill_succeeded(point,floor_hit): return
 	coach_react("praise")
-	if cpu_hitter: return
+	if cpu_hitter:
+		demo_hit=true
+		return
 	makes+=1
 	if makes==9:
 		closing=true
