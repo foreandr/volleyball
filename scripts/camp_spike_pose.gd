@@ -18,7 +18,7 @@ var finish_hip := -1.
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -40,6 +40,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var reach := smoothstep(.025,.13,swing_time*speed_factor)
 	var follow := 0.0
 	var straight_finish := not (roll_shot or tip_shot or shovel)
+	var directed_finish := phase=="spike" and not contact_body.is_empty()
 	if phase!="spike": finish_hip=-1.
 	if phase=="spike":
 		var progress := clampf((swing_time-contact_swing_time)*speed_factor/.32,0.,1.)
@@ -65,7 +66,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var hip_share := lerpf(.46,.72,smoothstep(.15,.95,absf(heading)))
 	hip_turn+=heading*hip_share*smoothstep(-.20,.055,turn_phase)
 	twist+=heading*(1.-hip_share)*smoothstep(-.15,.085,turn_phase)
-	if phase=="spike":
+	if phase=="spike" and not directed_finish:
 		var carry := smoothstep(PALM_CONTACT,.27,swing_time-contact_swing_time)
 		if tip_shot: carry*=.18
 		if roll_shot: carry*=lerpf(.4,.65,roll_reach)
@@ -168,7 +169,15 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var turn_in := smoothstep(.12,.65,reach)
 		hip_drive=maxf(hip_drive,.96*turn_in)
 		chest_drive=maxf(chest_drive,turn_in)
-	Swing.turn_into_shot(pose,author,shot_axis,.88*hip_drive*airborne,chest_drive*airborne)
+	if directed_finish:
+		# The pelvis carries both knees. Lead with it, then square the ribs to the same shot.
+		Swing.turn_into_shot(pose,author,shot_axis,1.,1.,.95)
+		var settle := smoothstep(0.,.105,since_hit)
+		for bone:int in contact_body:
+			var rotation:Quaternion=contact_body[bone]
+			pose[bone].basis=Basis(rotation.slerp(pose[bone].basis.get_rotation_quaternion(),settle))
+	else:
+		Swing.turn_into_shot(pose,author,shot_axis,.88*hip_drive*airborne,chest_drive*airborne)
 	var arm_target := rig.to_local(ball_world)
 	if phase=="spike":
 		arm_target=author.point(pose,"upperarm_r")+strike_shoulder_offset
@@ -221,6 +230,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	reach_assist=reach_assist.move_toward(wanted,assist_dt*1.8)
 	var shift := rig.global_basis.inverse()*reach_assist
 	for bone in ["spine_02","upperarm_r"]:
+		if directed_finish and bone=="spine_02": continue
 		var pivot: Vector3=author.point(pose,bone)
 		var lever := palm_center-pivot
 		var target := lever+shift*(.45 if bone=="spine_02" else .55)

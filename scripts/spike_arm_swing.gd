@@ -17,7 +17,7 @@ static func follow_heading(target: Vector3, origin: Vector3, facing := 0.0) -> f
 	return clampf(angle_difference(facing,atan2(direction.x,direction.z)),-0.95,0.95)
 
 # Both landmarks and the outgoing direction are in skeleton space, including on a mirrored rig.
-static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, hip_drive: float, chest_drive: float) -> void:
+static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, hip_drive: float, chest_drive: float, chest_limit := .65) -> void:
 	var target := direction.slide(Vector3.UP).normalized()
 	if target.is_zero_approx(): return
 	var hips: Vector3 = author.point(pose,"thigh_l") - author.point(pose,"thigh_r")
@@ -27,7 +27,7 @@ static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, 
 	# The hips have already carried both legs and the chest. Finish the remaining angle through the rib cage.
 	var shoulders: Vector3 = author.point(pose,"upperarm_l") - author.point(pose,"upperarm_r")
 	var chest_forward := shoulders.cross(Vector3.UP).normalized()
-	var chest_angle := clampf(chest_forward.signed_angle_to(target,Vector3.UP),-.65,.65)
+	var chest_angle := clampf(chest_forward.signed_angle_to(target,Vector3.UP),-chest_limit,chest_limit)
 	author.rotate_world(pose,"spine_01",Vector3.UP,chest_angle*chest_drive*.45)
 	author.rotate_world(pose,"spine_02",Vector3.UP,chest_angle*chest_drive*.55)
 

@@ -22,6 +22,7 @@ const ATTACK_PLANT_DEPTH := .095
 var quick_entry_arm := {}
 const CPU_PIN_PLANT_EXTENSION := .40
 var contact_arm := {}
+var contact_body := {}
 var finish_speed := 0.
 var release_transfer := 0.
 var intended_release_speed := 0.
@@ -152,6 +153,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	attack_contact_lean=Vector2.ZERO
 	quick_entry_arm.clear()
 	contact_arm.clear()
+	contact_body.clear()
 	finish_speed=0.
 	live_swing_phase=-INF
 	first_air_pose=-INF
@@ -644,7 +646,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,0,-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:
@@ -667,6 +669,10 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	contact_phase=live_swing_phase
 	var rig: Skeleton3D=setter.skeleton
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
+	if cpu_middle_attack and not decoy_swing:
+		for joint in [&"pelvis",&"spine_01",&"spine_02"]:
+			var bone := rig.find_bone(joint)
+			contact_body[bone]=rig.get_bone_pose_rotation(bone)
 	var arm_joints := ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]
 	if uses_precise_contact(): arm_joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
 	for joint in arm_joints:

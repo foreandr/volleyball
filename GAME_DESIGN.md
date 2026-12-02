@@ -141,6 +141,8 @@ A CPU preparing second contact holds focus and turns its shoulders toward its ow
 
 In sixes, forearm sets can feed either eligible pin, including the back-row opposite. Middle and pipe require a hand set. When neither pin is available, the player sends a free ball over.
 
+On a CPU middle attack, the pelvis carries the knees toward the outgoing shot and the chest follows. Contact preserves the existing swing pose. During the follow-through, the hips and chest settle toward the release direction before recovering to neutral.
+
 During setting practice LT tracks the live incoming ball. Holding a target button with LT turns the setter toward the appropriate set heading. CPU setters keep zone four as their focus heading across all set calls. Turning away increases placement spread while leaving over-the-shoulder sets available.
 
 Grounded pivots alternate support feet, lift the swinging shoe, and settle into idle. Airborne yaw follows the jump pose. Front and middle sets budget enough turning time to square by release; back sets begin slightly later.
