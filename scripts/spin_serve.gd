@@ -12,6 +12,9 @@ const SPIN_CONTACT := SPIN_TAKEOFF+0.55
 const JUMP_HEIGHT := 1.12
 const MAX_SERVE_SPEED := 1.55
 const APPROACH_SAMPLE_RATE := 120.0
+const PIKE_PEAK_DELAY := .14
+const FOLLOW_THROUGH_SCALE := .38
+const LEG_BONES := ["thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"]
 const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
 
@@ -93,6 +96,13 @@ func prepare_serve_reset() -> void:
 		approach.approach_lunge = forward*1.98
 	approach.approach_lunge -= forward*SERVE_CONTACT_LEAD
 	prepare_spike_driver()
+	var leg_bones := PackedInt32Array()
+	for joint in LEG_BONES: leg_bones.append(rig.find_bone(joint))
+	var feet_ready := jump_landing_time()-.035
+	var peak := minf(SPIN_CONTACT+PIKE_PEAK_DELAY,feet_ready-.10)
+	var pike_frame := roundi((peak-APPROACH_START)*APPROACH_SAMPLE_RATE)
+	var pike_time := APPROACH_START+pike_frame/APPROACH_SAMPLE_RATE
+	var landing_rotations: Array[Quaternion] = []
 	var sample_count := ceili((recovery_end()-APPROACH_START)*APPROACH_SAMPLE_RATE)
 	for index in range(sample_count+1):
 		if index > 0: approach.step(player,1.0/APPROACH_SAMPLE_RATE,Vector2.ZERO)
@@ -100,7 +110,17 @@ func prepare_serve_reset() -> void:
 		if time <= SPIN_TAKEOFF:
 			spike_pose_driver.lift_arms_during_plant()
 		else:
+			landing_rotations.clear()
+			var blend := smoothstep(pike_time,feet_ready,time) if index>pike_frame else 0.
+			if index>pike_frame:
+				for bone in leg_bones: landing_rotations.append(rig.get_bone_pose_rotation(bone))
 			sample_spike_swing(time)
+			if index>pike_frame:
+				# Fade the actual pike into the jump's landing pose. The arm uses its own clock.
+				for leg_index in leg_bones.size():
+					var bone := leg_bones[leg_index]
+					var pike_rotation: Quaternion = approach_poses[pike_frame][bone].basis.get_rotation_quaternion()
+					rig.set_bone_pose_rotation(bone,pike_rotation.slerp(landing_rotations[leg_index],blend))
 		approach_positions.append(player.position)
 		var sample: Array[Transform3D] = []
 		for bone in rig.get_bone_count(): sample.append(rig.get_bone_pose(bone))
@@ -200,9 +220,8 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",off_hand,Vector3(0.60,-0.20,0.25),weight)
 
 func prepare_spike_driver() -> void:
-	# Keep the legs in the pike longer, with the feet back under the hips before landing.
+	spike_pose_driver.camp_swing.follow_through_scale=FOLLOW_THROUGH_SCALE
 	spike_pose_driver.camp_swing.leg_extension_rate=.10
-	spike_pose_driver.camp_swing.leg_recovery_end=clampf(jump_landing_time()-SPIN_CONTACT-.025,.33,.56)
 	spike_pose_driver.setter = player
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
@@ -230,7 +249,7 @@ func prepare_spike_driver() -> void:
 func sample_spike_swing(time: float) -> void:
 	var age := maxf(0.0,time-SPIN_CONTACT)
 	var weight := 1.0-smoothstep(0.19,0.44,age)
-	if age >= maxf(.44,spike_pose_driver.camp_swing.leg_recovery_end): return
+	if age >= .65: return
 	var rig: Skeleton3D = player.skeleton
 	var drive_start := SPIN_CONTACT-spike_pose_driver.swing_drive_duration
 	var drive := clampf((time-drive_start)/spike_pose_driver.swing_drive_duration,0.0,1.0)

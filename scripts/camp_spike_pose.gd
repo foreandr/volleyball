@@ -23,7 +23,7 @@ func remember_drive_contact(rig:Skeleton3D) -> void:
 		var id := rig.find_bone(joint)
 		drive_contact_pose[id]=rig.get_bone_pose_rotation(id)
 
-var leg_recovery_end := .33
+var follow_through_scale := 1.
 var leg_extension_rate := 1.
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
@@ -54,7 +54,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var directed_finish := phase=="spike" and not contact_body.is_empty()
 	if phase!="spike": finish_hip=-1.
 	if phase=="spike":
-		var progress := clampf((swing_time-contact_swing_time)*speed_factor/.32,0.,1.)
+		var progress := clampf((swing_time-contact_swing_time)*speed_factor/(.32*follow_through_scale),0.,1.)
 		follow=progress*(1.5-.5*progress)
 		if tip_shot: follow*=.16
 		if roll_shot: follow*=lerpf(.42,.70,roll_reach)
@@ -107,7 +107,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var since_hit := swing_time-contact_swing_time if phase=="spike" else 0.
 	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate)
 	var extension := smoothstep(-.085,.14,leg_apex_offset)
-	var landing_blend := 1.-smoothstep(.19,leg_recovery_end,since_hit)
+	var landing_blend := 1.-smoothstep(.19,.33,since_hit)
 	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend if attack_jump.active else 0.
 	var athleticism := clampf(float(hitter.attributes.get("Athleticism",65))/100.,0.,1.)
 	var clearance := maxf(0.,absf(4.-hitter.global_position.z)-.23)
@@ -360,7 +360,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 					elbow_compensation = limited.inverse()*rotation
 					rotation=limited
 			elif phase=="spike" and since_hit>PALM_CONTACT and last_shoulder_time>=0.:
-				var budget := deg_to_rad(660.)*clampf(speed_factor,1.,3.50)*arm_dt
+				var budget := deg_to_rad(660.)*clampf(speed_factor,1.,3.50)*arm_dt/follow_through_scale
 				rotation=limit_shoulder_step(last_shoulder,rotation,budget)
 			last_shoulder=rotation
 			last_shoulder_time=swing_time
