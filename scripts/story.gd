@@ -3,11 +3,20 @@ extends Control
 const ENTRY := "MY CAREER"
 const ATHLETE := "ATHLETE"
 const LOAD := "LOAD ATHLETE"
-const DEVELOPMENT_TABS:=["Offense","Defense","Attributes"]
-var development_tab:=0
-var trigger_down:=false
 var screen := ""
 var column: VBoxContainer
+var calendar: PanelContainer
+const TRYOUT_EVENTS := [
+	["Tryouts", "", ["","origin","welcome","footwork","pepper","pepper_complete"]],
+	["Reception", "moving_reception", ["moving_reception"]],
+	["Setting", "setting_lesson", ["moving_reception_complete","setting_lesson"]],
+	["Hitting", "hitting_lesson", ["setting_lesson_complete","hitting_lesson"]],
+	["Blocking", "blocking_lesson", ["hitting_lesson_complete","blocking_lesson"]],
+	["Defense", "defense_lesson", ["position","defense_lesson"]],
+	["Serving", "serving_lesson", ["serving_lesson"]],
+	["Scrimmage", "", ["serving_complete","scrimmage"]],
+	["Tryout results", "", ["after_tryout","tutorial","complete"]]
+]
 
 func _ready() -> void:
 	column = VBoxContainer.new()
@@ -28,6 +37,10 @@ func _ready() -> void:
 
 func clear_menu(title: String, heading_text:="") -> void:
 	screen = title
+	if is_instance_valid(calendar):
+		remove_child(calendar)
+		calendar.queue_free()
+		calendar=null
 	for child in column.get_children():
 		column.remove_child(child)
 		child.queue_free()
@@ -84,68 +97,64 @@ func show_athlete() -> void:
 	var details:=Label.new()
 	details.text="Age %d  ·  #%d"%[saved.age,saved.jersey_number]
 	facts.add_child(details)
-	add_button("Play story",resume,"play").grab_focus()
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
 	add_button("Delete player",confirm_delete.bind(CareerSession.athlete_id,saved.name),"delete")
 	add_button("Back",show_home,"back")
+	show_calendar()
 
-func development(selected := "") -> void:
-	clear_menu("PLAYER DEVELOPMENT")
-	var id := CareerSession.athlete_id
-	var points := int(CareerSession.data.get_value("points",id,0))
-	var info := Label.new()
-	var badges: Array = CareerSession.data.get_value("badges",id,[])
-	MenuPresentation.wallet(column,points)
-	info.text="%d fans    /    Team chemistry %d" % [CareerSession.fans(),CareerSession.team_chemistry()]
-	if not badges.is_empty(): info.text+="    /    "+", ".join(badges)
-	column.add_child(info)
-	var tabs:=HBoxContainer.new()
-	column.add_child(tabs)
-	for i in DEVELOPMENT_TABS.size():
-		var tab:=Button.new()
-		tab.text=DEVELOPMENT_TABS[i]
-		tab.toggle_mode=true
-		tab.button_pressed=i==development_tab
-		tab.pressed.connect(func(): select_development_tab(i))
-		tabs.add_child(tab)
-	var trigger:=TextureRect.new()
-	trigger.texture=preload("res://assets/input/xbox/RT.png")
-	trigger.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	trigger.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	trigger.custom_minimum_size=Vector2(36,28)
-	tabs.add_child(trigger)
-	var active: Button
-	for rating in CareerSession.Profile.ordered_ratings():
-		var category:=2 if rating in CareerSession.Profile.ATTRIBUTES else (1 if rating in CareerSession.Profile.DEFENSIVE_SKILLS else 0)
-		if category!=development_tab: continue
-		var athlete := CareerSession.Profile.clean(CareerSession.profile())
-		var value := float(athlete[rating])
-		var cost:=CareerSession.price(rating,value)
-		var rule:Vector2i=CareerSession.Profile.build_rules(athlete).get(rating,Vector2i(100,0))
-		var vertical:bool=rating=="vertical_in"
-		var title:=CareerSession.Profile.rating_label(rating)
-		var rank:=int(athlete.prestige[rating])
-		var ceiling:float=(60 if vertical else CareerSession.Profile.training_limit(rule))+rank*2
-		var upgrade := add_button("%s   %s%s    %d VP" % [title,value if vertical else CareerSession.Profile.effective_skill(athlete,rating,{rating:rule})," in" if vertical else " / "+str(rule.x),cost],func():
-			if value>=ceiling or points<cost: return
-			athlete[rating] = value+(.25 if vertical else 1.)
-			CareerSession.data.set_value("athletes",id,athlete)
-			CareerSession.data.set_value("points",id,points-cost)
-			CareerSession.persist()
-			development(rating))
-		MenuPresentation.rating_bar(column,null,value)
-		if value>=ceiling and rank<5: add_button("Prestige "+title,func(): confirm_prestige(rating,title))
-		if rating==selected or active==null: active=upgrade
-		MenuPresentation.stat_help(upgrade,upgrade,title,func(): return CareerSession.Profile.rating_note(rating,athlete))
-	add_button("Back",show_athlete,"back")
-	if active: active.grab_focus()
+func show_calendar() -> void:
+	calendar=PanelContainer.new()
+	calendar.name="CareerCalendar"
+	calendar.anchor_left=.53
+	calendar.anchor_top=.11
+	calendar.anchor_right=.96
+	calendar.anchor_bottom=.89
+	calendar.add_theme_stylebox_override("panel",MenuPresentation.box(Color("122330f5"),Color("73e1d2"),2))
+	add_child(calendar)
+	var padding:=MarginContainer.new()
+	for edge in ["left","right","top","bottom"]: padding.add_theme_constant_override("margin_"+edge,14)
+	calendar.add_child(padding)
+	var content:=VBoxContainer.new()
+	content.add_theme_constant_override("separation",7)
+	padding.add_child(content)
+	MenuPresentation.section_label(content,"Career calendar")
+	var scroll:=ScrollContainer.new()
+	scroll.follow_focus=true
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	content.add_child(scroll)
+	var events:=VBoxContainer.new()
+	events.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(events)
+	var stage:=CareerSession.stage()
+	var current := TRYOUT_EVENTS.size()-1
+	for i in TRYOUT_EVENTS.size():
+		if stage in TRYOUT_EVENTS[i][2]:
+			current=i
+			break
+	for i in TRYOUT_EVENTS.size():
+		var entry: Array=TRYOUT_EVENTS[i]
+		var playable:=i==current or (i<current and not str(entry[1]).is_empty())
+		var action:=resume if i==current else CareerSession.practice_lesson.bind(entry[1])
+		var row:=HBoxContainer.new()
+		events.add_child(row)
+		var event:=add_button(entry[0],action,"play" if playable else "",row)
+		event.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		event.disabled=not playable
+		var status:=Label.new()
+		status.text="Next" if i==current else ("Replay" if playable else ("Complete" if i<current else "Upcoming"))
+		status.custom_minimum_size.x=70
+		status.modulate=Color("73e1d2") if i==current else Color("adbeca")
+		status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(status)
+		if i==current: event.grab_focus()
 
-func select_development_tab(index:int) -> void:
-	development_tab=posmod(index,DEVELOPMENT_TABS.size())
-	development()
+func development() -> void:
+	CareerSession.developing=true
+	MenuPresentation.load_scene("res://scenes/create.tscn")
 
 func _input(event:InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not is_instance_valid(MenuPresentation.loading_screen):
@@ -156,26 +165,6 @@ func _input(event:InputEvent) -> void:
 			"LEGACY CAREERS": choose_athlete()
 			_: show_athlete()
 		return
-	if event is InputEventJoypadMotion and event.axis==JOY_AXIS_TRIGGER_RIGHT:
-		if event.axis_value<.25: trigger_down=false
-		elif event.axis_value>.65 and not trigger_down:
-			trigger_down=true
-			if screen=="PLAYER DEVELOPMENT" and get_viewport().gui_get_focus_owner()!=null and column.is_ancestor_of(get_viewport().gui_get_focus_owner()):
-				select_development_tab(development_tab+1)
-				get_viewport().set_input_as_handled()
-
-func confirm_prestige(skill:String,title:String) -> void:
-	var dialog:=ConfirmationDialog.new()
-	dialog.title="Prestige "+title
-	dialog.dialog_text="Reset this skill to zero and raise its ceiling by two?"
-	dialog.ok_button_text="Prestige"
-	add_child(dialog)
-	dialog.confirmed.connect(func():
-		if CareerSession.prestige_skill(skill): development(skill)
-		dialog.queue_free())
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
-	dialog.get_cancel_button().grab_focus()
 
 func choose_athlete() -> void:
 	clear_menu(LOAD)

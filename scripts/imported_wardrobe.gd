@@ -7,7 +7,7 @@ const HAIR := {
 }
 const BEARDS := {
 	"Full beard":"Hair_Beard", "Mutton chops":"Hair_MuttonChops",
-	"Scruffy beard":"ScruffyBeard", "Long beard":"FullLongBeard"
+	"Scruffy beard":"ScruffyBeard", "Pointed beard":"PointedBeard", "Rounded beard":"RoundedBeard"
 }
 const MOUSTACHES := {"Classic":"Hair_Moustache", "Handlebar":"Handlebar"}
 const HATS := {"Newsboy cap":"NewsboyCap", "Winter cap":"WinterCap"}
@@ -15,7 +15,8 @@ const GLASSES := {
 	"Library frames":"LibraryFrames", "Optical frames":"OpticalFrames", "Square frames":"SquareFrames",
 	"Wraparound":"SportFrames", "Round frames":"RoundFrames"
 }
-const SHOES := {"Street sneakers":"StreetSneakers", "High tops":"HighTopSneakers", "Court tennis":"CourtTennis"}
+const SHOES := {"Street sneakers":"StreetSneakers", "High tops":"HighTopSneakers", "Court tennis":"CourtTennis",
+	"Flat court shoes":"FlatCourt", "Low-profile shoes":"LowProfile"}
 
 static var meshes: Dictionary
 

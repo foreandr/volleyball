@@ -218,6 +218,7 @@ func refresh_kit() -> void:
 	if has_meta("kit_scalp"):
 		preload("res://scripts/practice_kit.gd").style_hair(self,get_meta("kit_scalp"),get_meta("kit_variant",0))
 		preload("res://scripts/player_kit_choices.gd").apply(self)
+		preload("res://scripts/practice_kit.gd").apply_hand_tape(self)
 	if beard_material:
 		beard_material.set_shader_parameter("beard_style",{"Stubble":1,"Goatee":3,"Short beard":4}.get(attributes.Beard,0))
 		beard_material.set_shader_parameter("stache",{"Trimmed":1,"Full":2}.get(attributes.Moustache,0))

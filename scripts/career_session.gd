@@ -7,7 +7,8 @@ const BADGES := ["Pinpoint","Tempo Switch","Four Corners"]
 var data := ConfigFile.new()
 var athlete_id := ""
 var athlete_menu := false
-const STARTING_VP := 100
+const CREATION_POOL_VP := 60
+var developing := false
 var outfitting := false
 var creating := false
 var enter_origin := false
@@ -119,14 +120,15 @@ func price(key:String,value:float) -> int:
 	var levels:=maxf(0.,(value-30.)*4. if key=="vertical_in" else value-40.)
 	return int(PRICES.get(key,2))*(1+floori(levels/15.))
 
-func spent(values:Dictionary) -> int:
-	var total:=0
+func creation_budgets(values:Dictionary) -> Vector2i:
+	var remaining:=Vector2i.ONE*CREATION_POOL_VP
 	for key in ["vertical_in"]+Profile.RATINGS:
+		var pool:=0 if key in Profile.ATTRIBUTES else 1
 		var base:=30. if key=="vertical_in" else 40.
 		var unit:=.25 if key=="vertical_in" else 1.
 		for i in maxi(0,roundi((float(values.get(key,base))-base)/unit)):
-			total+=price(key,base+i*unit)
-	return total
+			remaining[pool]-=price(key,base+i*unit)
+	return remaining
 
 func balance() -> int:
 	return data.get_value("points",athlete_id,0)
@@ -164,8 +166,10 @@ func equip(values: Dictionary) -> bool:
 func create_athlete(values: Dictionary) -> bool:
 	values=Profile.clean(values)
 	values.age=clampi(values.age,16,18)
-	var remaining := STARTING_VP-spent(values)-gear_cost(values,[])
-	if remaining<0 or str(values.name).strip_edges().is_empty(): return false
+	var budgets := creation_budgets(values)
+	if budgets.x<0 or budgets.y<0 or str(values.name).strip_edges().is_empty(): return false
+	var remaining := budgets.x+budgets.y-gear_cost(values,[])
+	if remaining<0: return false
 	var before := data.encode_to_text()
 	var previous := athlete_id
 	athlete_id=Crypto.new().generate_random_bytes(12).hex_encode()
@@ -402,6 +406,22 @@ func match_reward(won:bool,rallies:int,seconds:float,grade:float) -> int:
 	data.clear()
 	data.parse(before)
 	return 0
+
+func upgrade_skill(skill: String) -> bool:
+	if not has_athlete() or skill not in Profile.RATINGS+["vertical_in"]: return false
+	var athlete := Profile.clean(profile())
+	var cost := price(skill,athlete[skill])
+	var rule: Vector2i=Profile.build_rules(athlete).get(skill,Vector2i(100,0))
+	var ceiling: float=(60. if skill=="vertical_in" else Profile.training_limit(rule))+2*int(athlete.prestige[skill])
+	if balance()<cost or athlete[skill]>=ceiling: return false
+	var before:=data.encode_to_text()
+	data.set_value("points",athlete_id,balance()-cost)
+	athlete[skill]=minf(ceiling,float(athlete[skill])+(.25 if skill=="vertical_in" else 1.))
+	data.set_value("athletes",athlete_id,athlete)
+	if persist(): return true
+	data.clear()
+	data.parse(before)
+	return false
 
 func prestige_skill(key_name:String) -> bool:
 	var p:=Profile.clean(profile())

@@ -6,6 +6,9 @@ var profile: Dictionary
 var change_profile: Callable
 var uses_points: bool
 var rows: Dictionary = {}
+var training := false
+var request_upgrade: Callable
+var request_prestige: Callable
 
 func configure(values: Dictionary, general: bool, career: bool, on_changed: Callable) -> void:
 	profile=values
@@ -52,10 +55,15 @@ func add_skill(skill: String) -> void:
 
 	var decrease := adjustment("−", "Decrease "+caption.text, change_skill.bind(skill,-1))
 	var increase := adjustment("+", "Increase "+caption.text, change_skill.bind(skill,1))
+	decrease.visible=not training
 	controls.add_child(decrease)
 	controls.add_child(increase)
+	var cost := Label.new()
+	cost.add_theme_font_size_override("font_size",13)
+	cost.visible=uses_points
+	controls.add_child(cost)
 	MenuPresentation.stat_help(decrease,caption,caption.text,func(): return Profile.rating_note(skill,profile),[increase,value])
-	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase}
+	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase,"cost":cost}
 
 func adjustment(symbol: String, description: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -95,8 +103,13 @@ func refresh(points: int) -> void:
 			row.value.text="%d / %d"%[current,maximum]
 		var price := CareerSession.price(skill,trained)
 		row.decrease.disabled=trained<=bounds.x
-		row.increase.disabled=trained>=bounds.y or (uses_points and points<price)
-		row.increase.tooltip_text=("Increase %s (%d VP)"%[row.caption.text,price]) if uses_points else "Increase "+row.caption.text
+		var capped:=trained>=bounds.y
+		var prestige:=training and capped and int(profile.prestige[skill])<5
+		row.increase.text="Prestige" if prestige else "+"
+		row.cost.text="%d VP"%price if not capped else ""
+		row.increase.disabled=(capped and not prestige) or (uses_points and not capped and points<price)
+		row.increase.tooltip_text=("Prestige "+row.caption.text) if prestige else (("Increase %s (%d VP)"%[row.caption.text,price]) if uses_points else "Increase "+row.caption.text)
+
 
 func highlight(changed_skills: Array) -> void:
 	var first_affected: Control
@@ -110,6 +123,10 @@ func highlight(changed_skills: Array) -> void:
 func change_skill(skill: String, direction: int) -> void:
 	var bounds := skill_bounds(skill,Profile.build_rules(profile))
 	var current: float=profile[skill]
+	if training:
+		if current>=bounds.y: request_prestige.call(skill)
+		else: request_upgrade.call(skill)
+		return
 	var step:=.25 if skill=="vertical_in" else 1.
 	# Preserve points already invested when a body edit lowers the effective ceiling.
 	profile[skill]=minf(current+step,bounds.y) if direction>0 else maxf(current-step,bounds.x)

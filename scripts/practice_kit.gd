@@ -235,8 +235,11 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 			if not coach:
 				actor.beard_material=grooming
 				actor.refresh_kit()
-			if not coach and variant%4==1 and variant%5!=4:
-				palm_tape(rig,node,skin_surface,"l" if variant%2==0 else "r")
+			if not coach:
+				actor.set_meta("tape_skin_source",[node,skin_surface])
+				if variant%4==1 and variant%5!=4:
+					var palm_side:="l" if variant%2==0 else "r"
+					actor.set_meta("legacy_palm_"+palm_side,palm_tape(rig,node,skin_surface,palm_side))
 		if shirt:
 			# The skinned print replaces only the jersey. Keep shoes and trousers.
 			var invisible := StandardMaterial3D.new()
@@ -708,14 +711,62 @@ static func tape_hand(rig: Skeleton3D,side: String,count: int) -> void:
 		var radius := clampf(joint.length()*.37,.0115,.0165)
 		tape_band(rig,bone,joint*.52,joint.normalized(),radius,radius,joint.length()*.60,cloth)
 
-static func palm_tape(rig: Skeleton3D,body: MeshInstance3D,skin_surface: ArrayMesh,side: String) -> void:
+static func apply_hand_tape(actor: Node3D) -> void:
+	var rig: Skeleton3D=actor.skeleton
+	for hand in ["Left","Right"]:
+		var side:="l" if hand=="Left" else "r"
+		var choice: String=actor.attributes[hand+" hand"]
+		var custom:=choice=="Custom tape"
+		var legacy: MeshInstance3D=actor.get_meta("legacy_palm_"+side,null) if actor.has_meta("legacy_palm_"+side) else null
+		if legacy: legacy.visible=choice=="Team" or choice=="Tape"
+		var wraps: Dictionary=actor.attributes.hand_wraps[hand] if custom else {}
+		var key:="hand_wraps_"+side
+		if actor.get_meta(key,{})==wraps: continue
+		for old: Node3D in actor.get_meta(key+"_nodes",[]):
+			rig.remove_child(old)
+			old.queue_free()
+		actor.set_meta(key,wraps.duplicate())
+		var nodes: Array[Node3D]=[]
+		actor.set_meta(key+"_nodes",nodes)
+		if not custom: continue
+		var cloth:=ShaderMaterial.new()
+		cloth.shader=preload("res://assets/gym/athletic_tape.gdshader")
+		for digit in Profile.TAPE_DIGITS:
+			var count: int=wraps[digit]
+			for index in count:
+				var segment:=2 if digit=="Thumb" or index==1 else 1
+				if digit=="Thumb" and index==1: segment=3
+				var bone: String="%s_%02d_%s"%[digit.to_lower(),segment,side]
+				var next: String="%s_%02d_%s"%[digit.to_lower(),segment+1,side]
+				if segment==3: next="thumb_04_leaf_"+side
+				var joint:=rig.get_bone_rest(rig.find_bone(next)).origin
+				var radius:=clampf(joint.length()*.40,.011,.017)
+				nodes.append(tape_band(rig,bone,joint*.50,joint.normalized(),radius,radius,joint.length()*.58,cloth,Vector3.ZERO,false))
+		for pair in Profile.TAPE_PAIRS:
+			if not wraps[pair]: continue
+			var digits: Array=Profile.TAPE_PAIRS[pair]
+			var first_name: String=digits[0]+"_01_"+side
+			var first:=rig.get_bone_global_rest(rig.find_bone(first_name))
+			var second:=rig.get_bone_global_rest(rig.find_bone(digits[1]+"_01_"+side))
+			var joint:=rig.get_bone_rest(rig.find_bone(digits[0]+"_02_"+side)).origin
+			var along:=joint.normalized()
+			var across:=(first.affine_inverse()*second.origin).slide(along)
+			var center:=across*.5+joint*.47
+			nodes.append(tape_band(rig,first_name,center,along,across.length()*.5+.012,.014,.016,cloth,across.normalized(),false))
+		if wraps.Palm or wraps.Wrist:
+			var source: Array=actor.get_meta("tape_skin_source")
+			if wraps.Palm: nodes.append(palm_tape(rig,source[0],source[1],side))
+			if wraps.Wrist: nodes.append(palm_tape(rig,source[0],source[1],side,true))
+
+static func palm_tape(rig: Skeleton3D,body: MeshInstance3D,skin_surface: ArrayMesh,side: String,wrist_wrap:=false) -> MeshInstance3D:
 	var wrist := rig.get_bone_global_rest(rig.find_bone("hand_"+side)).origin
 	var index := rig.get_bone_global_rest(rig.find_bone("index_01_"+side)).origin
 	var pinky := rig.get_bone_global_rest(rig.find_bone("pinky_01_"+side)).origin
 	var knuckles := (index+pinky)*.5
 	var material := ShaderMaterial.new()
 	material.shader=preload("res://assets/gym/palm_tape.gdshader")
-	material.set_shader_parameter("center",wrist.lerp(knuckles,.59))
+	material.set_shader_parameter("center",wrist-(knuckles-wrist).normalized()*.012 if wrist_wrap else wrist.lerp(knuckles,.59))
+	material.set_shader_parameter("wrist_wrap",wrist_wrap)
 	material.set_shader_parameter("axis",(knuckles-wrist).normalized())
 	material.set_shader_parameter("across",(index-pinky).slide((knuckles-wrist).normalized()).normalized())
 	var wrap := MeshInstance3D.new()
@@ -724,12 +775,13 @@ static func palm_tape(rig: Skeleton3D,body: MeshInstance3D,skin_surface: ArrayMe
 	wrap.material_override=material
 	rig.add_child(wrap)
 	wrap.skeleton=wrap.get_path_to(rig)
+	return wrap
 
-static func tape_band(rig: Skeleton3D,bone: String,center: Vector3,axis: Vector3,width: float,depth: float,height: float,cloth: Material,across := Vector3.ZERO) -> void:
+static func tape_band(rig: Skeleton3D,bone: String,center: Vector3,axis: Vector3,width: float,depth: float,height: float,cloth: Material,across := Vector3.ZERO,legacy:=true) -> BoneAttachment3D:
 	var mount := BoneAttachment3D.new()
 	mount.bone_name=bone
 	rig.add_child(mount)
-	mount.add_to_group("finger_tape_"+bone.right(1))
+	if legacy: mount.add_to_group("finger_tape_"+bone.right(1))
 	var band := CylinderMesh.new()
 	band.top_radius=1.
 	band.bottom_radius=1.04
@@ -743,6 +795,7 @@ static func tape_band(rig: Skeleton3D,bone: String,center: Vector3,axis: Vector3
 	mount.add_child(part)
 	var basis_ := Basis(Quaternion(Vector3.UP,axis)) if across.is_zero_approx() else Basis(across,axis,across.cross(axis))
 	part.transform=Transform3D(basis_*Basis.from_scale(Vector3(width,height,depth)),center)
+	return mount
 
 static func compression(rig: Skeleton3D,body: MeshInstance3D,surface: ArrayMesh) -> void:
 	var elbow := rig.get_bone_global_rest(rig.find_bone("lowerarm_r")).origin

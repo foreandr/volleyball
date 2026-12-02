@@ -5,11 +5,11 @@ const COURT_VERTICAL_SCALE := 4.0/3.0
 const ATTACK_JUMP_PER_POINT := .004
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
-static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full","Straight","Arched"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
+static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape", "Custom tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape", "Custom tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full","Straight","Arched"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
 	"Shoe cut":["Team","Low","Mid","High"],"Shoe design":["Team","Stripe","Twin stripe","Wave","Split"],
 	"Shoe color":["Team","White","Black","Navy","Red","Gold","Teal"],"Sock height":["Team","Ankle","Below calf","Calf","Knee"],
 	"Sock color":["Team","White","Black","Navy","Red","Gold","Teal"],"Leg sleeves":["Team","None","Three-quarter","Full"],
-	"Underlayer":["Team","None","T-shirt","Long compression shirt"],"Headwear":["None","Headband","Cap"]+ImportedWardrobe.HATS.keys(),
+	"Underlayer":["Team","None","T-shirt","Long compression shirt","Custom sleeves"],"Headwear":["None","Headband","Cap"]+ImportedWardrobe.HATS.keys(),
 	"Sunglasses":["None","Sport"]+ImportedWardrobe.GLASSES.keys(), "Shoe model":["Team"]+ImportedWardrobe.SHOES.keys(),
 	"Top":["Team jersey","Training tee"],"Finger tape":["Team","None","Left","Right","Both"],
 	"Shorts design":["Team","Solid","Side panels","Double stripe","Diagonal trim"]}
@@ -25,6 +25,9 @@ const LEGACY_HAIR := {
 	"Curtains":"Side part", "Faux hawk":"Mohawk", "Top knot":"Ponytail", "Knot":"Ponytail",
 	"Long crop":"Slick back", "Waves":"Buzz cut"
 }
+const TAPE_DIGITS := ["Thumb","Index","Middle","Ring","Pinky"]
+const TAPE_PAIRS := {"Index + middle":["index","middle"],"Middle + ring":["middle","ring"],"Ring + pinky":["ring","pinky"]}
+const TAPE_EXTRAS := ["Palm","Wrist"]
 const EYE_SHAPE := {"eye_opening":"Eye opening","eye_tilt":"Outer corner tilt","lid_fold":"Upper lid fold"}
 const SKIN_TONES := {"Porcelain":Color("fff9f4"),"Light":Color.WHITE,"Peach":Color("ffdfce"),"Golden":Color("edcc9f"),"Olive":Color("d0bf9b"),"Tan":Color("cfaa89"),"Copper":Color("bc906e"),"Brown":Color("9c7863"),"Deep brown":Color("795b50"),"Espresso":Color("5d453e")}
 const HAIR_COLORS := {"Natural":Color("503d31"),"Black":Color("211c1d"),"Dark brown":Color("4f3328"),"Chestnut":Color("754c38"),"Auburn":Color("994c37"),"Blond":Color("c19a64"),"Platinum":Color("e1d6bd")}
@@ -242,6 +245,18 @@ static func clean(profile: Dictionary) -> Dictionary:
 	for key in KIT_CHOICES:
 		var choice=profile.get(key,KIT_CHOICES[key][0])
 		result[key]=choice if choice in KIT_CHOICES[key] else KIT_CHOICES[key][0]
+	if result.Underlayer in ["Team","None"] and (result["Left shoulder"]!="Team" or result["Right shoulder"]!="Team"):
+		result.Underlayer="Custom sleeves"
+	result.hand_wraps={}
+	var wraps: Variant=profile.get("hand_wraps",{})
+	if not wraps is Dictionary: wraps={}
+	for side in ["Left","Right"]:
+		var source: Variant=wraps.get(side,{})
+		if not source is Dictionary: source={}
+		var items: Dictionary={}
+		for digit in TAPE_DIGITS: items[digit]=clampi(int(source.get(digit,0)),0,2)
+		for option in TAPE_PAIRS.keys()+TAPE_EXTRAS: items[option]=bool(source.get(option,false))
+		result.hand_wraps[side]=items
 	for field in MEASUREMENTS.values():
 		result[field[0]]=clampf(float(profile.get(field[0],field[3])),field[1],field[2])
 	if profile.has("jersey_number"): result.jersey_number=clampi(int(profile.jersey_number),-1,99)

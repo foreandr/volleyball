@@ -853,6 +853,10 @@ func load_scene(path: String) -> void:
 		if path!=lesson_path: path="res://scenes/story.tscn"
 	var key := path.get_file().get_basename()
 	var names := {"offline_match":"Match court","main":"Main menu","story":"My Career","drills":"Drills","create":"Create player","setter_tryout":"Setter tryout","story_animations":"Court session"}
+	if key=="create":
+		if CareerSession.developing: names[key]="Player development"
+		elif CareerSession.outfitting: names[key]="Wardrobe"
+		elif CareerSession.creating: names[key]="Create athlete"
 	var current:=get_tree().current_scene
 	var chapters:Array=CareerSession.LESSON_SCENES.values()
 	var court_fade:=current!=null and current.scene_file_path.get_file().get_basename() in chapters and (key in chapters or key=="offline_match")

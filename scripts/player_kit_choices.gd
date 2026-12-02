@@ -2,6 +2,7 @@ extends RefCounted
 const Profile = preload("res://scripts/player_profile.gd")
 const Imported := Profile.ImportedWardrobe
 const TRAINING_TEE := preload("res://assets/characters/volleyball/training_tee/fitted.res")
+static var fitted_bands: Dictionary
 const COLORS := ["f2eee6","292d31","233952","aa343b","e6bf54","32685e"]
 
 static func pick(actor: Node3D, field: String) -> int:
@@ -57,9 +58,10 @@ static func apply(actor: Node3D) -> void:
 	if actor.shorts_fabric: actor.shorts_fabric.set_shader_parameter("print_style",pick(actor,"Shorts design"))
 	if actor.has_meta("underlayer_material"):
 		var tips:=[-1.,0.,.42,.66]
-		actor.get_meta("underlayer_material").set_shader_parameter("shoulder_ends",Vector2(tips[pick(actor,"Left shoulder")],tips[pick(actor,"Right shoulder")]))
 		var shirt := pick(actor,"Underlayer")
-		actor.get_meta("underlayer_material").set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][v%5] if shirt==0 else [0.,.42,.66][shirt-1])
+		var shoulders:=Vector2(tips[pick(actor,"Left shoulder")],tips[pick(actor,"Right shoulder")]) if actor.attributes.Underlayer=="Custom sleeves" else Vector2(-1.,-1.)
+		actor.get_meta("underlayer_material").set_shader_parameter("shoulder_ends",shoulders)
+		actor.get_meta("underlayer_material").set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][v%5] if shirt==0 else [0.,.42,.66,0.][shirt-1])
 
 	var top: MeshInstance3D=actor.get_meta("kit_top")
 	var is_tee: bool=actor.attributes.Top=="Training tee"
@@ -76,8 +78,9 @@ static func apply(actor: Node3D) -> void:
 	var moustache: String=actor.attributes.Moustache
 	var tone: String=actor.attributes["Facial hair color"]
 	var cut := scalp.get_node_or_null("Haircut") as MeshInstance3D
-	if cut: cut.visible=not Imported.HATS.has(hat)
-	var style := "/".join([hat,glasses,beard,moustache,tone])
+	if cut: cut.visible=hat!="Cap" and not Imported.HATS.has(hat)
+	var band_fit: String=scalp.get_meta("groom","").get_slice("/",0) if hat=="Headband" else ""
+	var style := "/".join([hat,glasses,beard,moustache,tone,band_fit])
 	if scalp.get_meta("accessory_style","")==style: return
 	scalp.set_meta("accessory_style",style)
 	var pieces := scalp.get_node_or_null("Accessories")
@@ -94,25 +97,64 @@ static func apply(actor: Node3D) -> void:
 	if Imported.MOUSTACHES.has(moustache): Imported.add_mesh(pieces,Imported.MOUSTACHES[moustache],anchor,facial_tint)
 	if Imported.HATS.has(hat): Imported.add_mesh(pieces,Imported.HATS[hat],anchor)
 	if Imported.GLASSES.has(glasses): Imported.add_mesh(pieces,Imported.GLASSES[glasses],anchor)
-	if actor.attributes.Headwear=="Headband":
-		var band := CylinderMesh.new()
-		band.height=.031
-		band.top_radius=.096
-		band.bottom_radius=.094
-		part(pieces,band,Vector3(0,.13,.003),Vector3(1,1,1.06),Color("f3f0e8"))
+	if hat=="Headband":
+		part(pieces,headband(cut,anchor,band_fit),anchor,Vector3.ONE,Color("f3f0e8"))
 	if actor.attributes.Headwear=="Cap":
-		part(pieces,SphereMesh.new(),Vector3(0,.165,-.003),Vector3(.20,.13,.215),Color("283c49"))
-		part(pieces,SphereMesh.new(),Vector3(0,.152,.096),Vector3(.16,.014,.14),Color("283c49"))
-	if actor.attributes.Sunglasses=="Sport":
+		part(pieces,headband(null,anchor,"cap-rim"),anchor,Vector3.ONE,Color("283c49"))
+		part(pieces,SphereMesh.new(),anchor+Vector3(0,1.777,-.006),Vector3(.188,.109,.228),Color("283c49"))
+		part(pieces,SphereMesh.new(),anchor+Vector3(0,1.741,.105),Vector3(.154,.012,.142),Color("283c49"))
+	if glasses=="Sport":
 		for sign_ in [-1.,1.]:
-			part(pieces,SphereMesh.new(),Vector3(sign_*.039,.100,.090),Vector3(.078,.043,.019),Color("192a35"))
-			part(pieces,BoxMesh.new(),Vector3(sign_*.078,.105,.042),Vector3(.007,.008,.092),Color("263139"))
-		part(pieces,BoxMesh.new(),Vector3(0,.108,.093),Vector3(.025,.007,.007),Color("263139"))
+			part(pieces,SphereMesh.new(),anchor+Vector3(sign_*.036,1.697,.084),Vector3(.073,.034,.014),Color("192a35"))
+			part(pieces,BoxMesh.new(),anchor+Vector3(sign_*.072,1.701,.037),Vector3(.006,.006,.093),Color("263139"))
+		part(pieces,BoxMesh.new(),anchor+Vector3(0,1.702,.087),Vector3(.023,.006,.006),Color("263139"))
+
+static func headband(cut: MeshInstance3D,anchor: Vector3,key: String) -> ArrayMesh:
+	if fitted_bands.has(key): return fitted_bands[key]
+	var skin := preload("res://assets/characters/volleyball/body.res")
+	var surface := TriangleMesh.new()
+	surface.create_from_faces(skin.get_faces())
+	var hair := TriangleMesh.new()
+	if cut:
+		var bind := Transform3D(Basis.IDENTITY,-anchor)*cut.transform
+		var hair_faces := cut.mesh.get_faces()
+		for i in hair_faces.size(): hair_faces[i]=bind*hair_faces[i]
+		hair.create_from_faces(hair_faces)
+	var rows: Array[PackedVector3Array]=[PackedVector3Array(),PackedVector3Array()]
+	const SIDES := 48
+	for row in 2:
+		for i in SIDES:
+			var angle := TAU*float(i)/SIDES
+			var out := Vector3(sin(angle),0.,cos(angle))
+			var center:=Vector3(0.,1.726+.011*cos(angle)+.024*row,-.008)
+			var hit:=surface.intersect_segment(center+out*.16,center)
+			var point: Vector3=hit.get("position",center+out*.08)
+			if cut:
+				var cover:=hair.intersect_segment(center+out*.16,center)
+				if not cover.is_empty():
+					var cover_point: Vector3=cover.position
+					var thickness:=clampf((cover_point-point).dot(out),0.,.021)
+					point+=out*thickness
+			rows[row].append(point+out*.0055)
+		var raw:=rows[row].duplicate()
+		for i in SIDES:
+			rows[row][i]=raw[i]*.60+(raw[posmod(i-1,SIDES)]+raw[(i+1)%SIDES])*.20
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in SIDES:
+		var next:=(i+1)%SIDES
+		for slot:Vector2i in [Vector2i(0,i),Vector2i(1,i),Vector2i(0,next),Vector2i(0,next),Vector2i(1,i),Vector2i(1,next)]:
+			mesh.add_vertex(rows[slot.x][slot.y])
+	mesh.generate_normals()
+	var fitted:=mesh.commit()
+	fitted_bands[key]=fitted
+	return fitted
 
 static func part(parent: Node3D,mesh: Mesh,point: Vector3,size_: Vector3,color: Color) -> void:
 	var node := MeshInstance3D.new()
 	var material := StandardMaterial3D.new()
 	material.albedo_color=color
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	node.mesh=mesh
 	node.material_override=material
 	node.position=point

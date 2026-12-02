@@ -4,7 +4,8 @@ const Skills = preload("res://scripts/create_skills.gd")
 var profile: Dictionary = Profile.load_profile()
 var first_name_field: LineEdit
 var skill_lists: Array[Skills]=[]
-var skill_budget: Label
+var skill_budgets: Array[Label]=[]
+var developing := false
 var creator_footer: VBoxContainer
 var back_button: Button
 var rating_panels: Array[PanelContainer]=[]
@@ -26,6 +27,7 @@ var right_panel: PanelContainer
 var player_controls: RefCounted
 
 func _ready() -> void:
+	developing=CareerSession.developing
 	profile = initial_profile()
 	MenuPresentation.backdrop(self,false)
 	var show_skills := not has_ball_controls() and not CareerSession.outfitting
@@ -74,6 +76,7 @@ func _ready() -> void:
 	tools.name = "LeftPanel"
 	tools.custom_minimum_size.x = 280 if show_skills else 300
 	split.add_child(tools)
+	tools.visible=not developing
 	var tool_margin := MarginContainer.new()
 	for edge in ["left","right","top","bottom"]: tool_margin.add_theme_constant_override("margin_"+edge,20)
 	tools.add_child(tool_margin)
@@ -133,11 +136,11 @@ func _ready() -> void:
 		ball_controls_host.add_theme_constant_override("separation",12)
 		scroll.add_child(ball_controls_host)
 		build_ball_controls(ball_controls_host)
-	build_controls(controls)
+	if not developing: build_controls(controls)
 	if show_skills:
 		build_skills_panel(workspace_row,"Attributes",true)
 		build_skills_panel(workspace_row,"Skills",false)
-		refresh_skills(remaining_points() if CareerSession.creating else 0)
+		refresh_skills()
 	if has_ball_controls(): player_controls = preload("res://scripts/preview_player_control.gd").new(self)
 	if is_instance_valid(first_name_field): first_name_field.grab_focus()
 	else: preview.grab_focus()
@@ -159,10 +162,11 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	var title := label(caption,21)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	if general and CareerSession.creating:
-		skill_budget=label("",16)
-		skill_budget.modulate=Color("ffd185")
-		header.add_child(skill_budget)
+	if CareerSession.creating or (general and developing):
+		var budget:=label("",16)
+		budget.modulate=Color("ffd185")
+		header.add_child(budget)
+		skill_budgets.append(budget)
 	var guide := MenuPresentation.section_label(column,"Rating / Max")
 	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var skill_scroll:=ScrollContainer.new()
@@ -173,7 +177,10 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	var skill_list:=Skills.new()
 	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	skill_scroll.add_child(skill_list)
-	skill_list.configure(profile,general,CareerSession.creating,update_profile)
+	skill_list.training=developing
+	skill_list.request_upgrade=train_rating
+	skill_list.request_prestige=confirm_prestige
+	skill_list.configure(profile,general,CareerSession.creating or developing,update_profile)
 	skill_lists.append(skill_list)
 
 func has_ball_controls() -> bool:
@@ -183,20 +190,24 @@ func build_ball_controls(_host: VBoxContainer) -> void:
 	pass
 
 func screen_title() -> String:
+	if developing: return "PLAYER DEVELOPMENT"
 	return "WARDROBE" if CareerSession.outfitting else "CREATE ATHLETE" if CareerSession.creating else "CREATE PLAYER"
 
 func screen_subtitle() -> String:
-	return ""
+	if not developing: return ""
+	var details: Array[String]=[str(profile.name),"%d fans"%CareerSession.fans(),"Team chemistry %d"%CareerSession.team_chemistry()]
+	for badge: String in CareerSession.data.get_value("badges",CareerSession.athlete_id,[]): details.append(badge)
+	return "    /    ".join(details)
 
 func initial_profile() -> Dictionary:
-	if CareerSession.outfitting: return Profile.clean(CareerSession.profile())
+	if CareerSession.outfitting or developing: return Profile.clean(CareerSession.profile())
 	if CareerSession.creating: return CareerSession.base_profile()
 	return StorySession.draft.duplicate(true) if StorySession.creating_story else Profile.load_profile()
 
-const SLOTS := {"Head": ["Headwear", "Sunglasses"], "Chest": ["Top", "Jersey length", "Jersey fit", "Underlayer"], "Shorts": ["Shorts design", "Leg sleeves"], "Shoes": ["Shoe model", "Shoe cut", "Shoe design", "Shoe color"], "Left shoulder": ["Left shoulder"], "Left hand": ["Left hand"], "Left quad": ["Left quad"], "Left knee": ["Left knee"], "Left calf": ["Left calf"], "Left ankle": ["Left ankle", "Sock height", "Sock color"], "Right shoulder": ["Right shoulder"], "Right hand": ["Right hand"], "Right quad": ["Right quad"], "Right knee": ["Right knee"], "Right calf": ["Right calf"], "Right ankle": ["Right ankle", "Sock height", "Sock color"]}
+const SLOTS := {"Head": ["Headwear", "Sunglasses"], "Chest": ["Top", "Jersey length", "Jersey fit", "Underlayer", "Left shoulder", "Right shoulder"], "Shorts": ["Shorts design", "Leg sleeves"], "Shoes": ["Shoe model", "Shoe cut", "Shoe design", "Shoe color","Sock height","Sock color"], "Left shoulder": ["Left shoulder"], "Left hand": ["Left hand"], "Left quad": ["Left quad"], "Left knee": ["Left knee"], "Left calf": ["Left calf"], "Left ankle": ["Left ankle", "Sock height", "Sock color"], "Right shoulder": ["Right shoulder"], "Right hand": ["Right hand"], "Right quad": ["Right quad"], "Right knee": ["Right knee"], "Right calf": ["Right calf"], "Right ankle": ["Right ankle", "Sock height", "Sock color"]}
 const SLOT_BONES := ["Head", "spine_03", "pelvis", "ball_r", "upperarm_l", "hand_l", "thigh_l", "calf_l", "calf_l", "foot_l", "upperarm_r", "hand_r", "thigh_r", "calf_r", "calf_r", "foot_r"]
 var step := 0
-var wardrobe_slot := "Chest"
+var wardrobe_slot := ""
 var creator_controls: VBoxContainer
 var measurement_sliders:Dictionary={}
 var syncing_measurements:=false
@@ -220,7 +231,7 @@ func render_step() -> void:
 	var controls := creator_controls
 	var editing_build := step==0 and grooming.is_empty()
 	for pane in rating_panels: pane.visible=editing_build
-	back_button.text="Back to attributes" if not grooming.is_empty() else ("Back to hair and face" if step==1 and not CareerSession.outfitting else "Back")
+	back_button.text="Back to attributes" if not grooming.is_empty() else ("Wardrobe overview" if step==1 and not wardrobe_slot.is_empty() else ("Back to hair and face" if step==1 and not CareerSession.outfitting else "Back"))
 	for child in controls.get_children():
 		controls.remove_child(child)
 		child.queue_free()
@@ -251,31 +262,24 @@ func render_step() -> void:
 		0: build_traits(controls)
 		1:
 			add_attribute(controls,"Jersey number","jersey_number",-1,99,profile.jersey_number)
-			controls.add_child(label(wardrobe_slot,22))
-			for key in SLOTS[wardrobe_slot]:
-				if key in ["Shoe cut","Shoe design"] and profile["Shoe model"]!="Team": continue
-				controls.add_child(label("Eyewear" if key=="Sunglasses" else key,16))
-				var grid:=GridContainer.new()
-				grid.columns=2
-				controls.add_child(grid)
-				for choice in Profile.KIT_CHOICES[key]:
-					var item:=button(str(choice),func():
-						profile[key]=choice
-						update_profile()
-						render_step()
-						for tile in controls.find_children("*","Button",true,false):
-							if tile.get_meta("choice","")==str(key)+"/"+str(choice): tile.grab_focus())
-					item.set_meta("choice",str(key)+"/"+str(choice))
-					item.toggle_mode=true
-					item.set_pressed_no_signal(profile[key]==choice)
-					grid.add_child(item)
+			if wardrobe_slot.is_empty():
+				var regions:=GridContainer.new()
+				regions.columns=2
+				controls.add_child(regions)
+				for region in SLOTS:
+					if region.ends_with("shoulder"): continue
+					var region_button:=button(region,change_slot.bind(region))
+					regions.add_child(region_button)
+				regions.get_child(0).grab_focus()
+			else:
+				wardrobe_options(controls)
+
 	var advance := button("Equip wardrobe" if CareerSession.outfitting else ("Create athlete" if step==1 else "Next   /   Hair and face"),advance_step)
 	MenuPresentation.ActionIcons.apply(advance,"check" if step==1 else "forward")
 	creator_footer.add_child(advance)
 	save_button=advance
 	save_button.disabled=str(profile.name).strip_edges().is_empty() or ((CareerSession.creating or CareerSession.outfitting) and remaining_points()<0)
 	if step==0: first_name_field.grab_focus()
-	if step==1 and not hotspots.is_empty(): hotspots[0].grab_focus()
 
 func build_traits(controls: VBoxContainer) -> void:
 	if step==0:
@@ -388,8 +392,58 @@ func render_grooming(controls:VBoxContainer) -> void:
 		tile.set_pressed_no_signal(choice==profile[grooming])
 		if tile.button_pressed: tile.grab_focus()
 
+func wardrobe_options(controls: VBoxContainer) -> void:
+	controls.add_child(label(wardrobe_slot,22))
+	for key in SLOTS[wardrobe_slot]:
+		if key in ["Shoe cut","Shoe design"] and profile["Shoe model"]!="Team": continue
+		if key.ends_with("shoulder") and profile.Underlayer!="Custom sleeves": continue
+		controls.add_child(label("Eyewear" if key=="Sunglasses" else key,16))
+		var grid:=GridContainer.new()
+		grid.columns=2
+		controls.add_child(grid)
+		for choice in Profile.KIT_CHOICES[key]:
+			var item:=button(str(choice),func():
+				profile[key]=choice
+				if key=="Underlayer" and choice!="Custom sleeves":
+					profile["Left shoulder"]="Team"
+					profile["Right shoulder"]="Team"
+				update_profile()
+				render_step()
+				for tile in controls.find_children("*","Button",true,false):
+					if tile.get_meta("choice","")==str(key)+"/"+str(choice): tile.grab_focus())
+			item.set_meta("choice",str(key)+"/"+str(choice))
+			item.toggle_mode=true
+			item.set_pressed_no_signal(profile[key]==choice)
+			grid.add_child(item)
+	if wardrobe_slot.ends_with(" hand") and profile[wardrobe_slot]=="Custom tape":
+		var wraps: Dictionary=profile.hand_wraps[wardrobe_slot.get_slice(" ",0)]
+		for digit in Profile.TAPE_DIGITS:
+			var row:=HBoxContainer.new()
+			controls.add_child(row)
+			var caption:=label(digit,15)
+			caption.custom_minimum_size.x=70
+			row.add_child(caption)
+			var shared:=ButtonGroup.new()
+			for amount in 3:
+				var choice:=button(["Off","Single","Double"][amount],func():
+					wraps[digit]=amount
+					update_profile())
+				choice.custom_minimum_size.x=47
+				choice.toggle_mode=true
+				choice.button_group=shared
+				row.add_child(choice)
+				choice.set_pressed_no_signal(wraps[digit]==amount)
+		for option in Profile.TAPE_PAIRS.keys()+Profile.TAPE_EXTRAS:
+			var toggle:=CheckButton.new()
+			toggle.text=option
+			toggle.button_pressed=wraps[option]
+			toggle.toggled.connect(func(enabled: bool):
+				wraps[option]=enabled
+				update_profile())
+			controls.add_child(toggle)
+
 func change_slot(slot: String) -> void:
-	wardrobe_slot=slot
+	wardrobe_slot="Chest" if slot.ends_with("shoulder") else slot
 	render_step()
 	for tile in creator_controls.find_children("*","Button",true,false):
 		if tile.has_meta("choice"): tile.grab_focus(); break
@@ -742,25 +796,56 @@ func button(text: String, action: Callable) -> Button:
 
 func remaining_points() -> int:
 	if CareerSession.outfitting: return CareerSession.balance()-CareerSession.gear_cost(profile,CareerSession.inventory())
-	return CareerSession.STARTING_VP-CareerSession.spent(profile)-CareerSession.gear_cost(profile,[])
+	var budgets := CareerSession.creation_budgets(profile)
+	if budgets.x<0 or budgets.y<0: return mini(budgets.x,budgets.y)
+	return budgets.x+budgets.y-CareerSession.gear_cost(profile,[])
 
 func update_profile() -> void:
-	var uses_points := CareerSession.creating or CareerSession.outfitting
+	var uses_points := CareerSession.creating or CareerSession.outfitting or developing
 	var points := remaining_points() if uses_points else 0
 	if not uses_points:
 		if StorySession.creating_story: StorySession.draft = Profile.clean(profile)
 		elif not creator_controls: Profile.save_profile(profile)
 	if is_instance_valid(save_button): save_button.disabled = profile.name.strip_edges().is_empty() or points<0
-	refresh_skills(points)
+	refresh_skills()
 	if is_instance_valid(preview_player): preview_player.apply_profile(profile)
 
-func refresh_skills(points: int) -> void:
-	if is_instance_valid(skill_budget): skill_budget.text="%d VP"%points
-	for skill_list in skill_lists: skill_list.refresh(points)
+func refresh_skills() -> void:
+	var budgets:=CareerSession.creation_budgets(profile) if CareerSession.creating else Vector2i.ZERO
+	if developing: budgets=Vector2i.ONE*CareerSession.balance()
+	for i in skill_lists.size(): skill_lists[i].refresh(budgets[i])
+	for i in skill_budgets.size(): skill_budgets[i].text="%d VP"%budgets[i]
+
+func train_rating(skill: String) -> void:
+	if CareerSession.upgrade_skill(skill): refresh_development()
+
+func refresh_development() -> void:
+	profile.merge(Profile.clean(CareerSession.profile()),true)
+	update_profile()
+
+func confirm_prestige(skill: String) -> void:
+	var dialog:=ConfirmationDialog.new()
+	dialog.title="Prestige "+Profile.rating_label(skill)
+	dialog.dialog_text="Reset this skill to zero and raise its ceiling by two?"
+	dialog.ok_button_text="Prestige"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		if CareerSession.prestige_skill(skill): refresh_development()
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()
 
 func open_menu() -> void:
+	if developing:
+		CareerSession.developing=false
+		MenuPresentation.load_scene("res://scenes/story.tscn")
+		return
 	if not grooming.is_empty():
 		close_grooming()
+		return
+	if step==1 and not wardrobe_slot.is_empty():
+		change_slot("")
 		return
 	if CareerSession.outfitting:
 		CareerSession.outfitting=false

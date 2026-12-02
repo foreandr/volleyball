@@ -3,6 +3,7 @@ shader_type spatial;
 uniform vec3 center;
 uniform vec3 axis;
 uniform vec3 across;
+uniform bool wrist_wrap;
 varying vec3 local_hand;
 
 void vertex(){
@@ -18,7 +19,9 @@ void fragment(){
 	// course overlaps the first and casts a narrow shadow at its edge.
 	float course=along-.16*lateral;
 	float upper=along+.12*lateral-.007;
-	if(min(abs(course+.005)-.009,abs(upper)-.009)>0. || length(local_hand)>.063) discard;
+	if(wrist_wrap){
+		if(abs(course)>.013 || length(local_hand)>.046) discard;
+	}else if(min(abs(course+.005)-.009,abs(upper)-.009)>0. || length(local_hand)>.063) discard;
 	float seam=upper+.009;
 	float feather=max(.00035,fwidth(seam));
 	float shadow=1.-smoothstep(0.,.0017+feather,abs(seam+.00065));
