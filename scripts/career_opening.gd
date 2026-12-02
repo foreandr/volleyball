@@ -1,9 +1,6 @@
 extends "res://scripts/indoor_practice.gd"
 
-const MOMENTS := [preload("res://assets/menu/highlights/career_stuff.ogv"),preload("res://assets/menu/highlights/career_touch.ogv"),preload("res://assets/menu/highlights/serve.ogv"),preload("res://assets/menu/highlights/dig.ogv"),preload("res://assets/menu/highlights/spike.ogv"),preload("res://assets/menu/highlights/block.ogv")]
 const WELCOME := "Welcome to tryouts. Around here, the first job is keeping the ball alive for somebody else. Start on the baseline. Watch the first runner. Run to the net, shuffle across, backpedal, then shuffle home. Twice. After that, grab a partner for pepper."
-var film:=VideoStreamPlayer.new()
-var shot:=0
 var captions:=VBoxContainer.new()
 var prompt:=HBoxContainer.new()
 var curtain:=ColorRect.new()
@@ -70,10 +67,6 @@ func start_drill() -> void:
 	captions.add_child(prompt)
 
 	captions.hide()
-	add_child(film)
-	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	film.expand=true
-	film.finished.connect(next_shot)
 	add_child(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -88,44 +81,18 @@ func start_drill() -> void:
 		pepper.moving=true
 		pair_up()
 	elif CareerSession.stage() in ["pepper","pepper_complete"]: pair_up()
-	elif CareerSession.stage()=="welcome": welcome()
-	else:
-		phase="montage"
-		MenuPresentation.set_music(true)
-		film.stream=MOMENTS[0]
-		film.play()
-
-func next_shot() -> void:
-	if phase!="montage": return
-	shot+=1
-	elapsed=0
-	if shot<MOMENTS.size():
-		film.stream=MOMENTS[shot]
-		film.play()
-	else:
-		curtain.show()
-		phase="fade"
-		curtain.modulate.a=0.
-		var fade:=create_tween()
-		fade.tween_property(curtain,"modulate:a",1.,.4)
-		fade.tween_callback(welcome)
-		fade.tween_property(curtain,"modulate:a",0.,.7)
-		fade.tween_callback(curtain.hide)
+	else: welcome()
 
 func welcome() -> void:
 	MenuPresentation.set_music(false)
-	film.stop()
-	film.hide()
 	captions.show()
-	phase="welcome"
+	phase="ready"
 	elapsed=0
 	CareerSession.checkpoint("welcome",0)
-	var voices:=DisplayServer.tts_get_voices_for_language("en") if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH) else PackedStringArray()
-	if voices.size(): DisplayServer.tts_speak(WELCOME,voices[0])
 	coach.rotation.y=atan2(setter.position.x-coach.position.x,setter.position.z-coach.position.z)
+	training_prompt([[JOY_BUTTON_A,"Start practice"]],"Enter to start practice")
 
 func _exit_tree() -> void:
-	if phase=="welcome": DisplayServer.tts_stop()
 	if not marker.is_inside_tree(): marker.free()
 	super._exit_tree()
 
@@ -141,7 +108,6 @@ func training_prompt(entries:Array,keyboard:String) -> void:
 
 func begin_run() -> void:
 	phase="footwork_demo"
-	film.hide()
 	captions.show()
 	leg=0
 	rings.setting_cues=false
@@ -324,10 +290,7 @@ func reception_brief() -> void:
 		coach.rotation.y=0.
 		camera.position=Vector3(3.1,2.2,4.4)
 		camera.look_at(coach.position+Vector3(0,1.2,.65))
-		workout_label.text="Coach Ellis: Good job. Bring it in. Next is reception. Watch the platform angle as the ball goes back to the feeder."
-		if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
-			var voices:=DisplayServer.tts_get_voices_for_language("en")
-			if voices.size(): DisplayServer.tts_speak(workout_label.text,voices[0]))
+		workout_label.text="Coach Ellis: Good job. Bring it in. Next is reception. Watch the platform angle as the ball goes back to the feeder.")
 	fade.tween_property(curtain,"modulate:a",0.,.45)
 	fade.tween_interval(5.)
 	fade.tween_property(curtain,"modulate:a",1.,.4)
@@ -340,7 +303,6 @@ func pair_up() -> void:
 	coach.position=COACH_SIDELINE
 	rings.participants=[setter]
 	rings.match_meter=pepper.meter
-	film.hide()
 	captions.show()
 	if marker.is_inside_tree(): marker.hide()
 	phase="pepper"
@@ -431,8 +393,7 @@ func _process(delta:float) -> void:
 		if is_instance_valid(enter_meter): enter_meter.set_fraction(enter_time)
 		if enter_time>=1.: enter_drill()
 	update_speech(delta)
-	if phase!="montage":
-		for seat in seats_in_use: seat.update()
+	for seat in seats_in_use: seat.update()
 	if coach and coach_motion.whistle_cue.signal_time>=0.: coach_motion.whistle_cue.step_whistle(coach,delta)
 	if phase in ["footwork","footwork_demo"]:
 		marker.mesh.material.albedo_color=Color("168239").lerp(Color("73ff78"),.5+.5*cos(elapsed*5.))
@@ -449,12 +410,8 @@ func _process(delta:float) -> void:
 		GroundControls.face(coach,pepper.pairs[0].receiver.position-coach.position,delta,3.)
 		pepper.tick(delta)
 	if coach and coach.has_meta("coach_face"):
-		var talking:=(phase=="welcome" and elapsed<8.) or phase=="gather" or (speaker==coach and speech_left>0.)
+		var talking:=speaker==coach and speech_left>0.
 		coach.get_meta("coach_face").set_shader_parameter("shout",(.24+.18*sin(elapsed*19.)) if talking else 0.)
-	if phase=="montage" and elapsed>=2.4: next_shot()
-	if phase=="welcome" and elapsed>=7.5 and (not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH) or not DisplayServer.tts_is_speaking() or elapsed>=18.):
-		phase="ready"
-		training_prompt([[JOY_BUTTON_A,"Start practice"]],"Enter to start practice")
 
 func opening_checkpoint() -> String:
 	if pepper.moving:
@@ -462,7 +419,7 @@ func opening_checkpoint() -> String:
 		return "moving_reception_complete" if done else "moving_reception"
 	if not pepper.pairs.is_empty(): return "pepper_complete" if phase=="pepper_complete" else "pepper"
 	if phase in ["footwork","footwork_demo"] or phase=="handoff": return "footwork"
-	return "origin" if phase=="montage" else "welcome"
+	return "welcome"
 
 func save_and_leave_drill() -> void:
 	var stage:=opening_checkpoint()
@@ -476,7 +433,7 @@ func reset_drill() -> void:
 	if CareerSession.checkpoint(stage,0): MenuPresentation.load_scene(scene_file_path)
 
 func _input(event:InputEvent) -> void:
-	if get_tree().paused or settings.visible: return
+	if get_tree().paused or settings.visible or is_instance_valid(MenuPresentation.loading_screen): return
 	if event is InputEventJoypadButton and event.pressed: active_pad=event.device
 	var start:bool=event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_START)
 	var escape:bool=event is InputEventKey and event.keycode==KEY_ESCAPE and not event.echo
