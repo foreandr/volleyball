@@ -275,14 +275,8 @@ func render_step() -> void:
 
 func build_traits(controls: VBoxContainer) -> void:
 	if step==0:
-		var names := HBoxContainer.new()
-		controls.add_child(names)
-		for title in ["First name","Last name"]:
-			var column := VBoxContainer.new()
-			column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			names.add_child(column)
-			var field := add_text(column,title,"first_name" if title=="First name" else "last_name",32)
-			if title=="First name": first_name_field=field
+		first_name_field=add_text(controls,"First name","first_name",32)
+		add_text(controls,"Last name","last_name",32)
 		add_attribute(controls,"Age","age",16,18,profile.age)
 		add_text(controls,"Hometown","hometown",64)
 		add_country(controls)
