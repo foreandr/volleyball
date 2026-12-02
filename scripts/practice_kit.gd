@@ -678,10 +678,22 @@ static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
 		haircut_mesh.transform=fit*haircut_mesh.transform
 	haircut_mesh.position-=head
 	for surface in haircut_mesh.mesh.get_surface_count():
-		var material: StandardMaterial3D=haircut_mesh.mesh.surface_get_material(surface).duplicate()
-		material.albedo_color=ImportedWardrobe.tint_hair(tint)
-		material.roughness=maxf(material.roughness,.72)
-		haircut_mesh.set_surface_override_material(surface,material)
+		var source := haircut_mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+		if source==null: continue
+		if source.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
+			var strands := ShaderMaterial.new()
+			strands.shader=preload("res://assets/gym/athlete_hair.gdshader")
+			strands.set_shader_parameter("tint",ImportedWardrobe.tint_hair(tint))
+			strands.set_shader_parameter("crown",haircut_mesh.transform.affine_inverse()*Vector3(0.,.105,0.))
+			if source.albedo_texture:
+				strands.set_shader_parameter("has_atlas",true)
+				strands.set_shader_parameter("hair_atlas",source.albedo_texture)
+			haircut_mesh.set_surface_override_material(surface,strands)
+		else:
+			var material := source.duplicate() as StandardMaterial3D
+			material.albedo_color=ImportedWardrobe.tint_hair(tint)
+			material.roughness=maxf(material.roughness,.72)
+			haircut_mesh.set_surface_override_material(surface,material)
 	scalp.add_child(haircut_mesh)
 	scalp.set_meta("groom",key)
 

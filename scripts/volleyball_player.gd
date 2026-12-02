@@ -16,6 +16,7 @@ var pose_author: RefCounted
 @export var player_number := 1
 var display_name := "Player"
 var body_skin:StandardMaterial3D
+static var eye_material: ShaderMaterial
 var height_cm: float = Profile.DEFAULTS.height_cm
 var handedness := "Right"
 var mirror_animation := false
@@ -64,14 +65,12 @@ func _ready() -> void:
 			if skin.resource_name=="MI_Hair_1":
 				skin.albedo_color=Color("503d31")
 			if skin.resource_name=="MI_Eyes":
-				skin.roughness=.22
-				skin.metallic_specular=.52
-				skin.clearcoat_enabled=true
-				skin.clearcoat=.82
-				skin.clearcoat_roughness=.075
-				skin.normal_enabled=true
-				skin.normal_texture=preload("res://assets/characters/base/T_Eye_Normal.png")
-				skin.normal_scale=.32
+				if eye_material==null:
+					eye_material=ShaderMaterial.new()
+					eye_material.shader=preload("res://assets/gym/athlete_eye.gdshader")
+					eye_material.set_shader_parameter("eye_atlas",preload("res://assets/characters/base/T_Eye_Brown.png"))
+				mesh.set_surface_override_material(surface,eye_material)
+				continue
 			if skin.resource_name.begins_with("MI_Superhero"):
 				skin.normal_enabled=true
 				skin.normal_texture=preload("res://assets/characters/base/T_Superhero_Male_Normal.png")

@@ -150,7 +150,8 @@ void fragment(){
 	}
 
 	float side=smoothstep(.18,.24,x)*(1.-smoothstep(1.29,1.43,y));
-	vec3 base=mix(fabric.rgb,trim.rgb,side*.23);
+	vec3 edge_colour=jacket ? trim.rgb : mix(fabric.rgb*.37,vec3(.023,.027,.029),.56);
+	vec3 base=mix(fabric.rgb,edge_colour,side*.28);
 	float print_coverage=0.;
 	if(jacket){
 
@@ -252,13 +253,14 @@ void fragment(){
 		float cut=min(armhole,y-1.342+.22*(x-.16));
 		if(cut>0. && !imported_tee) discard;
 		float binding_width=imported_tee ? 1.-smoothstep(.14,.38,COLOR.g) : 1.-smoothstep(.005,.009,-cut);
-		base=mix(base,trim.rgb,binding_width*.82);
+		float piping=1.-smoothstep(.0013,.0032+fwidth(cut),abs(cut+.005));
+		base=mix(base,edge_colour*(1.+.28*piping),binding_width*.91);
 		// Distance to the fitted neckline follows its asymmetric front and back.
 		float neck_band=imported_tee ? 1.-smoothstep(.14,.31,COLOR.b) : 1.-smoothstep(.007,.014,neckline-.009-y);
 		float seam=1.-smoothstep(.028,.082,abs((neckline-.009-y-.012)*32.));
 		float ribs=cos(atan(rest.z+.018,rest.x)*112.);
 		float resolved_ribs=1.-smoothstep(.001,.004,fwidth(rest.x)+fwidth(rest.z));
-		base=mix(base,trim.rgb*(1.+.085*ribs*resolved_ribs),neck_band);
+		base=mix(base,edge_colour*(1.+.085*ribs*resolved_ribs),neck_band);
 		base*=1.-.22*seam;
 		// Print only the torso panels. Blending mirrored UVs collapses the
 		// number onto the side of the jersey as the depth passes through zero.
@@ -360,7 +362,7 @@ void fragment(){
 	// Transfer film bridges the yarn valleys while retaining broad folds.
 	NORMAL_MAP.xy=mix(NORMAL_MAP.xy,vec2(.5),.39*print_coverage);
 	ROUGHNESS=mix(ROUGHNESS,.53,print_coverage);
-	SPECULAR=mix(.32,.43,print_coverage);
+	SPECULAR=mix(.24,.39,print_coverage);
 	// The elastic waistband is the outer layer when the shirt is tucked.
 	if(!jacket && tucked && y<1.073){
 		float band_aa=max(.0005,fwidth(y));
@@ -370,5 +372,4 @@ void fragment(){
 	}
 	RIM=.10;
 	RIM_TINT=.32;
-	SPECULAR=.28;
 }

@@ -90,6 +90,11 @@ void fragment(){
 	float sidewall=heel*(1.-underside)*smoothstep(.018,.031,abs(shoe.x));
 	midsole*=1.+sidewall*(.14*lower_lip-.38*recess);
 	ALBEDO=mix(ALBEDO,midsole,foam*.91);
+	// A thin bonded edge separates the matte rubber from the foam sidewall.
+	float welt_y = .025 + .003 * smoothstep(.08, .15, shoe.z);
+	float welt = 1. - smoothstep(.0011, .0011 + max(.0004, fwidth(height)), abs(height - welt_y));
+	welt *= (1. - underside) * smoothstep(.019, .031, abs(shoe.x));
+	ALBEDO = mix(ALBEDO, mix(counter_color.rgb, upper, .32), .54 * welt);
 	ALBEDO*=1.-foam*.19*bead;
 	ALBEDO=mix(ALBEDO,gum*(1.-.55*flex),underside);
 	ROUGHNESS=mix(mix(.74,.88,foam),.84,rubber);
