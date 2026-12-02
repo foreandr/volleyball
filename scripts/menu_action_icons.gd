@@ -61,6 +61,7 @@ static func make_icon(symbol: String) -> Texture2D:
 		"controls": drawing = '<path d="M8 7h8a5 5 0 0 1 5 4l1 4q0 4-3 2l-3-3H8l-3 3q-3 2-3-2l1-4a5 5 0 0 1 5-4Zm-1 3v4m-2-2h4m7-1h.1m3 2h.1"/>'
 		"online": drawing = '<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a19 19 0 0 0 0 16m0-16a19 19 0 0 1 0 16"/>'
 		"team": drawing = '<circle cx="10" cy="7" r="3"/><path d="M4 19v-2a6 6 0 0 1 12 0v2zm13-15a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 5v2"/>'
+		"calendar": drawing = '<rect x="4" y="6" width="16" height="14" rx="1"/><path d="M8 4v4m8-4v4M4 10h16m-11 4h.1m5 0h.1m-5 3h.1"/>'
 		"court": drawing = '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14M8 5v14m8-14v14"/>'
 		"move": drawing = '<path d="M12 3v18M3 12h18m-12-6 3-3 3 3m-6 12 3 3 3-3m-9-9-3 3 3 3m12-6 3 3-3 3"/>'
 		"passing": drawing = '<circle cx="16" cy="6" r="2.5"/><path d="m4 17 5 1 10-6M5 20l5 1 10-6"/>'

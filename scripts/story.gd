@@ -19,15 +19,15 @@ const TRYOUT_MONDAY := {"year":2026,"month":9,"day":7}
 const MONTHS := ["January","February","March","April","May","June","July","August","September","October","November","December"]
 const WEEKDAYS := ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]
 const TRYOUT_EVENTS := [
-	["Tryouts", "", ["","origin","welcome","footwork","pepper","pepper_complete"]],
-	["Reception", "moving_reception", ["moving_reception"]],
-	["Setting", "setting_lesson", ["moving_reception_complete","setting_lesson"]],
-	["Hitting", "hitting_lesson", ["setting_lesson_complete","hitting_lesson"]],
-	["Blocking", "blocking_lesson", ["hitting_lesson_complete","blocking_lesson"]],
-	["Defense", "defense_lesson", ["position","defense_lesson"]],
-	["Serving", "serving_lesson", ["serving_lesson"]],
-	["Scrimmage", "", ["serving_complete","scrimmage"]],
-	["Tryout results", "", ["after_tryout","tutorial","complete"]]
+	["Tryouts", "", ["","origin","welcome","footwork","pepper","pepper_complete"], "team"],
+	["Reception", "moving_reception", ["moving_reception"], "passing"],
+	["Setting", "setting_lesson", ["moving_reception_complete","setting_lesson"], "setting"],
+	["Hitting", "hitting_lesson", ["setting_lesson_complete","hitting_lesson"], "attacking"],
+	["Blocking", "blocking_lesson", ["hitting_lesson_complete","blocking_lesson"], "blocking"],
+	["Defense", "defense_lesson", ["position","defense_lesson"], "digging"],
+	["Serving", "serving_lesson", ["serving_lesson"], "serving"],
+	["Scrimmage", "", ["serving_complete","scrimmage"], "court"],
+	["Tryout results", "", ["after_tryout","tutorial","complete"], "check"]
 ]
 
 func _ready() -> void:
@@ -114,8 +114,12 @@ func show_athlete() -> void:
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
 	add_button("Delete player",confirm_delete.bind(CareerSession.athlete_id,saved.name),"delete")
+	var next_event: Array=TRYOUT_EVENTS[current_event()]
+	var next_activity:=add_button("Next Activity  ·  "+str(next_event[0]),resume,next_event[3])
+	next_activity.name="NextActivity"
 	add_button("Back",show_home,"back")
 	show_calendar()
+	next_activity.grab_focus()
 
 func show_calendar() -> void:
 	calendar=PanelContainer.new()
@@ -132,7 +136,16 @@ func show_calendar() -> void:
 	var content:=VBoxContainer.new()
 	content.add_theme_constant_override("separation",7)
 	padding.add_child(content)
-	MenuPresentation.section_label(content,"Career calendar")
+	var header:=HBoxContainer.new()
+	content.add_child(header)
+	var title:=MenuPresentation.section_label(header,"Career calendar")
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var today:=Time.get_date_dict_from_unix_time(current_day())
+	var today_text:="%s, %s %d, %d"%[WEEKDAYS[today.weekday].left(3),MONTHS[today.month-1].left(3),today.day,today.year]
+	var today_button:=add_button("Current day  ·  "+today_text,go_to_current_day,"calendar",header)
+	today_button.name="CurrentDay"
+	today_button.custom_minimum_size.y=32
+	today_button.add_theme_font_size_override("font_size",14)
 	var navigation:=HBoxContainer.new()
 	content.add_child(navigation)
 	var previous:=add_button("‹",move_month.bind(-1),"",navigation)
@@ -163,7 +176,16 @@ func show_calendar() -> void:
 	day_agenda.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	agenda_scroll.add_child(day_agenda)
 
-	selected_date=event_date(current_event())
+	selected_date=current_day()
+	set_calendar_month(selected_date)
+	render_month()
+	render_agenda()
+
+func current_day() -> int:
+	return event_date(current_event())
+
+func go_to_current_day() -> void:
+	selected_date=current_day()
 	set_calendar_month(selected_date)
 	render_month()
 	render_agenda()
@@ -202,6 +224,7 @@ func render_month() -> void:
 	var weekday:int=Time.get_date_dict_from_unix_time(first).weekday
 	var start:=first-posmod(weekday-1,7)*DAY_SECONDS
 	var group:=ButtonGroup.new()
+	var today:=current_day()
 	for heading in ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:
 		var label:=MenuPresentation.section_label(calendar_grid,heading)
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -225,6 +248,14 @@ func render_month() -> void:
 			cell.tooltip_text="\n".join(events)
 			cell.add_theme_color_override("font_color",Color("73e1d2"))
 		cell.accessibility_name="%s %s %d, %d"%[WEEKDAYS[data.weekday],MONTHS[data.month-1],data.day,data.year]
+		if date==today:
+			cell.accessibility_name+=" · Current day"
+			cell.tooltip_text="Current day\n"+cell.tooltip_text
+			for state in ["normal","pressed","hover"]:
+				var style:=cell.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+				style.border_color=Color("ffd185")
+				style.border_width_bottom=2
+				cell.add_theme_stylebox_override(state,style)
 		cell.toggle_mode=true
 		cell.button_group=group
 		cell.set_pressed_no_signal(date==selected_date)
@@ -262,7 +293,7 @@ func render_agenda() -> void:
 		var action:=resume if i==current else CareerSession.practice_lesson.bind(entry[1])
 		var row:=HBoxContainer.new()
 		day_agenda.add_child(row)
-		var event:=add_button(entry[0],action,"play" if playable else "",row)
+		var event:=add_button(entry[0],action,entry[3],row)
 		event.custom_minimum_size.y=35
 		event.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		event.disabled=not playable
