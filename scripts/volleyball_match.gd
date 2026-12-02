@@ -3379,6 +3379,7 @@ static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 
 func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false) -> void:
 	if recoveries.has(index) or owns_action(index,true): return
+	var movement_started := Time.get_ticks_usec() if measure_step_costs else 0
 	var actor := players[index]
 	var is_server: bool = not drill_set_pin.is_finite() and serve.player == actor
 	if is_server:
@@ -3485,7 +3486,13 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	movement_times[index]=match_clock
 	court_velocities[index]=velocity
 	var world_step := frames[team(index)].global_basis*(velocity*delta).limit_length(distance)
+	var sweep_started := Time.get_ticks_usec() if measure_step_costs else 0
 	var safe := gym_contacts.travel(self,actor.global_position,world_step,actor.height_cm*.01)
+	if measure_step_costs:
+		var sweep_finished := Time.get_ticks_usec()
+		movement_costs_us.x += sweep_started-movement_started
+		movement_costs_us.y += sweep_finished-sweep_started
+		movement_started = sweep_finished
 	var step_target := frames[team(index)].to_local(safe)
 	var grounded := Court.clamp_setter(step_target,CPU_COURT_FRONT_LIMIT)
 	if is_server and before.z < Court.RUNOFF_NEAR_BASELINE:
@@ -3526,6 +3533,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				var source: Quaternion = serve_run_rotations[bone]
 				rig.set_bone_pose_rotation(bone,source.slerp(rig.get_bone_pose_rotation(bone),blend))
 	animated[index] = true
+	if measure_step_costs:
+		movement_costs_us.z += Time.get_ticks_usec()-movement_started
+		movement_costs_us.w += 1
 
 func arrival(height: float) -> float:
 	var start := elapsed
@@ -6015,11 +6025,15 @@ var live_step_debt := 0.
 var measure_step_costs := false
 var step_costs_us := Vector3i.ZERO # Simulation, replay capture, and fixed-step count.
 var live_costs_us := Vector4i.ZERO # Ball and preparation, attack poses, tactics and blocks, reception.
+var tactics_costs_us := Vector4i.ZERO # Setter assignment, offensive positioning, defensive positioning, block read and contact.
+var movement_costs_us := Vector4i.ZERO # CPU navigation, obstacle sweeps, gait and poses, movement calls.
 
 func tick_match(delta: float, controls: RefCounted) -> void:
 	if measure_step_costs:
 		step_costs_us=Vector3i.ZERO
 		live_costs_us=Vector4i.ZERO
+		tactics_costs_us=Vector4i.ZERO
+		movement_costs_us=Vector4i.ZERO
 	while not highlight_writes.is_empty() and WorkerThreadPool.is_task_completed(highlight_writes.front()):
 		WorkerThreadPool.wait_for_task_completion(highlight_writes.pop_front())
 	if replay.active:
@@ -6295,12 +6309,18 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	advance_attackers(delta)
 	if measure_step_costs: measure_started=measure_live_slice(1,measure_started)
 	if flight_number != current_flight: return
+	var tactics_started := measure_started
 	assign_emergency_setter()
+	if measure_step_costs: tactics_started=measure_tactics_slice(0,tactics_started)
 	position_attack(delta)
+	if measure_step_costs: tactics_started=measure_tactics_slice(1,tactics_started)
 	position_defense(delta)
+	if measure_step_costs: tactics_started=measure_tactics_slice(2,tactics_started)
 	read_six_attack_in_air()
 	tick_blocks(delta,previous)
-	if measure_step_costs: measure_started=measure_live_slice(2,measure_started)
+	if measure_step_costs:
+		measure_tactics_slice(3,tactics_started)
+		measure_started=measure_live_slice(2,measure_started)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	held_ball = false
 	if manual and is_human(0):
@@ -6334,6 +6354,11 @@ func step_match(delta: float, controls: RefCounted) -> void:
 func measure_live_slice(index:int,started:int) -> int:
 	var now:=Time.get_ticks_usec()
 	live_costs_us[index]+=now-started
+	return now
+
+func measure_tactics_slice(index:int,started:int) -> int:
+	var now:=Time.get_ticks_usec()
+	tactics_costs_us[index]+=now-started
 	return now
 
 func scenario_set_choice(_setter:int,_hitter:int) -> Dictionary:

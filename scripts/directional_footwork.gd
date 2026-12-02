@@ -5,6 +5,9 @@ var author: RefCounted
 var touched := PackedInt32Array()
 var chain := PackedInt32Array()
 var pose := []
+var original_pose: Array[Transform3D] = []
+var pelvis := -1
+var pelvis_parent := -1
 var phase := 0.0
 var weight := 0.0
 var travel := Vector3.ZERO
@@ -29,12 +32,15 @@ func _init(player: Node3D) -> void:
 	author = actor.get_pose_author()
 	var rig: Skeleton3D=actor.skeleton
 	pose.resize(rig.get_bone_count())
+	pelvis = rig.find_bone("pelvis")
+	pelvis_parent = rig.get_bone_parent(pelvis)
 	for name in ["pelvis","spine_01","spine_02","thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"]:
 		var bone := rig.find_bone(name)
 		touched.append(bone)
 		while bone>=0 and not chain.has(bone):
 			chain.append(bone)
 			bone=rig.get_bone_parent(bone)
+	original_pose.resize(touched.size())
 
 func step(direction: Vector3, delta: float, step_rate: float, continuous := false, grounded_shuffle := false, blocking_steps := false) -> void:
 	weight = move_toward(weight,1.0 if direction.length()>0.05 else 0.0,delta*7)
@@ -43,18 +49,23 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 	phase = fposmod(phase+delta*float(recipe.cadence)*step_rate,1.0)
 	var rig: Skeleton3D = actor.skeleton
 	for bone in chain: pose[bone]=Transform3D(Basis(rig.get_bone_pose_rotation(bone)),rig.get_bone_pose_position(bone))
-	var original := pose.duplicate() if grounded_shuffle else []
-	var pelvis := rig.find_bone("pelvis")
-	var parent := rig.get_bone_parent(pelvis)
-	pose[pelvis].origin += author.world_pose(pose,parent).basis.inverse()*Vector3(0,(-float(recipe.crouch)+float(recipe.bob)*cos(phase*TAU*2))*weight,0)
+	if grounded_shuffle:
+		for i in touched.size(): original_pose[i] = pose[touched[i]]
+	var parent_inverse: Basis = author.world_pose(pose,pelvis_parent).basis.inverse()
+	pose[pelvis].origin += parent_inverse*Vector3(0,(-float(recipe.crouch)+float(recipe.bob)*cos(phase*TAU*2))*weight,0)
 	# Shift weight onto the supporting leg while keeping the ready stance.
 	var weight_shift := 0.03*sin(phase*TAU)*weight
-	if blocking_steps: weight_shift*=smoothstep(0.,.4,travel.length())
+	var travel_speed := travel.length()
+	if blocking_steps: weight_shift*=smoothstep(0.,.4,travel_speed)
 	if continuous:
 		weight_shift += travel.x*0.035*weight
 		author.rotate_world(pose,"spine_02",Vector3.BACK,-0.12*travel.x*weight)
-	pose[pelvis].origin += author.world_pose(pose,parent).basis.inverse()*Vector3(weight_shift,0,0)
+	pose[pelvis].origin += parent_inverse*Vector3(weight_shift,0,0)
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,deg_to_rad(7.0)*travel.z*weight)
+	var ready_span: Vector3 = author.feet["l"].origin-author.feet["r"].origin
+	var lateral_stride := minf(float(recipe.stride),absf(ready_span.x)*(.95 if blocking_steps else .45))
+	var across := ready_span.slide(Vector3.UP).normalized() if blocking_steps and grounded_shuffle else Vector3.ZERO
+	var grounded_lift := smoothstep(0.,.35,travel_speed) if grounded_shuffle else 1.0
 	for side in ["l","r"]:
 		var offset := fposmod(phase+(0.5 if side=="r" else 0.0),1.0)
 		# Half the cycle supports the body; the returning foot clears the floor.
@@ -66,28 +77,29 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 			stride = -0.5-swing_progress+swing_progress*swing_progress*(6.0-4.0*swing_progress)
 			lift = pow(sin(PI*swing_progress),2.0)*(.105 if blocking_steps else (.035 if grounded_shuffle else .075))
 		var ready_foot: Transform3D = author.feet[side]
-		var foot_lift := lift*smoothstep(0.,.35,travel.length()) if grounded_shuffle else lift
+		var foot_lift := lift*grounded_lift
 		var target := ready_foot.origin+travel*stride*float(recipe.stride)*weight+Vector3.UP*foot_lift*weight
 		if not continuous:
 			target.x -= ready_foot.origin.x*0.30*absf(travel.z)*weight
 		else:
-			var stance_width: float = absf(author.feet["l"].origin.x-author.feet["r"].origin.x)
-			var lateral_stride := minf(float(recipe.stride),stance_width*(.95 if blocking_steps else .45))
 			target.x = ready_foot.origin.x+travel.x*stride*lateral_stride*weight
-		var pole: Vector3 = author.point(author.baseline,"calf_"+side)-author.point(author.baseline,"thigh_"+side)
+		var pole: Vector3
 		if blocking_steps and grounded_shuffle:
-			var across:Vector3=(author.feet["l"].origin-author.feet["r"].origin).slide(Vector3.UP).normalized()
 			pole=Vector3.BACK.slide(across)+across*(.95 if side=="l" else -.95)
 		elif continuous:
 			pole = Vector3(0.12 if side == "l" else -0.12,0.16,1.0)
+		else:
+			pole = author.point(author.baseline,"calf_"+side)-author.point(author.baseline,"thigh_"+side)
 		author.limb(pose,"thigh_"+side,"calf_"+side,"foot_"+side,target,pole)
 		# Roll through the swing and return to a flat shoe at contact.
 		var swing := clampf((offset-0.5)*2.0,0.0,1.0)
 		var pitch := deg_to_rad(12.0)*sin(swing*TAU)*travel.z*weight
 		author.set_world_basis(pose,"foot_"+side,Basis(Vector3.RIGHT,pitch)*ready_foot.basis)
-	for bone in touched:
+	var blend := smoothstep(0.,1.,weight) if grounded_shuffle else 1.0
+	for i in touched.size():
+		var bone := touched[i]
 		if grounded_shuffle:
-			pose[bone]=original[bone].interpolate_with(pose[bone],smoothstep(0.,1.,weight))
+			pose[bone]=original_pose[i].interpolate_with(pose[bone],blend)
 		rig.set_bone_pose_position(bone,pose[bone].origin)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 

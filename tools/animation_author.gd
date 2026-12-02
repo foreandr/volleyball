@@ -5,6 +5,7 @@ var rig: Skeleton3D
 var baseline: Array = []
 var feet := {}
 var recipe: Dictionary
+var bone_paths: Array[PackedInt32Array] = []
 
 func _init(skeleton: Skeleton3D, starting_pose: Animation) -> void:
 	rig = skeleton
@@ -16,6 +17,13 @@ func _init(skeleton: Skeleton3D, starting_pose: Animation) -> void:
 		if position >= 0: local.origin = starting_pose.position_track_interpolate(position,0)
 		if rotation >= 0: local.basis = Basis(starting_pose.rotation_track_interpolate(rotation,0))
 		baseline.append(local)
+		var path_to_bone := PackedInt32Array([bone])
+		var parent := rig.get_bone_parent(bone)
+		while parent >= 0:
+			path_to_bone.append(parent)
+			parent = rig.get_bone_parent(parent)
+		path_to_bone.reverse()
+		bone_paths.append(path_to_bone)
 	for side in ["l","r"]:
 		var foot := rig.find_bone("foot_"+side)
 		if foot>=0: feet[side] = world_pose(baseline,foot)
@@ -163,8 +171,12 @@ func pose_thumbs(pose: Array, strength: float, flex: float) -> void:
 			set_world_basis(pose,name_,Basis(before.get_rotation_quaternion().slerp(desired.get_rotation_quaternion(),strength)))
 
 func world_pose(pose: Array, bone: int) -> Transform3D:
-	var parent := rig.get_bone_parent(bone)
-	return pose[bone] if parent < 0 else world_pose(pose,parent)*pose[bone]
+	if bone < 0: return pose[bone]
+	var path_to_bone := bone_paths[bone]
+	var result: Transform3D = pose[path_to_bone[0]]
+	for i in range(1,path_to_bone.size()):
+		result *= pose[path_to_bone[i]]
+	return result
 
 func point(pose: Array, bone: String) -> Vector3:
 	return world_pose(pose,rig.find_bone(bone)).origin

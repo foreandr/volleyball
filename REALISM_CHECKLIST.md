@@ -25,6 +25,8 @@ A follow-up removed repeated trajectory samples from the numerical arrival searc
 
 The outdoor art pass replaced placeholder trees with photographic backgrounds and blended the foreground into the panoramas. Native runs without screenshot readback measured 16.98 ms p95 and 19.88 ms p99 on grass 6v6, and 16.82 ms p95 and 17.02 ms p99 on beach 2v2. The samples contain 161 and 319 live frames, respectively. They do not satisfy the long-run requirement.
 
+A fixed-step indoor fixture isolated CPU movement pose work from obstacle sweeps and tactical reads. Reusing shuffle scratch state and skeletal parent paths preserved 4,800 tested footwork poses and 260 hierarchy results exactly. On 294 live frames with matching flight and movement-call sequences, simulation p95 fell from 5.11 ms to 4.15 ms. The short fixture measures CPU cost with fixed simulation steps. It does not establish the real-time frame-delivery gate. A separate native real-time run covered 3,600 live frames at 16.84 ms p95 and 18.19 ms p99, with zero live frames above 33.33 ms. Seven ready-phase frames exceeded 33.33 ms and five point transitions contained more than 125 ms of simulation work. The long live result is one run and awaits controlled repetition.
+
 Local captures, timing CSVs, and logs are in `work/live-graphics`. An isolated Windows desktop is available for GPU checks while the user is playing. Keep the user's monitor placement and settings intact.
 
 ## Acceptance criteria
