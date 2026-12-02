@@ -168,6 +168,7 @@ func reception_frame() -> float:
 	return clampf(recipe.contact+(flight_age-receive_at)*60.,0.,recipe.frames)
 
 func complete_reception() -> void:
+	play_drill_result(true)
 	receive_read.covered()
 	pass_start=ball.position
 	pass_end=reception_pass_target()
@@ -213,8 +214,12 @@ func flash_boundary(ace:bool) -> void:
 func serve_out() -> void:
 	flash_boundary(false)
 
+func serve_attempt_result(_in_play:bool) -> void:
+	pass
+
 func show_service_ace() -> void:
 	super.show_service_ace()
+	play_drill_result(false)
 	flash_boundary(true)
 	var reason := "judged out" if leave_serve else ("no assigned zone crossed" if routed_zone.is_empty() else "platform missed")
 	trace("reception_test_miss",{"reason":reason,"zone":routed_zone,"receiver":receiver if not routed_zone.is_empty() else -1,"landing":str(ball.position)})

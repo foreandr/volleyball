@@ -255,6 +255,7 @@ func complete_rep(success: bool) -> void:
 		completed_reps += 1
 		successful_reps += int(success)
 		game.info.text += "\n%d/%d %s completed" % [successful_reps,completed_reps,result_label()]
+	ContactTiming.drill_result(success)
 	game.trace.write("setting_drill_result",game.match_clock,{"rep":batch_rep,"set_completed":success,"result":game.info.text},true)
 
 func finish_rep() -> bool:

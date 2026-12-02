@@ -507,6 +507,7 @@ func finish() -> void:
 		if completed_reps >= planned_reps:
 			end_batch()
 		update_rep_readout()
+	ContactTiming.drill_result(success)
 	game.trace.write("passing_drill_result",game.match_clock,{
 		"rep":completed_reps,"successful":success,"result":game.info.text,
 		"technique":contact_label if not contact_label.is_empty() else technique_label,

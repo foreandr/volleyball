@@ -530,7 +530,15 @@ func choose_camp_toss() -> Vector3:
 		if clear: return spot
 	return Vector3.INF
 
+var drill_result_played := false
+
+func play_drill_result(made:bool) -> void:
+	if drill_result_played or replay_inspector.active or has_meta("live_sampler") or has_meta("sampling_attack"): return
+	drill_result_played=true
+	ContactTiming.drill_result(made)
+
 func reset_feed() -> void:
+	drill_result_played=false
 	rim_touch_credited=false
 	attack_floor_pending=false
 	hard_spike_floor_pending=false
@@ -1714,6 +1722,7 @@ func advance_missed_ball(delta: float, rebound_floor := false) -> void:
 	if not drop_net_hit.is_empty() and not has_meta("live_sampler"): gym.get_node("DynamicNet").sample(drop_net_hit,drop_net_time)
 
 func finish_set() -> void:
+	play_drill_result(success)
 	if not demonstration: coach_react("praise" if success else "miss")
 	if success and not demonstration:
 		if rotation_drill.turn==0:
@@ -1730,6 +1739,7 @@ func finish_set() -> void:
 	if not success and measured_release: show_timing(set_error)
 
 func miss(reason: String) -> void:
+	play_drill_result(false)
 	if not demonstration: coach_react("miss")
 	success = false
 	if measured_release and not pending_release and not is_zero_approx(set_error): show_timing(set_error)

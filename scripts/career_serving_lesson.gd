@@ -212,10 +212,12 @@ func show_service_ace() -> void:
 	if not watching and finished_serving(): return
 	var gap:=ball.position-target_center()
 	if absf(gap.x)>TARGET_HALF_SIZE or absf(gap.z)>TARGET_HALF_SIZE:
+		serve_attempt_result(false)
 		message.text="In, outside zone %d"%target_number()
 		coach_react("miss")
 		return
 	message.text="Zone %d hit"%target_number()
+	serve_attempt_result(true)
 	coach_react("praise")
 	if watching:
 		demo_target=(demo_target+1)%ZONES.size()
@@ -227,6 +229,7 @@ func show_service_ace() -> void:
 	if finished_serving(): call_team_in.call_deferred()
 
 func serve_out() -> void:
+	super.serve_out()
 	message.text="Serve out"
 
 func save_and_leave_drill() -> void:

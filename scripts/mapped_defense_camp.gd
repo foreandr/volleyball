@@ -148,6 +148,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 	var timing_error := dig_contact_error(previous)
 	if timing_error<0.: return false
 	last_digger=dig_defender()
+	play_drill_result(true)
 	rings.pulse_stamina(last_digger)
 	dig_incoming=drop_velocity
 	var bounds: Vector2=PassAccuracy.spread(timing_error,drop_velocity.length(),received_spin_rps,last_digger.effective_rating("Forearm reception"),false)
@@ -189,5 +190,6 @@ func update_dig_feedback() -> void:
 
 func attack_surface_contact(point: Vector3,floor_hit: bool) -> void:
 	if phase=="serve_return" and attack_floor_pending and floor_hit:
+		if CourtDimensions.contains(point) and point.z<BallNet.NET_Z: play_drill_result(false)
 		trace("mapped_dig_miss",{"assigned":not defense_recipe.is_empty(),"pose_contact":str(defense_contact),"prediction":str(defense_at),"release":str(dig_platforms[dig_defender()].pressed_at),"floor":str(point)})
 	super.attack_surface_contact(point,floor_hit)

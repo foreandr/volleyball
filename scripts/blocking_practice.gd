@@ -481,7 +481,12 @@ func play_spike(time: float, delta: float) -> void:
 		if time < SWING_FOLLOW_TIME:
 			var follow := 1.0-pow(1.0-clampf(time/0.19,0.0,1.0),2.0)
 			pose_bow_draw(delta,1.0-smoothstep(0.19,SWING_FOLLOW_TIME,time),swing_contact,swing_contact_extension,follow)
-		if elapsed >= end and elapsed-delta < end: play_floor_sound((block_velocity+Vector3.DOWN*Flight.GRAVITY*end).length())
+		if elapsed>=end and elapsed-delta<end:
+			play_floor_sound((block_velocity+Vector3.DOWN*Flight.GRAVITY*end).length())
+			var landing := to_global(ball.position)
+			var across_net := (landing.z-Net.NET_Z)*(to_global(pass_origin).z-Net.NET_Z)<0.
+			var hitter_won := across_net or not CourtDimensions.contains(landing)
+			ContactTiming.drill_result(hitter_won==player_attacks)
 		if elapsed >= end+0.40 and not jump.active: reset_feed()
 		return
 	if time <= flight_end and (swing_net_hit.is_empty() or time-delta < swing_net_hit.time):
@@ -569,6 +574,10 @@ func play_spike(time: float, delta: float) -> void:
 				status.text = "Soft block"
 			if not ball_audio_muted: spike_audio.play()
 			return
+	if time>=flight_end and time-delta<flight_end:
+		var landing := to_global(spike_flight_point(flight_end))
+		var attack_in := swing_net_hit.is_empty() and CourtDimensions.contains(landing)
+		ContactTiming.drill_result(attack_in==player_attacks)
 	super.play_spike(time,delta)
 
 func trace_snapshot(time: float) -> Dictionary:

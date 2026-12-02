@@ -321,12 +321,14 @@ func enter_hitting_turn() -> void:
 	reset_feed()
 	update_prompts(phase)
 
+func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
+	var error:=point-zone_center()
+	return floor_hit and drop_net_hit.is_empty() and absf(error.x)<=HALF_ZONE and absf(error.z)<=HALF_ZONE
+
 func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	var first_contact:=not attack_decided
 	super.attack_surface_contact(point,floor_hit)
-	if not first_contact or not attack_decided or not floor_hit or not drop_net_hit.is_empty(): return
-	var error:=point-zone_center()
-	if absf(error.x)>HALF_ZONE or absf(error.z)>HALF_ZONE: return
+	if not first_contact or not attack_decided or not attack_drill_succeeded(point,floor_hit): return
 	coach_react("praise")
 	if cpu_hitter: return
 	makes+=1

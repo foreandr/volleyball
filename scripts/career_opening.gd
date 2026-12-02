@@ -241,6 +241,7 @@ func run_step(delta:float,direction:Vector3,focus:bool,sprinting:bool) -> void:
 		finish_demo_lap(false)
 		return
 	if not demo and ((focus!=(leg%2==1) and velocity.length()>.1 and runner.position.distance_to(marker.position)>.55) or runner.position.distance_to(line)>.7):
+		ContactTiming.drill_result(false)
 		coach_react("lane" if runner.position.distance_to(line)>.7 else ("shuffle" if leg%2==1 else "run"))
 		leg=0
 		corner_grace=CORNER_GRACE
@@ -250,8 +251,11 @@ func run_step(delta:float,direction:Vector3,focus:bool,sprinting:bool) -> void:
 		corner_grace=CORNER_GRACE
 		if demo and leg==4:
 			finish_demo_lap(true)
-		elif not demo and leg==4: coach_react("praise")
+		elif not demo and leg==4:
+			ContactTiming.drill_result(true)
+			coach_react("praise")
 		elif leg==8:
+			ContactTiming.drill_result(true)
 			CareerSession.data.set_value(CareerSession.key(),"footwork_done",true)
 			CareerSession.checkpoint("pepper",0)
 			reception_brief()
@@ -260,6 +264,7 @@ func run_step(delta:float,direction:Vector3,focus:bool,sprinting:bool) -> void:
 	run_prompt()
 
 func finish_demo_lap(passed:bool) -> void:
+	ContactTiming.drill_result(passed)
 	coach_react("praise" if passed else "dismiss")
 	plan_demo_runner()
 	leg=0

@@ -430,6 +430,7 @@ func walk_to_coverage(delta: float) -> void:
 		move_receiver(actor,goal,delta,goal-actor.position,1.35)
 
 func next_serve() -> void:
+	drill_result_played=false
 	walking_to_coverage.clear()
 	for i in setup_angles.size(): setup_angles[i]=randf_range(-PI,PI)
 	first_pass_dropping=false
@@ -598,6 +599,7 @@ func self_set_step(motion, previous_time: float,delta: float) -> bool:
 	var hit := phase=="spike"
 	phase="serve_toss"
 	if finished and not hit:
+		serve_attempt_result(false)
 		ContactTiming.display("Serve   Missed / "+("Out of reach" if is_finite(release_time) else "No release"),Color("ff998a"))
 		coach_react("miss")
 		phase="serve_miss"
@@ -768,6 +770,7 @@ func _process(delta: float) -> void:
 		if hit:
 			var error := serve_meter_error() if is_finite(release_time) else INF
 			if error<SERVE_EARLY or error>SERVE_LATE:
+				serve_attempt_result(false)
 				coach_react("miss")
 				phase="serve_miss"
 				message.text="Late" if error>0. else "Early"
@@ -940,7 +943,9 @@ func step_serve_reception(shot,previous: Vector3,delta: float) -> void:
 	begin_offense(passer,platform)
 
 func begin_offense(passer: Node3D,platform: Reception) -> void:
-	if phase=="serve_flight": receive_read.covered()
+	if phase=="serve_flight":
+		receive_read.covered()
+		serve_attempt_result(true)
 	pass_start=platform.release_point if platform.hand_setting else platform.touch
 	var velocity := platform.outgoing
 	var height: float=second_contact_player().height_cm*.0118
@@ -1379,10 +1384,14 @@ func sample_defensive_contact(platform: Reception,start: float,dt: float,until_f
 func on_receiving_court(point: Vector3) -> bool:
 	return CourtDimensions.contains(point) and point.z>=BallNet.NET_Z
 
+func serve_attempt_result(in_play:bool) -> void:
+	play_drill_result(in_play)
+
 func serve_out() -> void:
-	pass
+	serve_attempt_result(false)
 
 func show_service_ace() -> void:
+	serve_attempt_result(true)
 	message.text="Service ace"
 	trace("service_ace",{"point":str(ball.position)})
 

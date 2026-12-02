@@ -612,6 +612,9 @@ func step_blocker(slot: int,delta: float) -> void:
 		var preload_fraction := clampf(1.-(flight_time-elapsed-Block.AIR*.5-Block.CPU_LEAD)/Block.START,0.,1.) if phase=="set" else 1.
 		begin_block(slot,preload_fraction)
 
+func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
+	return deflected and floor_hit and CourtDimensions.contains(point)
+
 func advance_spike(delta: float) -> void:
 	var previous := ball.global_position
 	super.advance_spike(delta)

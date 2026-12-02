@@ -1,6 +1,5 @@
 extends "res://scripts/blocking_camp.gd"
 
-const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
 const REQUIRED_TOUCHES := 5
 var touches := 0
@@ -77,6 +76,9 @@ func resolve_block_contact(previous:Vector3,block_jumps:Array,attack_direction:=
 	if deflected or not super.resolve_block_contact(previous,block_jumps,attack_direction): return false
 	pending_player_touch=not automatic_block
 	return true
+
+func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
+	return (pending_player_touch or automatic_block) and super.attack_drill_succeeded(point,floor_hit)
 
 func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	var already_decided:=attack_decided

@@ -6,6 +6,9 @@ var speed_fade: Tween
 var speed_scene: Node
 var fade: Tween
 var owner_scene: Node
+var drill_feedback := AudioStreamPlayer.new()
+const DRILL_SUCCESS := preload("res://assets/audio/drill_success.wav")
+const DRILL_MISS := preload("res://assets/audio/drill_miss.wav")
 
 func _ready() -> void:
 	layer = 80
@@ -28,6 +31,12 @@ func _ready() -> void:
 	speed_caption.add_theme_color_override("font_outline_color",Color("152024"))
 	speed_caption.hide()
 	get_viewport().size_changed.connect(fit_speed_line)
+	add_child(drill_feedback)
+	drill_feedback.volume_db=-9.
+
+func drill_result(made:bool) -> void:
+	drill_feedback.stream=DRILL_SUCCESS if made else DRILL_MISS
+	drill_feedback.play()
 
 func fit_speed_line() -> void:
 	var font:=speed_caption.get_theme_font("font")

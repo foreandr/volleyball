@@ -282,6 +282,7 @@ func attack_surface_contact(point: Vector3, floor_hit: bool) -> void:
 	var outside := not CourtDimensions.contains(point)
 	if not floor_hit and not outside: return
 	attack_decided=true
+	play_drill_result(attack_drill_succeeded(point,floor_hit))
 	last_block_result.show()
 	if outside:
 		last_block_result.text="Block out / "+contact_report if not contact_report.is_empty() else "Out / no block touch"
@@ -292,6 +293,11 @@ func attack_surface_contact(point: Vector3, floor_hit: bool) -> void:
 		var successful_touch := touched_by_middle and not outside
 		quick_results.append(1 if scored or successful_touch else 0)
 		if quick_results.size()>10: quick_results.pop_front()
+
+func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
+	var inside := floor_hit and CourtDimensions.contains(point)
+	if not contact_report.is_empty(): return not inside
+	return inside and point.z>BallNet.NET_Z and drop_net_hit.is_empty()
 
 func is_middle_quick() -> bool:
 	return absf(active_set.x)<=2.1 and height_preset()<=1
@@ -979,6 +985,7 @@ func contact_deadline() -> float:
 	return flight_time
 
 func miss_attack() -> bool:
+	play_drill_result(false)
 	coach_react("miss")
 	trace("spike_miss",{"cpu_hitter":cpu_hitter,"stamina":hitter.stamina.value,"set_height_percent":set_arc_percent,"planned_contact":str(planned_contact),"closest_palm_gap_m":closest_spike_gap if is_finite(closest_spike_gap) else -1.,"ball":str(ball.position),"palm":str(Contact.palm(hitter,"r"))})
 	var timing:=release_grade+GRADE_ADVANCE

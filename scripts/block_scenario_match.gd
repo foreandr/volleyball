@@ -422,6 +422,11 @@ func scenario_pass_target(in_system: bool, repeat_feed: bool) -> Vector3:
 func scenario_pass_apex(in_system: bool) -> float:
 	return pass_random.randf_range(3.6,6.8) if in_system else pass_random.randf_range(4.1,8.5)
 
+func award(side:int,reason:String) -> void:
+	var scored := phase==Phase.LIVE
+	super.award(side,reason)
+	if scored: ContactTiming.drill_result(side==0)
+
 func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
 	var setting_contact:=flight_kind=="pass"
 	var opening:=team(index)==1 and planned_pass()

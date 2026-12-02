@@ -574,6 +574,7 @@ func tick(delta:float) -> void:
 					if human: timing=0. if released.grade=="Perfect" else absf(float(released.offset))/.21
 					plan_return(pair,timing)
 				if i==0:
+					ContactTiming.drill_result(active)
 					attempts+=1
 					if moving and human: CareerSession.data.set_value(CareerSession.key(),"moving_attempts",attempts)
 					if active: turn_makes+=1
