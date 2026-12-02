@@ -931,7 +931,9 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		var block_cost := .12*minf(2.4,block_risk)
 		var age := flight_number-int(last_set_to.get(i,flight_number-8))
 		var variety := .045*smoothstep(2.,16.,float(age))
-		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety,.05,.97)
+		var request_bonus := .025 if cpu_set_calls.has(i) and not external_point_reset else 0.
+		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety+request_bonus,.05,.97)
+		if request_bonus>0.: candidate["request_bonus"]=request_bonus
 		if use_service_play(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and route==called_service_route:
 			score+=.32
 			candidate["call_bonus"]=.32
@@ -1312,6 +1314,7 @@ func begin_point() -> void:
 	attack_block_stamina.clear()
 	completed_action_timing.clear()
 	set_call_at=-INF
+	cpu_set_calls.clear()
 	released_set_reads.clear()
 	cpu_dig_attempts.clear()
 	save_pending_highlight()
@@ -1525,6 +1528,8 @@ func change_arc(amount: float) -> void:
 var called_this_pass := false
 var set_call_used := false
 var set_call_at := -INF
+var cpu_set_calls := {}
+var next_cpu_call_read := 0.
 
 func call_for_set() -> void:
 	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or set_call_used: return
@@ -1543,6 +1548,31 @@ func call_for_set() -> void:
 	if manual:
 		manual.call_notice="Called for set"
 		manual.call_until=match_clock+1.
+
+func read_cpu_set_calls() -> void:
+	if not six_on_six() or flight_kind!="pass" or touches!=1 or rally_setter<0 or elapsed<next_cpu_call_read: return
+	if possession_team!=receiving_team or held_ball or cpu_second_spike: return
+	next_cpu_call_read=elapsed+.12
+	var at := arrival(1.92)
+	if at-elapsed<.22: return
+	var frame := frames[receiving_team]
+	var meet := frame.to_local(path_point(at))
+	for index in slots_for(receiving_team):
+		if is_human(index) or cpu_set_calls.has(index) or owns_action(index,true): continue
+		if not can_set_to(rally_setter,index,meet): continue
+		cpu_set_calls[index]=match_clock
+		trace.write("cpu_set_call",match_clock,{"setter":rally_setter,"hitter":index})
+		# Stagger the signals so separate hitters can be read during the pass.
+		return
+
+func pose_set_request(index: int, age: float) -> void:
+	if age>=.94 or owns_action(index) or recoveries.has(index): return
+	var weight:=smoothstep(0.,.16,age)*(1.-smoothstep(.56,.94,age))
+	var actor:=players[index]
+	var rig: Skeleton3D=actor.skeleton
+	var shoulder:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
+	var outward: Vector3=(shoulder-actor.global_position).slide(Vector3.UP).normalized()
+	actor.pose_high_five(shoulder+Vector3.UP*.43+outward*.13+actor.global_basis.z.normalized()*.16,weight)
 
 func input_space(pressed: bool) -> void:
 	if not is_human(0): return
@@ -1933,6 +1963,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if count_for(receiving_team) >= 3 and kind == "pass" and touches == 1 and possession_team == receiving_team:
 		called_this_pass=false
 		set_call_used=false
+		cpu_set_calls.clear()
+		next_cpu_call_read=.08
 		rally_setter = choose_setter(receiving_team,from)
 		next_setter_read=0.
 		if six_on_six():
@@ -6490,6 +6522,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	var tactics_started := measure_started
 	assign_emergency_setter()
 	if measure_step_costs: tactics_started=measure_tactics_slice(0,tactics_started)
+	read_cpu_set_calls()
 	position_attack(delta)
 	if measure_step_costs: tactics_started=measure_tactics_slice(1,tactics_started)
 	position_defense(delta)
@@ -6517,13 +6550,9 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	deflect_defender_body(previous)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	advance_idle_players(delta)
-	var call_age:=match_clock-set_call_at
-	if call_age<.94 and is_human(0) and not owns_action(0) and not recoveries.has(0):
-		var weight:=smoothstep(0.,.16,call_age)*(1.-smoothstep(.56,.94,call_age))
-		var rig: Skeleton3D=human.skeleton
-		var shoulder:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
-		var outward: Vector3=(shoulder-human.global_position).slide(Vector3.UP).normalized()
-		human.pose_high_five(shoulder+Vector3.UP*.43+outward*.13+human.global_basis.z.normalized()*.16,weight)
+	if is_human(0): pose_set_request(0,match_clock-set_call_at)
+	for index in cpu_set_calls:
+		if not is_human(index): pose_set_request(index,match_clock-float(cpu_set_calls[index]))
 	check_floor(previous)
 	if measure_step_costs: measure_live_slice(3,measure_started)
 	if phase == Phase.LIVE:
