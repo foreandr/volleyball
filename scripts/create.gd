@@ -138,17 +138,21 @@ func _ready() -> void:
 		build_ball_controls(ball_controls_host)
 	if not developing: build_controls(controls)
 	if show_skills:
-		build_skills_panel(workspace_row,"Attributes",true)
-		build_skills_panel(workspace_row,"Skills",false)
+		build_skills_panel(workspace_row,"Attributes")
+		if developing:
+			build_skills_panel(workspace_row,"Offense")
+			build_skills_panel(workspace_row,"Defense")
+		else:
+			build_skills_panel(workspace_row,"Skills")
 		refresh_skills()
 	if has_ball_controls(): player_controls = preload("res://scripts/preview_player_control.gd").new(self)
 	if is_instance_valid(first_name_field): first_name_field.grab_focus()
 	else: preview.grab_focus()
 
-func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: bool) -> void:
+func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 	var skills := panel()
-	skills.name="AttributesPanel" if general else "SkillsPanel"
-	skills.custom_minimum_size.x=254
+	skills.name=caption+"Panel"
+	skills.custom_minimum_size.x=218 if developing else 254
 	workspace_row.add_child(skills)
 	rating_panels.append(skills)
 	var inset := MarginContainer.new()
@@ -162,7 +166,7 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	var title := label(caption,21)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	if CareerSession.creating or (general and developing):
+	if CareerSession.creating or (caption=="Attributes" and developing):
 		var budget:=label("",16)
 		budget.modulate=Color("ffd185")
 		header.add_child(budget)
@@ -180,7 +184,7 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	skill_list.training=developing
 	skill_list.request_upgrade=train_rating
 	skill_list.request_prestige=confirm_prestige
-	skill_list.configure(profile,general,CareerSession.creating or developing,update_profile)
+	skill_list.configure(profile,caption,CareerSession.creating or developing,update_profile)
 	skill_lists.append(skill_list)
 
 func has_ball_controls() -> bool:
@@ -812,9 +816,9 @@ func update_profile() -> void:
 
 func refresh_skills() -> void:
 	var budgets:=CareerSession.creation_budgets(profile) if CareerSession.creating else Vector2i.ZERO
-	if developing: budgets=Vector2i.ONE*CareerSession.balance()
-	for i in skill_lists.size(): skill_lists[i].refresh(budgets[i])
-	for i in skill_budgets.size(): skill_budgets[i].text="%d VP"%budgets[i]
+	var wallet:=CareerSession.balance() if developing else 0
+	for i in skill_lists.size(): skill_lists[i].refresh(wallet if developing else budgets[i])
+	for i in skill_budgets.size(): skill_budgets[i].text="%d VP"%(wallet if developing else budgets[i])
 
 func train_rating(skill: String) -> void:
 	if CareerSession.upgrade_skill(skill): refresh_development()

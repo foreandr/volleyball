@@ -65,7 +65,7 @@ func add_button(text:String, action:Callable, symbol:="", host:Container=null) -
 	result.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	result.add_theme_font_size_override("font_size",20)
 	result.custom_minimum_size.y=52
-	result.pressed.connect(action)
+	if action.is_valid(): result.pressed.connect(action)
 	if not symbol.is_empty(): MenuPresentation.ActionIcons.apply(result,symbol)
 	(host if host else column).add_child(result)
 	return result
@@ -109,14 +109,17 @@ func show_athlete() -> void:
 	var details:=Label.new()
 	details.text="Age %d  ·  #%d"%[saved.age,int(saved.get("jersey_number",7))]
 	facts.add_child(details)
+	var next_event: Array=TRYOUT_EVENTS[current_event()]
+	var next_activity:=add_button("Next Activity  ·  "+str(next_event[0]),resume,next_event[3])
+	next_activity.name="NextActivity"
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
-	add_button("Delete player",confirm_delete.bind(CareerSession.athlete_id,saved.name),"delete")
-	var next_event: Array=TRYOUT_EVENTS[current_event()]
-	var next_activity:=add_button("Next Activity  ·  "+str(next_event[0]),resume,next_event[3])
-	next_activity.name="NextActivity"
+	var league:=add_button("League",Callable(),"court")
+	league.disabled=true
+	league.tooltip_text="Available after joining a league"
+	league.add_theme_stylebox_override("disabled",MenuPresentation.box(Color("0a111c"),Color("1c2b38"),2))
 	add_button("Back",show_home,"back")
 	show_calendar()
 	next_activity.grab_focus()

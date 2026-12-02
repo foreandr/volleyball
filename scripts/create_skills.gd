@@ -10,18 +10,19 @@ var training := false
 var request_upgrade: Callable
 var request_prestige: Callable
 
-func configure(values: Dictionary, general: bool, career: bool, on_changed: Callable) -> void:
+func configure(values: Dictionary, category: String, career: bool, on_changed: Callable) -> void:
 	profile=values
 	uses_points=career
 	change_profile=on_changed
 	add_theme_constant_override("separation",4)
 	var ratings := Profile.ordered_ratings()
-	if general:
+	if category=="Attributes":
 		for skill: String in ratings:
 			if skill in Profile.ATTRIBUTES: add_skill(skill)
 		return
 	for group: String in ["Offense","Defense"]:
-		MenuPresentation.section_label(self,group)
+		if category!="Skills" and category!=group: continue
+		if category=="Skills": MenuPresentation.section_label(self,group)
 		for skill: String in ratings:
 			if skill in Profile.ATTRIBUTES: continue
 			if (skill in Profile.DEFENSIVE_SKILLS)==(group=="Defense"): add_skill(skill)
