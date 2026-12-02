@@ -1706,7 +1706,7 @@ func award(side: int, reason: String) -> void:
 	finish_cpu_dig_pose()
 	finish_cpu_dig_pose(backup_reception)
 	if manual and side!=0 and manual.reception.eligible(self) and is_finite(manual.reception.closest_receive_gap):
-		ContactTiming.missed_reception(manual.reception.miss_offset,manual.reception.closest_receive_gap,"Dig" if defensive_ball() else "Reception")
+		ContactTiming.missed_reception(manual.reception.miss_offset,manual.reception.closest_receive_gap,"Dig" if defensive_ball() else "Reception",manual.reception.miss_grade)
 	if career_contributed: career_involvement+=1
 	if side!=0 and last_player==0: career_errors+=1
 	career_contributed=false
@@ -2100,7 +2100,7 @@ func cpu_spike_has_lane(contact: Vector3) -> bool:
 			if height >= Net.NET_TOP+Net.RADIUS: return true
 	return false
 
-func cpu_free_ball_motion(contact: Vector3, planned: Vector3) -> Vector3:
+func free_ball_motion(contact: Vector3, planned: Vector3) -> Vector3:
 	var landing := Flight.landing_time(contact,planned)
 	if planned.z > 0.01:
 		var cross := (Net.NET_Z-contact.z)/planned.z
@@ -2272,6 +2272,21 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			acceleration=driver.spike_acceleration(motion,driver.struck_spike_spin)
 			angular=driver.strike_angular_velocity(motion)
 			spin_rate=angular.length()
+	if manual and is_human(index):
+		var drive := attackers[team(index)]
+		var part: int=drive.strike_sample.get("part",-1)
+		var frame := frames[team(index)]
+		var start := frame.to_local(point)
+		var strike := frame.global_basis.inverse()*motion
+		var gravity := -acceleration.y if acceleration.is_finite() else Flight.spike_gravity(spin_rate)
+		var delivered := strike
+		if six_on_six() and drive.rally_shot=="spike" and part==0 and drive.release_transfer>=.48:
+			delivered=CpuShots.lift_over_tape(start,strike,gravity)
+			if not delivered.is_equal_approx(strike):
+				drive.swing_contact_aim=drive.swing_contact+delivered.normalized()*4.
+				motion=frame.global_basis*delivered
+		var clearance := CpuShots.clears_tape(start,delivered,gravity)
+		trace.write("human_attack_release",match_clock,{"release_ms":manual.spike_error*1000.,"contact":start,"part":part,"palm_transfer":drive.release_transfer,"motion":strike,"delivered":delivered,"clears_tape":clearance},true)
 	observe_opponent_shot(1-team(index),point,motion,spin_rate,index,acceleration)
 	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,acceleration,angular,not is_human(index))
 
@@ -2735,7 +2750,7 @@ func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=
 	var adjustment := cpu_policy.choose(team(index),"set height",[0,-1,1],0)
 	return maxf(point.y+0.18,apex+0.32*adjustment)
 
-func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, technique: int) -> void:
+func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, technique: int, send_free_ball := false) -> void:
 	if flight_kind=="serve": serve_coverage[team(index)].covered()
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
 	var assigned_cpu_set := six_on_six() and not is_human(index) and index==rally_setter and cpu_is_setting(index)
@@ -2793,7 +2808,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
 	var called_set:=side==0 and called_this_pass and rally_hitter==0 and index==rally_setter and flight_kind=="pass"
 	var aiming_to_set: bool = not planned_dump and (bump.destination.y<4.0 or (is_human(index) and technique!=0))
-	if touches==2 and (emergency_pin or assigned_cpu_set or called_set or cpu_dump_attempt or aiming_to_set):
+	if not send_free_ball and touches==2 and (emergency_pin or assigned_cpu_set or called_set or cpu_dump_attempt or aiming_to_set):
 		var setter_x := players[index].position.x
 		if emergency_pin:
 			setter_can_run_middle[side] = false
@@ -3022,8 +3037,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		trace.write("dig_outlet",match_clock,{"player":index,"speed_kmh":incoming_speed*3.6,"pot":pot,"target":aim,"apex":apex,"spread":spread})
 	if drill_pass_target.is_finite():
 		world_motion = drill_pass_motion(world_point,world_motion)
-	if not is_human(index) and touches == 3:
-		world_motion = frame.global_basis*cpu_free_ball_motion(point,frame.global_basis.inverse()*world_motion)
+	if send_free_ball or (not is_human(index) and touches == 3):
+		world_motion = frame.global_basis*free_ball_motion(point,frame.global_basis.inverse()*world_motion)
 	var crossing := (Net.NET_Z-world_point.z)/world_motion.z if absf(world_motion.z)>0.001 else -1.0
 	var over := crossing > 0.0 and crossing < Flight.landing_time(world_point,world_motion)
 	if over:
@@ -3952,6 +3967,23 @@ func cpu_can_lunge(index: int, contact: Vector3, lead: float) -> bool:
 	var offset: Vector3 = bump.to_local(contact)-bump.ready_contact()
 	return Bump.Timing.practice_reach_tier(offset) == 2
 
+func yield_to_manual_receiver(index: int, receiver: Node3D, delta: float) -> bool:
+	if index<=0 or team(index)!=0 or not manual or not is_human(0) or not manual.reception.owns_pose(human): return false
+	var actor := players[index]
+	if actor.position.y>PLAYER_GROUND_Y+.12 or blocks.has(index) or set_jumps[index].active: return false
+	var offset := (actor.position-human.position).slide(Vector3.UP)
+	if offset.length()>=.94: return false
+	if receiver.owns_pose(actor): receiver.stop_pose()
+	var platform := platforms[index]
+	if is_finite(platform.pressed_at): platform.reset()
+	var side := signf(offset.x) if absf(offset.x)>.06 else signf(actor.position.x)
+	if is_zero_approx(side): side=1.
+	var target := human.position+Vector3.RIGHT*side*.88
+	if absf(target.x)>CourtDimensions.HALF_WIDTH+.1:
+		target=human.position+Vector3.RIGHT*(-side*.88)
+	move_cpu(index,frames[0].to_global(target),delta,FIRST_TOUCH_SHUFFLE_SPEED,Vector3.BACK,false,false,9.,false,0.,FIRST_TOUCH_SHUFFLE_SPEED)
+	return true
+
 func tick_receive(delta: float, previous: float) -> void:
 	if expected_hitter >= 0 and flight_kind == "set":
 		var hitter := expected_hitter
@@ -3987,6 +4019,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	if not cpu_reception.motion.is_empty() and (index<0 or not cpu_reception.owns_pose(players[index])):
 		finish_cpu_dig_pose()
 	if index < 0 or blocks.has(index) or cannot_cover_own_attack(index): return
+	if yield_to_manual_receiver(index,cpu_reception,delta): return
 	var is_dig := defensive_ball()
 	if is_dig and elapsed<defense_read_time(index): return
 	if not is_human(index) and last_player>=0 and team(last_player)!=team(index):
@@ -5092,6 +5125,7 @@ func step_backup_digger(delta: float, previous: float) -> void:
 				best_cost=cost
 	if backup_digger<0 or elapsed<defense_read_time(backup_digger): return
 	var index := backup_digger
+	if yield_to_manual_receiver(index,backup_reception,delta): return
 	if blocks.has(index) or recoveries.has(index): return
 	var actor := players[index]
 	if backup_reception.owns_pose(actor):

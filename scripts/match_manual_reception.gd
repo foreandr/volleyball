@@ -10,6 +10,7 @@ var boxes:Array[Dictionary]
 var motion:={}
 var closest_receive_gap:=INF
 var miss_offset:=INF
+var miss_grade:=""
 var held:=false
 var released:=INF
 var grade:={}
@@ -72,6 +73,7 @@ func button(down:bool,g) -> void:
 		if not motion.is_empty():
 			grade=meter(g,g.path_point(released))
 			miss_offset=grade.offset
+			miss_grade=grade.grade
 	held=down
 
 func eligible(g) -> bool:

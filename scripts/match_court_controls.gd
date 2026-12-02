@@ -54,6 +54,7 @@ var set_met:=INF
 var set_point:=Vector3.ZERO
 var set_jump:=false
 var bump_set:=false
+var free_ball:=false
 var bump_lateral:=0.
 var bump_touch:=-INF
 var bump_point:=Vector3.ZERO
@@ -81,6 +82,7 @@ func clear_input() -> void:
 	lane=-1
 	attack_lane=-1
 	bump_set=false
+	free_ball=false
 	set_jump=false
 
 func new_point() -> void:
@@ -111,6 +113,11 @@ func context() -> String:
 	if g.human.position.z>=2.25 and (g.blocks.has(0) or g.possession_team==1 or g.expected_hitter>=g.team_size) and g.flight_kind!="serve": return "block"
 	return "receive"
 
+func can_send_free_ball() -> bool:
+	if not g.six_on_six() or g.phase!=g.Phase.LIVE or not g.is_human(0): return false
+	if g.possession_team!=0 or g.receiving_team!=0 or g.last_player==0: return false
+	return context()=="set" or (g.flight_kind=="set" and g.touches==2)
+
 func handle(event:InputEvent) -> bool:
 	if g.spectator: return false
 	var button:=-1
@@ -129,6 +136,7 @@ func handle(event:InputEvent) -> bool:
 	if event.is_pressed() and owners.has(button): return true
 	var down:=event.is_pressed()
 	var mode:=context() if down else str(owners.get(button,""))
+	if down and button==JOY_BUTTON_A and can_send_free_ball(): mode="free"
 	if down: owners[button]=mode
 	else: owners.erase(button)
 	if g.phase==g.Phase.LIVE and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
@@ -152,7 +160,17 @@ func handle(event:InputEvent) -> bool:
 		if not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]: service.turn(1 if button==JOY_BUTTON_LEFT_SHOULDER else -1,down)
 		return true
 	if button==JOY_BUTTON_A:
-		if mode=="block":
+		if mode=="free":
+			if down:
+				free_ball=true
+				lane=1
+				bump_set=true
+				set_jump=false
+				set_release=INF
+				set_met=INF
+				bump_touch=-INF
+			elif free_ball and can_send_free_ball(): release_set()
+		elif mode=="block":
 			if down: load_block.begin(g.human)
 			elif load_block.charging:
 				block_buffer=clampf(load_block.seconds/load_block.FULL_LOAD,0.,1.)
@@ -173,7 +191,7 @@ func handle(event:InputEvent) -> bool:
 	if mode=="set" and button==JOY_BUTTON_LEFT_STICK and down: show_arc=not show_arc
 	var index:=Setting.BUTTONS.find(button)
 	if index<0: return true
-	if mode=="set":
+	if mode=="set" and not free_ball:
 		if down:
 			lane=index
 			set_release=INF
@@ -191,7 +209,7 @@ func handle(event:InputEvent) -> bool:
 			if g.expected_hitter==0:
 				spike_error=attack_offset()
 				driver.release_approach_jump()
-				report("Attack",spike_error,attack_meter(spike_error,true))
+				report("Attack release",spike_error,attack_meter(spike_error,true))
 			else: attack_lane=-1
 	return true
 
@@ -260,7 +278,7 @@ func setting_meter(error:float,released:bool) -> Dictionary:
 func release_set() -> void:
 	set_release=g.elapsed
 	var error:=set_offset()
-	report("Set",error,setting_meter(error,true))
+	report("Free ball" if free_ball else "Set",error,setting_meter(error,true))
 
 func attack_offset() -> float:
 	return g.elapsed-g.attackers[0].pin_arrival+Attack.RELEASE_LEAD+Attack.GRADE_ADVANCE
@@ -286,7 +304,7 @@ func timing() -> Dictionary:
 		result.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":not reception.held})
 		return result
 	if load_block.charging: return window_meter(load_block.seconds/load_block.FULL_LOAD-.65,-.65,.35,.11,false)
-	if context()=="set" and lane>=0: return setting_meter(set_offset(),is_finite(set_release))
+	if free_ball or (context()=="set" and lane>=0): return setting_meter(set_offset(),is_finite(set_release))
 	if g.expected_hitter==0 and attack_lane>=0: return attack_meter(attack_offset(),is_finite(spike_error))
 	return {}
 
@@ -299,6 +317,7 @@ func release_feedback() -> void:
 func flight_changed(kind:String) -> void:
 	reception.closest_receive_gap=INF
 	reception.miss_offset=INF
+	reception.miss_grade=""
 	reception.stop_pose()
 	set_met=INF
 	bump_touch=-INF
@@ -306,6 +325,7 @@ func flight_changed(kind:String) -> void:
 	set_jump=false
 	lane=-1
 	bump_set=false
+	free_ball=false
 	if kind!="set":
 		attack_lane=-1
 		spike_error=INF
@@ -314,7 +334,7 @@ func flight_changed(kind:String) -> void:
 # Preserve its release owner when the previous touch changes the rally role.
 func claim_held_target() -> void:
 	var mode:=context()
-	if mode not in ["set","attack"]: return
+	if free_ball or mode not in ["set","attack"]: return
 	for key in owners:
 		var index:=Setting.BUTTONS.find(key)
 		if index<0 or owners[key] not in ["receive","attack"]: continue
@@ -351,6 +371,7 @@ func aim_bump(stick:Vector2) -> void:
 
 
 func manual_set(previous:float) -> bool:
+	if free_ball: return can_send_free_ball() and g.can_play_forearms(0) and bump_step(previous)
 	if context()!="set": return false
 	aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
 	if lane<0: return false
@@ -421,5 +442,5 @@ func bump_step(previous:float) -> bool:
 	sampler.forearm_setting=true
 	sampler.height=set_apex()
 	sampler.touch_time=g.elapsed
-	g.receive_contact(0,bump_point,Vector3.UP*6.,0)
+	g.receive_contact(0,bump_point,Vector3.UP*6.,0,free_ball)
 	return true

@@ -412,6 +412,9 @@ func refresh_prompts() -> void:
 		entries=[]
 		keys=""
 	footer.get_parent().get_parent().visible=not keys.is_empty()
+	if not game.replay.active and game.manual and game.manual.can_send_free_ball():
+		entries.append([JOY_BUTTON_A,"Hold / release for free ball"])
+		keys+="     Q  Hold / release for free ball"
 	var token:=keys+str(game.serve_style)+str(Xbox.keyboard_prompts())
 	if token==last_prompt: return
 	last_prompt=token

@@ -3,6 +3,9 @@ extends "res://scripts/attack_drill.gd"
 signal struck(actor: Node3D, point: Vector3, velocity: Vector3, spin: float)
 
 var timed_human := false
+
+func show_contact_timing() -> bool:
+	return not timed_human
 var manual_release_valid := false
 var enabled := false
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
@@ -419,11 +422,12 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
-	if contact.is_empty() or timed_human or not personalized_contact: return true
+	if contact.is_empty() or not personalized_contact: return true
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
 	var outgoing := StrikePalm.outgoing(contact,intended)
-	if contact.part!=StrikePalm.PALM and clock-stage_start<pin_arrival+.028:
+	var weak_human_palm := timed_human and StrikePalm.transfer(contact,intended)<.26
+	if (contact.part!=StrikePalm.PALM or weak_human_palm) and clock-stage_start<pin_arrival+.028:
 		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
 		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):

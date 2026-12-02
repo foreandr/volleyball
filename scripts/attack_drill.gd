@@ -1047,7 +1047,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			if fraction >= 0.0:
 				previous_hand_sample=hand
 				var contact_error:=lerpf(previous,time,fraction)-pin_arrival
-				ContactTiming.scored("Attack",contact_error,absf(contact_error)<=.055,true)
+				if show_contact_timing(): ContactTiming.scored("Attack",contact_error,absf(contact_error)<=.055,true)
 				swing_contact_extension = extension
 				var contact_charge := approach_hold_charge(clock-(time-previous)*(1.0-fraction)) if uses_assisted_approach() else charge
 				hit_spike(contact_charge,previous_ball.lerp(ball.position,fraction),palm_gap)
@@ -1059,6 +1059,9 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 		if uses_assisted_approach() and not is_finite(approach_pressed_at):
 			result = "Set went untouched"
 		miss(result)
+
+func show_contact_timing() -> bool:
+	return true
 
 func smootherstep(start: float, end: float, time: float) -> float:
 	var t := clampf((time-start)/(end-start),0.0,1.0)
