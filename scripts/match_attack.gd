@@ -408,6 +408,11 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		side_space = .27
 	var target := ball_target-shot*forward_space-hitting_side*side_space
 	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
+	# Leave the hitting shoulder outside a pin set that is still moving toward the sideline.
+	if front_pin and pass_motion.x*ball_target.x>0.:
+		var outward:=signf(ball_target.x)
+		var clearance:=.22*smoothstep(.65,1.75,absf(pass_motion.x))
+		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+clearance)
 	target.z = minf(target.z,jump.front_limit)
 	return target
 
@@ -424,6 +429,11 @@ func approach_heading_yaw() -> float:
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or not personalized_contact: return true
+	var relative: Vector3=contact.hand_velocity-contact.incoming
+	var surface: Vector3=contact.outward
+	if not cpu_middle_attack and not cpu_pipe_attack and relative.dot(surface)<.18:
+		# A pad already tracking the set at the same speed has no closing impact.
+		return false
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
 	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
@@ -446,7 +456,8 @@ func accepts_last_fingertip(contact: Dictionary) -> bool:
 	if not personalized_contact or contact.is_empty() or contact.part!=StrikePalm.FINGERTIP: return false
 	var aim := Vector3(contact.point).direction_to(swing_aim)
 	var drive: Vector3=contact.hand_velocity
-	return drive.dot(aim)>.45 and StrikePalm.outgoing(contact,aim*22.).z>.02
+	return drive.dot(aim)>.45 and (cpu_middle_attack or cpu_pipe_attack or (drive-Vector3(contact.incoming)).dot(contact.outward)>=.18) \
+		and StrikePalm.outgoing(contact,aim*22.).z>.02
 
 func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
@@ -658,7 +669,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
+		clock-stage_start-pin_arrival if personalized_contact and cpu_pin_attack and not cpu_c_attack and not hit and not sampled_serve else INF)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

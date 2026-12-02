@@ -2354,7 +2354,11 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 	var meter: Dictionary=manual.attack_meter(manual.spike_error,true) if manual and is_human(index) and is_finite(manual.spike_error) else {}
 	if not is_human(index) and is_finite(attacker.ball_contact_offset):
 		meter=ActionTiming.attack_meter(attacker.ball_contact_offset,true)
-	record_action_timing(index,ActionTiming.attack_label(attacker),meter)
+	var action := ActionTiming.attack_label(attacker)
+	if not attacker.strike_sample.is_empty() and attacker.rally_shot=="spike":
+		if attacker.strike_sample.part!=0 or stroke=="Palm graze":
+			action="Glancing hit"
+	record_action_timing(index,action,meter)
 	observe_opponent_shot(1-team(index),point,motion,spin_rate,index,acceleration)
 	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,acceleration,angular,not is_human(index))
 

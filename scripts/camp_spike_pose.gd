@@ -29,7 +29,7 @@ var leg_extension_rate := 1.
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -270,6 +270,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 				var drive_age := swing_time*speed_factor
 				travel=lerpf(.28,-.12,smoothstep(.065,.150,drive_age))
 				travel+=clampf((.175-drive_age)*2.6,-.055,.095)*smoothstep(.097,.141,drive_age)
+		if is_finite(contact_offset_seconds) and not drive_palm and not roll_shot and not shovel:
+			# Keep the palm moving relative to the set through the contact window.
+			# Authored playback can reach full extension before this moving ball arrives.
+			travel=lerpf(.24,-.15,smoothstep(-.075,.045,contact_offset_seconds))
 		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
 		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
 		if quick_stroke: crossing_offset=Vector3.UP*.055*crossing_quick

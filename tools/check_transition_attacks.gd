@@ -1243,6 +1243,36 @@ func check_adaptive_floor_defense(page: Control) -> int:
 		" m, support ",support_change," m, block IQ 0 / 100 ",low_shade," / ",cross_shade," m, early read ",pre_read," failures ",failures)
 	return failures
 
+func check_palm_following_set(game: Node3D) -> int:
+	# The right-pin graze at 18:05:39 looked on time while the fitted pad moved with the set.
+	var driver: Node3D=game.attackers[0]
+	var restore: Array=[driver.personalized_contact,driver.clock,driver.pin_arrival,driver.stage_start,driver.swing_aim]
+	driver.personalized_contact=true
+	driver.clock=.24
+	driver.pin_arrival=.20
+	driver.stage_start=0.
+	driver.swing_aim=Vector3(4.58,.145,6.35)
+	var falling := Vector3(-.86,-5.03,1.54)
+	var face := Vector3(.82,.48,.30).normalized()
+	var sample := {
+		"part":0,"point":Vector3(-4.07,2.69,3.18),"incoming":falling,
+		"hand_velocity":falling+Vector3(.005,.012,-.003),"outward":face,"normal":face,
+		"reach":Vector3(.4,.34,.3),
+	}
+	var held: bool=driver.accepts_swing_contact(sample)
+	sample.hand_velocity=falling+face*4.
+	var moved: bool=driver.accepts_swing_contact(sample)
+	driver.personalized_contact=restore[0]
+	driver.clock=restore[1]
+	driver.pin_arrival=restore[2]
+	driver.stage_start=restore[3]
+	driver.swing_aim=restore[4]
+	if held or not moved:
+		printerr("Palm sweep must distinguish tracking the set from closing into it")
+		return 1
+	print("PASS matched palm and ball velocities reject a graze while closing impact still counts")
+	return 0
+
 func run() -> void:
 	change_scene_to_file("res://scenes/block_defense_scenario.tscn")
 	await scene_changed
@@ -1251,6 +1281,9 @@ func run() -> void:
 	await physics_frame
 	await process_frame
 	var g=page.game
+	if "--palm-drive" in OS.get_cmdline_user_args():
+		quit(check_palm_following_set(g))
+		return
 	if "--pin-iq" in OS.get_cmdline_user_args():
 		quit(check_tool_read(g))
 		return
@@ -1261,7 +1294,7 @@ func run() -> void:
 		g.lab_incidents = false
 		quit(check_deep_right_outlet(page))
 		return
-	var failures := check_deep_right_outlet(page)+check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
+	var failures := check_palm_following_set(g)+check_deep_right_outlet(page)+check_authored_plant(g)+check_pin_carry(g)+check_slide_carry(g)+check_setter_dump(g)+check_diving_set_and_block_landing(g)+check_second_ball_takeover(g)+check_middle_glance(g)+check_pin_line_cover(g)+check_libero_cover_after_set(g)+check_seam_choices()+check_gym_wall_rebound(g)+check_highlight_replay(page)+check_tall_hitter_set(g)+check_pin_depth_reads()+check_pin_entry_angles(g)+check_block_fingers(g)+check_block_takeoff_squat(g)+check_single_block_crosscourt()+check_contact_pose_limits(g)+check_set_arrival(g)+check_lab_controls(page)+check_tool_read(g)
 	for side in 2:
 		g.start_feed(1,1,1,true)
 		var setter:int=g.first_on(side)+g.lineup_roles[side].find(0)
