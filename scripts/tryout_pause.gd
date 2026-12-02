@@ -40,10 +40,6 @@ func configure(host: Node, layer: Node = null) -> void:
 		var timeout_button:=bar(home,"Team timeout   /   30 sec",func(): game.take_timeout(); hide())
 		visibility_changed.connect(func(): if visible: timeout_button.disabled=not game.can_take_timeout())
 	options_button = bar(home,"Options",open_options)
-	if practice and "player_inspector" in game and is_instance_valid(game.player_inspector):
-		bar(home,"Player stats",func():
-			hide()
-			game.player_inspector.inspect_active_player())
 	if practice and game.scene_file_path.ends_with("_camp.tscn") and "solo_setting" in game and game.solo_setting:
 		bar(home,"Sliders",open_sliders)
 		if game.has_method("edit_approach_frames") and not game.has_method("frame_editor_blocker"):

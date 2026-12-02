@@ -37,6 +37,10 @@ func run() -> void:
 	held.hand_velocity=Vector3.BACK*9.
 	held.reach.z=-.2
 	if Palm.transfer(held,Vector3.BACK)!=0.: failures+=1
+	var ball := Vector3.UP*2.
+	var front := Palm.sweep(sample_hand(-.20,1.),sample_hand(-.08,1.),ball,ball,1./60.,true,.12)
+	var back := Palm.sweep(sample_hand(-.20,-1.),sample_hand(-.08,-1.),ball,ball,1./60.,true,.12)
+	if front.is_empty() or not back.is_empty(): failures+=1
 	change_scene_to_file("res://scenes/block_defense_scenario.tscn")
 	await scene_changed
 	var page=current_scene

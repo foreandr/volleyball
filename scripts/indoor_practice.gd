@@ -312,9 +312,10 @@ func _ready() -> void:
 	free_jump.front_limit=14.0
 	build_hud()
 	build_score_strip()
-	player_inspector=preload("res://scripts/practice_player_inspector.gd").new()
-	player_inspector.practice=self
-	add_child(player_inspector)
+	if StorySession.dev_mode():
+		player_inspector=preload("res://scripts/practice_player_inspector.gd").new()
+		player_inspector.practice=self
+		add_child(player_inspector)
 	build_settings()
 	var commands := preload("res://scripts/tryout_command_overlay.gd").new()
 	commands.game = self

@@ -26,7 +26,7 @@ func inspect_active_player() -> void:
 
 func _unhandled_input(event:InputEvent) -> void:
 	if not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT: return
-	if get_tree().paused and (not is_instance_valid(panel) or not panel.visible): return
+	if not is_instance_valid(panel) or not panel.visible: return
 	if practice.replay_inspector.active: return
 	var picked := pick_player(event.position)
 	if picked:
@@ -72,6 +72,8 @@ func live_profile() -> Dictionary:
 
 func show_profile(profile:Dictionary) -> void:
 	panel.display(0,0,selected.get_meta("school_jersey_number",profile.get("jersey_number",0)),profile)
+	var decision:String=practice.practice_player_decision(selected) if practice.has_method("practice_player_decision") else ""
+	panel.show_decision(decision)
 
 func change_stat(_side:int,_identity:int,field:String,value:Variant,_global:bool) -> void:
 	if not is_instance_valid(selected): return

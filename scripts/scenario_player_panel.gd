@@ -22,6 +22,7 @@ var apply_skills := Button.new()
 var current_profile := {}
 var practice_only := false
 var close_button:Button
+var decision_label:Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
@@ -41,6 +42,8 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("101c29f5"),Color("61cfb6"),2))
 	var column:=VBoxContainer.new()
 	add_child(column)
+	if practice_only:
+		MenuPresentation.section_label(column,"Developer console  /  F3")
 	var header:=HBoxContainer.new()
 	column.add_child(header)
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -53,6 +56,10 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	header.add_child(close)
 	column.add_child(subtitle)
+	if practice_only:
+		decision_label=Label.new()
+		decision_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(decision_label)
 	var chart := Button.new()
 	chart.text="Shot chart"
 	chart.pressed.connect(func(): chart_requested.emit())
@@ -207,3 +214,8 @@ func refresh_skill_controls() -> void:
 		spin.tooltip_text=note
 		spin.set_value_no_signal(0. if globally else float(current_profile[field]))
 	updating=false
+
+func show_decision(text:String) -> void:
+	if not practice_only: return
+	decision_label.text=text
+	decision_label.visible=not text.is_empty()

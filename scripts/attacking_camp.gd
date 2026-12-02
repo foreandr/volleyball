@@ -786,6 +786,12 @@ func plan_attack_plant(remaining: float,destination: Vector3,delta: float) -> vo
 			var authored_time:float=(steps-2)*attack_jump.LEAD_STEP_TIME+PLANT_TIME
 			start_approach(steps,minf(cadence,maxf(.55,available/authored_time)),destination)
 
+func attack_contact_stance(destination:Vector3) -> Vector3:
+	var stance := Vector3(destination.x+.09,START.y,destination.z-.09)
+	if not cpu_hitter and not manual_route.is_zero_approx():
+		stance=Vector3(destination.x,START.y,destination.z)-manual_route*.09
+	return stance
+
 func start_approach(steps := 3, cadence := 1.,destination := Vector3.INF) -> void:
 	if approach_started: return
 	if not destination.is_finite(): destination=endpoint
@@ -794,9 +800,7 @@ func start_approach(steps := 3, cadence := 1.,destination := Vector3.INF) -> voi
 	closest_spike_gap=INF
 	approach_started=true
 	hitter.stamina.spend(5,"Jump")
-	var contact_stance := Vector3(destination.x+.09,.04,destination.z-.09)
-	if not cpu_hitter and not manual_route.is_zero_approx():
-		contact_stance=Vector3(destination.x,START.y,destination.z)-manual_route*.09
+	var contact_stance := attack_contact_stance(destination)
 	var heading := (contact_stance-hitter.position).slide(Vector3.UP).normalized()
 	hitter.rotation.y=atan2(heading.x,heading.z)
 	attack_jump.begin(hitter,Vector2(-heading.x,heading.z),contact_stance,PLANT_TIME*cadence,jump_height,steps,false,cadence,false,.38)
@@ -873,6 +877,9 @@ func attack_flight_time(origin: Vector3, landing: Vector3) -> float:
 func swing_can_contact() -> bool:
 	return swing_time>=.055 and swing_time<=.30
 
+func swing_start_lead() -> float:
+	return .16/arm_speed_factor()+(.095 if not has_meta("sampling_attack") else 0.)
+
 func handle_attack_contact(previous: Vector3,delta: float) -> bool:
 	return resolve_swing_contact(previous,delta,false)
 
@@ -880,7 +887,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 	if not serve_toss: message.text="Approach and spike"
 	var remaining := attack_reference_time()-elapsed
 	plan_attack_plant(flight_time-elapsed,endpoint,delta)
-	if approach_started and swing_time<0. and remaining<=.16/arm_speed_factor()+(.095 if not has_meta("sampling_attack") else 0.): swing_time=0.
+	if approach_started and swing_time<0. and remaining<=swing_start_lead(): swing_time=0.
 	if swing_time<0. and attack_jump.active and attack_jump.elapsed>attack_jump.load_duration():
 		pose_swing()
 	if swing_time>=0.:
@@ -893,7 +900,8 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 		if driven:
 			var hand:=StrikePalm.sample(hitter.skeleton,ball.get_parent_node_3d())
 			if not previous_strike_hand.is_empty():
-				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001))
+				var clean_demo := precise_demo_contact()
+				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001),clean_demo,.12 if clean_demo else -1.)
 			previous_strike_hand=hand
 			if not contact.is_empty(): nearest=previous.lerp(ball.position,contact.fraction)
 		var contact_open := swing_can_contact()
@@ -1144,7 +1152,7 @@ func apply_attack_swing() -> void:
 	var show_clean_contact := precise_demo_contact()
 	camp_swing.apply(hitter,attack_jump,phase,swing_time,contact_swing_time,ball.global_position,source,endpoint,strike_point,
 		shot_landing(origin),strike_shoulder_offset,effective_attack_height(),arm_speed_factor(),attack_speed(),
-		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,show_clean_contact)
+		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact)
 
 func precise_demo_contact() -> bool:
 	return false

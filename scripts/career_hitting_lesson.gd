@@ -7,6 +7,8 @@ const OFF_COURT := Vector3(-5.5,.04,-2.8)
 var demo_aim_error := Vector2.ZERO
 var demo_rep := 0
 var demo_retries := 0
+var demo_decision := ""
+var demo_last_result := ""
 var human_height := 130.
 const HALF_ZONE:=1.35
 var feed_after_return:=""
@@ -118,18 +120,48 @@ func select_attack_touch() -> void:
 func precise_demo_contact() -> bool:
 	return cpu_hitter and not roll_shot
 
+func attack_contact_stance(destination:Vector3) -> Vector3:
+	var stance := super.attack_contact_stance(destination)
+	if not precise_demo_contact(): return stance
+	var shot := (zone_center()-destination).slide(Vector3.UP).normalized()
+	return stance-shot*.43
+
+func swing_start_lead() -> float:
+	return .125/arm_speed_factor()+.010 if precise_demo_contact() else super.swing_start_lead()
+
+func swing_can_contact() -> bool:
+	return swing_time*arm_speed_factor()>=.070 and swing_time<=.20 if precise_demo_contact() else super.swing_can_contact()
+
 func attack_contact_velocity(contact:Dictionary,intended:Vector3) -> Vector3:
 	var physical := super.attack_contact_velocity(contact,intended)
 	if not cpu_hitter or contact.part!=StrikePalm.PALM: return physical
 	var drive := StrikePalm.transfer(contact,intended)
+	var direction := intended.normalized()
+	var hand_speed := Vector3(contact.hand_velocity).dot(direction)
+	var palm_angle := rad_to_deg(Vector3(contact.normal).angle_to(direction))
+	var front := Vector3(contact.reach).dot(direction.slide(Vector3.UP).normalized())
+	var face := Vector3(contact.normal).dot(contact.outward)
 	var landing := shot_landing(strike_point)
-	if drive>=.45: return intended
+	if drive>=.45:
+		demo_decision="Drive · forward palm · %.0f%% transfer"%(drive*100.)
+		return intended
+	if face>=.12 and palm_angle<30. and hand_speed>.50 and front>.10:
+		# The pad is in front of the shoulder and moving through the ball. A
+		# partial-face contact can still drive a slower spike toward the target.
+		var quality := .55*smoothstep(.5,7.,hand_speed)+.45*smoothstep(.12,.65,face)
+		var speed := intended.length()*lerpf(.70,.98,quality)
+		var gravity := Vector3.DOWN*9.81+spin_acceleration
+		var offset := landing-strike_point
+		var flight := LandingMarker.Flight.strike_time(offset,gravity,speed)
+		demo_decision="Drive · palm %.0f° · hand %.1f m/s · partial-face contact"%[palm_angle,hand_speed]
+		return LandingMarker.Flight.strike_velocity(offset,gravity,flight,speed)
 	# Recover a poor drive with a playable roll from the measured palm contact.
 	# A rim/fingertip or wrist collision still uses its normal physical deflection.
 	var time := soft_shot_duration(strike_point,landing,false)
 	roll_shot=true
 	feedback="Roll shot"
 	message.text=feedback
+	demo_decision="Roll · drive not available · palm %.0f° · hand %.1f m/s"%[palm_angle,hand_speed]
 	spin_acceleration=Vector3.DOWN*2.
 	return launch_velocity(strike_point,landing,time,spin_acceleration)
 
@@ -166,6 +198,19 @@ func reset_feed() -> void:
 	mark.position=zone_center()
 	panel.show()
 	title.text=camp_title()
+	if cpu_hitter:
+		demo_decision="Retry · higher set and controlled roll" if demo_retries>0 else "Drive · timing the palm through the set"
+
+func practice_player_decision(actor:Node3D) -> String:
+	if actor!=hitter or not cpu_hitter: return ""
+	var next := "%s → Zone %d · tempo %d\n%s"%[POSITIONS[active_lane],ZONES[shot_slot()],height_preset(),demo_decision]
+	return next if demo_last_result.is_empty() else next+"\nLast: "+demo_last_result
+
+func miss_attack() -> bool:
+	if cpu_hitter:
+		demo_decision="Miss · the hand did not reach the ball in the swing window"
+		demo_last_result=demo_decision
+	return super.miss_attack()
 
 func change_feed_phase(next:String) -> void:
 	if next=="pass" and phase=="feed" and is_instance_valid(hitter):
@@ -355,6 +400,9 @@ func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
 func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	var first_contact:=not attack_decided
 	super.attack_surface_contact(point,floor_hit)
+	if cpu_hitter and first_contact and attack_decided:
+		demo_last_result="%s · %.0f km/h · %s"%["Roll" if roll_shot else "Spike",strike_launch_speed*3.6,"Target hit" if attack_drill_succeeded(point,floor_hit) else "Outside the target"]
+		trace("career_demo_attack",{"lane":active_lane,"zone":ZONES[shot_slot()],"decision":demo_decision,"result":demo_last_result})
 	if not first_contact or not attack_decided or not attack_drill_succeeded(point,floor_hit): return
 	coach_react("praise")
 	if cpu_hitter:
