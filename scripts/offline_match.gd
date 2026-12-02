@@ -565,7 +565,9 @@ func _process(delta:float) -> void:
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
 		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]
 	status.visible=game.replay.active or (authorized and (game.phase!=game.Phase.LIVE))
-	if game.phase==game.Phase.FINISHED and not game.replay.active and not rally_end_menu.visible:
+	if game.phase!=game.Phase.FINISHED or game.replay.active:
+		rally_end_menu.hide()
+	elif not rally_end_menu.visible:
 		rally_end_menu.show()
 		rally_end_menu.get_child(0).grab_focus()
 	refresh_prompts()

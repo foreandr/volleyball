@@ -46,6 +46,10 @@ Blocking home positions are centered left, middle and right at x = -2.15, 0 and 
 Blocking uses the hitting camera in gym coordinates. Team-local gameplay runs with court ends exchanged relative to the gym.
 Blocking practice defaults to 30 m/s nominal attack speed and swing power. Approach momentum still affects actual launch speed.
 Manual blocking starts on jersey 509. Holding A loads the squat while the timing cue compares predicted jump apex with attack arrival. Releasing A starts the jump with the loaded portion of takeoff accounted for. The controlled blocker shows a ring and stamina.
+In 6v6, tap A to call for a set and briefly raise the right hand. Hold X, Y or B during the pass to start preparing the approach. Stick movement overrides the assisted footwork, and the set still determines the jump timing.
+
+In shared 6v6 play, a front-row middle already near the net starts as close to their defensive lane as the current rotational order and shoulder spacing allow. The middle finishes switching after serve contact.
+
 On a double block the middle tracks the inside shoulder of the outside blocker and shares the outside jump cue and load timing, including manual releases.
 Manual blocker 509 can shuffle once the incoming ball is within one meter of the predicted setter contact point. CPU blockers read the released set.
 Block arms extend as wrists cross above the tape. Arm contact uses segment-specific capsule radii, widest at the open hand. Blocking replay samples up to 60 poses per second and replays the hand sound on a recorded block touch.

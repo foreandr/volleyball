@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
+const BLOCKER_SPACING := .62
 
 # Role order is the starting lineup in zones 1 through 6.
 const ROLES := ["Setter","P1","M1","Opposite","P2","M2"]
@@ -96,7 +97,26 @@ static func service_layout(defense: PackedVector2Array, rotation: int) -> Packed
 		for slot in row: spots.append(defense[posmod(slot-rotation,6)])
 		spots.sort_custom(func(a: Vector2,b: Vector2): return a.x<b.x)
 		for i in row.size(): marks[posmod(row[i]-rotation,6)] = spots[i]
-	return legal_receive(marks,rotation,true)
+	return stage_blocking_middle(legal_receive(marks,rotation,true),defense,rotation)
+
+static func stage_blocking_middle(marks:PackedVector2Array,defense:PackedVector2Array,rotation:int) -> PackedVector2Array:
+	var middle:=2 if zone(2,rotation) in [2,3,4] else 5
+	if on_court(marks[middle]).z<2.25: return marks
+	var middle_zone:=zone(middle,rotation)
+	var point:=marks[middle]
+	var goal:=defense[middle].x
+	var gap:=BLOCKER_SPACING/CourtDimensions.WIDTH
+	for slot in [4,3,2]:
+		var neighbor:=posmod(slot-rotation,6)
+		if neighbor==middle: continue
+		var neighbor_x:=marks[neighbor].x
+		if slot>middle_zone:
+			goal=maxf(goal,minf(point.x,neighbor_x+gap))
+		else:
+			goal=minf(goal,maxf(point.x,neighbor_x-gap))
+	point.x=goal
+	marks[middle]=point
+	return marks
 
 static func legal_receive(source:PackedVector2Array,rotation:int,serving := false) -> PackedVector2Array:
 	var marks:=source.duplicate()

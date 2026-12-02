@@ -1311,6 +1311,7 @@ func begin_point() -> void:
 	scouting_coverage={}
 	attack_block_stamina.clear()
 	completed_action_timing.clear()
+	set_call_at=-INF
 	released_set_reads.clear()
 	cpu_dig_attempts.clear()
 	save_pending_highlight()
@@ -1368,6 +1369,8 @@ func begin_point() -> void:
 				defense[1]=defense[3]
 				defense[3]=outside_spot
 			defense_marks.append(defense)
+			if side!=service_team:
+				receive_marks[side]=Formation.stage_blocking_middle(receive_marks[side],defense,setter_zones[side])
 		service_marks=Formation.service_layout(defense_marks[service_team],setter_zones[service_team])
 		var serving_home:=service_team==0
 		var ready_marks:=service_marks if serving_home else receive_marks[0]
@@ -1521,6 +1524,7 @@ func change_arc(amount: float) -> void:
 
 var called_this_pass := false
 var set_call_used := false
+var set_call_at := -INF
 
 func call_for_set() -> void:
 	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or set_call_used: return
@@ -1528,6 +1532,7 @@ func call_for_set() -> void:
 	if six_on_six() and not attack_lane_for(0).is_finite(): return
 	if active_identities.get(rally_setter,-1)==6 and Formation.attack_route(lineup_role(0),setter_zones[0]) not in ["left","right"]: return
 	set_call_used=true
+	set_call_at=match_clock
 	var chance:=Player.Profile.set_call_chance(players[0].effective_rating("Charisma"))
 	called_this_pass=randf()<chance
 	if called_this_pass:
@@ -3448,8 +3453,8 @@ func block_lane_limits(index:int, target_depth:float) -> Vector2:
 		var neighbor_role:=lineup_role(i)
 		if Formation.zone(neighbor_role,setter_zones[side]) not in [2,3,4]: continue
 		var depth_gap:=absf(players[index].position.z-players[i].position.z)
-		if depth_gap>=.62: continue
-		var spacing:=sqrt(.62*.62-depth_gap*depth_gap)
+		if depth_gap>=Formation.BLOCKER_SPACING: continue
+		var spacing:=sqrt(Formation.BLOCKER_SPACING*Formation.BLOCKER_SPACING-depth_gap*depth_gap)
 		var neighbor_home:=formation_home(i,true).x
 		if neighbor_home<home_x: limits.x=maxf(limits.x,players[i].position.x+spacing)
 		elif neighbor_home>home_x: limits.y=minf(limits.y,players[i].position.x-spacing)
@@ -5066,6 +5071,19 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 			return
 	move_cpu_to_approach(hitter,staging,delta,4.7)
 
+func stage_human_attack(delta: float, manual_motion: Vector2) -> bool:
+	if not six_on_six() or not manual or manual_motion.length()>.12: return false
+	if flight_kind!="pass" or possession_team!=0 or touches!=1 or manual.context()!="attack": return false
+	if manual.attack_lane<0 or excluded_from_attack(0) or interrupted_hitters.has(0): return false
+	var lane:=attack_lane_for(0)
+	if not lane.is_finite(): return false
+	var stage:=pin_staging(0,lane,absf(lane.x)>2.5 and not is_back_row_opposite(0) and prepare_fast_pin(0))
+	if human.position.z>stage.z+.14:
+		peel_cpu_off_net(0,stage,delta,front_middle(0)==0)
+	else:
+		move_cpu_to_approach(0,stage,delta,5.8)
+	return true
+
 func position_attack(delta: float) -> void:
 	yielding.clear()
 	if six_on_six() and flight_kind=="set" and expected_hitter>=0:
@@ -6423,7 +6441,8 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			if near_net_block and controls.focus_requested:
 				block_shuffle=GroundMovement.block_shuffle_scale(human)
 				focus_target=human.global_position+frames[0].global_basis.z
-		controls.move_player(motion,delta,false,focus_target,mobility,0.15,true,3.42,0.0,0.0,true,false,block_shuffle)
+		if not stage_human_attack(delta,motion):
+			controls.move_player(motion,delta,false,focus_target,mobility,0.15,true,3.42,0.0,0.0,true,false,block_shuffle)
 	if manual and is_human(0):
 		if manual.load_block.charging:
 			var travel:Vector3=(human.position-human_before)/maxf(.0001,delta)
@@ -6466,6 +6485,13 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	deflect_defender_body(previous)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	advance_idle_players(delta)
+	var call_age:=match_clock-set_call_at
+	if call_age<.94 and is_human(0) and not owns_action(0) and not recoveries.has(0):
+		var weight:=smoothstep(0.,.16,call_age)*(1.-smoothstep(.56,.94,call_age))
+		var rig: Skeleton3D=human.skeleton
+		var shoulder:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
+		var outward: Vector3=(shoulder-human.global_position).slide(Vector3.UP).normalized()
+		human.pose_high_five(shoulder+Vector3.UP*.43+outward*.13+human.global_basis.z.normalized()*.16,weight)
 	check_floor(previous)
 	if measure_step_costs: measure_live_slice(3,measure_started)
 	if phase == Phase.LIVE:
