@@ -217,7 +217,7 @@ func reset_feed() -> void:
 	route_tempos[1]=0
 	route_tempos[2]=1
 	drawn_height=route_tempos[route]
-	jump_height=(float(hitter.attributes.vertical_in) if tutorial_pin else attack_vertical)*.0254
+	jump_height=(preload("res://scripts/player_profile.gd").trained_jump_inches(hitter.attributes,"Attack jump") if tutorial_pin else attack_vertical)*.0254
 	read_delay=rotation_drill.random.randf_range(0.,.018)
 	hitter=attackers[route]
 	former.play_action("idle")

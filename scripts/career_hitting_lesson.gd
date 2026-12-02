@@ -75,7 +75,7 @@ func switch_attacker(active:Node3D,waiting:Node3D) -> void:
 	rings.extra_jumps[active]=attack_jump
 	finish_reception()
 	hitter=active
-	jump_height=float(active.attributes.vertical_in)*.0254
+	jump_height=preload("res://scripts/player_profile.gd").trained_jump_inches(active.attributes,"Attack jump")*.0254
 	sideline_actor=waiting
 	active.position=FEED_LANES[attack_lane]
 	waiting.position=GroundControls.BACK_MIDDLE if cpu_hitter else OFF_COURT

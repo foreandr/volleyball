@@ -131,7 +131,7 @@ func set_music_level(percent: float) -> void:
 	music_gain_db=-10.0+linear_to_db(percent/100.)
 	update_music_mix()
 
-func stat_help(control: Control,heading_control: Control,title: String,description: Variant,show_perks:=true) -> void:
+func stat_help(control: Control,heading_control: Control,title: String,description: Variant,other_controls: Array[Control] = []) -> void:
 	var card := PanelContainer.new()
 	card.hide()
 	card.z_index=100
@@ -150,7 +150,6 @@ func stat_help(control: Control,heading_control: Control,title: String,descripti
 	var refresh:=func():
 		var copy:String=description.call() if description is Callable else str(description)
 		body.text=title+"\n"+copy
-		if show_perks: body.text+="\n\nPERKS    /    "+preload("res://scripts/player_profile.gd").perk_text(title)
 	refresh.call()
 	if control is Range: control.value_changed.connect(func(_v): refresh.call_deferred())
 	card.add_child(body)
@@ -160,15 +159,23 @@ func stat_help(control: Control,heading_control: Control,title: String,descripti
 		current_help=card
 		card.reset_size()
 		var bounds := control.get_viewport_rect().size-card.size-Vector2(8,8)
-		card.global_position=(control.global_position+Vector2(control.size.x+12,-12)).clamp(Vector2(8,8),bounds)
+		var position := control.global_position+Vector2(control.size.x+12,-12)
+		if position.x>bounds.x: position.x=heading_control.global_position.x-card.size.x-12.
+		card.global_position=position.clamp(Vector2(8,8),bounds)
 		card.show()
 	control.item_rect_changed.connect(func():
 		if card.visible and current_help==card: show_help.call_deferred())
-	control.focus_entered.connect(show_help)
-	control.focus_exited.connect(card.hide)
-	if heading_control is Label: heading_control.mouse_filter=Control.MOUSE_FILTER_PASS
-	for target in [control,heading_control]:
-		if target==heading_control and control==heading_control and control.mouse_entered.is_connected(show_help): continue
+	var targets: Array[Control]=[control]
+	if heading_control!=control: targets.append(heading_control)
+	targets.append_array(other_controls)
+	for target in targets:
+		if target is Label: target.mouse_filter=Control.MOUSE_FILTER_PASS
+		if target.focus_mode!=Control.FOCUS_NONE:
+			target.focus_entered.connect(show_help)
+			target.focus_exited.connect(card.hide)
+		if target is BaseButton:
+			target.pressed.connect(func():
+				if card.visible: show_help.call_deferred())
 		target.mouse_entered.connect(show_help)
 		target.mouse_exited.connect(card.hide)
 

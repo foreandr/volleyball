@@ -190,7 +190,7 @@ func tuning_controls() -> void:
 	var athlete = game.setter
 	var range_label := Label.new()
 	var refresh := func(): range_label.text="Set range    Medium %.1f m    High %.1f m" % [game.camp_range(0),game.camp_range(1)]
-	var fields := [["Current stamina",0,100,athlete.stamina.fraction()*100.,"%"],["Stamina",0,100,athlete.stamina.rating,""],["Willpower",0,100,athlete.stamina.willpower,""],["Endurance",0,100,athlete.stamina.endurance,""],["Strength",1,100,athlete.attributes.Strength,""],["Hand setting",0,100,athlete.attributes["Hand setting"],""],["Speed",0,100,athlete.attributes.Speed,""],["Jump height",10,120,game.camp_jump_height*100," cm"],["Jump ability",0,100,game.camp_jump_ability,""]]
+	var fields := [["Current stamina",0,100,athlete.stamina.fraction()*100.,"%"],["Stamina",0,100,athlete.stamina.rating,""],["Endurance",0,100,athlete.stamina.endurance,""],["Strength",1,100,athlete.attributes.Strength,""],["Hand setting",0,100,athlete.attributes["Hand setting"],""],["Speed",0,100,athlete.attributes.Speed,""],["Jump height",10,120,game.camp_jump_height*100," cm"],["Jump ability",0,100,game.camp_jump_ability,""]]
 	if "set_arc_percent" in game: fields.push_front(["Bell set height",0,3,game.height_preset(),""])
 	for field in fields:
 		var caption := Label.new()
@@ -213,9 +213,9 @@ func tuning_controls() -> void:
 					athlete.stamina.value=v*.01*athlete.stamina.capacity()
 					athlete.stamina.rested_capacity=maxf(athlete.stamina.rested_capacity,athlete.stamina.value)
 					athlete.stamina.exhausted=false
-				"Stamina","Endurance","Willpower":
+				"Stamina","Endurance":
 					athlete.attributes[field[0]]=v
-					athlete.stamina.set_ratings(athlete.attributes.Stamina,athlete.attributes.Endurance,athlete.attributes.Willpower)
+					athlete.stamina.set_ratings(athlete.attributes.Stamina,athlete.attributes.Endurance)
 				"Jump height":
 					game.camp_jump_height=v*.01
 				"Jump ability": game.camp_jump_ability=v

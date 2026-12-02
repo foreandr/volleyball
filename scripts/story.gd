@@ -3,9 +3,7 @@ extends Control
 const ENTRY := "MY CAREER"
 const ATHLETE := "ATHLETE"
 const LOAD := "LOAD ATHLETE"
-const DEVELOPMENT_TABS:=["Offense","Defense","Physical"]
-const DEFENSE_RATINGS:=["Forearm reception","Hand reception","Forearm defense","Hand defense","Blocking","Reflexes"]
-const PHYSICAL_RATINGS:=["vertical_in","Attack jump","Block jump","Serve jump","Athleticism","Strength","Speed","Stamina","Endurance","Willpower","Charisma","Confidence"]
+const DEVELOPMENT_TABS:=["Offense","Defense","Attributes"]
 var development_tab:=0
 var trigger_down:=false
 var screen := ""
@@ -103,7 +101,6 @@ func development(selected := "") -> void:
 	MenuPresentation.wallet(column,points)
 	info.text="%d fans    /    Team chemistry %d" % [CareerSession.fans(),CareerSession.team_chemistry()]
 	if not badges.is_empty(): info.text+="    /    "+", ".join(badges)
-	info.text+="    /    %d perk XP"%int(CareerSession.data.get_value("perk_xp",id,0))
 	column.add_child(info)
 	var tabs:=HBoxContainer.new()
 	column.add_child(tabs)
@@ -122,7 +119,7 @@ func development(selected := "") -> void:
 	tabs.add_child(trigger)
 	var active: Button
 	for rating in CareerSession.Profile.ordered_ratings():
-		var category:=2 if rating in PHYSICAL_RATINGS else (1 if rating in DEFENSE_RATINGS else 0)
+		var category:=2 if rating in CareerSession.Profile.ATTRIBUTES else (1 if rating in CareerSession.Profile.DEFENSIVE_SKILLS else 0)
 		if category!=development_tab: continue
 		var athlete := CareerSession.Profile.clean(CareerSession.profile())
 		var value := float(athlete[rating])
@@ -140,15 +137,9 @@ func development(selected := "") -> void:
 			CareerSession.persist()
 			development(rating))
 		MenuPresentation.rating_bar(column,null,value)
-		if value>=ceiling:
-			var tier:=int(athlete.perk_tiers[rating])
-			if tier<4:
-				var perk:=add_button("%s perk   %s   %d XP"%[title,["Bronze","Silver","Gold","Platinum"][tier],4+2*tier],func():
-					if CareerSession.train_mastery(rating,false): development(rating))
-				perk.disabled=int(CareerSession.data.get_value("perk_xp",id,0))<4+2*tier
-			if rank<5: add_button("Prestige "+title,func(): confirm_prestige(rating,title))
+		if value>=ceiling and rank<5: add_button("Prestige "+title,func(): confirm_prestige(rating,title))
 		if rating==selected or active==null: active=upgrade
-		MenuPresentation.stat_help(upgrade,upgrade,title,"Jump height on serves, attacks and blocks." if vertical else CareerSession.Profile.RATING_HELP[rating])
+		MenuPresentation.stat_help(upgrade,upgrade,title,func(): return CareerSession.Profile.rating_note(rating,athlete))
 	add_button("Back",show_athlete,"back")
 	if active: active.grab_focus()
 
@@ -180,7 +171,7 @@ func confirm_prestige(skill:String,title:String) -> void:
 	dialog.ok_button_text="Prestige"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
-		if CareerSession.train_mastery(skill,true): development(skill)
+		if CareerSession.prestige_skill(skill): development(skill)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()

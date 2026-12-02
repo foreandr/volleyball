@@ -148,11 +148,10 @@ func effective_rating(skill: String) -> float:
 	return float(attributes.get(skill,65))*stamina.effectiveness()
 
 func reaction_seconds() -> float:
-	return lerpf(.24,.06,clampf(effective_rating("Reflexes")/100.,0.,1.))-(.015 if attributes.Reflexes>=70 else 0.)
+	return lerpf(.24,.06,clampf(effective_rating("Reflexes")/100.,0.,1.))
 
 func reachable_set(origin: Vector3, requested: Vector3, airborne := false, velocity_at_contact := Vector3.ZERO, flight_seconds := 0., range_scale := 1.) -> Vector3:
 	var distance_limit := lerpf(5.,13.,float(attributes.get("Strength",65))/100.)*stamina.effectiveness()
-	if attributes.Strength>=70: distance_limit+=.5*stamina.effectiveness()
 	if airborne: distance_limit*=.77
 	var carry := velocity_at_contact.slide(Vector3.UP)*.22*flight_seconds if airborne else Vector3.ZERO
 	var correction := carry*clampf(effective_rating("Hand setting")/100.,0.,1.)
@@ -198,7 +197,7 @@ func apply_build(values: Dictionary) -> void:
 	var rules:=Profile.build_rules(values)
 	for stat in Profile.RATINGS: attributes[stat]=Profile.effective_skill(values,stat,rules)
 	if body_skin: body_skin.normal_scale=lerpf(.055,.85,smoothstep(30.,95.,float(values.Athleticism)))
-	stamina.set_ratings(values.Stamina,values.Endurance,values.Willpower)
+	stamina.set_ratings(values.Stamina,values.Endurance)
 	set_height_cm(values.height_cm)
 	apply_measurements()
 	handedness = values.handedness

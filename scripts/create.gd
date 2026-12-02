@@ -42,7 +42,7 @@ func _ready() -> void:
 	var title_block := VBoxContainer.new()
 	title_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_block)
-	var title := label(screen_title(),32)
+	var title := label(screen_title(),30 if show_skills else 32)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.name = "ScreenTitle"
 	title.add_theme_color_override("font_color",Color("73e1d2"))
@@ -133,8 +133,8 @@ func _ready() -> void:
 		build_ball_controls(ball_controls_host)
 	build_controls(controls)
 	if show_skills:
-		build_skills_panel(workspace_row,"General skills",true)
-		build_skills_panel(workspace_row,"Volleyball skills",false)
+		build_skills_panel(workspace_row,"Attributes",true)
+		build_skills_panel(workspace_row,"Skills",false)
 		refresh_skills(remaining_points() if CareerSession.creating else 0)
 	if has_ball_controls(): player_controls = preload("res://scripts/preview_player_control.gd").new(self)
 	if is_instance_valid(first_name_field): first_name_field.grab_focus()
@@ -142,7 +142,7 @@ func _ready() -> void:
 
 func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: bool) -> void:
 	var skills := panel()
-	skills.name="GeneralSkillsPanel" if general else "VolleyballSkillsPanel"
+	skills.name="AttributesPanel" if general else "SkillsPanel"
 	skills.custom_minimum_size.x=254
 	workspace_row.add_child(skills)
 	var inset := MarginContainer.new()
@@ -153,18 +153,15 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	inset.add_child(column)
 	var header := HBoxContainer.new()
 	column.add_child(header)
-	var title := label(caption,23)
+	var title := label(caption,21)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	if general and CareerSession.creating:
 		skill_budget=label("",16)
 		skill_budget.modulate=Color("ffd185")
 		header.add_child(skill_budget)
-	var guide := HBoxContainer.new()
-	column.add_child(guide)
-	var impact := MenuPresentation.section_label(guide,"Build impact")
-	impact.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	MenuPresentation.section_label(guide,"Rating / Max")
+	var guide := MenuPresentation.section_label(column,"Rating / Max")
+	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var skill_scroll:=ScrollContainer.new()
 	skill_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	skill_scroll.follow_focus=true
@@ -245,7 +242,7 @@ func render_step() -> void:
 	var progress := label("ATHLETE CREATION    /    %d OF 4" % ([1,3,4][step]),13)
 	progress.modulate=Color("73e1d2")
 	controls.add_child(progress)
-	controls.add_child(label("Wardrobe" if step==1 else "Physical traits",28))
+	controls.add_child(label("Wardrobe" if step==1 else "Physical traits",26))
 	match step:
 		0,2: build_traits(controls)
 		1:
@@ -509,7 +506,7 @@ func add_attribute(parent: VBoxContainer, caption: String, key: String, minimum:
 		var bar := MenuPresentation.rating_bar(slider,slider)
 		bar.show_behind_parent=true
 		bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		MenuPresentation.stat_help(slider,heading,caption,func(): return Profile.build_note(key,profile),false)
+		MenuPresentation.stat_help(slider,heading,caption,func(): return Profile.build_note(key,profile))
 	slider.value_changed.connect(func(value: float):
 		heading.text=measurement(caption,key,int(value))
 		change_measurement(key,value))
@@ -535,9 +532,7 @@ func change_measurement(key: String, value: float) -> void:
 	if not previous_rules.is_empty():
 		var current_rules := Profile.build_rules(profile)
 		var affected := previous_rules.keys().filter(func(skill): return previous_rules[skill]!=current_rules[skill])
-		for skill_list in skill_lists:
-			if skill_list.highlight(affected):
-				(skill_list.get_parent() as ScrollContainer).scroll_vertical=0
+		for skill_list in skill_lists: skill_list.highlight(affected)
 	update_profile()
 
 func confirm_save() -> void:

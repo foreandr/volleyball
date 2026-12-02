@@ -1,6 +1,7 @@
 extends RefCounted
 const PATH := "user://player.cfg"
 const COURT_VERTICAL_SCALE := 4.0/3.0
+const ATTACK_JUMP_PER_POINT := .004
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
 const KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"],"Moustache":["None","Trimmed","Full"],"Eyebrows":["Natural","Fine","Full"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
@@ -43,8 +44,12 @@ static func attack_standing_reach(profile:Dictionary) -> float:
 	return natural*.0254+clampf((float(profile.get("reach_in",natural))-natural)*.0254,-.075,.075)
 
 static func trained_jump_inches(profile:Dictionary, skill:String) -> float:
-	var factor := lerpf(.88,1.,clampf((float(profile.get(skill,100))-40.)/60.,0.,1.25))
+	var factor := jump_rating_scale(skill,float(profile.get(skill,100)))
 	return (float(profile.vertical_in)+.25*int(profile.get("perk_tiers",{}).get("vertical_in",0)))*factor
+
+static func jump_rating_scale(skill: String, rating: float) -> float:
+	if skill=="Attack jump": return 1.+ATTACK_JUMP_PER_POINT*clampf(rating,0.,100.)
+	return lerpf(.88,1.,clampf((rating-40.)/60.,0.,1.25))
 
 static func spike_touch(profile:Dictionary) -> float:
 	return attack_standing_reach(profile)+trained_jump_inches(profile,"Attack jump")*.0254*COURT_VERTICAL_SCALE
@@ -89,8 +94,8 @@ const RATING_HELP := {
 	"Attack jump":"Approach technique increases spike jump height.",
 	"Block jump":"Improves jump height from a blocking stance.",
 	"Serve jump":"Improves takeoff on airborne serves.",
-	"Confidence":"Helps CPU hitters keep swinging under pressure after a lost point.",
-	"Charisma":"A teammate is more likely to honor your call for a set. Earn more fans at tryouts and attract better offers.",
+	"Confidence":"Helps CPU servers maintain pace after losing a point on serve.",
+	"Charisma":"Increases the fans you earn at career checkpoints.",
 	"Forearm reception":"Control a serve with your platform and keep the first pass near the setter.",
 	"Forearm setting":"Deliver a bump set to an attacker when the ball is too low for your hands.",
 	"Forearm defense":"Lift attacked balls off your platform and give a teammate time to play the second contact.",
@@ -106,15 +111,73 @@ const RATING_HELP := {
 	"Speed":"Cover ground to get behind a pass or close a gap at the net.",
 	"Stamina":"Increase the energy available for repeated sprints, jumps and dives.",
 	"Endurance":"Recover stamina between efforts and during team timeouts.",
-	"Willpower":"Keep working on reserve when your normal stamina is exhausted.",
-	"Underhand serve":"Control the placement of a serve struck below the waist.",
-	"Standing float":"Deliver a low-spin serve from a planted stance.",
-	"Jump float":"Contact the float serve higher while controlling its placement.",
-	"Spin serve":"Drive a jump serve with topspin to bring it down into the court.",
-	"Hybrid spin to float":"Turn a spinning toss into a float contact.",
-	"Hybrid float to spin":"Turn a float toss into a driven topspin contact.",
-	"Sky ball":"Control the direction and depth of a very high serve."
+	"Underhand serve":"A serve struck below the waist.",
+	"Standing float":"A low-spin serve from a planted stance.",
+	"Jump float":"A low-spin serve struck in the air.",
+	"Spin serve":"A jump serve driven with topspin.",
+	"Hybrid spin to float":"A spinning toss followed by a float contact.",
+	"Hybrid float to spin":"A float toss followed by a topspin contact.",
+	"Sky ball":"A very high-arcing serve."
 }
+
+const SERVE_TECHNIQUES := ["Underhand serve","Standing float","Jump float","Spin serve","Hybrid spin to float","Hybrid float to spin","Sky ball"]
+
+static func rating_note(rating: String, profile: Dictionary) -> String:
+	if rating=="vertical_in":
+		return "Base vertical for attacks, blocks, sets and serves. The court applies a ×%.2f lift scale. %.2f in on your profile gives %.1f in of base court lift before technique, charge or fatigue."%[COURT_VERTICAL_SCALE,profile.vertical_in,profile.vertical_in*COURT_VERTICAL_SCALE]
+	var rules := build_rules(profile)
+	var score := effective_skill(profile,rating,rules)
+	var fraction := clampf(score/100.,0.,1.)
+	var details: String
+	match rating:
+		"Attack jump","Block jump","Serve jump":
+			var scale := jump_rating_scale(rating,score)
+			var rated := profile.duplicate()
+			rated[rating]=score
+			var lift := trained_jump_inches(rated,rating)*COURT_VERTICAL_SCALE
+			if rating=="Attack jump":
+				details="+%.1f%% of your vertical per rating point, up to +40%% at 100. At %d, +%.1f%% gives %.1f in of court lift on a full, fresh approach."%[ATTACK_JUMP_PER_POINT*100.,score,(scale-1.)*100.,lift]
+			else:
+				details="40 uses 88%% of your base vertical and 100 uses 100%%. At %d, %.1f%% gives %.1f in of court lift before action-specific limits."%[score,scale*100.,lift]
+				if rating=="Block jump": details+=" Blocking, crouch charge and the chest-over-net limit can change the actual lift."
+		"Speed":
+			details="CPU court pace in rostered matches ranges from ×0.78 at 0 to ×1.18 at 100. Your multiplier is ×%.2f before first-touch speed limits. Height and weight affect this rating."%lerpf(.78,1.18,score/100.)
+		"Athleticism":
+			details="CPU acceleration in rostered matches ranges from ×0.82 to ×1.15. Your multiplier is ×%.2f. Also changes spike pike, body definition and the build comparison used by CPU setters. Wingspan affects the cap."%lerpf(.82,1.15,score/100.)
+		"Reflexes":
+			details="Reaction delay falls from 240 ms at 0 to 60 ms at 100. Yours is %.0f ms when fresh. Foot length affects the cap."%lerpf(240.,60.,fraction)
+		"Stamina":
+			details="25 base energy plus 5 per rating point. Your full pool is %d. Remaining energy influences running, jumping and contact effectiveness."%(25+5*int(profile.Stamina))
+		"Endurance":
+			details="Rested recovery ranges from 1 to 10 energy per second at ratings 0–100. Yours is %.1f per second after a 0.7 s rest delay."%lerpf(1.,10.,float(profile.Endurance)/100.)
+		"Volleyball IQ":
+			details="In comparable CPU decisions, your chance of deviating from the top-scored option is %.1f%% on attacks and %.1f%% on sets."%[100.*decision_error_rate(score,false),100.*decision_error_rate(score,true)]
+		"Confidence":
+			details="After losing a service point, CPU topspin pace retains 84%% at 0 and 100%% at 100. Your multiplier there is %.1f%%."%(100.*lerpf(.84,1.,score/100.))
+		"Charisma":
+			details="Fan award at a qualifying checkpoint is 1 plus 6%% of Charisma, rounded. Your award is %d fans."%(1+roundi(float(profile.Charisma)*.06))
+		"Strength":
+			details="+0.25 km/h of base attack and serve pace per point. At %d that is +%.1f km/h before timing and fatigue. Set push range is %.1f m grounded and %.1f m airborne when fresh. Weight affects Strength."%[score,.25*score,lerpf(5.,13.,score/100.),.77*lerpf(5.,13.,score/100.)]
+		"Arm swing":
+			details="+0.75 km/h of base attack and serve pace per point. At %d that is +%.1f km/h before timing and fatigue. Hand length and standing reach affect the cap."%[score,.75*score]
+		"Blocking":
+			details="At %d and fresh, full sideways blocker movement is ×%.2f, arm and torso response is ×%.2f, and up to +%.1f%% of base vertical is added before the chest-over-net limit. Blocking also affects soft rebounds and wipe adjustments."%[score,1.+.20*fraction+.50*fraction*fraction,1.+.50*fraction,10.*fraction]
+		"Forearm reception","Hand reception":
+			var timing := preload("res://scripts/reception_accuracy.gd").green_seconds(score)
+			details="Your fresh perfect-window allowance is %.0f ms on the early side, subject to contact reach. Lower ratings and harder, spinnier serves increase off-timing scatter."%(1000.*timing)
+			if rating=="Forearm reception": details+=" This rating also influences out-ball reads."
+		"Forearm defense","Hand defense":
+			var bounds := preload("res://scripts/reception_accuracy.gd").dig_spread(100./3.6,score)
+			details="On a 100 km/h attack your fresh CPU dig can spread up to %.1f m across the court and %.1f m in apex height around its target. Slower balls scatter less."%[bounds.x,bounds.y]
+		"Forearm setting","Hand setting":
+			details="Higher skill allows more release timing leeway. Your fresh set scatter is scaled to %.0f%% of the maximum, and a CPU setter can experiment inside a %.2f m range of set depths."%[100.*(1.-fraction),lerpf(.12,1.50,pow(fraction,1.5))]
+			if rating=="Hand setting": details+=" You compensate for %.0f%% of movement carry on an airborne set."%(100.*fraction)
+		"Spike placement":
+			details="Improves the intended landing accuracy of the attacking drill and reduces aim error. Harder angles, timing and contact still affect the result."
+		_:
+			if rating in SERVE_TECHNIQUES:
+				details="This rating is listed in serve feedback. Live serve pace and placement currently use arm swing, strength, toss style and contact timing." if rating!="Sky ball" else "The Sky ball rating has no live effect yet."
+	return RATING_HELP.get(rating,"")+"\n\n"+details
 
 const POSITIONS := ["Setter","P1","P2","M1","M2","Libero","Opposite"]
 
@@ -131,7 +194,9 @@ static func ordered_ratings() -> Array:
 	keys.sort_custom(func(a,b): return str(a).to_lower()<str(b).to_lower())
 	return keys
 
-const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma","Volleyball IQ", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Willpower", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
+const ATTRIBUTES := ["Speed","Strength","Athleticism","Reflexes","Stamina","Endurance","Confidence","Charisma","Volleyball IQ","vertical_in"]
+const DEFENSIVE_SKILLS := ["Blocking","Block jump","Forearm reception","Hand reception","Forearm defense","Hand defense"]
+const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma","Volleyball IQ", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
 
 static func generate() -> Dictionary:
 	var values := {"name":"%s %s" % [["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol"].pick_random(), ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera"].pick_random()], "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(30,60), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
@@ -203,9 +268,3 @@ static func save_profile(profile: Dictionary) -> Error:
 	var values := clean(profile)
 	for key in values: config.set_value("player",key,values[key])
 	return config.save(PATH)
-
-static func perk_text(rating: String) -> String:
-	match rating:
-		"Strength": return "Long Reach at 70. Adds half a metre to your set range."
-		"Reflexes": return "First Read at 70. React 15 ms sooner."
-		_: return "In development"

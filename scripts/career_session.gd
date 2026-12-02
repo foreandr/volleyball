@@ -398,35 +398,19 @@ func match_reward(won:bool,rallies:int,seconds:float,grade:float) -> int:
 		if won: record[tournament]=wins+1
 		data.set_value("circuits",athlete_id,record)
 	data.set_value("points",athlete_id,balance()+award)
-	var athlete:=Profile.clean(profile())
-	var rules:=Profile.build_rules(athlete)
-	var mastered:=0
-	for skill in Profile.ordered_ratings():
-		var cap:=60 if skill=="vertical_in" else Profile.training_limit(rules.get(skill,Vector2i(100,0)))
-		if athlete[skill]>=cap or athlete.prestige[skill]>0: mastered+=1
-	var xp:float=data.get_value("perk_xp",athlete_id,0.)
-	data.set_value("perk_xp",athlete_id,xp+minutes*mastered/(Profile.RATINGS.size()+1.))
 	if persist(): return award
 	data.clear()
 	data.parse(before)
 	return 0
 
-func train_mastery(key_name:String,reset:bool) -> bool:
+func prestige_skill(key_name:String) -> bool:
 	var p:=Profile.clean(profile())
 	var rank:=int(p.prestige[key_name])
 	var ceiling:float=(60 if key_name=="vertical_in" else Profile.training_limit(Profile.build_rules(p).get(key_name,Vector2i(100,0))))+2*rank
-	var tier:=int(p.perk_tiers[key_name])
-	var xp:=float(data.get_value("perk_xp",athlete_id,0.))
-	var cost:=4+2*tier
+	if rank>=5 or p[key_name]<ceiling: return false
 	var before:=data.encode_to_text()
-	if reset:
-		if rank>=5 or p[key_name]<ceiling: return false
-		p.prestige[key_name]=rank+1
-		p[key_name]=0
-	else:
-		if tier>=4 or p[key_name]<ceiling or xp<cost: return false
-		data.set_value("perk_xp",athlete_id,xp-cost)
-		p.perk_tiers[key_name]=tier+1
+	p.prestige[key_name]=rank+1
+	p[key_name]=0
 	data.set_value("athletes",athlete_id,p)
 	if persist(): return true
 	data.clear()
