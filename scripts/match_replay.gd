@@ -27,7 +27,9 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 				if "replay_bones" in modifier and modifier.active:
 					modifier.replay_bones=bones
 					break
-		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation})
+		var inertia:Vector3=actor.cloth_offset
+		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,
+			"cloth":Vector4(inertia.x,inertia.y,inertia.z,actor.jersey_speed)})
 	var shown: Node3D = match_.ball if match_.ball.visible else match_.serve.ball
 	var keys := []
 	for i in match_.key_labels.size():
@@ -169,6 +171,8 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		var actor: Node3D = match_.players[i]
 		var a: Dictionary = first.actors[i]
 		var b: Dictionary = second.actors[i]
+		var cloth:Vector4=a.get("cloth",Vector4(0.,0.,0.,-1.))
+		actor.replay_cloth=cloth.lerp(b.get("cloth",cloth),blend) if active else Vector4(0.,0.,0.,-1.)
 		var mirrored:bool=a.get("mirrored",actor.mirror_animation)
 		if actor.mirror_animation!=mirrored: actor.set_animation_mirror(mirrored)
 		actor.transform = interpolate_actor_root(a.root,b.root,blend)

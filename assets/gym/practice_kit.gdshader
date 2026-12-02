@@ -67,7 +67,8 @@ void vertex(){
 		if(tucked) VERTEX-=NORMAL*.043*(1.-smoothstep(1.04,1.14,rest.y));
 	}
 	float freedom=1.-smoothstep(1.04,1.48,rest.y);
-	VERTEX+=freedom*(inertia*.38+NORMAL*max(0.,dot(inertia,NORMAL))*.85)*(jacket?.65:1.);
+	float fit_response=jacket?.65:(tucked?.28:1.);
+	VERTEX+=freedom*fit_response*(inertia*.38+NORMAL*max(0.,dot(inertia,NORMAL))*.85);
 	if(!jacket){
 		float arm=smoothstep(.16,.27,abs(rest.x))*smoothstep(1.27,1.38,rest.y);
 		float free_edge=mix(1.-smoothstep(1.02,1.54,rest.y),.56*smoothstep(.19,.39,abs(rest.x)),arm);

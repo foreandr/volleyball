@@ -405,6 +405,8 @@ func update_hair(dt: float) -> void:
 	if hair_anchors.is_empty():
 		hair_offsets.resize(4)
 		hair_speeds.resize(4)
+		hair_offsets.fill(Vector3.ZERO)
+		hair_speeds.fill(Vector3.ZERO)
 		for guide: Vector3 in HAIR_GUIDES: hair_anchors.append(hair_mount.to_global(guide))
 	var local_basis := hair_mount.global_basis.inverse()
 	# Longer cuts swing farther and settle more slowly after a plant.
@@ -452,6 +454,8 @@ var neutral_calf_angle := Vector2.ZERO
 var fabric_time := 0.
 var cloth_offset := Vector3.ZERO
 var cloth_velocity := Vector3.ZERO
+var cloth_root_velocity := Vector3.ZERO
+var cloth_sampled := false
 
 const MAX_LIVE_TURN := 5.24 # radians per second (300 degrees)
 var turn_replay: Object
@@ -459,6 +463,7 @@ var last_live_yaw := INF
 var last_live_reflected := false
 var turn_goal := 0.
 var fabric_replay_clock := -INF
+var replay_cloth := Vector4(0.,0.,0.,-1.)
 
 func limit_live_turns(replay_controller: Object) -> void:
 	turn_replay=replay_controller
@@ -490,9 +495,12 @@ func _process(dt: float) -> void:
 	if is_instance_valid(turn_replay) and turn_replay.active:
 		var replay_time:float=turn_replay.clock
 		if is_equal_approx(fabric_replay_clock,replay_time): return
+		if not is_finite(fabric_replay_clock) or replay_time<fabric_replay_clock or replay_time-fabric_replay_clock>.10:
+			reset_fabric_history()
 		fabric_replay_clock=replay_time
 		if not turn_replay.playing: fabric_until_update=0.
 	else:
+		if is_finite(fabric_replay_clock): reset_fabric_history()
 		fabric_replay_clock=-INF
 	fabric_elapsed+=dt
 	if fabric_interval>0.:
@@ -540,17 +548,45 @@ func _process(dt: float) -> void:
 		exertion_sample=exertion_total
 		dampness=clampf(dampness+work-dt*.00012,0.,1.)
 		shirt_fabric.set_shader_parameter("dampness",dampness)
-	var drag := Vector3.ZERO
-	if travel<1.:
-		drag=(global_basis.orthonormalized().inverse()*(air-displacement/dt)*.012).limit_length(.065)
-	var steps := maxi(1,ceili(minf(dt,.10)*120.))
-	var h := minf(dt,.10)/steps
-	for i in steps:
-		cloth_velocity+=((drag-cloth_offset)*155.-cloth_velocity*13.)*h
-		cloth_offset+=cloth_velocity*h
-	jersey_origin=global_position
 	var speed := clampf(travel/dt/6.2,0.,1.) if travel<1. else 0.
-	jersey_speed=lerpf(jersey_speed,speed,1.-exp(-dt*(12. if speed>jersey_speed else 5.)))
+	if is_finite(fabric_replay_clock) and replay_cloth.w>=0.:
+		cloth_offset=Vector3(replay_cloth.x,replay_cloth.y,replay_cloth.z)
+		jersey_speed=replay_cloth.w
+	else:
+		update_cloth_motion(dt,air,displacement)
+		jersey_speed=lerpf(jersey_speed,speed,1.-exp(-dt*(12. if speed>jersey_speed else 5.)))
+	jersey_origin=global_position
 	for material in jersey_materials:
 		material.set_shader_parameter("motion",jersey_speed)
 		material.set_shader_parameter("inertia",cloth_offset)
+
+func reset_fabric_history() -> void:
+	jersey_origin=global_position
+	cloth_sampled=false
+	fabric_elapsed=0.
+	hair_anchors.clear()
+	if hem_cloth: hem_cloth.last_center=Vector3.INF
+
+func update_cloth_motion(dt:float,air:Vector3,displacement:Vector3) -> void:
+	# Live motion and replay share this visual spring. A discontinuous sample
+	# starts it at rest instead of throwing fabric on a reset or a replay seek.
+	if not cloth_sampled or dt>.15 or displacement.length()>maxf(.18,14.*dt):
+		cloth_sampled=true
+		cloth_root_velocity=Vector3.ZERO
+		cloth_velocity=Vector3.ZERO
+		cloth_offset=Vector3.ZERO
+		return
+	var measured:=displacement/dt
+	var previous:=cloth_root_velocity
+	cloth_root_velocity=previous.lerp(measured,1.-exp(-18.*dt))
+	var acceleration:=((cloth_root_velocity-previous)/dt).limit_length(38.)
+	# A plant changes the pull before the player has stopped moving. Landing
+	# drives a short vertical compression with less travel than side sway.
+	var drag_world:=(air-cloth_root_velocity)*.009-acceleration*.0019
+	drag_world.y=clampf(drag_world.y*.58,-.033,.033)
+	var drag:=(global_basis.orthonormalized().inverse()*drag_world).limit_length(.061)
+	var steps := maxi(1,ceili(minf(dt,.10)*120.))
+	var h := minf(dt,.10)/steps
+	for i in steps:
+		cloth_velocity+=((drag-cloth_offset)*190.-cloth_velocity*16.)*h
+		cloth_offset=(cloth_offset+cloth_velocity*h).limit_length(.061)
