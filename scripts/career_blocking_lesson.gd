@@ -129,7 +129,7 @@ func update_prompts(_next:String) -> void:
 	if automatic_block:
 		entry_widget=EntryPrompt.mount(controls_row,"Enter")
 		return
-	Xbox.prompts(controls_row,[["LS","Move"],[JOY_BUTTON_A,"Hold and release to block"],["LT","Left reach"],["RT","Right reach"]])
+	Xbox.prompts(controls_row,[["LS","Move"],[JOY_BUTTON_A,"Hold and release to block"],["LT","Lock shuffle / left reach"],["RT","Right reach"]])
 
 func choose_block_target() -> void:
 	aim_committed=true

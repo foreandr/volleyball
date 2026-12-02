@@ -11,6 +11,7 @@ var service:=preload("res://scripts/match_manual_serve.gd").new()
 var reception:=preload("res://scripts/match_manual_reception.gd").new()
 var load_block:=preload("res://scripts/tryout_squat.gd").new()
 var block_buffer:=-1.
+var net_block_stance:=preload("res://scripts/net_block_stance.gd").new()
 enum BlockCall { AUTO, LEFT, RIGHT, COMMIT, OFF }
 var block_call:=BlockCall.AUTO
 var middle_blocker:=-1
@@ -83,6 +84,7 @@ func clear_input() -> void:
 	set_jump=false
 
 func new_point() -> void:
+	net_block_stance.reset()
 	block_call=BlockCall.AUTO
 	call_until=-INF
 	middle_blocker=-1

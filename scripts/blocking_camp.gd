@@ -40,6 +40,7 @@ var block_press_clock := 0.
 var block_held := false
 var ready_whistled := false
 var automatic_block := false
+var net_block_stance := preload("res://scripts/net_block_stance.gd").new()
 var block_load := preload("res://scripts/tryout_squat.gd").new()
 var released_meter := 0.
 var meter_until := -1.
@@ -191,7 +192,7 @@ func camp_title() -> String:
 func update_prompts(_next: String) -> void:
 	var entries := [["View", "Control blocker" if automatic_block else "Watch CPU block"]]
 	if not automatic_block:
-		entries.append_array([["LS","Shuffle / air lean"],[JOY_BUTTON_A,"Hold A / release to jump"],["LT","Left reach"],["RT","Right reach"]])
+		entries.append_array([["LS","Shuffle / air lean"],[JOY_BUTTON_A,"Hold A / release to jump"],["LT","Lock shuffle / left reach"],["RT","Right reach"]])
 	entries.append(["D-pad Up/Down","Set height: %d" % height_preset()])
 	entries.append([JOY_BUTTON_START,"Settings"])
 	Xbox.prompts(controls_row,entries)
@@ -304,6 +305,7 @@ func _input(event: InputEvent) -> void:
 				if not event.is_echo():
 					if toggle and event.is_pressed():
 						automatic_block = not automatic_block
+						net_block_stance.reset()
 						block_load.cancel()
 						block_held=false
 						pending_manual_jump=-1.
@@ -493,7 +495,7 @@ func step_blocker(slot: int,delta: float) -> void:
 	if jump!=null:
 		if slot==manual_slot and not automatic_block:
 			jump.lean_input=axis(JOY_AXIS_LEFT_X)*camera.global_basis.x.normalized().x
-			jump.reach_input=Vector2(axis(Xbox.trigger(true)),axis(Xbox.trigger(false))).clamp(Vector2.ZERO,Vector2.ONE)
+			jump.reach_input=Vector2(net_block_stance.air_left_reach(axis(Xbox.trigger(true))),axis(Xbox.trigger(false))).clamp(Vector2.ZERO,Vector2.ONE)
 		jump.min_hand_x=-INF
 		jump.max_hand_x=INF
 		for other in blockers:
@@ -580,7 +582,10 @@ func step_blocker(slot: int,delta: float) -> void:
 	var previous := actor.position.x
 	var manual_window := ready_whistled and phase!="between"
 	var cpu := automatic_block or slot!=manual_slot or not manual_window
-	var focused := cpu or block_held or GroundControls.focus(axis)
+	var stance := false
+	if slot==manual_slot and not automatic_block:
+		stance=net_block_stance.ground(absf(actor.position.z-BallNet.NET_Z)<net_block_stance.NET_RANGE,axis(Xbox.trigger(true)))
+	var focused := cpu or stance or block_held or GroundControls.focus(axis)
 	var sprinting: bool=not cpu and GroundControls.sprint(axis) and actor.stamina.can_sprint()
 	var fast_close: bool = cpu and read_set and phase=="set" and closing[slot] and absf(goal-previous)>.65
 	var pace := GroundControls.speed(focused,sprinting or fast_close)

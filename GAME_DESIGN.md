@@ -272,7 +272,7 @@ Practice observation notes can capture each drill's starting positions, ball fee
 
 The practice replay legend uses Xbox glyphs for sticks, bumpers, triggers, face buttons, D-pad and View. Keyboard hints follow the Controls preference.
 
-Blocking practice fields four available hitters. Each feed independently chooses a left pin, 51, pipe or right pin attack. During recovery, each hitter advances the grounded animation before applying shuffle footwork. Loading screens rotate facts about how volleyball is played and how the sport developed.
+Tap LT near the net to latch a square blocking shuffle in practice or live defense. Tap again or step out of blocking range to clear it. A remains the normal block jump. The ground LT press stays separate from an airborne LT reach. Blocking practice fields four available hitters. Each feed independently chooses a left pin, 51, pipe or right pin attack. During recovery, each hitter advances the grounded animation before applying shuffle footwork. Loading screens rotate facts about how volleyball is played and how the sport developed.
 
 The replay arm overlay shows all six blocking arms on every frame. Blue shows the recorded arm pose and green shows capsules eligible for block contact.
 

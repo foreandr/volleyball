@@ -4524,7 +4524,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 		if manual and is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(0,team_size))
 			block.lean_input=-manual.axis(JOY_AXIS_LEFT_X)
-			block.reach_input=Vector2(manual.axis(PromptControls.trigger(true)),manual.axis(PromptControls.trigger(false)))
+			block.reach_input=Vector2(manual.net_block_stance.air_left_reach(manual.axis(PromptControls.trigger(true))),manual.axis(PromptControls.trigger(false)))
 		elif not is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(first_on(team(index)),first_on(team(index))+count_for(team(index))))
 		if not holding_commit or not block.last_ball_aim.is_finite():
@@ -6322,9 +6322,13 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		animated[0] = true
 		var block_shuffle:=1.
 		var focus_target: Vector3 = ball.global_position
-		if manual and controls.focus_requested and manual.context()=="block" and (not six_on_six() or Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4]):
-			block_shuffle=GroundMovement.block_shuffle_scale(human)
-			focus_target = human.global_position + frames[0].global_basis.z
+		if manual:
+			var near_net_block:bool=manual.context()=="block" and absf(human.position.z-Net.NET_Z)<manual.net_block_stance.NET_RANGE and (not six_on_six() or Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4])
+			var latched:bool=manual.net_block_stance.ground(near_net_block,manual.axis(PromptControls.trigger(true)))
+			controls.focus_requested=controls.focus_requested or latched
+			if near_net_block and controls.focus_requested:
+				block_shuffle=GroundMovement.block_shuffle_scale(human)
+				focus_target=human.global_position+frames[0].global_basis.z
 		controls.move_player(motion,delta,false,focus_target,mobility,0.15,true,3.42,0.0,0.0,true,false,block_shuffle)
 	if manual and is_human(0):
 		if manual.load_block.charging:
