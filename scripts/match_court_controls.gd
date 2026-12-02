@@ -214,10 +214,11 @@ func handle(event:InputEvent) -> bool:
 	return true
 
 func report(label:String,error:float,state:Dictionary) -> void:
-	if state.get("released",false):
+	if not g.six_on_six() and state.get("released",false):
 		var band:Vector2=state.contact
 		var value:float=state.value
 		ContactTiming.scored(label,error,state.grade=="Perfect",state.get("playable",value>=band.x and value<=band.y))
+	g.record_action_timing(0,label,state)
 	feedback=state.duplicate()
 	feedback_until=g.match_clock+.7
 	feedback_text="%s  /  %s  (%+d ms)"%[label,state.get("grade","Early" if error<0. else "Late"),roundi(error*1000.)]

@@ -5,7 +5,7 @@ signal struck(actor: Node3D, point: Vector3, velocity: Vector3, spin: float)
 var timed_human := false
 
 func show_contact_timing() -> bool:
-	return not timed_human
+	return not personalized_contact and not timed_human
 var manual_release_valid := false
 var enabled := false
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
@@ -169,6 +169,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	camp_swing.reach_assist = Vector3.ZERO
 	release_transfer = 0.
 	intended_release_speed = 0.
+	ball_contact_offset = INF
 	setter = actor
 	planned_jump_effectiveness = actor.stamina.effectiveness()
 	c_rig_reach = c_ball_rig_reach(actor) if cpu_c_attack and personalized_contact else INF
@@ -425,9 +426,9 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or not personalized_contact: return true
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
-	var outgoing := StrikePalm.outgoing(contact,intended)
-	var weak_human_palm := timed_human and StrikePalm.transfer(contact,intended)<.26
-	if (contact.part!=StrikePalm.PALM or weak_human_palm) and clock-stage_start<pin_arrival+.028:
+	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
+	var weak_palm := not cpu_middle_attack and StrikePalm.transfer(contact,intended,true)<.26
+	if (contact.part!=StrikePalm.PALM or weak_palm) and clock-stage_start<pin_arrival+.028:
 		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
 		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):
@@ -440,6 +441,12 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 		if hand.z<-.8 and reach.z<.06 and StrikePalm.transfer(contact,intended)<.08:
 			return false
 	return outgoing.z>.05
+
+func accepts_last_fingertip(contact: Dictionary) -> bool:
+	if not personalized_contact or contact.is_empty() or contact.part!=StrikePalm.FINGERTIP: return false
+	var aim := Vector3(contact.point).direction_to(swing_aim)
+	var drive: Vector3=contact.hand_velocity
+	return drive.dot(aim)>.45 and StrikePalm.outgoing(contact,aim*22.).z>.02
 
 func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
@@ -651,7 +658,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:
@@ -701,8 +708,9 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		spike_topspin_rps=2.
 	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
-		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,practice_drive)
-		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,practice_drive)
+		var impact_drive := personalized_contact or practice_drive
+		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,impact_drive)
+		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,impact_drive)
 		for modifier in rig.get_children():
 			if modifier.has_method("mark_spike_contact"):
 				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)

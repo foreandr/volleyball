@@ -427,7 +427,7 @@ func award(side:int,reason:String) -> void:
 	super.award(side,reason)
 	if scored: ContactTiming.drill_result(side==0)
 
-func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> void:
+func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int,send_free_ball := false) -> void:
 	var setting_contact:=flight_kind=="pass"
 	var opening:=team(index)==1 and planned_pass()
 	if flight_kind=="serve" and flight_number+1==feed_number and team(index)==1:
@@ -440,7 +440,7 @@ func receive_contact(index:int,point:Vector3,motion:Vector3,technique:int) -> vo
 			var distance:=players[setter].global_position.slide(Vector3.UP).distance_to(target.slide(Vector3.UP))
 			var seconds:=clampf(.85+distance/3.,1.65,2.65)
 			motion=(target-point)/seconds+Vector3.UP*(.5*Flight.GRAVITY*seconds)
-	super.receive_contact(index,point,motion,technique)
+	super.receive_contact(index,point,motion,technique,send_free_ball)
 	if setting_contact and flight_kind=="set" and expected_hitter>=0:
 		released_route=Formation.attack_route(lineup_role(expected_hitter),setter_zones[team(expected_hitter)])
 		released_tempo=actual_tempo

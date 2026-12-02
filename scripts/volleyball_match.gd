@@ -134,6 +134,8 @@ var replay_action_stamina := Vector3(-1,0,0)
 var replay_stamina_name := ""
 var stamina_name := ""
 const PlayerRing := preload("res://scripts/tryout_player_ring.gd")
+const ActionTiming := preload("res://scripts/match_action_timing.gd")
+var completed_action_timing := {}
 var stamina_actor := -1
 var stamina_action_at := -INF
 var attack_block_stamina := {}
@@ -466,7 +468,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 		for index in states:
 			var state: Dictionary=states[index]
 			views.append({"actor":players[index],"alpha":state.alpha,"fraction":state.fraction,
-				"surname":state.surname,"persistent":state.get("persistent",false)})
+				"surname":state.surname,"persistent":state.get("persistent",false),"timing":state.get("timing",{})})
 		return views
 	add_child(indicators)
 
@@ -1308,6 +1310,7 @@ func begin_point() -> void:
 	live_step_debt=0.
 	scouting_coverage={}
 	attack_block_stamina.clear()
+	completed_action_timing.clear()
 	released_set_reads.clear()
 	cpu_dig_attempts.clear()
 	save_pending_highlight()
@@ -1603,7 +1606,28 @@ func attack_block_stamina_state() -> Dictionary:
 			rings[index]={"alpha":alpha,"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
 	if exhibition and six_on_six() and is_human(0):
 		rings[0]={"alpha":1.,"fraction":human.stamina.fraction(),"surname":PlayerRing.surname(human),"persistent":true}
+	if six_on_six():
+		var timings := ActionTiming.active(self)
+		for index in completed_action_timing:
+			if timings.has(index) and timings[index].action!=completed_action_timing[index].action: continue
+			var state: Dictionary=completed_action_timing[index]
+			var alpha := PlayerRing.action_opacity(match_clock-float(state.at)+.12)
+			if alpha>.01:
+				timings[index]=state.duplicate()
+				timings[index].alpha=alpha
+		for index in timings:
+			var state: Dictionary=timings[index]
+			if not rings.has(index):
+				rings[index]={"alpha":state.get("alpha",1.),"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
+			rings[index].timing=state
 	return rings
+
+func record_action_timing(index: int, action: String, meter: Dictionary) -> void:
+	if not six_on_six(): return
+	var state:=meter.duplicate()
+	state["action"]=action
+	state["at"]=match_clock
+	completed_action_timing[index]=state
 
 func present_wall_score(points:Vector2i) -> void:
 	if is_instance_valid(venue_scoreboard):
@@ -1827,6 +1851,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		var athlete := players[from]
 		if kind in ["serve","spike","dump","block"] and not pace_includes_stamina:
 			motion*=athlete.stamina.effectiveness()
+		if kind=="serve" and not is_human(from):
+			record_action_timing(from,ActionTiming.serve_label(serve),ActionTiming.window(serve.swing_time-serve.contact_time(),-.28,.20,-.055,.055,true))
 		if kind in ["serve","spike"]:
 			var base := preload("res://scripts/swing_speed.gd").kmh(athlete)
 			var endurance:float=athlete.stamina.effectiveness()
@@ -2287,6 +2313,11 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 				motion=frame.global_basis*delivered
 		var clearance := CpuShots.clears_tape(start,delivered,gravity)
 		trace.write("human_attack_release",match_clock,{"release_ms":manual.spike_error*1000.,"contact":start,"part":part,"palm_transfer":drive.release_transfer,"motion":strike,"delivered":delivered,"clears_tape":clearance},true)
+	var attacker := attackers[team(index)]
+	var meter: Dictionary=manual.attack_meter(manual.spike_error,true) if manual and is_human(index) and is_finite(manual.spike_error) else {}
+	if not is_human(index) and is_finite(attacker.ball_contact_offset):
+		meter=ActionTiming.attack_meter(attacker.ball_contact_offset,true)
+	record_action_timing(index,ActionTiming.attack_label(attacker),meter)
 	observe_opponent_shot(1-team(index),point,motion,spin_rate,index,acceleration)
 	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,acceleration,angular,not is_human(index))
 
@@ -2760,7 +2791,19 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			# A low pass already in the net plane cannot become a clean outlet to the pin.
 			trace.write("setter_net_contact",match_clock,{"setter":index,"contact":meet})
 			return
+	var timing := {}
+	var action := ""
+	if not is_human(index) and six_on_six():
+		var cue := next_touch_cue
+		action=ActionTiming.receive_label(self,index,technique,send_free_ball)
+		for receiver in [cpu_reception,backup_reception]:
+			if receiver.owns_pose(players[index]):
+				cue=receiver.contact_at
+				if action.ends_with("dig") and is_finite(receiver.cpu_dive_started): action="Dive dig"
+		var touch: float=platforms[index].touch_time
+		if is_finite(cue): timing=ActionTiming.receive_meter(self,index,technique,(touch if is_finite(touch) else elapsed)-cue,true)
 	if not can_touch(index): return
+	if not action.is_empty(): record_action_timing(index,action,timing)
 	if six_on_six() and flight_kind=="serve" and last_player>=0:
 		scouting.record_serve(scouting_id(last_player),Vector3.ZERO,false)
 	if not pin_depth_trial.is_empty():
@@ -3370,7 +3413,10 @@ func advance_attackers(delta: float) -> void:
 	for driver in attackers:
 		if not driver.enabled: continue
 		var index := players.find(driver.setter)
+		var stage_before: int=driver.stage
 		driver.tick_attack(delta)
+		if index>=0 and stage_before==driver.Stage.SET and driver.stage==driver.Stage.MISS:
+			record_action_timing(index,ActionTiming.attack_label(driver),{"grade":"Missed"})
 		if flight_kind=="set" and index>=0 and index==set_attack_hitter and is_finite(driver.swing_drive_started):
 			if driver.stage==driver.Stage.MISS: scout_missed_attack(index,driver)
 			if driver.stage==driver.Stage.MISS or (driver.stage==driver.Stage.SET and driver.clock>=driver.swing_drive_started+driver.swing_drive_duration+.12):
@@ -4647,7 +4693,10 @@ func tick_blocks(delta: float, previous: float) -> void:
 				launch(body.point,rebound,"block",index,0.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
 				return
 	if touched_by>=0 and can_touch(touched_by,true):
-		var result:Dictionary=blocks[touched_by].block_rebound(first_touch,incoming_velocity,1. if team(touched_by)==1 else -1.,block_absorption_skill(touched_by))
+		var block_pose=blocks[touched_by]
+		var offset: float=(block_pose.age-Block.START-Block.AIR*.5)/block_pose.tempo
+		record_action_timing(touched_by,"Block jump",ActionTiming.window(offset,-.24,.24,-.085,.085,true))
+		var result:Dictionary=block_pose.block_rebound(first_touch,incoming_velocity,1. if team(touched_by)==1 else -1.,block_absorption_skill(touched_by))
 		var rebound:Vector3=result.velocity
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})

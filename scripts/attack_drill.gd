@@ -1038,15 +1038,19 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			# Give the real palm a chance to meet the ball before accepting an assisted hit.
 			var leaving_reach := after.dot(after-before) >= 0.0 or drive+delta > swing_drive_duration+0.12
 			if tracked:
-				strike_sample=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001))
-				if not accepts_swing_contact(strike_sample):
+				var candidate:=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001))
+				strike_sample=candidate
+				if not accepts_swing_contact(candidate):
 					strike_sample=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001),true)
-				fraction=strike_sample.get("fraction",-1.) if accepts_swing_contact(strike_sample) else -1.
+					if not accepts_swing_contact(strike_sample): strike_sample={}
+					if strike_sample.is_empty() and leaving_reach and accepts_last_fingertip(candidate): strike_sample=candidate
+				fraction=strike_sample.get("fraction",-1.)
 			elif uses_assisted_approach() and fraction < 0.0 and leaving_reach:
 				fraction = hand_contact_fraction(before,after,spike_assist_radius())
 			if fraction >= 0.0:
 				previous_hand_sample=hand
 				var contact_error:=lerpf(previous,time,fraction)-pin_arrival
+				ball_contact_offset=contact_error
 				if show_contact_timing(): ContactTiming.scored("Attack",contact_error,absf(contact_error)<=.055,true)
 				swing_contact_extension = extension
 				var contact_charge := approach_hold_charge(clock-(time-previous)*(1.0-fraction)) if uses_assisted_approach() else charge
@@ -1059,6 +1063,11 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 		if uses_assisted_approach() and not is_finite(approach_pressed_at):
 			result = "Set went untouched"
 		miss(result)
+
+func accepts_last_fingertip(_contact: Dictionary) -> bool:
+	return false
+
+var ball_contact_offset := INF
 
 func show_contact_timing() -> bool:
 	return true

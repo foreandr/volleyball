@@ -551,7 +551,7 @@ func _process(delta:float) -> void:
 		timeline.max_value=game.replay.duration()
 		timeline.set_value_no_signal(game.replay.clock)
 		var frame:Dictionary=game.replay.frames[game.replay.index]
-		var heading:String=replay_notice if Time.get_ticks_msec()<replay_notice_until else game.replay_meter.get("label","Replay")
+		var heading:String=replay_notice if Time.get_ticks_msec()<replay_notice_until else ("Replay" if game.six_on_six() else game.replay_meter.get("label","Replay"))
 		banner.text="%s   ·   %sx   ·   Frame %d / %d"%[heading,game.replay.speed,game.replay.index+1,game.replay.frames.size()]
 		if frame.has("recorded_at"): banner.text+="   ·   "+str(frame.recorded_at)
 		banner.show()

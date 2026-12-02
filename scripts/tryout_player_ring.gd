@@ -35,7 +35,7 @@ func make_ring_mesh() -> void:
 			ring_mesh.surface_add_vertex(direction*float(band[1]))
 		ring_mesh.surface_end()
 
-func position_floor_ring(actor: Node3D) -> void:
+func position_floor_ring(actor: Node3D, show_stamina := true) -> void:
 	if not floor_rings.has(actor):
 		var ring := MeshInstance3D.new()
 		ring.mesh=ring_mesh
@@ -50,6 +50,7 @@ func position_floor_ring(actor: Node3D) -> void:
 	var fill: ShaderMaterial=ring.get_surface_override_material(1)
 	fill.set_shader_parameter("remaining",clampf(actor.stamina.fraction(),0.,1.))
 	ring.global_transform=Transform3D(Basis.IDENTITY,Vector3(actor.global_position.x,.055,actor.global_position.z))
+	ring.layers=1 if show_stamina else 0
 	ring.show()
 	if ring.get_child_count()>0: ring.get_child(0).hide()
 
@@ -97,6 +98,8 @@ func _draw() -> void:
 	if match_role_rings.is_valid():
 		for state in match_role_rings.call():
 			var actor: Node3D=state.actor
+			var timing: Dictionary=state.get("timing",{})
+			if not timing.is_empty(): draw_match_timing(actor,timing)
 			if named_actors.has(actor): continue
 			if action_label.get("actor")==actor:
 				if not state.get("persistent",false): continue
@@ -264,6 +267,25 @@ func draw_player(actor: Node3D,human: bool,action_only := false) -> void:
 	if floor_rings[actor].visible and pulse_actor==actor and is_instance_valid(active_action_ring): active_action_ring.hide()
 	draw_player_name(actor,surname(actor),Color("ffce75") if is_setter else Color.WHITE,1.)
 
+func draw_match_timing(actor: Node3D, timing: Dictionary) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or not actor.is_visible_in_tree(): return
+	var foot := Vector3(actor.global_position.x,.08,actor.global_position.z)
+	if camera.is_position_behind(foot): return
+	var alpha: float=timing.get("alpha",1.)
+	if timing.has("value") and not displayed_timing.has(actor):
+		position_floor_ring(actor,false)
+		paint_arc(actor,timing.value,timing.perfect.x,timing.perfect.y,timing.contact,Color("14191d"),timing.released,false,alpha)
+	var grade: String=timing.get("grade","")
+	var caption: String=timing.action
+	if not grade.is_empty(): caption+=" · "+grade
+	var tint := Color("82eab2") if grade=="Perfect" else (Color("ffd571") if grade in ["Early","Late"] else Color.WHITE)
+	var at := camera.unproject_position(foot)
+	var radius := clampf(at.distance_to(camera.unproject_position(foot+camera.global_basis.x*.67)),25.,77.)
+	var label_at := at+Vector2(-105.,radius*.35+34.)
+	draw_string_outline(ThemeDB.fallback_font,label_at,caption,HORIZONTAL_ALIGNMENT_CENTER,210,13,4,Color(Color("#10191f"),alpha))
+	draw_string(ThemeDB.fallback_font,label_at,caption,HORIZONTAL_ALIGNMENT_CENTER,210,13,Color(tint,alpha))
+
 func draw_player_name(actor: Node3D, label: String, tint: Color, opacity: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera or label.is_empty() or named_actors.has(actor): return
@@ -297,7 +319,7 @@ func replay_timing(sample: Dictionary) -> void:
 		ring.get_surface_override_material(1).set_shader_parameter("remaining",state.stamina)
 		paint_arc(actor,state.value,state.perfect.x,state.perfect.y,state.contact,state.miss,state.highlight,state.get("black_cursor",false))
 
-func paint_arc(actor: Node3D,value: float,low: float,high: float,contact: Vector2,miss_color: Color,highlight_release: bool,black_cursor: bool) -> void:
+func paint_arc(actor: Node3D,value: float,low: float,high: float,contact: Vector2,miss_color: Color,highlight_release: bool,black_cursor: bool,opacity := 1.) -> void:
 	var ring: MeshInstance3D=floor_rings[actor]
 	var band: MeshInstance3D
 	if ring.get_child_count()==0:
@@ -321,3 +343,4 @@ func paint_arc(actor: Node3D,value: float,low: float,high: float,contact: Vector
 	material.set_shader_parameter("miss",miss_color)
 	material.set_shader_parameter("highlight",highlight_release)
 	material.set_shader_parameter("black_cursor",black_cursor)
+	material.set_shader_parameter("opacity",opacity)
