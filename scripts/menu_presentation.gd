@@ -609,20 +609,30 @@ func wallet(host: Container,amount: int) -> Label:
 	row.add_child(balance)
 	return balance
 
-func rating_bar(host: Container,slider: Range,value := 0) -> void:
+func rating_bar(host: Control,slider: Range,value := 0,ceiling: Range = null) -> Control:
 	var meter := Control.new()
 	meter.custom_minimum_size.y=8
 	meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	host.add_child(meter)
 	meter.draw.connect(func():
-		var amount: float=slider.value if is_instance_valid(slider) else value
+		var amount := slider.ratio*20. if is_instance_valid(slider) else value/5.
+		var limit := ceiling.ratio*20. if is_instance_valid(ceiling) else 20.
+		var top := (meter.size.y-7.)*.5
 		for i in 20:
 			var unit := meter.size.x/20.
-			var track := Rect2(i*unit,0,maxf(1.,unit-2.),7.)
-			meter.draw_rect(track,Color("29404c"))
-			track.size.x*=clampf((amount-i*5.)/5.,0.,1.)
-			meter.draw_rect(track,Color("66d9bf").lerp(Color("ffd185"),i/19.)))
+			var track := Rect2(i*unit,top,maxf(0.,unit-2.),7.)
+			meter.draw_rect(track,Color("0e1a24") if ceiling else Color("29404c"))
+			var available := track
+			available.size.x*=clampf(limit-i,0.,1.)
+			if ceiling: meter.draw_rect(available,Color("345766"))
+			track.size.x*=clampf(amount-i,0.,1.)
+			meter.draw_rect(track,Color("66d9bf").lerp(Color("ffd185"),i/19.))
+		if ceiling:
+			var mark:=clampf(meter.size.x*limit/20.,1.,meter.size.x-2.)
+			meter.draw_line(Vector2(mark,top-2.),Vector2(mark,top+9.),Color("f4c574"),2.))
 	if slider: slider.value_changed.connect(func(_v): meter.queue_redraw())
+	if ceiling: ceiling.value_changed.connect(func(_v): meter.queue_redraw())
+	return meter
 
 func build_theme() -> void:
 	var font := SystemFont.new()

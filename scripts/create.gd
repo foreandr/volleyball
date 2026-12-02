@@ -1,10 +1,11 @@
 extends Control
 const Profile = preload("res://scripts/player_profile.gd")
+const Skills = preload("res://scripts/create_skills.gd")
 var profile: Dictionary = Profile.load_profile()
-var budget_label: Label
-var name_field: LineEdit
-
-var hand_field: OptionButton
+var first_name_field: LineEdit
+var skill_lists: Array[Skills]=[]
+var skill_budget: Label
+var creator_footer: VBoxContainer
 var save_button: Button
 var preview: SubViewportContainer
 var preview_camera: Camera3D
@@ -25,9 +26,12 @@ var player_controls: RefCounted
 func _ready() -> void:
 	profile = initial_profile()
 	MenuPresentation.backdrop(self,false)
+	var show_skills := not has_ball_controls() and not CareerSession.outfitting
+	if show_skills: view_distance=4.15
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+edge,24)
+	if not has_ball_controls(): margin.add_theme_constant_override("margin_top",48)
 	add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = "ScreenColumn"
@@ -66,23 +70,30 @@ func _ready() -> void:
 	workspace_row.add_child(split)
 	var tools := panel()
 	tools.name = "LeftPanel"
-	tools.custom_minimum_size.x = 300
+	tools.custom_minimum_size.x = 280 if show_skills else 300
 	split.add_child(tools)
 	var tool_margin := MarginContainer.new()
 	for edge in ["left","right","top","bottom"]: tool_margin.add_theme_constant_override("margin_"+edge,20)
 	tools.add_child(tool_margin)
 	var controls := VBoxContainer.new()
-	controls.add_theme_constant_override("separation",16)
+	controls.add_theme_constant_override("separation",10)
 	var tool_scroll := ScrollContainer.new()
 	tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tool_scroll.follow_focus = true
-	tool_margin.add_child(tool_scroll)
+	if has_ball_controls(): tool_margin.add_child(tool_scroll)
+	else:
+		var tool_column := VBoxContainer.new()
+		tool_margin.add_child(tool_column)
+		tool_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		tool_column.add_child(tool_scroll)
+		creator_footer=VBoxContainer.new()
+		tool_column.add_child(creator_footer)
 	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tool_scroll.add_child(controls)
 	var stage := panel()
 	stage.name = "RightPreview"
-	stage.custom_minimum_size.x = 400
+	stage.custom_minimum_size.x = 270 if show_skills else 400
 	split.add_child(stage)
 	preview = SubViewportContainer.new()
 	preview.name = "CharacterPreview"
@@ -121,9 +132,49 @@ func _ready() -> void:
 		scroll.add_child(ball_controls_host)
 		build_ball_controls(ball_controls_host)
 	build_controls(controls)
+	if show_skills:
+		build_skills_panel(workspace_row,"General skills",true)
+		build_skills_panel(workspace_row,"Volleyball skills",false)
+		refresh_skills(remaining_points() if CareerSession.creating else 0)
 	if has_ball_controls(): player_controls = preload("res://scripts/preview_player_control.gd").new(self)
-	if is_instance_valid(name_field): name_field.grab_focus()
+	if is_instance_valid(first_name_field): first_name_field.grab_focus()
 	else: preview.grab_focus()
+
+func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: bool) -> void:
+	var skills := panel()
+	skills.name="GeneralSkillsPanel" if general else "VolleyballSkillsPanel"
+	skills.custom_minimum_size.x=254
+	workspace_row.add_child(skills)
+	var inset := MarginContainer.new()
+	for side in ["left","right","top","bottom"]:
+		inset.add_theme_constant_override("margin_"+side,14)
+	skills.add_child(inset)
+	var column := VBoxContainer.new()
+	inset.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var title := label(caption,23)
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	if general and CareerSession.creating:
+		skill_budget=label("",16)
+		skill_budget.modulate=Color("ffd185")
+		header.add_child(skill_budget)
+	var guide := HBoxContainer.new()
+	column.add_child(guide)
+	var impact := MenuPresentation.section_label(guide,"Build impact")
+	impact.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	MenuPresentation.section_label(guide,"Rating / Max")
+	var skill_scroll:=ScrollContainer.new()
+	skill_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	skill_scroll.follow_focus=true
+	skill_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	column.add_child(skill_scroll)
+	var skill_list:=Skills.new()
+	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	skill_scroll.add_child(skill_list)
+	skill_list.configure(profile,general,CareerSession.creating,update_profile)
+	skill_lists.append(skill_list)
 
 func has_ball_controls() -> bool:
 	return false
@@ -142,13 +193,13 @@ func initial_profile() -> Dictionary:
 	if CareerSession.creating: return CareerSession.base_profile()
 	return StorySession.draft.duplicate(true) if StorySession.creating_story else Profile.load_profile()
 
-const STEPS := ["Athlete","Wardrobe","Attributes"]
 const SLOTS := {"Head": ["Headwear", "Sunglasses"], "Chest": ["Jersey length", "Jersey fit", "Underlayer"], "Shorts": ["Shorts design", "Leg sleeves"], "Shoes": ["Shoe cut", "Shoe design", "Shoe color"], "Left shoulder": ["Left shoulder"], "Left hand": ["Left hand"], "Left quad": ["Left quad"], "Left knee": ["Left knee"], "Left calf": ["Left calf"], "Left ankle": ["Left ankle", "Sock height", "Sock color"], "Right shoulder": ["Right shoulder"], "Right hand": ["Right hand"], "Right quad": ["Right quad"], "Right knee": ["Right knee"], "Right calf": ["Right calf"], "Right ankle": ["Right ankle", "Sock height", "Sock color"]}
 const SLOT_BONES := ["Head", "spine_03", "pelvis", "ball_r", "upperarm_l", "hand_l", "thigh_l", "calf_l", "calf_l", "foot_l", "upperarm_r", "hand_r", "thigh_r", "calf_r", "calf_r", "foot_r"]
 var step := 0
 var wardrobe_slot := "Chest"
 var creator_controls: VBoxContainer
 var measurement_sliders:Dictionary={}
+var syncing_measurements:=false
 var pad_keyboard:ConfirmationDialog
 var preview_paused:=false
 var play_toggle:Button
@@ -170,6 +221,9 @@ func render_step() -> void:
 	for child in controls.get_children():
 		controls.remove_child(child)
 		child.queue_free()
+	for child in creator_footer.get_children():
+		creator_footer.remove_child(child)
+		child.queue_free()
 	for marker in hotspots:
 		preview.remove_child(marker)
 		marker.queue_free()
@@ -183,8 +237,7 @@ func render_step() -> void:
 			marker.size=marker.get_combined_minimum_size()
 			hotspots.append(marker)
 	measurement_sliders.clear()
-	name_field=null
-	budget_label=null
+	first_name_field=null
 	save_button=null
 	if not grooming.is_empty():
 		render_grooming(controls)
@@ -192,23 +245,9 @@ func render_step() -> void:
 	var progress := label("ATHLETE CREATION    /    %d OF 4" % ([1,3,4][step]),13)
 	progress.modulate=Color("73e1d2")
 	controls.add_child(progress)
-	controls.add_child(label(STEPS[step],28))
-	if step==2 and CareerSession.creating:
-		budget_label=MenuPresentation.wallet(controls,remaining_points())
+	controls.add_child(label("Wardrobe" if step==1 else "Physical traits",28))
 	match step:
-		0:
-			name_field=add_text(controls,"Name","name",32)
-			add_attribute(controls,"Age","age",16,18,profile.age)
-			add_text(controls,"Hometown","hometown",64)
-			add_country(controls)
-			add_attribute(controls,"Height","height_cm",60,84,profile.height_cm/2.54)
-			add_attribute(controls,"Wingspan (in)","wingspan_in",48,96,profile.wingspan_in)
-			for caption in Profile.MEASUREMENTS:
-				var field: Array=Profile.MEASUREMENTS[caption]
-				add_attribute(controls,caption,field[0],field[1],field[2],profile[field[0]])
-			if not CareerSession.creating: add_choice(controls,"Natural position","position",Profile.POSITIONS)
-			add_choice(controls,"Handedness","handedness",["Right","Left"])
-			pass
+		0,2: build_traits(controls)
 		1:
 			add_attribute(controls,"Jersey number","jersey_number",-1,99,profile.jersey_number)
 			controls.add_child(label(wardrobe_slot,22))
@@ -228,21 +267,52 @@ func render_step() -> void:
 					item.toggle_mode=true
 					item.set_pressed_no_signal(profile[key]==choice)
 					grid.add_child(item)
-
-		2:
-			var rules:=Profile.build_rules(profile)
-			for rating in Profile.ordered_ratings():
-				if rating=="vertical_in":
-					add_attribute(controls,"Vertical jump (in)","vertical_in",30,60,profile.vertical_in)
-					continue
-				add_attribute(controls,"Arm swing speed" if rating=="Arm swing" else rating,rating,40 if CareerSession.creating else 0,Profile.training_limit(rules.get(rating,Vector2i(100,0))),profile[rating])
 	var advance := button("Equip wardrobe" if CareerSession.outfitting else "Create athlete" if step==2 else "Next   /   Hair and face" if step==0 else "Next   /   Attributes",advance_step)
-	controls.add_child(advance)
+	MenuPresentation.ActionIcons.apply(advance,"check" if step==2 or CareerSession.outfitting else "forward")
+	creator_footer.add_child(advance)
 	save_button=advance
 	save_button.disabled=str(profile.name).strip_edges().is_empty() or ((CareerSession.creating or CareerSession.outfitting) and remaining_points()<0)
-	if step==0: name_field.grab_focus()
+	if step==0: first_name_field.grab_focus()
 	if step==1 and not hotspots.is_empty(): hotspots[0].grab_focus()
 	if step==2: controls.find_children("*","Button",true,false)[0].grab_focus()
+
+func build_traits(controls: VBoxContainer) -> void:
+	if step==0:
+		var names := HBoxContainer.new()
+		controls.add_child(names)
+		for title in ["First name","Last name"]:
+			var column := VBoxContainer.new()
+			column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			names.add_child(column)
+			var field := add_text(column,title,"first_name" if title=="First name" else "last_name",32)
+			if title=="First name": first_name_field=field
+		add_attribute(controls,"Age","age",16,18,profile.age)
+		add_text(controls,"Hometown","hometown",64)
+		add_country(controls)
+	controls.add_child(label("Hitting hand",16))
+	var hands := HBoxContainer.new()
+	var choices := ButtonGroup.new()
+	controls.add_child(hands)
+	for hand in ["Left","Right"]:
+		var choice:=button(hand,func():
+			profile.handedness=hand
+			update_profile())
+		choice.toggle_mode=true
+		choice.button_group=choices
+		choice.accessibility_name=hand+" hitting hand"
+		choice.add_theme_constant_override("icon_max_width",18)
+		choice.toggled.connect(func(selected:bool):
+			choice.icon=MenuPresentation.ActionIcons.texture("check") if selected else null)
+		hands.add_child(choice)
+		choice.set_pressed_no_signal(profile.handedness==hand)
+		if choice.button_pressed: choice.icon=MenuPresentation.ActionIcons.texture("check")
+	add_attribute(controls,"Height","height_cm",60,84,profile.height_cm/2.54)
+	add_attribute(controls,"Wingspan (in)","wingspan_in",48,96,profile.wingspan_in)
+	for caption in Profile.MEASUREMENTS:
+		var field: Array=Profile.MEASUREMENTS[caption]
+		add_attribute(controls,caption,field[0],field[1],field[2],profile[field[0]])
+	if step==0 and not CareerSession.creating:
+		add_choice(controls,"Natural position","position",Profile.POSITIONS)
 
 func pause_preview(paused:bool) -> void:
 	preview_paused=paused
@@ -272,12 +342,13 @@ func close_grooming() -> void:
 	grooming=""
 	shift_camera(body_view.focus,body_view.distance,body_view.yaw,body_view.pitch)
 	render_step()
-	for child in creator_controls.get_children():
-		if child is Button and child.text=="Hair and face": child.grab_focus()
+	if step==0: save_button.grab_focus()
 
 func render_grooming(controls:VBoxContainer) -> void:
 	controls.add_child(label("Hair and face",27))
-	controls.add_child(button("Next   /   Wardrobe",func(): step=1; close_grooming()))
+	var advance:=button("Next   /   Wardrobe",func(): step=1; close_grooming())
+	MenuPresentation.ActionIcons.apply(advance,"forward")
+	creator_footer.add_child(advance)
 	var categories:=GridContainer.new()
 	categories.columns=2
 	controls.add_child(categories)
@@ -381,8 +452,13 @@ func add_text(host: VBoxContainer,caption: String,key: String,limit: int) -> Lin
 	var field := LineEdit.new()
 	field.text=profile[key]
 	field.max_length=limit
+	field.set_meta("field_title",caption.to_lower())
 	host.add_child(field)
-	field.text_changed.connect(func(value): profile[key]=value; update_profile())
+	field.text_changed.connect(func(value):
+		profile[key]=value
+		if key=="first_name" or key=="last_name":
+			profile.name=Profile.full_name(profile.first_name,profile.last_name)
+		update_profile())
 	return field
 
 func add_choice(host: VBoxContainer,caption: String,key: String,choices: Array) -> void:
@@ -412,39 +488,9 @@ func add_choice(host: VBoxContainer,caption: String,key: String,choices: Array) 
 func measurement(caption: String,key: String,value: int) -> String:
 	if key=="jersey_number" and value==-1: return "Jersey number   00"
 	if key=="height_cm": return "Height   %d in   (%d ft %d in)" % [value,value/12,value%12]
-	if key in Profile.RATINGS:
-		var rule:Vector2i=Profile.build_rules(profile).get(key,Vector2i(100,0))
-		return "%s   %d / %d"%[caption,clampi(value+rule.y,0,rule.x),rule.x]
 	return "%s   %d" % [caption,value]
 
 func add_attribute(parent: VBoxContainer, caption: String, key: String, minimum: int, maximum: int, initial: float) -> void:
-	if key in Profile.RATINGS or key=="vertical_in":
-		var unit:=.25 if key=="vertical_in" else 1.
-		var row:=HBoxContainer.new()
-		parent.add_child(row)
-		var heading:=label("",16)
-		heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		row.add_child(heading)
-		var meter:=Range.new()
-		meter.visible=false
-		meter.max_value=maximum
-		meter.step=unit
-		parent.add_child(meter)
-		MenuPresentation.rating_bar(parent,meter)
-		var refresh:=func():
-			var value:float=profile[key]
-			meter.value=value
-			heading.text=("%s   %.2f in"%[caption,value] if key=="vertical_in" else measurement(caption,key,int(value)))+"   ·   %d VP"%CareerSession.price(key,value)
-		for sign_ in [-1,1]:
-			var change:=button("−" if sign_<0 else "+",func():
-				if sign_>0 and CareerSession.creating and remaining_points()<CareerSession.price(key,profile[key]): return
-				profile[key]=clampf(profile[key]+sign_*unit,minimum,maximum)
-				refresh.call()
-				update_profile())
-			row.add_child(change)
-			MenuPresentation.stat_help(change,heading,caption,Profile.RATING_HELP.get(key,"Jump height on serves, attacks and blocks."))
-		refresh.call()
-		return
 	var heading := label(measurement(caption,key,roundi(initial)),16)
 	parent.add_child(heading)
 	var slider := HSlider.new()
@@ -455,19 +501,44 @@ func add_attribute(parent: VBoxContainer, caption: String, key: String, minimum:
 	parent.add_child(slider)
 	measurement_sliders[key]=slider
 	if Profile.BUILD_HELP.has(key):
+		slider.accessibility_name=caption
+		slider.custom_minimum_size.y=23
+		var transparent := StyleBoxEmpty.new()
+		for style in ["slider","grabber_area","grabber_area_highlight"]:
+			slider.add_theme_stylebox_override(style,transparent)
+		var bar := MenuPresentation.rating_bar(slider,slider)
+		bar.show_behind_parent=true
+		bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		MenuPresentation.stat_help(slider,heading,caption,func(): return Profile.build_note(key,profile),false)
 	slider.value_changed.connect(func(value: float):
 		heading.text=measurement(caption,key,int(value))
-		var old_inches:=float(profile.height_cm)/2.54
-		var follow_mass:=absf(profile.weight_lb-Profile.natural_weight(old_inches))<.51
-		var follow_reach:=absf(profile.reach_in-Profile.natural_reach(old_inches,profile.wingspan_in))<.51
-		profile[key]=value*2.54 if key=="height_cm" else value
-		if key=="height_cm" and follow_mass and measurement_sliders.has("weight_lb"): measurement_sliders.weight_lb.value=Profile.natural_weight(value)
-		if key=="height_cm" and measurement_sliders.has("wingspan_in") and absf(profile.wingspan_in-old_inches)<.51:
-			measurement_sliders.wingspan_in.value=value
-		if key in ["height_cm","wingspan_in"] and follow_reach and measurement_sliders.has("reach_in"):
-			measurement_sliders.reach_in.value=Profile.natural_reach(profile.height_cm/2.54,profile.wingspan_in)
-		update_profile())
+		change_measurement(key,value))
+
+func change_measurement(key: String, value: float) -> void:
+	var stored := value*2.54 if key=="height_cm" else value
+	if syncing_measurements:
+		profile[key]=stored
+		return
+	var old_inches:=float(profile.height_cm)/2.54
+	var follow_span:=absf(profile.wingspan_in-old_inches)<.51
+	var follow_mass:=absf(profile.weight_lb-Profile.natural_weight(old_inches))<.51
+	var follow_reach:=absf(profile.reach_in-Profile.natural_reach(old_inches,profile.wingspan_in))<.51
+	var previous_rules:=Profile.build_rules(profile) if not skill_lists.is_empty() and Profile.BUILD_HELP.has(key) else {}
+	profile[key]=stored
+	syncing_measurements=true
+	if key=="height_cm":
+		if follow_mass: measurement_sliders.weight_lb.value=Profile.natural_weight(value)
+		if follow_span: measurement_sliders.wingspan_in.value=value
+	if key in ["height_cm","wingspan_in"] and follow_reach:
+		measurement_sliders.reach_in.value=Profile.natural_reach(profile.height_cm/2.54,profile.wingspan_in)
+	syncing_measurements=false
+	if not previous_rules.is_empty():
+		var current_rules := Profile.build_rules(profile)
+		var affected := previous_rules.keys().filter(func(skill): return previous_rules[skill]!=current_rules[skill])
+		for skill_list in skill_lists:
+			if skill_list.highlight(affected):
+				(skill_list.get_parent() as ScrollContainer).scroll_vertical=0
+	update_profile()
 
 func confirm_save() -> void:
 	if not CareerSession.creating or remaining_points()<=0:
@@ -679,12 +750,18 @@ func remaining_points() -> int:
 	return CareerSession.STARTING_VP-CareerSession.spent(profile)-CareerSession.gear_cost(profile,[])
 
 func update_profile() -> void:
-	if CareerSession.creating or CareerSession.outfitting:
-		if is_instance_valid(budget_label): budget_label.text=str(remaining_points())
-	elif StorySession.creating_story: StorySession.draft = Profile.clean(profile)
-	elif not creator_controls: Profile.save_profile(profile)
-	if is_instance_valid(save_button): save_button.disabled = profile.name.strip_edges().is_empty() or ((CareerSession.creating or CareerSession.outfitting) and remaining_points()<0)
+	var uses_points := CareerSession.creating or CareerSession.outfitting
+	var points := remaining_points() if uses_points else 0
+	if not uses_points:
+		if StorySession.creating_story: StorySession.draft = Profile.clean(profile)
+		elif not creator_controls: Profile.save_profile(profile)
+	if is_instance_valid(save_button): save_button.disabled = profile.name.strip_edges().is_empty() or points<0
+	refresh_skills(points)
 	if is_instance_valid(preview_player): preview_player.apply_profile(profile)
+
+func refresh_skills(points: int) -> void:
+	if is_instance_valid(skill_budget): skill_budget.text="%d VP"%points
+	for skill_list in skill_lists: skill_list.refresh(points)
 
 func open_menu() -> void:
 	if not grooming.is_empty():
@@ -754,7 +831,7 @@ func edit_with_controller(field:LineEdit) -> void:
 	if is_instance_valid(pad_keyboard): return
 	var dialog:=ConfirmationDialog.new()
 	pad_keyboard=dialog
-	dialog.title="Edit "+("name" if field==name_field else "heritage" if grooming=="Heritage" else "hometown")
+	dialog.title="Edit "+str(field.get_meta("field_title","text"))
 	dialog.ok_button_text="Done"
 	dialog.get_cancel_button().text="Cancel"
 	add_child(dialog)

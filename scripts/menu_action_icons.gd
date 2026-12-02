@@ -40,6 +40,7 @@ static func make_icon(symbol: String) -> Texture2D:
 		"pause": drawing = '<path d="M9 6v12m6-12v12"/>'
 		"replay": drawing = '<path d="M5 11a7 7 0 1 1 3 7M5 6v5h5"/>'
 		"back": drawing = '<path d="M11 6l-6 6 6 6M5 12h14"/>'
+		"forward": drawing = '<path d="m13 6 6 6-6 6M19 12H5"/>'
 		"close": drawing = '<path d="m6 6 12 12M18 6 6 18"/>'
 		"check": drawing = '<path d="m5 12 5 5 9-10"/>'
 		"save": drawing = '<path d="M5 4h12l3 3v13H4V4zm3 0v6h8V4m0 16v-6H8v6"/>'

@@ -151,7 +151,15 @@ static func load_profile() -> Dictionary:
 	return clean(values)
 
 static func clean(profile: Dictionary) -> Dictionary:
-	var result := {"name":str(profile.get("name",DEFAULTS.name)).strip_edges().left(32),"height_cm":clampf(float(profile.get("height_cm",DEFAULTS.height_cm)),152.4,213.36),"handedness":"Left" if profile.get("handedness","Right") == "Left" else "Right"}
+	var first := str(profile.get("first_name","")).strip_edges().left(32)
+	var last := str(profile.get("last_name","")).strip_edges().left(32)
+	var combined := full_name(first,last)
+	var name := str(profile.get("name",combined if profile.has("first_name") or profile.has("last_name") else DEFAULTS.name)).strip_edges().left(65)
+	if name != combined:
+		var parts := name.split(" ",false,1)
+		first=parts[0].left(32) if not parts.is_empty() else ""
+		last=parts[1].strip_edges().left(32) if parts.size()>1 else ""
+	var result := {"name":name,"first_name":first,"last_name":last,"height_cm":clampf(float(profile.get("height_cm",DEFAULTS.height_cm)),152.4,213.36),"handedness":"Left" if profile.get("handedness","Right") == "Left" else "Right"}
 	if profile.has("scouting_id"): result.scouting_id=str(profile.scouting_id).left(96)
 	result["Skin tone"]=profile.get("Skin tone","Light") if SKIN_TONES.has(profile.get("Skin tone","Light")) else "Light"
 	result.heritage=str(profile.get("heritage","")).left(64)
@@ -184,6 +192,9 @@ static func clean(profile: Dictionary) -> Dictionary:
 	for rating in RATINGS:
 		result[rating] = clampi(int(profile.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65)),0,100+2*int(result.prestige[rating]))
 	return result
+
+static func full_name(first: String, last: String) -> String:
+	return (first.strip_edges()+" "+last.strip_edges()).strip_edges()
 
 static func decision_error_rate(iq:float,setting:bool) -> float:
 	return (1.-clampf(iq/100.,0.,1.))*(.10 if setting else .40)
