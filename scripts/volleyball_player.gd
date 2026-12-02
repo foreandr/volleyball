@@ -146,6 +146,12 @@ func play_ground_gait(speed: float) -> void:
 		play_action("run",.22)
 	else: play_action("base/Sprint",.20)
 
+func reset_ready_idle() -> void:
+	animator.stop(true)
+	animator.speed_scale = 1.
+	play_action("idle",0.)
+	animator.seek(0.,true)
+
 func effective_rating(skill: String) -> float:
 	return float(attributes.get(skill,65))*stamina.effectiveness()
 

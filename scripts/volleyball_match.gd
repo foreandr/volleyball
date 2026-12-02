@@ -1379,8 +1379,7 @@ func begin_point() -> void:
 			actor.position=serve_coverage[team(index)].position_for(actor.position)
 		actor.rotation.y = 0.0
 		actor.model.rotation.y = 0.0
-		actor.play_action("idle",0.0)
-		actor.animator.seek(0.0,true)
+		actor.reset_ready_idle()
 		set_jumps[index].active = false
 		footwork[index].weight = 0.0
 	for driver in attackers:
@@ -5986,12 +5985,17 @@ func pose_serve_receive_wait(delta: float, moving_human := false) -> void:
 		var release: float = serve.toss_release_time() if serve.has_method("toss_release_time") else 0.0
 		var finish: float = minf(release+0.25,serve.contact_time())
 		weight *= 1.0-smoothstep(minf(release,finish-0.01),finish,serve.swing_time)
+	var sixes := six_on_six()
+	var server := server_index()
 	for index in players.size():
-		if team(index) == service_team or (moving_human and is_human(index)): continue
+		if index==server or (moving_human and is_human(index)): continue
 		var actor := players[index]
-		if weight>=.999: actor.animator.seek(0.0,true)
+		if team(index)==service_team:
+			if sixes: actor.animator.advance(delta)
+			continue
+		if not sixes and weight>=.999: actor.animator.seek(0.0,true)
 		else: actor.animator.advance(delta)
-		if six_on_six() and lineup_role(index)==0:
+		if sixes and lineup_role(index)==0:
 			if weight>.001: actor.pose_set_call(1 if middle_31[team(index)] else 0,middle_31[team(index)],weight)
 			else: actor.shirt_fabric.set_shader_parameter("signal_lift",0.)
 			continue

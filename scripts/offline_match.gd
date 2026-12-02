@@ -473,6 +473,8 @@ func greet_between_points(delta:float) -> bool:
 		for i in game.players.size():
 			game.players[i].position=formation_spots[i]
 			game.players[i].rotation.y=0.
+			game.players[i].reset_ready_idle()
+		if game.phase==game.Phase.READY: game.serve.pose(0.)
 		formation_spots.clear()
 		banner.hide()
 		return false
@@ -520,8 +522,9 @@ func _process(delta:float) -> void:
 		if not authorized and whistle.signal_time>=.74:
 			authorized=true
 			banner.text="Your serve" if game.is_human(game.server_index()) else str(game.side_names[game.service_team])+" to serve"
-	if not authorized and game.manual and game.phase==game.Phase.READY and not game.replay.active:
-		game.manual_ready_movement(delta,ground,false)
+	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
+		if game.manual: game.manual_ready_movement(delta,ground,false)
+		elif game.six_on_six(): game.pose_serve_receive_wait(delta)
 	if authorized or game.replay.active:
 		if not game.spectator and not game.replay.active and game.manual.context()=="receive": aim_stick(delta)
 		if game.replay.active:
