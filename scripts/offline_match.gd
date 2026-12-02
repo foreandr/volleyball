@@ -155,15 +155,16 @@ func _ready() -> void:
 		venue_name.add_theme_constant_override("shadow_offset_y",2)
 		venue_name.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		status.get_parent().add_child(venue_name)
-		if full_match:
-			club_calls=preload("res://scripts/pre_serve_calls.gd").new()
-			add_child(club_calls)
 		if crowd>0:
 			crowd_clap=AudioStreamPlayer.new()
 			crowd_clap.stream=preload("res://assets/audio/bleacher_clap.wav")
 			crowd_base_volume=lerpf(-23.,-12.,float(crowd)/96.)
 			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
+	if full_match and (club_match or StorySession.career_scrimmage):
+		club_calls=preload("res://scripts/pre_serve_calls.gd").new()
+		club_calls.scrimmage=StorySession.career_scrimmage
+		add_child(club_calls)
 	refresh_prompts()
 	if DisplayServer.get_name()!="headless":
 		var setup_ready:=Time.get_ticks_usec()

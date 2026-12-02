@@ -343,6 +343,7 @@ func pose_high_five(world_point:Vector3,weight:float) -> void:
 		skeleton.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
 func pose_setter_signal(call:int) -> void:
+	if shirt_fabric: shirt_fabric.set_shader_parameter("signal_lift",1.)
 	var rig:=skeleton
 	if animator.current_animation!="": animator.seek(animator.current_animation_position,true)
 	var author:=get_pose_author()

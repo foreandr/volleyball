@@ -7,6 +7,9 @@ const RouteCourt = preload("res://scripts/serve_routes_court.gd")
 var game:Node3D
 var remaining := 0.
 var receiving := false
+var scrimmage := false
+var signal_side := 0
+const SCRIMMAGE_FLASH := 2.1
 var selection := 0
 var title := Label.new()
 var count := Label.new()
@@ -36,6 +39,19 @@ func _ready() -> void:
 
 func open_call(match_game:Node3D) -> void:
 	game=match_game
+	if scrimmage:
+		remaining=SCRIMMAGE_FLASH
+		signal_side=1-game.service_team
+		selection=game.announce_scrimmage_play()
+		title.text="%s receive playbook  ·  S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
+		count.hide()
+		if not is_instance_valid(diagram):
+			diagram=RouteCourt.new()
+			column.add_child(diagram)
+		diagram.display(game,selection,signal_side,true)
+		modulate.a=0.
+		show()
+		return
 	remaining=2.5 if game.spectator else 5.
 	receiving=game.service_team==1
 	selection=maxi(0,game.club_default_call(0)) if receiving else 0
@@ -92,6 +108,13 @@ func select(choice:int) -> void:
 
 func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)
+	if scrimmage:
+		modulate.a=smoothstep(0.,.20,SCRIMMAGE_FLASH-remaining)*smoothstep(0.,.27,remaining)
+		if remaining>0.: game.pose_service_signal(selection,signal_side)
+		else:
+			game.clear_service_signal(signal_side)
+			hide()
+		return not visible
 	count.text="%.1f s"%remaining
 	if receiving and not game.spectator: game.pose_service_signal(selection)
 	if remaining<=0.: hide()
@@ -101,7 +124,7 @@ func _input(event:InputEvent) -> void:
 	if handle_input(event): get_viewport().set_input_as_handled()
 
 func handle_input(event:InputEvent) -> bool:
-	if not visible: return false
+	if scrimmage or not visible: return false
 	var previous:=event.is_action_pressed("ui_left")
 	var next:=event.is_action_pressed("ui_right")
 	var confirm:=event.is_action_pressed("ui_accept")

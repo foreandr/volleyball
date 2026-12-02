@@ -583,8 +583,8 @@ static func middle_runway_start(meet: Vector3, lane: Vector3, plant: Vector3) ->
 func middle_set_lane(side:int,meet:Vector3) -> Vector3:
 	return setter_relative_quick(meet,middle_31[side])
 
-func planned_middle_tempo(_side:int) -> int:
-	return -1
+func planned_middle_tempo(side:int) -> int:
+	return 0 if announced_service_side==side and use_service_play(side) and setter_can_run_middle[side] else -1
 
 func planned_middle_peak(_side:int,_tempo:int) -> float:
 	return INF
@@ -800,6 +800,9 @@ func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dic
 	var quick:bool=not emergency and first_ball_source in ["serve","free"] and point.z>=Net.NET_Z-3. and runway<=3.9
 	quick=quick and lane.z-actor.position.z>=.85 and actor.basis.z.dot((lane-actor.position).slide(Vector3.UP).normalized())>=.30
 	var tempo := 1 if quick else (3 if needs_high_pin_outlet(point) else 2)
+	if announced_service_side==team(hitter) and use_service_play(team(hitter)):
+		tempo=3 if needs_high_pin_outlet(point) else 2
+		quick=false
 	var apex := maxf(point.y+.18,six_set_apex(point.y,reach,tempo))
 	var full_rise:float=attackers[team(hitter)].jump.flight_duration(jump_height,true)
 	var ready_time := pin_approach_time(hitter,lane,full_rise)
@@ -1073,6 +1076,7 @@ const Formation=preload("res://scripts/six_rotations.gd")
 var middle_31:Array[bool]=[false,false]
 const SERVICE_ROUTES := ["left","middle","middle","pipe","right"]
 var called_service_route := ""
+var announced_service_side := -1
 var called_block_tactic := 0
 
 func club_default_call(side:int) -> int:
@@ -1081,18 +1085,44 @@ func club_default_call(side:int) -> int:
 	var calls:Array=StorySession.offline_clubs[club_side].get("rotation_calls",[1,0,2,4,1,3])
 	return calls[setter_zones[side]-1]
 
-func call_service_play(choice:int) -> void:
+func call_service_play(choice:int, side:=0) -> void:
 	called_service_route=SERVICE_ROUTES[choice]
-	middle_31[0]=choice==2
+	middle_31[side]=choice==2
 
-func pose_service_signal(choice:int) -> void:
-	for index in slots_for(0):
+func announce_scrimmage_play() -> int:
+	announced_service_side=1-service_team
+	var side:=announced_service_side
+	var choice:=2 if middle_31[side] else 1
+	if is_human(0) and side==0:
+		var route:=Formation.attack_route(lineup_role(0),setter_zones[side])
+		if route=="left": choice=0
+		elif route=="right": choice=4
+	# A pin call still uses the middle's 51 as the quick option.
+	call_service_play(choice,side)
+	return choice
+
+func pose_service_signal(choice:int,side:=0) -> void:
+	for index in slots_for(side):
 		if lineup_role(index)==0:
 			players[index].pose_setter_signal(choice)
 			return
 
+func clear_service_signal(side:int) -> void:
+	for index in slots_for(side):
+		if lineup_role(index)==0 and players[index].shirt_fabric:
+			players[index].shirt_fabric.set_shader_parameter("signal_lift",0.)
+			return
+
 func use_service_play(side:int) -> bool:
-	return side==0 and service_team==1 and not called_service_route.is_empty() and first_ball_source=="serve" and not transition_possession[0]
+	var caller:=announced_service_side if announced_service_side>=0 else 0
+	return side==caller and service_team!=side and not called_service_route.is_empty() and first_ball_source=="serve" and not transition_possession[side]
+
+func scrimmage_route_tempo(hitter:int) -> int:
+	match Formation.attack_route(lineup_role(hitter),setter_zones[team(hitter)]):
+		"middle": return 0
+		"pipe": return 1
+		"left", "right": return 2
+	return -1
 var pipe_gap:Array[float]=[0.,0.]
 var quick_actor:Array[int]=[-1,-1]
 var quick_lanes:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
@@ -1308,6 +1338,7 @@ var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("
 func begin_point() -> void:
 	var point_started := Time.get_ticks_usec() if measure_step_costs else 0
 	called_service_route=""
+	announced_service_side=-1
 	called_block_tactic=0
 	live_step_debt=0.
 	scouting_coverage={}
@@ -1937,6 +1968,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	touched_tape = false
 	duration = Flight.landing_time(origin,velocity,flight_gravity())
 	net_hit = Net.first_hit(flight_point,0.0,duration)
+	if net_hit.get("kind","")=="under" and block_returns_behind_net(from):
+		net_hit.clear()
 	if (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
@@ -2762,6 +2795,10 @@ static func needs_high_pin_outlet(point:Vector3) -> bool:
 	return point.z<Net.NET_Z-5. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10
 
 func six_set_tempo(hitter:int,point:Vector3) -> int:
+	var side:=team(hitter)
+	if announced_service_side==side and use_service_play(side):
+		var announced:=scrimmage_route_tempo(hitter)
+		if announced>=0: return 3 if announced==2 and needs_high_pin_outlet(point) else announced
 	if manual and is_human(hitter): return manual.requested_tempo
 	var role:=lineup_role(hitter)
 	if role in [2,5]: return 0 if randf()<.90 else 1
@@ -6109,6 +6146,12 @@ func advance_wall_rebound(delta:float) -> void:
 		wall_rebound_velocity=wall_rebound_velocity.slide(Vector3.UP)*.70+Vector3.UP*maxf(0.,-wall_rebound_velocity.y*.48-.3)
 	ball.global_position=target
 
+# A penetrating hand can deflect the ball back toward its own court.
+func block_returns_behind_net(index:int) -> bool:
+	if not last_was_block or flight_kind!="block" or index<0: return false
+	var frame := frames[team(index)]
+	return frame.to_local(origin).z>Net.NET_Z and velocity.dot(frame.global_basis.z)<0.
+
 func check_floor(previous: float) -> void:
 	if held_ball: return
 	if not crossed_net and net_hit.is_empty():
@@ -6120,7 +6163,7 @@ func check_floor(previous: float) -> void:
 			if absf(crossing.x) > CourtDimensions.HALF_WIDTH:
 				award(1-team(last_player),"Outside the antenna")
 				return
-			if crossing.y < Net.NET_TOP:
+			if crossing.y < Net.NET_TOP and not block_returns_behind_net(last_player):
 				award(1-team(last_player),"Under the net")
 				return
 			if flight_kind in ["pass","set"]:
@@ -6193,7 +6236,7 @@ func pose_serve_receive_wait(delta: float, moving_human := false) -> void:
 		if not sixes and weight>=.999: actor.animator.seek(0.0,true)
 		else: actor.animator.advance(delta)
 		if sixes and lineup_role(index)==0:
-			if weight>.001: actor.pose_set_call(1 if middle_31[team(index)] else 0,middle_31[team(index)],weight)
+			if weight>.001 and announced_service_side!=team(index): actor.pose_set_call(1 if middle_31[team(index)] else 0,middle_31[team(index)],weight)
 			else: actor.shirt_fabric.set_shader_parameter("signal_lift",0.)
 			continue
 		if weight <= 0.001: continue
