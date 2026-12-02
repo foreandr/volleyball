@@ -17,8 +17,6 @@ func configure(values: Dictionary, general: bool, career: bool, on_changed: Call
 	var ratings := GENERAL_SKILLS if general else Profile.ordered_ratings().filter(func(skill): return skill not in GENERAL_SKILLS)
 	for skill: String in ratings:
 		if skill in BUILD_SKILLS: add_skill(skill)
-	add_child(HSeparator.new())
-	MenuPresentation.section_label(self,"More skills")
 	for skill: String in ratings:
 		if skill not in BUILD_SKILLS: add_skill(skill)
 
