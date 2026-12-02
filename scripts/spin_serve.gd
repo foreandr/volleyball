@@ -201,7 +201,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 
 func prepare_spike_driver() -> void:
 	# Keep the legs in the pike longer, with the feet back under the hips before landing.
-	spike_pose_driver.camp_swing.leg_extension_rate=.5
+	spike_pose_driver.camp_swing.leg_extension_rate=.10
 	spike_pose_driver.camp_swing.leg_recovery_end=clampf(jump_landing_time()-SPIN_CONTACT-.025,.33,.56)
 	spike_pose_driver.setter = player
 	spike_pose_driver.jump = approach
