@@ -182,24 +182,26 @@ static func spectator_texture(seat:int) -> Texture2D:
 	var pictures:=WOMEN_FAN_TEXTURES if women else FAN_TEXTURES
 	return pictures[(seat/2)%pictures.size()]
 
-static func watch_crowd(court:Node3D,ball:Vector3,delta:float) -> void:
+static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta:float,group:int,group_count:int) -> void:
 	if not is_instance_valid(court): return
 	if "spectator_seats" in court:
-		for seat in court.spectator_seats:
-			seat.watch(ball,delta)
+		for i in range(group,court.spectator_seats.size(),group_count):
+			var seat=court.spectator_seats[i]
+			seat.watch(ball,motion_delta)
 			if seat.duration>0.:
 				seat.update()
-				seat.applause(delta)
-	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-delta)
+				seat.applause(motion_delta)
+	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-reaction_delta)
 	court.set_meta("crowd_reaction",reaction)
 	var cards:Array=court.get_meta("crowd_cards",[])
-	for i in cards.size():
+	var position:=court.to_local(ball)
+	for i in range(group,cards.size(),group_count):
 		var fan:Sprite3D=cards[i]
 		var flank:=signf(fan.position.x)
-		var relative:=court.to_local(ball)-fan.position
+		var relative:=position-fan.position
 		var base:=-flank*PI*.75
 		var glance:=clampf(angle_difference(-flank*PI*.5,atan2(relative.x,relative.z)),-.25,.25)
-		fan.rotation.y=rotate_toward(fan.rotation.y,base+glance,delta*.75)
+		fan.rotation.y=rotate_toward(fan.rotation.y,base+glance,motion_delta*.75)
 		fan.rotation.x=sin(reaction*16.+i*.80)*minf(.105,reaction*.16) if i%3!=0 else 0.
 
 static func react_crowd(court:Node3D,featured:bool) -> void:

@@ -269,6 +269,7 @@ var receive_prepared := false
 var roster_active := false
 var team_size := 2 # Home count retained for legacy replay files.
 var away_size := 2
+var cached_team_slots: Array[Array] = [[0,1],[2,3]]
 var side_names := ["Blue", "Orange"]
 var exhibition := false
 var win_score := WIN_SCORE
@@ -295,6 +296,8 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	if held_input.get_parent()==null: add_child(held_input)
 	team_size = clampi(players_per_team,2,6)
 	away_size = clampi(away_count,2,6) if away_count > 0 else team_size
+	cached_team_slots=[range(team_size),range(team_size,team_size+away_size)]
+	for slots in cached_team_slots: slots.make_read_only()
 	roster_active = (exhibition or not spectator) and StorySession.offline_roster.size() == team_size + away_size
 	key_until.resize(team_size + away_size)
 	jump_set_started.resize(team_size + away_size)
@@ -488,7 +491,7 @@ func first_on(side: int) -> int:
 	return 0 if side == 0 else team_size
 
 func slots_for(side: int) -> Array:
-	return range(first_on(side),first_on(side)+count_for(side))
+	return cached_team_slots[int(side!=0)]
 
 func partner_of(index: int) -> int:
 	var first := first_on(team(index))
@@ -4846,7 +4849,12 @@ func clear_setter_lane(side:int,delta:float) -> void:
 
 const SETTER_BASE := Vector3(-1.4,PLAYER_GROUND_Y,2.8)
 
+static var cover_offsets: Array[Vector3] = []
+
 func open_cover_spot(index:int, base:Vector3) -> Vector3:
+	if cover_offsets.is_empty():
+		cover_offsets.append(Vector3.ZERO)
+		for i in 8: cover_offsets.append(Vector3.RIGHT.rotated(Vector3.UP,i*TAU/8.)*.95)
 	var teammates:=slots_for(team(index))
 	var here:=players[index].position.slide(Vector3.UP)
 	var closest:=INF
@@ -4855,7 +4863,7 @@ func open_cover_spot(index:int, base:Vector3) -> Vector3:
 	for slot in 9:
 		var spot:=base
 		if slot>0:
-			spot+=Vector3.RIGHT.rotated(Vector3.UP,(slot-1)*TAU/8.)*.95
+			spot+=cover_offsets[slot]
 			spot.z=minf(spot.z,CPU_COURT_FRONT_LIMIT)
 		var distance:=here.distance_squared_to(spot.slide(Vector3.UP))
 		if distance>=closest: continue
@@ -5999,8 +6007,14 @@ func save_pending_highlight() -> void:
 const LIVE_STEP := 1./60.
 const MAX_LIVE_STEPS := 3
 var live_step_debt := 0.
+var measure_step_costs := false
+var step_costs_us := Vector3i.ZERO # Simulation, replay capture, and fixed-step count.
+var live_costs_us := Vector4i.ZERO # Ball and preparation, attack poses, tactics and blocks, reception.
 
 func tick_match(delta: float, controls: RefCounted) -> void:
+	if measure_step_costs:
+		step_costs_us=Vector3i.ZERO
+		live_costs_us=Vector4i.ZERO
 	while not highlight_writes.is_empty() and WorkerThreadPool.is_task_completed(highlight_writes.front()):
 		WorkerThreadPool.wait_for_task_completion(highlight_writes.pop_front())
 	if replay.active:
@@ -6022,6 +6036,7 @@ func tick_match(delta: float, controls: RefCounted) -> void:
 			break
 
 func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool) -> void:
+	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	var previous_rallies := rallies
 	var previous_flight:=flight_number
 	var previous_incidents:=incident_count
@@ -6032,10 +6047,15 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var strike_frame:=flight_number!=previous_flight and flight_kind=="spike"
 	if lab_incidents and phase==Phase.LIVE and flight_number==previous_flight:
 		check_defender_turn(defense_roots)
+	if measure_step_costs:
+		step_costs_us.x+=Time.get_ticks_usec()-measure_started
+		step_costs_us.z+=1
 	var impact_frame:=incident_count!=previous_incidents
 	if impact_frame or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or (record_rendered_frame and match_clock+0.0005 >= next_replay_sample))):
 		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
+		var capture_started:=Time.get_ticks_usec() if measure_step_costs else 0
 		replay.record(self)
+		if measure_step_costs: step_costs_us.y+=Time.get_ticks_usec()-capture_started
 		next_replay_sample = match_clock+1.0/60.0
 	if dead_age>=.55: save_pending_highlight()
 	if not cpu_policy.demo_recording: return
@@ -6192,6 +6212,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			serve_spin = serve.global_basis*serve.reception_spin_vector()
 		launch(serve.to_global(serve.origin),serve.global_basis*serve.velocity,"serve",server_index(),serve.reception_spin_rps(),-1,Vector3.ZERO,Vector3.INF,serve_spin)
 		return
+	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	if manual and manual.service.launched: manual.service.follow(self,delta)
 	else: serve.step(delta)
 	var previous := elapsed
@@ -6227,6 +6248,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
 	advance_set_jumps(delta)
 	advance_recoveries(delta)
+	if measure_step_costs: measure_started=measure_live_slice(0,measure_started)
 	if manual and recoveries.has(0) and controls.movement_input().length()>.12 and not platforms[0].low_save.active:
 		end_recovery(0)
 	var human_before:=human.position
@@ -6266,20 +6288,25 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		manual.attack_step(delta)
 		attackers[0].manual_release_valid=manual.attack_release_valid()
 	advance_attackers(delta)
+	if measure_step_costs: measure_started=measure_live_slice(1,measure_started)
 	if flight_number != current_flight: return
 	assign_emergency_setter()
 	position_attack(delta)
 	position_defense(delta)
 	read_six_attack_in_air()
 	tick_blocks(delta,previous)
+	if measure_step_costs: measure_started=measure_live_slice(2,measure_started)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	held_ball = false
 	if manual and is_human(0):
-		if manual.reception.step(self,previous,delta,controls): return
-		if manual.manual_set(previous): return
+		if manual.reception.step(self,previous,delta,controls) or manual.manual_set(previous):
+			if measure_step_costs: measure_live_slice(3,measure_started)
+			return
 	tick_receive(delta,previous)
+	if measure_step_costs: measure_started=measure_live_slice(3,measure_started)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	step_backup_digger(delta,previous)
+	if measure_step_costs: measure_started=measure_live_slice(3,measure_started)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	position_receive_support(delta)
 	try_foot_save(previous)
@@ -6288,6 +6315,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	advance_idle_players(delta)
 	check_floor(previous)
+	if measure_step_costs: measure_live_slice(3,measure_started)
 	if phase == Phase.LIVE:
 		if spectator:
 			info.text = "%s | %s court" % [stroke,side_names[receiving_team]]
@@ -6297,6 +6325,11 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			cue = PromptControls.hint("Time the attack","Hold J / I / L to attack" if manual else "Hold Space to attack") if expected_hitter == 0 else ("Set to your teammate" if possession_team == 0 and touches == 1 and human_can_set() else "Receive or cover")
 		elif flight_kind == "set": cue = PromptControls.hint("Move up to block","Move up to block | Space") if player_blocks or (manual and manual.context()=="block") else "Teammate blocking | Cover the court"
 		info.text = "%s | %s" % [stroke,cue]
+
+func measure_live_slice(index:int,started:int) -> int:
+	var now:=Time.get_ticks_usec()
+	live_costs_us[index]+=now-started
+	return now
 
 func scenario_set_choice(_setter:int,_hitter:int) -> Dictionary:
 	return {}

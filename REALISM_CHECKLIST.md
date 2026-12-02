@@ -18,6 +18,8 @@ Use the Xbox-style controls, existing match simulator, career saves, and editabl
 
 The first engineering pass added a match-startup trace, shared immutable athlete source meshes and shaders, and budgets full indoor sixes to 22 animated spectators. Other occupied seats still render and react. The 48-seat match went from 1,078 to 860 median draw calls and from about 4.0 million to 2.7 million median primitives. In short recorder-on diagnostics, scene build to first draw was 14.36 seconds before and 9.71 seconds after. The full frame-time gate remains open.
 
+The next profiling pass captured 63.9 and 70.5 seconds of live indoor simulation. It found fixed-step catch-up on 39 of 40 baseline live frames above 33.33 ms. Staggering spectator updates reduced the crowd subsystem p95 from 1.806 to 0.631 ms in isolation. Wall-clock p95 stayed outside the release gate. Opt-in timing separates the match simulation from replay capture and the main live play stages. The local report is `work/live-graphics/long-match-profile.md`.
+
 Local captures, timing CSVs, and logs are in `work/live-graphics`. An isolated Windows desktop is available for GPU checks while the user is playing. Keep the user's monitor placement and settings intact.
 
 ## Acceptance criteria

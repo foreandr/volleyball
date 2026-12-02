@@ -35,7 +35,13 @@ var pause_menu:Control
 var crowd_court:Node3D
 var team_benches:Node3D
 var benches_for_rally:=-1
-var crowd_tick := 0.
+const CROWD_UPDATE_GROUPS := 4
+const CROWD_GROUP_INTERVAL := .075/CROWD_UPDATE_GROUPS
+var crowd_clock := 0.
+var crowd_next_update := CROWD_GROUP_INTERVAL
+var crowd_previous_update := 0.
+var crowd_group := 0
+var crowd_group_updated: Array[float] = [0.,0.,0.,0.]
 var club_merch_id := ""
 var club_attendance := 0
 var club_seat_capacity := 0
@@ -554,11 +560,17 @@ func _process(delta:float) -> void:
 	refresh_prompts()
 
 func update_spectators(delta:float) -> void:
-	crowd_tick+=delta
-	if crowd_tick<.075: return
+	crowd_clock+=delta
+	if crowd_clock+.000001<crowd_next_update: return
 	var target:Vector3=game.ball.global_position if game.ball.visible else game.serve.ball.global_position
-	Venue.watch_crowd(crowd_court,target,crowd_tick)
-	crowd_tick=0.
+	Venue.watch_crowd(crowd_court,target,crowd_clock-crowd_group_updated[crowd_group],
+		crowd_clock-crowd_previous_update,crowd_group,CROWD_UPDATE_GROUPS)
+	crowd_previous_update=crowd_clock
+	crowd_group_updated[crowd_group]=crowd_clock
+	crowd_group=(crowd_group+1)%CROWD_UPDATE_GROUPS
+	# Keep cadence across ordinary frame jitter. Never replay missed crowd work
+	# in a burst after a slow frame.
+	crowd_next_update=maxf(crowd_next_update+CROWD_GROUP_INTERVAL,crowd_clock)
 
 func react_to_point() -> void:
 	crowd_rally=game.rallies
