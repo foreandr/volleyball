@@ -1362,12 +1362,10 @@ func begin_point() -> void:
 			grounded_middle_run_in[side]=-1
 			receive_marks.append(Formation.layout(StorySession.game_options,setter_zones[side],false))
 			var defense:=Formation.layout(StorySession.game_options,setter_zones[side],true)
-			# In setter one the two pin hitters stay reversed through the rally.
-			# Assign the existing blocking spots in the same order as their attack lanes.
-			if setter_zones[side]==1 and defense[1].x<defense[3].x:
-				var outside_spot:=defense[1]
-				defense[1]=defense[3]
-				defense[3]=outside_spot
+			if setter_zones[side]==1 and defense[1].x>defense[3].x:
+				var left_pin:=defense[3]
+				defense[3]=defense[1]
+				defense[1]=left_pin
 			defense_marks.append(defense)
 			if side!=service_team:
 				receive_marks[side]=Formation.stage_blocking_middle(receive_marks[side],defense,setter_zones[side])
@@ -2512,9 +2510,22 @@ func set_ball_sound(enabled: bool) -> void:
 		for player in [touch_audio,spike_audio,floor_audio,net_audio,wall_audio]: player.stop()
 
 func play_touch(strong := false) -> void:
+	play_ball_impact(&"spike" if strong else &"touch")
+
+func play_ball_impact(kind: StringName, gain := INF) -> void:
 	if not ball_sound_enabled: return
-	if strong: StorySession.play_hand_contact(SPIKE_SOUND,2.)
-	else: touch_audio.play()
+	var player: AudioStreamPlayer
+	match kind:
+		&"touch": player=touch_audio
+		&"spike": player=spike_audio
+		&"floor": player=floor_audio
+		&"wall": player=wall_audio
+		&"net": player=net_audio
+		_: return
+	if is_finite(gain): player.volume_db=gain
+	player.play()
+	if not replay.active:
+		replay.pending_ball_sounds.append({"kind":kind,"gain":player.volume_db})
 
 func attackable_diving_outlet(hitter: int, pin: Vector3, contact_height: float, duration: float) -> bool:
 	return (duration>=1.25 and contact_height>=Net.NET_TOP+.30 and pin.z>=Net.NET_Z-1.45
@@ -6002,11 +6013,8 @@ func begin_ball_bounce() -> void:
 	bounce_end = Flight.landing_time(bounce_origin,bounce_velocity)
 
 func play_floor_impact(speed: float) -> void:
-	if not ball_sound_enabled: return
 	var strength := smoothstep(2.0,16.0,speed)
-	floor_audio.volume_db = lerpf(-8.0,1.5,strength)
-	floor_audio.pitch_scale = 1.0
-	floor_audio.play()
+	play_ball_impact(&"floor",lerpf(-8.0,1.5,strength))
 
 func check_gym_wall(start:Vector3,finish:Vector3,seconds:float) -> bool:
 	if not gym_wall_contacts or seconds<=.0001: return false
@@ -6023,9 +6031,7 @@ func check_gym_wall(start:Vector3,finish:Vector3,seconds:float) -> bool:
 	wall_rebound=true
 	dead_flight_from=INF
 	wall_rebound_velocity=impact.bounce(normal)*.55
-	if ball_sound_enabled:
-		wall_audio.volume_db=linear_to_db(clampf(-impact.dot(normal)/15.,.12,1.))
-		wall_audio.play()
+	play_ball_impact(&"wall",linear_to_db(clampf(-impact.dot(normal)/15.,.12,1.)))
 	trace.write("wall_impact",match_clock,{"position":ball.global_position,"speed":-impact.dot(normal),"normal":normal})
 	return true
 
@@ -6211,7 +6217,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 		step_costs_us.x+=Time.get_ticks_usec()-measure_started
 		step_costs_us.z+=1
 	var impact_frame:=incident_count!=previous_incidents
-	if impact_frame or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or (record_rendered_frame and match_clock+0.0005 >= next_replay_sample))):
+	if impact_frame or not replay.pending_ball_sounds.is_empty() or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or (record_rendered_frame and match_clock+0.0005 >= next_replay_sample))):
 		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
 		var capture_started:=Time.get_ticks_usec() if measure_step_costs else 0
 		replay.record(self)
@@ -6391,7 +6397,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		var ripple_offset := match_clock-elapsed
 		net_ripple.time+=ripple_offset
 		net_ripple.release_time+=ripple_offset
-		if ball_sound_enabled: net_audio.play()
+		play_ball_impact(&"net")
 		var release: Vector3 = net_hit.release_point
 		var side_after_tape := 0 if release.z < Net.NET_Z else 1
 		if side_after_tape == receiving_team:

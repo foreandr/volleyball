@@ -14,6 +14,7 @@ var index := 0
 var ball_offset := Vector3.ZERO
 var actor_offsets := {}
 var saved_evidence := {}
+var pending_ball_sounds: Array[Dictionary] = []
 var suspended_modifiers: Array[SkeletonModifier3D] = []
 
 func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
@@ -49,6 +50,9 @@ func record(match_: Node3D) -> void:
 	if not hands.is_empty(): sample["spike_hands"] = hands
 	var defense: Array[Vector4] = match_.defense_contact_shapes()
 	if not defense.is_empty(): sample["defense_shapes"] = defense
+	if not pending_ball_sounds.is_empty():
+		sample["ball_sounds"]=pending_ball_sounds
+		pending_ball_sounds=[]
 	current.append(sample)
 
 func finish_point() -> void:
@@ -56,6 +60,7 @@ func finish_point() -> void:
 	current = []
 
 func reset() -> void:
+	pending_ball_sounds.clear()
 	current = []
 	previous = []
 
@@ -143,9 +148,13 @@ func step_frame(match_: Node3D, direction: int) -> void:
 	seek_frame(match_,next)
 
 func step(match_: Node3D, delta: float) -> void:
-	if playing:
-		seek(match_,clock+delta*speed)
-		if clock >= duration(): playing = false
+	if not playing or delta<=0.: return
+	var first_sound := 0 if clock==0. else index+1
+	seek(match_,clock+delta*speed)
+	for frame in range(first_sound,index+1):
+		for sound in frames[frame].get("ball_sounds",[]):
+			match_.play_ball_impact(sound.kind,sound.gain)
+	if clock >= duration(): playing = false
 
 static func interpolate_actor_root(first: Transform3D, second: Transform3D, weight: float) -> Transform3D:
 	if weight>=1.: return second

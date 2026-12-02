@@ -85,7 +85,7 @@ The four practice carts each have four rolling casters. Balls are stored in cart
 When a request begins with “game notes,” record the idea here for future consideration. Implementation waits for a separate request.
 
 - **Future scenario simulations.** Recreate individual rally situations with a specified rotation, controlled player, ball and starting positions. Start with P1 in setter-three receiving a libero pass, releasing from the net, and calling for the second ball.
-- **Adding a replay to the montage.** Use Save for montage beside the clock to keep the current rally or the open replay. Find the editable candidate in Saved highlights. Frame the relevant action and capture a cinematic cut in the existing montage style. For a block-out, show the approach, hand contact, deflection and landing. Review the cut before adding it. The Home menu defaults to the approved montage, with each play shown once. Dev mode keeps the older cuts available in Settings > Clips. The Home menu records fewer background samples. Its highlight video holds its current frame during sustained frame-rate drops and resumes after the menu has recovered. The soundtrack continues while the frame is held. Live match highlights use the separate three-angle replay.
+- **Adding a replay to the montage.** Use Save for montage beside the clock to keep the current rally or the open replay. Find the editable candidate in Saved highlights. Frame the relevant action and capture a cinematic cut in the existing montage style. For a block-out, show the approach, hand contact, deflection and landing. Review the cut before adding it. The Home menu defaults to the approved montage, with each play shown once. Dev mode keeps the older cuts available in Settings > Clips. The Home menu records fewer background samples. Its highlight video holds its current frame during sustained frame-rate drops and resumes after the menu has recovered. The soundtrack continues while the frame is held. Live match highlights use the separate three-angle replay. Instant and three-angle match replays play the recorded ball sounds on their original contact frames whenever playback moves forward. Scrubbing is silent.
 
 - **Future community promotion.** Offer a free copy of the game when a player submits a video of themselves doing a volleyball activity.
 
@@ -419,7 +419,7 @@ In 6v6 an in-system quick runner takes a spike approach and draws the hitting ar
 
 In 6v6, honor a called quick when the middle is up. A tempo-one pipe also requires the back-row outside to be lined up with the chosen seam and within a plant and jump of contact. If the outside cannot run that seam, use the available airborne middle.
 
-In setter one, the outside and opposite keep their reversed pins when transitioning to block. A ready middle decoy and unavailable pipe leave a called pin set available.
+In setter one, P1 switches to the left blocking pin and the opposite switches to the right blocking pin when transitioning to block. Firing Up is a future option for choosing an alternate assignment. A ready middle decoy and unavailable pipe leave a called pin set available.
 
 On an attacking first pass in 6v6, the mapped A button calls the eligible controlled hitter for the current set. A CPU quick to a middle already in flight targets the hitting shoulder and remaining jump time. The projected travel includes the lateral lunge and the easing of airborne glide, so a slide or crossing quick does not trail the hitter.
 
