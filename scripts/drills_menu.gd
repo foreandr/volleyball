@@ -111,6 +111,7 @@ func show_categories() -> void:
 			item.grab_focus()
 
 func show_category(name_: String) -> void:
+	remove_from_group("practice_soundtrack")
 	MenuPresentation.set_music(true)
 	category = name_
 	heading.text = name_+" Drills"
@@ -137,6 +138,7 @@ func show_category(name_: String) -> void:
 func open_setting_stage(title: String) -> void:
 	heading.text = title
 	clear_list()
+	add_to_group("practice_soundtrack")
 	MenuPresentation.set_music(false)
 	scroll.hide()
 	setting_stage = SubViewportContainer.new()

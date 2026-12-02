@@ -5,6 +5,7 @@ var game: Control
 var participants: Array = []
 var extra_jumps := {}
 var setting_cues := true
+var persistent_player_stamina := false
 var floor_rings := {}
 var displayed_timing := {}
 var match_meter:Callable
@@ -149,7 +150,7 @@ func draw_indicators() -> void:
 			draw_player(game.blockers[game.manual_slot],true,true)
 		return
 	for actor in extra_jumps: draw_player(actor,true,true)
-	draw_player(human,true,true)
+	draw_player(human,true,not persistent_player_stamina)
 	if not setting_cues:
 		if not extra_jumps.is_empty() and not game.cpu_hitter and game.phase=="set" and game.aim_center.is_finite() and game.manual_shot>=0:
 			var center := Vector3(game.aim_center.x,.06,game.aim_center.y)
@@ -170,7 +171,7 @@ func draw_indicators() -> void:
 			var dot: Vector2=game.camera.unproject_position(aim)
 			draw_circle(dot,6.,Color("182329"))
 			draw_circle(dot,4.,Color.WHITE)
-	elif game.preview_enabled: draw_set_path(human)
+	elif game.preview_enabled or game.clock<game.preview_until: draw_set_path(human)
 	if game.phase in ["feed","pass"]:
 		var called: int=game.called()
 		var anchor: Vector3=game.targets[called].global_position+Vector3.UP*.43
@@ -247,7 +248,7 @@ func draw_player(actor: Node3D,human: bool,action_only := false) -> void:
 			timing_arc(actor,game.block_meter(),.38,.62,Vector2(.10,.90),Color("14191d"),not game.block_held)
 	if action_only:
 		if not displayed_timing.has(actor): floor_rings[actor].hide()
-		elif pulse_actor==actor and is_instance_valid(active_action_ring): active_action_ring.hide()
+	if floor_rings[actor].visible and pulse_actor==actor and is_instance_valid(active_action_ring): active_action_ring.hide()
 	draw_player_name(actor,surname(actor),Color("ffce75") if is_setter else Color.WHITE,1.)
 
 func draw_player_name(actor: Node3D, label: String, tint: Color, opacity: float) -> void:

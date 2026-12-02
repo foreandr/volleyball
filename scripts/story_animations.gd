@@ -218,6 +218,7 @@ func set_title(text: String) -> void:
 	if heading: heading.text = text
 
 func show_categories() -> void:
+	remove_from_group("practice_soundtrack")
 	MenuPresentation.set_music(true)
 	stop_demo_match()
 	stop_blocking_practice()
@@ -252,6 +253,8 @@ func start_passing_drill() -> void:
 
 func start_demo_match(team_size := 2, learn_from_demo := true, cpu_only := true, mirror_blue_right := true, passing := false, away_size := 0) -> void:
 	match_config = [team_size,learn_from_demo,cpu_only,mirror_blue_right,passing,away_size]
+	if passing: add_to_group("practice_soundtrack")
+	else: remove_from_group("practice_soundtrack")
 	MenuPresentation.set_music(false)
 	stop_blocking_practice()
 	stop_serving_session()

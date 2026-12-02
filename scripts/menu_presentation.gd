@@ -10,6 +10,8 @@ const MENU_PLAYLIST := [
 	{"title":"4 Am","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
 ]
 const CROSSFADE_BEATS := 4.
+const PRACTICE_MUSIC_LEVEL := .60
+const PRACTICE_MUSIC_FADE := .65
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
@@ -35,6 +37,11 @@ var music_cue := 0.
 var music_gain_db := -10.
 var music_blend := 0.
 var music_crossfading := false
+var practice_music_mix := 0.
+var practice_music_target := 0.
+var music_bus := -1
+var speaker_filter := AudioEffectLowPassFilter.new()
+var gym_reverb := AudioEffectReverb.new()
 var active_tweens := {}
 var skin := Theme.new()
 var overlay := CanvasLayer.new()
@@ -74,7 +81,18 @@ func _ready() -> void:
 	overlay.add_child(ribbon)
 	ribbon.color = Color("6df3ceaa")
 	ribbon.hide()
+	AudioServer.add_bus()
+	music_bus=AudioServer.bus_count-1
+	AudioServer.set_bus_name(music_bus,"Soundtrack")
+	AudioServer.set_bus_send(music_bus,"Master")
+	gym_reverb.room_size=.58
+	gym_reverb.wet=0.
+	AudioServer.add_bus_effect(music_bus,speaker_filter)
+	AudioServer.add_bus_effect(music_bus,gym_reverb)
+	AudioServer.set_bus_effect_enabled(music_bus,0,false)
+	AudioServer.set_bus_effect_enabled(music_bus,1,false)
 	for deck:AudioStreamPlayer in [music,incoming_music]:
+		deck.bus=&"Soundtrack"
 		add_child(deck)
 		deck.finished.connect(advance_music.bind(deck))
 	disabled_music_tracks=StorySession.game_options.get_value("audio","disabled_tracks",PackedStringArray())
@@ -214,8 +232,9 @@ func scene_entered() -> void:
 		scene.theme=skin
 		reveal(scene)
 		sweep()
-		if scene.scene_file_path.get_file().get_basename() in MENU_SCENES:
-			menu_music_requested=true
+	var key := current.scene_file_path.get_file().get_basename() if current else ""
+	if key!="story_animations":
+		menu_music_requested=key in MENU_SCENES
 	refresh_music()
 
 func set_music(in_menu:bool) -> void:
@@ -227,12 +246,28 @@ func set_pause_music(paused:bool) -> void:
 	refresh_music()
 
 func refresh_music() -> void:
-	var audible:=music_enabled and not music_user_paused and music_track>=0 and (menu_music_requested or pause_music_requested)
+	var scene:=get_tree().current_scene
+	var practice:=scene!=null and scene.is_in_group("practice_soundtrack")
+	practice_music_target=1. if practice else 0.
+	var audible:=music_enabled and not music_user_paused and music_track>=0 and (practice or menu_music_requested or pause_music_requested)
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
 		music.play(music_cue)
 		music_cue=0.
+
+func step_practice_music(delta:float) -> void:
+	if practice_music_mix==practice_music_target: return
+	var was_filtered:=practice_music_mix>0.
+	practice_music_mix=move_toward(practice_music_mix,practice_music_target,delta/PRACTICE_MUSIC_FADE)
+	var mix:=smoothstep(0.,1.,practice_music_mix)
+	var filtered:=practice_music_mix>0.
+	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
+	gym_reverb.wet=.12*mix
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(lerpf(1.,PRACTICE_MUSIC_LEVEL,mix)))
+	if filtered!=was_filtered:
+		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
+		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)
 
 func track_key(index:int) -> String:
 	return MENU_PLAYLIST[index].stream.resource_path.get_file()
@@ -737,7 +772,7 @@ var loading_progress: ProgressBar
 var fact_started_ms := 0
 var dismiss_fact := false
 
-func show_loading(destination: String, court_fade:=false) -> void:
+func show_loading(destination: String, court_fade:=false, practice_transition:=false) -> void:
 	fact_started_ms = Time.get_ticks_msec()
 	dismiss_fact = false
 	loading_screen = ColorRect.new()
@@ -749,7 +784,7 @@ func show_loading(destination: String, court_fade:=false) -> void:
 	if court_fade:
 		loading_screen.color=Color.BLACK
 		return
-	backdrop(loading_screen,true)
+	backdrop(loading_screen,not practice_transition)
 	var center := CenterContainer.new()
 	loading_screen.add_child(center)
 	center.anchor_right=.55
@@ -772,6 +807,7 @@ func show_loading(destination: String, court_fade:=false) -> void:
 	loading_progress.indeterminate=true
 	loading_progress.custom_minimum_size.y=5
 	column.add_child(loading_progress)
+	if practice_transition: return
 	var fact := Label.new()
 	fact.text = next_fact()
 	if FACT_ART.has(fact.text):
@@ -792,6 +828,7 @@ var repeat_direction := 0
 var repeat_at := 0
 
 func _process(_delta: float) -> void:
+	step_practice_music(_delta)
 	step_music()
 	step_reel(_delta)
 	var focus := get_viewport().gui_get_focus_owner()
@@ -853,15 +890,17 @@ func load_scene(path: String) -> void:
 		var lesson_path:="res://scenes/"+str(CareerSession.LESSON_SCENES[CareerSession.practice_stage])+".tscn"
 		if path!=lesson_path: path="res://scenes/story.tscn"
 	var key := path.get_file().get_basename()
-	var names := {"offline_match":"Match court","main":"Main menu","story":"My Career","drills":"Drills","create":"Create player","setter_tryout":"Setter tryout","story_animations":"Court session"}
+	var names := {"offline_match":"Match court","main":"Main menu","story":"My Career","drills":"Drills","create":"Create player","setter_tryout":"Setter tryout","story_animations":"Court session","career_setting_lesson":"Setting drill"}
 	if key=="create":
 		if CareerSession.developing: names[key]="Player development"
 		elif CareerSession.outfitting: names[key]="Wardrobe"
 		elif CareerSession.creating: names[key]="Create athlete"
 	var current:=get_tree().current_scene
 	var chapters:Array=CareerSession.LESSON_SCENES.values()
-	var court_fade:=current!=null and current.scene_file_path.get_file().get_basename() in chapters and (key in chapters or key=="offline_match")
-	show_loading(names.get(key,key.capitalize()),court_fade)
+	var from:=current.scene_file_path.get_file().get_basename() if current else ""
+	var practice_transition:=from=="career_opening" and key=="career_setting_lesson"
+	var court_fade:=from in chapters and (key in chapters or key=="offline_match") and not practice_transition
+	show_loading(names.get(key,key.capitalize()),court_fade,practice_transition)
 	var error := ResourceLoader.load_threaded_request(path,"PackedScene")
 	await fade_loading(1.,.18)
 	await painted()
@@ -875,7 +914,7 @@ func load_scene(path: String) -> void:
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(path,progress)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			if not court_fade: loading_detail.text = "Preparing court…" if key in ["setter_tryout","story_animations","court"] else "Opening menu…"
+			if not court_fade: loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
 			await painted()
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:

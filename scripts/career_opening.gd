@@ -84,7 +84,6 @@ func start_drill() -> void:
 	else: welcome()
 
 func welcome() -> void:
-	MenuPresentation.set_music(false)
 	captions.show()
 	phase="ready"
 	elapsed=0

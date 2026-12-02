@@ -48,6 +48,7 @@ func start_drill() -> void:
 	setter=demo_actor
 	rotation_drill.key_upright_idle(demo_actor)
 	rings.participants=[human]
+	rings.persistent_player_stamina=true
 	start_practice()
 	human.position=BASE+Vector3(1.7,0,-1.4)
 	say(coach,"Good passing. Now you set. Watch the release, then take a turn.",4.)
@@ -75,6 +76,9 @@ func set_destination(origin:Vector3,aim:Vector3,height_index:int) -> Vector3:
 	return end.lerp(PINS[target],assist*.90)
 
 func middle_available() -> bool:
+	return true
+
+func accepts_rim_touch() -> bool:
 	return true
 
 func camp_title() -> String:
@@ -134,10 +138,11 @@ func update_prompts(next:String) -> void:
 		entries.append(["LT","Square up to the selected target"])
 		if method()==1: entries.append([JOY_BUTTON_LEFT_SHOULDER,"Hold to jump"])
 		entries.append([BUTTONS[called()],"Hold to prepare; release as the ball meets your hands"])
+		entries.append([JOY_BUTTON_RIGHT_SHOULDER,"Set arc"])
 	Xbox.prompts(controls_row,entries)
 	if Xbox.keyboard_prompts():
 		hint.show()
-		hint.text="Hold Space to enter" if watching else ("Enter: next toss" if next=="ground" else "%sHold %s; release at hand contact"%["Hold Space to jump. " if method()==1 else "",["J","I","L"][called()]])
+		hint.text="Enter: next toss" if next=="ground" else "%sHold %s and release at contact   /   → Set arc"%["Hold Space to jump   /   " if method()==1 else "",["J","I","L"][called()]]
 
 func aim_bump(stick:Vector2) -> void:
 	if Input.is_key_pressed(KEY_U): stick=Vector2.LEFT

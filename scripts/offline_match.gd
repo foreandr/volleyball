@@ -61,8 +61,9 @@ var game_plan: PanelContainer
 
 func _ready() -> void:
 	add_to_group("gameplay_pause")
+	if StorySession.career_scrimmage or game.external_point_reset:
+		add_to_group("practice_soundtrack")
 	pause_menu=MenuPresentation.attach_pause(self)
-	MenuPresentation.set_music(false)
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
 	add_child(world)
 	var where:=clampi(config.get("venue",0),0,2)

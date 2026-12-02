@@ -360,18 +360,20 @@ func move_passer(pair:Dictionary,dt:float) -> bool:
 func recover_receiver(pair:Dictionary,dt:float) -> void:
 	var actor:Node3D=pair.receiver
 	var rig:Skeleton3D=actor.skeleton
+	var human_moving:=moving and not demonstrating
 	if not pair.has("release_pose"):
 		var pose:Array[Transform3D]=[]
 		for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 		pair.release_pose=pose
 		pair.recovery_age=0.
 		pair.release_root=actor.global_transform
-		if moving:
+		if moving and not human_moving:
 			base=Vector3(actor.position.x,base.y,actor.position.z)
 			pair.home.origin=base
 		actor.play_action("idle",0.)
 	pair.recovery_age+=dt
-	var blend:=smoothstep(0.,.70,float(pair.recovery_age))
+	var duration:=.38 if human_moving else .70
+	var blend:=smoothstep(0.,duration,float(pair.recovery_age))
 	actor.animator.advance(dt)
 	# Interpolating opposite-handed bases drives all three scale axes through zero.
 	var start_root:Transform3D=pair.release_root
@@ -380,7 +382,7 @@ func recover_receiver(pair:Dictionary,dt:float) -> void:
 		var age:float=pair.recovery_age
 		var to_ball:Vector3=pair.ball.position-actor.position
 		var to_coach:Vector3=pair.feeder.position-actor.position
-		var desired:=lerp_angle(atan2(to_ball.x,to_ball.z),atan2(to_coach.x,to_coach.z),smoothstep(.08,.70,age))
+		var desired:=lerp_angle(atan2(to_ball.x,to_ball.z),atan2(to_coach.x,to_coach.z),smoothstep(.08,duration,age))
 		var heading:float=pair.get("follow_heading",atan2(start_root.basis.z.x,start_root.basis.z.z))
 		var turn:=angle_difference(heading,desired)
 		heading+=clampf(turn*(1.-exp(-dt*6.)),-2.4*dt,2.4*dt)
@@ -390,7 +392,11 @@ func recover_receiver(pair:Dictionary,dt:float) -> void:
 	if start_root.basis.determinant()*end_root.basis.determinant()<0.:
 		end_root.basis.x=-end_root.basis.x
 	actor.global_transform=start_root.interpolate_with(end_root,blend)
-	if blend==1.: actor.global_transform=pair.home
+	if blend==1.:
+		actor.global_transform=pair.home
+		if human_moving:
+			pair.swing=false
+			pair.erase("release_pose")
 	if blend<1.:
 		for bone in rig.get_bone_count():
 			var start:Transform3D=pair.release_pose[bone]
@@ -533,7 +539,7 @@ func tick(delta:float) -> void:
 			# The mapped contact pose takes over only for the final approach.
 			# Until then the feet keep the regular LT shuffle while chasing a toss.
 			var preparing:=not moving or t>=arrival-.40
-			if active and preparing and not pair.swing:
+			if active and preparing and not pair.swing and not pair.caught:
 				# The human can begin preparing mid-flight. Blend from the pose
 				# actually on screen when they press, even on a late pickup.
 				mapper.entry_frame=frame
@@ -544,7 +550,8 @@ func tick(delta:float) -> void:
 				var forward:Vector3=mapper.pose_origin.global_basis.inverse()*receiver.global_basis.z
 				mapper.entry_yaw=atan2(forward.x,forward.z)
 				pair.swing=true
-			if pair.swing and (not pair.caught or t<float(pair.contact_age)+.45): mapper.sample_receiver(pair.motion,frame,true,mapper.legs)
+			var follow_through:=.22 if moving and human else .45
+			if pair.swing and (not pair.caught or t<float(pair.contact_age)+follow_through): mapper.sample_receiver(pair.motion,frame,true,mapper.legs)
 			elif pair.swing:
 				recover_receiver(pair,delta)
 			if not pair.caught and (active or human):
@@ -659,7 +666,7 @@ func tick(delta:float) -> void:
 			pair.erase("follow_heading")
 			pair.erase("release_pose")
 			if moving and demonstrating and not pair.has("outgoing"): pair.reset_to_five=true
-			receiver.play_action("idle",.16)
+			if not (moving and human): receiver.play_action("idle",.16)
 			if i==0: needs_release=holding
 
 func complete() -> void:

@@ -209,6 +209,7 @@ var toss_spin := Vector3.ZERO
 var preview_enabled := false
 var tempo := 0
 var success := false
+var rim_touch_credited := false
 var feedback := ""
 var flight_time := 1.0
 
@@ -254,7 +255,7 @@ func _ready() -> void:
 	original_render_scale=get_viewport().scaling_3d_scale
 	original_scaling_mode=get_viewport().scaling_3d_mode
 	original_msaa=get_viewport().msaa_3d
-	MenuPresentation.set_music(false)
+	add_to_group("practice_soundtrack")
 	add_child(world)
 	world.add_child(gym)
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
@@ -529,6 +530,7 @@ func choose_camp_toss() -> Vector3:
 	return Vector3.INF
 
 func reset_feed() -> void:
+	rim_touch_credited=false
 	attack_floor_pending=false
 	hard_spike_floor_pending=false
 	bump_aim=Vector3.ZERO
@@ -659,6 +661,9 @@ func face_set(actor: Node3D,choice: int,dt: float) -> void:
 func cycle_height() -> void:
 	selected_tempo=(selected_tempo+1)%TEMPOS.size()
 	preview_until=clock+2.
+
+func accepts_rim_touch() -> bool:
+	return false
 
 func toss_at(time: float) -> Vector3:
 	return source.lerp(forehead_target,time/forehead_arrival)+Vector3.UP*(4.905*time*(forehead_arrival-time))
@@ -1551,6 +1556,12 @@ func step_practice(delta: float) -> void:
 					drop_velocity = drop_velocity.bounce(hit.normal)*0.45
 					ball.position += Vector3(hit.normal)*0.004
 				if ball.position.y < net.position.y-0.15 or elapsed > 1.6:
+					if accepts_rim_touch() and target==called():
+						rim_touch_credited=true
+						success=true
+						feedback="Hoop touched"
+						finish_set()
+						return
 					var velocity := drop_velocity
 					miss("Rim and out")
 					drop_velocity = velocity
@@ -1564,14 +1575,15 @@ func step_practice(delta: float) -> void:
 					begin("between")
 					message.text=feedback
 		"result":
-			if success: ball.position = endpoint-Vector3.UP*minf(targets[target].depth-.12,elapsed*3.1)
+			if success and not rim_touch_credited: ball.position = endpoint-Vector3.UP*minf(targets[target].depth-.12,elapsed*3.1)
 			if elapsed>(.045 if solo_setting else .08) and (not demonstration or not jump.active):
 				if demonstration:
 					demo_index+=1
 					if demo_index>=ORDER.size(): demonstration=false
 					reset_feed()
 				else:
-					rotation_drill.free_ball(Vector3.DOWN*.4 if success else (endpoint-source).normalized()*2.9)
+					var exit_velocity:=Vector3.DOWN*.4 if success else (endpoint-source).normalized()*2.9
+					rotation_drill.free_ball(drop_velocity if rim_touch_credited else exit_velocity)
 					begin("between")
 		"between":
 			if elapsed>.025 and not jump.active and not free_jump.active:
