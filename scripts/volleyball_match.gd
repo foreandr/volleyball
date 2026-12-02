@@ -1046,7 +1046,8 @@ func human_can_set() -> bool:
 	return last_player > 0 and team(last_player) == 0 and (team_size == 2 or rally_setter == 0)
 
 func is_human(index: int) -> bool:
-	return index==0 and not spectator and (not human_libero or active_identities.get(0,-1)==6)
+	if index!=0 or spectator: return false
+	return controlled_identity<0 or active_identities.get(0,-1)==controlled_identity
 
 func set_spectator(value: bool) -> void:
 	if spectator == value: return
@@ -1099,6 +1100,7 @@ var quick_flight:Array[int]=[-1,-1]
 var pipe_open:Array[bool]=[false,false]
 var setter_can_run_middle:Array[bool]=[true,true]
 var setter_zones: Array[int]=[1,1]
+var opening_setter_zone := 1
 var lineup_roles: Array[PackedInt32Array]=[]
 var human_receive_bounds:=Rect2()
 var receive_marks: Array[PackedVector2Array]=[]
@@ -1111,6 +1113,7 @@ var middle_stamina:Array[Dictionary]=[]
 var active_identities:Dictionary={}
 var lineup_template:Array[PackedInt32Array]=[]
 var human_libero:=false
+var controlled_identity := -1
 
 func build_six_lineups() -> void:
 	for side in 2:
@@ -1127,7 +1130,9 @@ func build_six_lineups() -> void:
 			var actor:=players[first+j]
 			var profile:Dictionary=StorySession.offline_roster[roster_side*6+j].duplicate(true) if roster_active else actor.attributes.duplicate(true)
 			var identity:=6 if profile.get("position","")=="Libero" else role
-			if first+j==0 and identity==6 and not spectator: human_libero=true
+			if first+j==0 and not spectator and (identity==6 or StorySession.career_scrimmage):
+				controlled_identity=identity
+				human_libero=identity==6
 			profiles[identity]=profile
 			energies[identity]=actor.stamina
 			active_identities[first+j]=identity
@@ -1245,7 +1250,7 @@ func reset_match() -> void:
 	service_team = 0
 	server_slot = [0,0]
 	if six_on_six():
-		setter_zones.assign([1,1])
+		setter_zones.assign([opening_setter_zone,1])
 		for side in 2:
 			server_slot[side]=rotation_server(side)
 	rallies = 0
@@ -1311,7 +1316,7 @@ func begin_point() -> void:
 		score=[0,0]
 		service_team=(sets_won.x+sets_won.y)%2
 		server_slot=[0,0]
-		if six_on_six(): setter_zones.assign([1,1])
+		if six_on_six(): setter_zones.assign([opening_setter_zone,1])
 	pin_depth_trial.clear()
 	attacking_31_side=-1
 	if manual: manual.reception.stop_pose()
@@ -1529,10 +1534,10 @@ func call_for_set() -> void:
 		manual.call_until=match_clock+1.
 
 func input_space(pressed: bool) -> void:
-	if spectator: return
+	if not is_human(0): return
 	space_held = pressed
 	if phase == Phase.FINISHED: return
-	if phase == Phase.READY and server_index() == 0 and pressed:
+	if phase == Phase.READY and is_human(server_index()) and pressed:
 		start_serve()
 		return
 	if pressed: call_for_set()
@@ -1555,7 +1560,7 @@ func can_play_forearms(index: int) -> bool:
 	return players[index].position.y <= PLAYER_GROUND_Y+0.02
 
 func input_receive(technique: int) -> void:
-	if spectator or (technique == 0 and not can_play_forearms(0)): return
+	if not is_human(0) or (technique == 0 and not can_play_forearms(0)): return
 	if phase != Phase.LIVE: return
 	var bump := platforms[0]
 	if is_finite(bump.pressed_at):

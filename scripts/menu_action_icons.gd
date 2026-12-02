@@ -2,7 +2,7 @@ extends RefCounted
 
 const ACTIONS := {
 	"Play":"play", "Quick Play":"play", "Start match":"play", "Continue":"play", "Resume":"play",
-	"Pause":"pause", "Replay":"replay", "Restart":"replay", "Reset":"replay",
+	"Pause":"pause", "Replay":"replay", "Restart":"restart", "Reset":"restart", "Rematch":"restart",
 	"Back":"back", "Close":"close", "Done":"check", "Apply":"check",
 	"Save":"save", "Save and leave":"save", "Save for montage":"save",
 	"Report replay":"report", "Roster":"team",
@@ -38,7 +38,8 @@ static func make_icon(symbol: String) -> Texture2D:
 	match symbol:
 		"play": drawing = '<path fill="#9de5d7" stroke="none" d="M9 5l11 7-11 7z"/>'
 		"pause": drawing = '<path d="M9 6v12m6-12v12"/>'
-		"replay": drawing = '<path d="M5 11a7 7 0 1 1 3 7M5 6v5h5"/>'
+		"replay": drawing = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>'
+		"restart": drawing = '<path d="M5 11a7 7 0 1 1 3 7M5 6v5h5"/>'
 		"back": drawing = '<path d="M11 6l-6 6 6 6M5 12h14"/>'
 		"forward": drawing = '<path d="m13 6 6 6-6 6M19 12H5"/>'
 		"close": drawing = '<path d="m6 6 12 12M18 6 6 18"/>'

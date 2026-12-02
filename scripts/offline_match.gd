@@ -112,6 +112,8 @@ func _ready() -> void:
 		game.venue_scoreboard=court
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
+	if StorySession.career_scrimmage and not StorySession.offline_roster.is_empty():
+		if StorySession.offline_roster[0].get("position","")=="P1": game.opening_setter_zone=3
 	game.dig_incidents=game.lab_incidents or not game.spectator
 	if game.dig_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
