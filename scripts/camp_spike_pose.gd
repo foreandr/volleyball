@@ -253,12 +253,16 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
 			if quick_stroke: travel=lerpf(.30,-.09,smoothstep(.063,.136,swing_time*speed_factor))
 			if drive_palm:
-				var cross_angle := smoothstep(.48,.78,absf(drive_axis.slide(Vector3.UP).normalized().dot(hitter.get_parent_node_3d().global_basis.x.normalized())))
-				travel=lerpf(.28,-.12,smoothstep(.065,lerpf(.150,.131,cross_angle),swing_time*speed_factor))
+				# Keep driving the pad through the set's contact window,
+				# then ease it out into the authored follow-through.
+				var drive_age := swing_time*speed_factor
+				travel=lerpf(.28,-.12,smoothstep(.065,.150,drive_age))
+				travel+=clampf((.175-drive_age)*2.6,-.055,.095)*smoothstep(.097,.141,drive_age)
 		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
 		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
 		if quick_stroke: crossing_offset=Vector3.UP*.055*crossing_quick
-		var desired:=rig.to_local(ball_world+crossing_offset-drive_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
+		var pad_axis := (drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*.24).normalized() if drive_palm else drive_axis
+		var desired:=rig.to_local(ball_world+crossing_offset-pad_axis*(Contact.BALL_RADIUS+float(StrikePalm.PAD_RADII[0])+travel))
 		var wrist_at:Vector3=author.point(pose,"hand_r")
 		var knuckle:Vector3=author.point(pose,"middle_01_r")
 		var pad:=wrist_at.lerp(knuckle,.64)
@@ -285,7 +289,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		# Lay the fingers behind the pad on a descending pin set.
 		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.82 if early_palm else (.55 if pin_contact else .17)))).normalized()
 		if quick_stroke: face_goal=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.DOWN*.10)).normalized()
-		if drive_palm: face_goal=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*.24)).normalized()
+		if drive_palm: face_goal=(rig.global_basis.inverse()*pad_axis).normalized()
 		var tilt:=palm_face.cross(face_goal)
 		if precise_pad_contact:
 			var hand_id_r := rig.find_bone("hand_r")

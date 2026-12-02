@@ -2117,6 +2117,13 @@ func update_match_pad_aim(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(demo_match) and not demo_match.spectator:
+		if not demo_match.replay.active and demo_match.expected_hitter==0 and not get_tree().paused:
+			var driver:Node3D=demo_match.attackers[0]
+			var spin_step:int=driver.SpikeSpin.input_step(event)
+			if spin_step!=0:
+				driver.cycle_spike_spin(spin_step)
+				get_viewport().set_input_as_handled()
+				return
 		if event is InputEventJoypadButton:
 			var pads := Input.get_connected_joypads()
 			if pads.is_empty() or event.device != pads[0]: return

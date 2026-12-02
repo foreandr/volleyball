@@ -635,6 +635,12 @@ func arc(a: Vector3,b: Vector3,t: float,height: float) -> Vector3:
 	var u := clampf(t,0,1)
 	return a.lerp(b,u)+Vector3.UP*4.0*height*u*(1.0-u)
 
+func set_flight_point(progress:float) -> Vector3:
+	return arc(source,endpoint,progress,set_arc_height)
+
+func set_completion_time() -> float:
+	return flight_time
+
 func pad() -> int:
 	var pads := Input.get_connected_joypads()
 	return active_pad if active_pad in pads else (-1 if pads.is_empty() else pads[0])
@@ -1510,8 +1516,8 @@ func step_practice(delta: float) -> void:
 			if not bump_aim.is_zero_approx():
 				preload("res://scripts/pass_flight.gd").rotate_reception_ball(ball,(endpoint-source)/flight_time,delta)
 			else: ball.rotate_x(delta*4.0)
-			var t := clampf(elapsed/flight_time,0,1)
-			var desired := arc(source,endpoint,t,set_arc_height)
+			var t := elapsed/flight_time
+			var desired := set_flight_point(t)
 			var motion := desired-ball.position
 			var start_point := ball.position
 			var cloth := BallNet.first_hit(func(u): return start_point+motion*u/delta,0.,delta) if delta>0. and absf(start_point.z-4.)<absf(motion.z)+.13 else {}
@@ -1542,7 +1548,7 @@ func step_practice(delta: float) -> void:
 			if follow_weight>0. and bump_aim.is_zero_approx():
 				var arch := smoothstep(0.,.18,SET_RECEIVE_TIME+push_time+elapsed) if target==2 else 1.
 				Hands.apply(setter,source,follow_weight,push_axis*.22,0.,.3,false,Vector3.ZERO,1.,endpoint-source,arch,true)
-			if t>=1:
+			if elapsed>=set_completion_time():
 				if endpoint.distance_to(PINS[target])<targets[target].mouth_radius-0.10: targets[target].impact(ball.position,motion/maxf(delta,.001))
 				finish_set()
 		"rim":

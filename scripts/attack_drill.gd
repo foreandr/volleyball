@@ -1,5 +1,6 @@
 extends "res://scripts/setting_drill.gd"
 
+const SpikeSpin = preload("res://scripts/spike_spin.gd")
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
 const PromptControls = preload("res://scripts/xbox_controls.gd")
@@ -127,6 +128,8 @@ var swing_contact: Vector3
 var swing_contact_extension := 1.0
 var swing_power := 0.0
 var spike_topspin_rps := 0.0
+var selected_spike_spin := SpikeSpin.TOPSPIN
+var struck_spike_spin := SpikeSpin.TOPSPIN
 var ball_bounciness := DEFAULT_BOUNCINESS
 var spike_bounce_speed := 0.0
 var swing_net_hit := {}
@@ -749,7 +752,7 @@ func trace_snapshot(time: float) -> Dictionary:
 	var velocity := Vector3.ZERO
 	match stage:
 		Stage.SERVE: velocity = serve_velocity+Vector3.DOWN*Flight.GRAVITY*time
-		Stage.HIT: velocity = pass_motion+Vector3.DOWN*Flight.spike_gravity(spike_topspin_rps)*time
+		Stage.HIT: velocity = pass_motion+spike_acceleration(swing_contact_aim-pass_origin,struck_spike_spin)*time
 		Stage.PASS,Stage.SET,Stage.SHANK: velocity = pass_motion+Vector3.DOWN*Flight.GRAVITY*time
 	var platform: Vector3 = bump.platform_center()
 	return {
@@ -1101,6 +1104,27 @@ func keeps_strike_palm_presented() -> bool:
 func spike_speed_multiplier() -> float:
 	return 1.0
 
+func _input(event:InputEvent) -> void:
+	if has_signal("struck") or not is_visible_in_tree() or get_tree().paused or stage!=Stage.SET: return
+	var direction := SpikeSpin.input_step(event)
+	if direction!=0:
+		cycle_spike_spin(direction)
+		get_viewport().set_input_as_handled()
+
+func cycle_spike_spin(direction:int) -> void:
+	selected_spike_spin=SpikeSpin.cycle(selected_spike_spin,direction)
+	status.text="Spike spin · "+SpikeSpin.LABELS[selected_spike_spin]
+
+func spike_spin_for_contact() -> int:
+	return selected_spike_spin
+
+func spike_acceleration(direction:Vector3,choice:int) -> Vector3:
+	var strength := minf(13.,spike_topspin_rps)*.52
+	return Vector3.DOWN*Flight.GRAVITY+SpikeSpin.curve(direction,choice,strength*.65 if choice==SpikeSpin.BACKSPIN else strength)
+
+func strike_angular_velocity(direction:Vector3) -> Vector3:
+	return SpikeSpin.rotation_axis(direction,struck_spike_spin)*spike_topspin_rps
+
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if uses_assisted_approach(): capture_approach_arm_pose()
 	spike_bounce_speed = 0.0
@@ -1108,6 +1132,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	ball.position = point
 	swing_power = charge
 	spike_topspin_rps = clampf(3.5+swing_impact_speed*0.54,6.0,13.0)
+	struck_spike_spin=spike_spin_for_contact()
 	pass_origin = swing_contact
 	swing_contact_aim = swing_aim
 	var target := swing_contact_aim-pass_origin
@@ -1120,10 +1145,10 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		var completion := smoothstep(0.22,0.93,swing_contact_extension)
 		speed *= lerpf(0.56,1.0,charge)*lerpf(0.65,1.0,completion)
 	var pace := speed*spike_speed_multiplier()*jump.spike_power_factor()
-	var gravity := Flight.spike_gravity(spike_topspin_rps)
-	var duration := Flight.strike_time(target,Vector3.DOWN*gravity,pace)
-	pass_motion=Flight.strike_velocity(target,Vector3.DOWN*gravity,duration,pace)
-	duration=Flight.landing_time(pass_origin,pass_motion,gravity)
+	var acceleration := spike_acceleration(target,struck_spike_spin)
+	var duration := Flight.strike_time(target,acceleration,pace)
+	pass_motion=Flight.strike_velocity(target,acceleration,duration,pace)
+	duration=Flight.landing_time(pass_origin,pass_motion,-acceleration.y)
 	if not ball_audio_muted and pass_motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED: spike_audio.play()
 	if not has_signal("struck"):
 		ContactTiming.launch_speed(pass_motion,"Contact %.1f km/h  ·  Power ×%.2f  ·  Momentum ×%.2f"%[speed*3.6,spike_speed_multiplier(),jump.spike_power_factor()])
@@ -1147,12 +1172,12 @@ func projected_landing() -> Vector3:
 	return Vector3.INF
 
 func spike_flight_point(time: float) -> Vector3:
-	return pass_origin+pass_motion*time+Vector3.DOWN*0.5*Flight.spike_gravity(spike_topspin_rps)*time*time
+	return pass_origin+pass_motion*time+spike_acceleration(swing_contact_aim-pass_origin,struck_spike_spin)*0.5*time*time
 
 func play_spike(time: float, delta: float) -> void:
 	show_attack_net(swing_net_hit,time)
-	var spin_axis := Vector3.UP.cross(pass_motion).normalized()
-	if not spin_axis.is_zero_approx(): ball.rotate(spin_axis,TAU*spike_topspin_rps*delta)
+	var angular := strike_angular_velocity(pass_motion)
+	if not angular.is_zero_approx(): ball.rotate(angular.normalized(),TAU*angular.length()*delta)
 	var hit_net := not swing_net_hit.is_empty()
 	var landing_time := float(swing_net_hit.end_time) if hit_net else flight_end
 	var bounce_end := landing_time
@@ -1165,8 +1190,8 @@ func play_spike(time: float, delta: float) -> void:
 		var ground := Vector3(ball.position.x,Flight.FLOOR,ball.position.z)
 		var fall_time := float(swing_net_hit.drop_time) if hit_net else landing_time
 		var landing_velocity: Vector3 = swing_net_hit.velocity if hit_net else pass_motion
-		var gravity := Flight.GRAVITY if hit_net else Flight.spike_gravity(spike_topspin_rps)
-		landing_velocity += Vector3.DOWN*gravity*fall_time
+		var acceleration := Vector3.DOWN*Flight.GRAVITY if hit_net else spike_acceleration(swing_contact_aim-pass_origin,struck_spike_spin)
+		landing_velocity+=acceleration*fall_time
 		if spike_bounce_speed == 0.0:
 			if pass_motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED: play_floor_sound(landing_velocity.length())
 			spike_bounce_speed = clampf(-landing_velocity.y*0.58,3.8,6.5)*sqrt(ball_bounciness)

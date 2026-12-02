@@ -10,6 +10,8 @@ var cpu_movement := Vector2.ZERO
 var demo_last_result := ""
 var human_height := 130.
 const HALF_ZONE:=1.35
+const STEP := 1./60.
+var step_remainder := 0.
 var feed_after_return:=""
 var career_hitter:Node3D
 var sideline_actor:Node3D
@@ -138,6 +140,20 @@ func swing_start_lead() -> float:
 func swing_can_contact() -> bool:
 	return swing_time*arm_speed_factor()>=.070 and swing_time<=.20 if tracks_driven_palm() else super.swing_can_contact()
 
+func contact_deadline() -> float:
+	return set_completion_time()
+
+func set_completion_time() -> float:
+	return flight_time+.035 if attack_jump.active and tracks_driven_palm() else flight_time
+
+func set_flight_point(progress:float) -> Vector3:
+	if progress<=1. or set_completion_time()<=flight_time:
+		return super.set_flight_point(progress)
+	# Keep the set moving on its original gravity arc through late palm contact.
+	var after := minf(.035,(progress-1.)*flight_time)
+	var tangent := (endpoint-source-Vector3.UP*4.*set_arc_height)/flight_time
+	return endpoint+tangent*after+Vector3.DOWN*4.905*after*after
+
 func camp_title() -> String:
 	if cpu_hitter: return "Hitting   /   Reyes to zone %d" % ZONES[shot_slot()]
 	return "Hitting   /   %s to zone %d   /   Set height %d   /   %d of 9 correct"%[POSITIONS[mini(2,makes/3)],ZONES[shot_slot()],height_preset(),makes]
@@ -203,6 +219,12 @@ func attack_stick_axis(which:JoyAxis) -> float:
 			JOY_AXIS_LEFT_Y: return cpu_movement.y
 			JOY_AXIS_TRIGGER_LEFT: return 1.
 	return super.attack_stick_axis(which)
+
+func step_practice(delta:float) -> void:
+	step_remainder+=minf(delta,.10)
+	while step_remainder+0.000001>=STEP:
+		step_remainder=maxf(0.,step_remainder-STEP)
+		super.step_practice(STEP)
 
 func step_attack(delta:float) -> void:
 	if phase=="return_to_five":
@@ -327,10 +349,11 @@ func update_prompts(next:String) -> void:
 	if cpu_hitter: entry_widget=EntryPrompt.mount(controls_row,"Enter")
 	elif next=="receive_toss": Xbox.prompts(controls_row,[["A","Hold / release to receive"]])
 	else:
-		Xbox.prompts(controls_row,[["LS","Move / aim"],["LT","Lock on"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"]])
+		Xbox.prompts(controls_row,[["LS","Move / aim"],["LT","Lock on"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"],["D-pad Left/Right",SpikeSpin.LABELS[selected_spike_spin]]])
 
 func _input(event:InputEvent) -> void:
 	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
+
 	if phase=="receive_toss" and (not cpu_hitter or simulated) and not settings.visible and not get_tree().paused and not event.is_echo():
 		if (event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (event is InputEventKey and event.physical_keycode==KEY_SPACE):
 			if event.is_pressed(): platform_held=true

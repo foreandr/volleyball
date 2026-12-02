@@ -1868,7 +1868,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
-		var target := frames[side].to_local(point+motion*duration) if net_hit.is_empty() else Vector3.INF
+		var target := frames[side].to_local(flight_point(duration)) if net_hit.is_empty() else Vector3.INF
 		scouted_attack={"player":scouting_id(from),"side":side,"pass_area":pass_area,
 			"route":scouting_attack_route(from,released_coverage_key,rotation),"rotation":rotation,
 			"target":target,"blocked":false,"dig_attempt":false}
@@ -2253,8 +2253,16 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		cpu_policy.used(team(index),"attack depth")
 		cpu_policy.used(team(index),"attack effort")
 	play_touch(motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED)
-	observe_opponent_shot(1-team(index),point,motion,spin_rate,index)
-	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,not is_human(index))
+	var acceleration := Vector3.INF
+	var angular := Vector3.INF
+	if is_human(index) and attackers[team(index)].rally_shot=="spike":
+		var driver := attackers[team(index)]
+		if driver.struck_spike_spin!=driver.SpikeSpin.TOPSPIN:
+			acceleration=driver.spike_acceleration(motion,driver.struck_spike_spin)
+			angular=driver.strike_angular_velocity(motion)
+			spin_rate=angular.length()
+	observe_opponent_shot(1-team(index),point,motion,spin_rate,index,acceleration)
+	launch(point,motion,"spike",index,spin_rate,-1,Vector3.ZERO,acceleration,angular,not is_human(index))
 
 func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, motion: Vector3, spin_rate: float, committed:=false, planned_blocker:=-1, planned_block_x:=INF, palm: Dictionary = {}) -> Dictionary:
 	var side := team(index)
@@ -2299,11 +2307,12 @@ func high_pin_attack(side:int,contact:Vector3) -> bool:
 func shot_read_zone(local_x: float) -> int:
 	return 0 if absf(local_x) < 1.3 else (1 if local_x > 0.0 else -1)
 
-func observe_opponent_shot(side: int, point: Vector3, motion: Vector3, spin_rate: float, attacker_index: int) -> void:
+func observe_opponent_shot(side: int, point: Vector3, motion: Vector3, spin_rate: float, attacker_index: int, acceleration := Vector3.INF) -> void:
 	var frame := frames[side]
 	for i in slots_for(side): players[i].block_read(players[attacker_index]).record_velocity(frame.global_basis.inverse()*motion)
-	var time := Flight.landing_time(point,motion,Flight.spike_gravity(spin_rate))
-	var landing := frame.to_local(point+motion*time)
+	var curve := acceleration if acceleration.is_finite() else Vector3.DOWN*Flight.spike_gravity(spin_rate)
+	var time := Flight.landing_time(point,motion,-curve.y)
+	var landing := frame.to_local(point+motion*time+curve*(.5*time*time))
 	if absf(landing.x) > CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN or landing.z < -5.03 or landing.z > Net.NET_Z: return
 	var contact := frame.to_local(point)
 	var zone := shot_read_zone(contact.x)

@@ -30,6 +30,9 @@ var manual_set_target := Vector3.INF
 var set_preview := ImmediateMesh.new()
 var set_preview_material := StandardMaterial3D.new()
 
+func spike_spin_for_contact() -> int:
+	return super.spike_spin_for_contact() if setter==user_player and not cpu_second_ball_attack else SpikeSpin.TOPSPIN
+
 func setup_demo() -> void:
 	user_player = setter
 	teammate = receiver

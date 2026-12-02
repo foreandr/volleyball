@@ -130,8 +130,11 @@ func handle(event:InputEvent) -> bool:
 	if down: owners[button]=mode
 	else: owners.erase(button)
 	if g.phase==g.Phase.LIVE and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
-		if mode=="attack" and button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
-			if down: requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
+		if mode=="attack" and down:
+			if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+				requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
+			else:
+				g.attackers[0].cycle_spike_spin(1 if button==JOY_BUTTON_DPAD_RIGHT else -1)
 		elif down and mode=="block": call_block(button)
 		return true
 	if mode=="serve":

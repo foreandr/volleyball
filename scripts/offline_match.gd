@@ -399,8 +399,10 @@ func refresh_prompts() -> void:
 			keys="↑  Topspin     ←  Left spin     →  Right spin     ↓  Float"
 		elif game.manual.context()=="attack":
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
-			entries=[[JOY_BUTTON_DPAD_UP,"Higher"],[JOY_BUTTON_DPAD_DOWN,tempo_label+" · Lower"]]
-			keys="↑ / ↓   "+tempo_label
+			var driver:Node3D=game.attackers[0]
+			var spin_label:String=driver.SpikeSpin.LABELS[driver.selected_spike_spin]
+			entries=[[JOY_BUTTON_DPAD_UP,"Higher"],[JOY_BUTTON_DPAD_DOWN,tempo_label+" · Lower"],["D-pad Left/Right",spin_label]]
+			keys="↑ / ↓   "+tempo_label+"     ← / →   "+spin_label
 		else:
 			entries=[]
 			keys=""

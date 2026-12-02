@@ -71,7 +71,9 @@ static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> fl
 	if contact.part!=PALM: return 0.
 	var normal:Vector3=contact.normal
 	var velocity:Vector3=contact.hand_velocity
-	var facing:=smoothstep(.12,.72,normal.dot(contact.outward))
+	# The palm is a flat striking surface. Its proxy sphere can register a
+	# front-face hit off-center without the hand itself being misaligned.
+	var facing:=smoothstep(.12,.54 if relative_drive else .72,normal.dot(contact.outward))
 	var direction:=smoothstep(.05,.65,normal.dot(aim.normalized()))
 	# Shot speed already scales with the athlete's power. Judge the speed of
 	# the contacting hand against that swing so a slower clean swing can still connect cleanly.
@@ -82,10 +84,10 @@ static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> fl
 
 static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false,drive_energy:=false) -> Vector3:
 	var normal:Vector3=contact.outward
-	if controlled_roll and contact.part==PALM:
+	if (controlled_roll or drive_energy) and contact.part==PALM:
 		# The open palm redirects the descending set along its surface normal.
 		var palm: Vector3 = contact.normal
-		normal = normal.slerp(palm,smoothstep(.42,.72,normal.dot(palm)))
+		normal=normal.slerp(palm,smoothstep(.25,.60,normal.dot(palm)) if drive_energy else smoothstep(.42,.72,normal.dot(palm)))
 	var arriving:Vector3=contact.incoming
 	var hand:Vector3=contact.hand_velocity
 	var closing:=maxf(0.,(hand-arriving).dot(normal))

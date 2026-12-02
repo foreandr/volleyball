@@ -71,6 +71,7 @@ const PLANT_TIME := .30
 const RELEASE_LEAD := .10
 const SPIKE_STAMINA_COST := 4.0
 const ROLL_STAMINA_COST := 1.5
+const SpikeSpin = preload("res://scripts/spike_spin.gd")
 const SHOT_BUTTONS := [JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
 const SHOT_KEYS := [KEY_SPACE,KEY_Y,KEY_B]
 const TIP_STAMINA_COST := .5
@@ -184,6 +185,8 @@ var wrist_history := {}
 var wrist_axes := {}
 var contact_offset := Vector3.ZERO
 var net_clear_time := -1.
+var selected_spike_spin := SpikeSpin.TOPSPIN
+var strike_spin := SpikeSpin.TOPSPIN
 const PALM_CONTACT := 2./60.
 
 var block_sound_count := 0
@@ -470,6 +473,7 @@ func update_prompts(_next: String) -> void:
 	var entries := [["View","Take control" if cpu_hitter else "Watch CPU attack"]]
 	if not cpu_hitter: entries.append_array([["LS","Move"],["LT","Lock on / shuffle"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"]])
 	entries.append(["D-pad Up/Down","Set height: %d" % height_preset()])
+	if not cpu_hitter: entries.append(["D-pad Left/Right",SpikeSpin.LABELS[selected_spike_spin]])
 	entries.append([JOY_BUTTON_START,"Settings"])
 	Xbox.prompts(controls_row,entries)
 
@@ -544,6 +548,14 @@ func select_attack_touch() -> void:
 var cpu_held_bumpers: Array[int] = []
 
 func _input(event: InputEvent) -> void:
+	if not cpu_hitter and not settings.visible and not get_tree().paused and not replay_inspector.active:
+		var spin_step := SpikeSpin.input_step(event)
+		if spin_step!=0:
+			selected_spike_spin=SpikeSpin.cycle(selected_spike_spin,spin_step)
+			update_prompts(phase)
+			trace("spike_spin_selection",{"spin":selected_spike_spin})
+			get_viewport().set_input_as_handled()
+			return
 	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
 	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and not settings.visible and not get_tree().paused:
 		if event.pressed:
@@ -964,6 +976,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			gym.update_board(spikes)
 			contact_offset=striking_palm_offset()
 			net_clear_time=-1.
+			strike_spin=SpikeSpin.TOPSPIN if tip_shot or roll_shot else attack_spin_choice()
 			var landing := strike_landing(ball.position)
 			var shot_time := attack_flight_time(ball.position,landing)
 			spin_acceleration=shot_spin_force(ball.position,landing,shot_time)
@@ -1058,12 +1071,6 @@ func striking_palm_offset() -> Vector3:
 	var edge := Contact.joint(hitter,"pinky_01_r")-Contact.joint(hitter,"index_01_r")
 	return fingers.cross(edge).normalized()*Contact.BALL_RADIUS
 
-func attack_spin_axis(direction: Vector3, spin: int) -> Vector3:
-	var top := Vector3.UP.cross(direction).normalized()
-	if spin in [1,2]:
-		return (top*.8+Vector3.UP*(-.6 if spin==1 else .6)).normalized()
-	return top
-
 func advance_missed_ball(delta: float,rebound_floor := false) -> void:
 	super.advance_missed_ball(delta,rebound_floor or phase=="drop")
 
@@ -1079,7 +1086,7 @@ func advance_spike(delta: float) -> void:
 		if drop_velocity.z>.1:
 			var observers: Array=get("blockers") if "blockers" in self else practice_blockers
 			for defender in observers: defender.block_read(hitter).record_velocity(drop_velocity)
-		trace("spike_launch",{"origin":str(ball.position),"velocity":str(drop_velocity),"aim":str(aim_center),"shot":manual_shot})
+		trace("spike_launch",{"origin":str(ball.position),"velocity":str(drop_velocity),"aim":str(aim_center),"shot":manual_shot,"spin":strike_spin})
 	var incoming_basis := ball.basis
 	var in_flight := roll_time<0.
 	var forward := drop_velocity.slide(Vector3.UP).normalized()
@@ -1099,24 +1106,25 @@ func advance_spike(delta: float) -> void:
 		if not cpu_hitter and not drop_net_hit.rollover:
 			show_player_timing(hitter,"Net",Color("f25454"))
 	if not drop_net_hit.is_empty() or roll_time>=0. or (descent<0. and drop_velocity.y>0.): spin_acceleration=Vector3.ZERO
-	if in_flight and roll_time<0. and not forward.is_zero_approx():
-		var spin := int(review_setup.get("spin",0))
-		var axis := attack_spin_axis(forward,spin)
-		var rate := [32.,26.,26.,0.,-18.]
+	if in_flight and roll_time<0. and not forward.is_zero_approx() and (tip_shot or strike_spin!=SpikeSpin.FLOAT):
+		var spin := strike_spin
+		var axis := SpikeSpin.rotation_axis(forward,SpikeSpin.TOPSPIN if tip_shot else spin)
+		var rate := [32.,26.,26.,0.,18.]
 		ball.basis=Basis(axis,(4. if tip_shot else float(rate[spin]))*delta)*incoming_basis
 	if net_clear_time<0. and ball.position.z>=4.+Contact.BALL_RADIUS and ball.position.y>2.43+Contact.BALL_RADIUS:
 		net_clear_time=swing_time
 		if not cpu_hitter and drop_net_hit.is_empty() and contact_grade>=-CLEAN_EARLY and contact_grade<=CLEAN_LATE:
 			show_attack_timing(contact_grade,true)
 
+func attack_spin_choice() -> int:
+	return int(review_setup.get("spin",0)) if cpu_hitter else selected_spike_spin
+
 func shot_spin_force(origin: Vector3, landing: Vector3, _flight: float) -> Vector3:
 	if tip_shot: return Vector3.ZERO
 	if roll_shot: return Vector3.DOWN*2.
-	var direction := origin.direction_to(landing).slide(Vector3.UP).normalized()
 	var speed := hard_contact_speed()
-	var spin := int(review_setup.get("spin",0))
-	var axis: Vector3=[Vector3.DOWN,Vector3.DOWN*.8+direction.cross(Vector3.UP)*.6,Vector3.DOWN*.8+Vector3.UP.cross(direction)*.6,Vector3.ZERO,Vector3.UP][spin]
-	return axis*(minf(3.,speed*.20) if spin==4 else minf(22.,speed*.78))
+	var spin := strike_spin if phase=="spike" else attack_spin_choice()
+	return SpikeSpin.curve(landing-origin,spin,minf(3.,speed*.20) if spin==SpikeSpin.BACKSPIN else minf(22.,speed*.78))
 
 func launch_velocity(origin: Vector3, landing: Vector3, flight: float, spin: Vector3) -> Vector3:
 	if not tip_shot and not roll_shot:
@@ -1177,7 +1185,7 @@ func apply_attack_swing() -> void:
 	var show_clean_contact := tracks_driven_palm()
 	camp_swing.apply(hitter,attack_jump,phase,swing_time,contact_swing_time,ball.global_position,source,endpoint,strike_point,
 		shot_landing(origin),strike_shoulder_offset,effective_attack_height(),arm_speed_factor(),attack_speed(),
-		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact)
+		spike_pike_scale,strike_spin if phase=="spike" else attack_spin_choice(),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact)
 
 func tracks_driven_palm() -> bool:
 	return false
