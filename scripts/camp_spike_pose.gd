@@ -25,6 +25,8 @@ func remember_drive_contact(rig:Skeleton3D) -> void:
 
 var follow_through_scale := 1.
 var leg_extension_rate := 1.
+const SPIN_SERVE_TUCK_SCALE := .35
+var leg_tuck_scale := 1.
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
@@ -108,7 +110,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate)
 	var extension := smoothstep(-.085,.14,leg_apex_offset)
 	var landing_blend := 1.-smoothstep(.19,.33,since_hit)
-	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend if attack_jump.active else 0.
+	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend*leg_tuck_scale if attack_jump.active else 0.
 	var athleticism := clampf(float(hitter.attributes.get("Athleticism",65))/100.,0.,1.)
 	var clearance := maxf(0.,absf(4.-hitter.global_position.z)-.23)
 	var reach_length := float(hitter.height_cm)*.006
@@ -149,7 +151,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var previous_tuck := Vector3(outward,.83,-.55).normalized()
 		var heel := previous_tuck.slerp(full_tuck,lerpf(.28,.84,athleticism))
 		var extended := (knee-hip).normalized()
-		var blend := heel_rise*landing_blend
+		var blend := heel_rise*landing_blend*leg_tuck_scale
 		# Unfold in the forward/back plane; a 3D arc can swing an ankle sideways mid-stroke.
 		var folded := atan2(heel.z,-heel.y)
 		if folded>0.: folded-=TAU
@@ -169,6 +171,22 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		author.aim_joint(pose,foot,toes,ankle+toe_axis.slerp(hanging_toes,leg_weight))
 	# Apply pelvic rotation after solving the tuck so both legs inherit it.
 	author.rotate_world(pose,"pelvis",Vector3.UP,hip_turn)
+	var narrow_tuck := (1.-leg_tuck_scale)*smoothstep(.035,.14,air_age)*landing_blend
+	if attack_jump.active and narrow_tuck>0.:
+		# Ease out the sideways kick as the feet leave the plant.
+		for side in ["l","r"]:
+			var thigh := "thigh_"+str(side)
+			var calf := "calf_"+str(side)
+			var foot := "foot_"+str(side)
+			var hip: Vector3 = author.point(pose,thigh)
+			var knee: Vector3 = author.point(pose,calf)
+			var thigh_axis := hip.direction_to(knee)
+			var shin_axis := knee.direction_to(author.point(pose,foot))
+			thigh_axis.x *= 1.-narrow_tuck
+			shin_axis.x *= 1.-narrow_tuck
+			author.aim_joint(pose,thigh,calf,hip+thigh_axis)
+			knee = author.point(pose,calf)
+			author.aim_joint(pose,calf,foot,knee+shin_axis)
 	var draw_end := attack_jump.flight_duration(height,true)*.48-.095
 	var draw := smoothstep(.035,draw_end,air_age) if attack_jump.active else 0.
 	var origin := strike_point if phase=="spike" else ball_world

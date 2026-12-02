@@ -6530,6 +6530,9 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		net_ripple.time+=ripple_offset
 		net_ripple.release_time+=ripple_offset
 		play_ball_impact(&"net")
+		if flight_kind == "serve" and not net_hit.rollover:
+			award(1-team(last_player),"Serve into net")
+			return
 		var release: Vector3 = net_hit.release_point
 		var side_after_tape := 0 if release.z < Net.NET_Z else 1
 		if side_after_tape == receiving_team:

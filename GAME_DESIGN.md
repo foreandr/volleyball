@@ -298,6 +298,8 @@ The attack aim selector offers random court placement, targeting the block and a
 Attacking and blocking practice report which blocker and limb touched a spike. The middle can anticipate the quick after repeated scores or through a tactical order.
 Training Camp Serving includes Serve and Receive, a baseline timing drill with three passers and reversible spin/float hybrid selection.
 
+In live matches a serve that rebounds back from the net is an immediate point for the receiving team. The net reacts and the dead ball can still fall and bounce. A serve that clips the tape and crosses remains playable. The spin serve shares a compact airborne knee tuck between match and practice, with the serve approach, hitting arm and landing driven on their own timing.
+
 ## Future curveball serve
 
 Reserve the full-strength sidespin trajectory (1.15 m of lateral bend at mid-flight) for a future curveball serve. Ordinary D-pad sidespin uses 30% of that bend.

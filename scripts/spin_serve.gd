@@ -247,6 +247,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 func prepare_spike_driver() -> void:
 	spike_pose_driver.camp_swing.follow_through_scale=FOLLOW_THROUGH_SCALE
 	spike_pose_driver.camp_swing.leg_extension_rate=.10
+	spike_pose_driver.camp_swing.leg_tuck_scale=spike_pose_driver.camp_swing.SPIN_SERVE_TUCK_SCALE
 	spike_pose_driver.setter = player
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
