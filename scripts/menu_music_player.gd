@@ -119,7 +119,7 @@ func update_controls() -> void:
 	var length:=MenuPresentation.music_duration(index)
 	included.set_pressed_no_signal(on)
 	play_button.disabled=not on or not MenuPresentation.music_enabled
-	play_button.tooltip_text="Turn on Menu soundtrack to play." if not MenuPresentation.music_enabled else ""
+	play_button.tooltip_text="Turn on Soundtrack to play." if not MenuPresentation.music_enabled else ""
 	var caption:="Pause" if current and MenuPresentation.music.playing and not MenuPresentation.music.stream_paused else "Play"
 	if play_button.text!=caption:
 		play_button.text=caption

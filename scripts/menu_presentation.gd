@@ -107,6 +107,8 @@ func _ready() -> void:
 	set_music_level(StorySession.game_options.get_value("audio","music_level",65))
 	music_enabled = StorySession.game_options.get_value("audio","menu_music",true)
 	get_tree().scene_changed.connect(scene_entered)
+	# The initial scene is installed at startup without a scene_changed signal.
+	sync_scene_music.call_deferred()
 
 func watch_control(node: Node) -> void:
 	if node is AcceptDialog:
@@ -232,6 +234,10 @@ func scene_entered() -> void:
 		scene.theme=skin
 		reveal(scene)
 		sweep()
+	sync_scene_music()
+
+func sync_scene_music() -> void:
+	var current:=get_tree().current_scene
 	var key := current.scene_file_path.get_file().get_basename() if current else ""
 	if key!="story_animations":
 		menu_music_requested=key in MENU_SCENES
@@ -403,7 +409,7 @@ func audio_options(host: Container) -> void:
 	StorySession.game_mute_changed.connect(mute.set_pressed_no_signal)
 	host.add_child(mute)
 	var soundtrack := CheckButton.new()
-	soundtrack.text="Menu soundtrack"
+	soundtrack.text="Soundtrack"
 	soundtrack.button_pressed=music_enabled
 	soundtrack.toggled.connect(func(enabled):
 		music_enabled=enabled
