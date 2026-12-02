@@ -14,6 +14,11 @@ const MAX_SERVE_SPEED := 1.55
 const APPROACH_SAMPLE_RATE := 120.0
 const PIKE_PEAK_DELAY := .14
 const FOLLOW_THROUGH_SCALE := .38
+const ARM_DROP_TIME := .045
+const ARM_FINISH_SAMPLE := .28
+const LANDING_FINISH_HOLD := .32
+const LANDING_RECOVERY_TIME := .45
+const ARM_BONES := ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]
 const LEG_BONES := ["thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"]
 const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
@@ -61,7 +66,7 @@ func jump_landing_time() -> float:
 	return SPIN_TAKEOFF+approach.flight_duration(active_jump_height,true)
 
 func recovery_end() -> float:
-	return jump_landing_time()+0.11
+	return jump_landing_time()+LANDING_FINISH_HOLD+LANDING_RECOVERY_TIME
 
 func can_run_after_contact() -> bool:
 	return is_finite(contact_clock) and swing_time >= jump_landing_time()
@@ -125,7 +130,27 @@ func prepare_serve_reset() -> void:
 		var sample: Array[Transform3D] = []
 		for bone in rig.get_bone_count(): sample.append(rig.get_bone_pose(bone))
 		approach_poses.append(sample)
+	retime_hitting_arm(rig)
 	player.position = serve_start
+
+func retime_hitting_arm(rig: Skeleton3D) -> void:
+	var bones := PackedInt32Array()
+	for joint in ARM_BONES: bones.append(rig.find_bone(joint))
+	var poses := approach_poses.duplicate()
+	var contact_frame := ceili((SPIN_CONTACT-APPROACH_START)*APPROACH_SAMPLE_RATE)
+	var finish := jump_landing_time()+LANDING_FINISH_HOLD
+	for index in range(contact_frame+1,poses.size()):
+		var time := APPROACH_START+index/APPROACH_SAMPLE_RATE
+		var drop := clampf((index-contact_frame)/(ARM_DROP_TIME*APPROACH_SAMPLE_RATE),0.,1.)
+		var source := lerpf(contact_frame,(SPIN_CONTACT-APPROACH_START+ARM_FINISH_SAMPLE)*APPROACH_SAMPLE_RATE,drop)
+		var before := floori(source)
+		var next := mini(before+1,poses.size()-1)
+		var ready := smoothstep(finish,recovery_end(),time)
+		approach_poses[index]=poses[index].duplicate()
+		for bone in bones:
+			var arm: Transform3D = poses[before][bone].interpolate_with(poses[next][bone],source-before)
+			var recovery: Transform3D = poses[index][bone]
+			approach_poses[index][bone]=recovery.interpolate_with(arm,1.-ready)
 
 func float_step_pose(time: float) -> Array:
 	if time < APPROACH_START or approach_poses.is_empty():
