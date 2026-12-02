@@ -609,13 +609,16 @@ func self_set_step(motion, previous_time: float,delta: float) -> bool:
 		flight_age=0.
 	return hit
 
+func square_up_for_defense() -> bool:
+	return false
+
 func walk_server(delta: float, defending := false) -> void:
 	var stick := Vector2(axis(JOY_AXIS_LEFT_X),axis(JOY_AXIS_LEFT_Y))
 	stick+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var right := camera.global_basis.x.slide(Vector3.UP).normalized()
 	var direction := right*stick.x+right.cross(Vector3.UP)*stick.y
 	var amount := clampf((stick.length()-.14)/.86,0.,1.)
-	var focus := GroundControls.focus(axis)
+	var focus := (defending and square_up_for_defense()) or GroundControls.focus(axis)
 	var sprint: bool= GroundControls.sprint(axis) and hitter.stamina.can_sprint()
 	var velocity := direction.normalized()*amount*GroundControls.speed(focus,sprint)
 	var old := hitter.position if defending else serve_station
@@ -626,7 +629,9 @@ func walk_server(delta: float, defending := false) -> void:
 	if sprint and velocity.length()>.1: hitter.stamina.spend(delta*hitter.stamina.SPRINT_DRAIN,"Sprint")
 	hitter.position=point
 	if not defending: serve_station=point
-	var facing := ball.global_position-hitter.global_position if focus and defending else (Vector3.BACK if focus else velocity)
+	var facing := Vector3.BACK if focus else velocity
+	if focus and defending and not square_up_for_defense():
+		facing=ball.global_position-hitter.global_position
 	GroundControls.face(hitter,facing,delta)
 	hitter.play_ground_gait(0. if focus else velocity.length())
 	hitter.animator.advance(delta)

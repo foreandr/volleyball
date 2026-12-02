@@ -30,9 +30,9 @@ var dig_recovery_age := 0.
 func release_dig_pose() -> void:
 	var actor=defense_map.player
 	if actor==null: return
-	var facing := defense_anchor.rotation.y
+	var forward := defense_anchor.global_basis.z
 	actor.reparent(world,true)
-	actor.global_basis=Basis(Vector3.UP,facing)*Basis.from_scale(defense_map.athlete_scale)
+	actor.global_basis=Basis(Vector3.UP,atan2(forward.x,forward.z))*Basis.from_scale(defense_map.athlete_scale)
 	actor.position.y=.04
 	for bone in defense_map.ready_pose.size():
 		actor.skeleton.set_bone_pose(bone,defense_map.ready_pose[bone])
@@ -110,6 +110,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 		var ahead := minf(.32,preload("res://scripts/pass_flight.gd").landing_time(ball.position,drop_velocity))
 		var source := pin_hitter.global_position
 		var actor := dig_defender()
+		if square_up_for_defense(): source=actor.global_position+Vector3.BACK
 		var fall := preload("res://scripts/pass_flight.gd").landing_time(ball.position-Vector3.UP*.72,drop_velocity)
 		var intercept := ball.position+drop_velocity*fall+Vector3.DOWN*4.905*fall*fall
 		if cpu_dig() and dig_chases_feed():

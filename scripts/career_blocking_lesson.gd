@@ -88,7 +88,7 @@ func _process(delta:float) -> void:
 	if automatic_block and not changing_turn and not settings.visible and not replay_inspector.active and not get_tree().paused:
 		join_time=join_time+delta if join_held else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_time)
-		if join_time>=1.: fade_into_drill(enter_blocking_turn)
+		if join_time>=1.: handoff_drill(enter_blocking_turn)
 	super._process(delta)
 
 func block_standoff() -> float:

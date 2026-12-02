@@ -209,7 +209,7 @@ func _process(dt:float) -> void:
 		var down:=Input.is_key_pressed(KEY_SPACE) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 		join_hold=join_hold+dt if down else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_hold)
-		if join_hold>=1.: fade_into_drill(switch_camp_control)
+		if join_hold>=1.: handoff_drill(switch_camp_control)
 	super._process(dt)
 	if Xbox.keyboard_prompts() and not watching: hint.show()
 

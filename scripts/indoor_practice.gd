@@ -792,35 +792,21 @@ func cpu_aims_inside(id: int) -> bool:
 			if entry.made: needed -= 1
 	return remaining > 0 and rotation_drill.random.randi_range(1,remaining) <= needed
 
-func fade_into_drill(handoff:Callable) -> void:
+func handoff_drill(handoff: Callable) -> void:
 	if changing_turn: return
 	changing_turn=true
-	var shade:=ColorRect.new()
-	shade.color=Color.BLACK
-	shade.modulate.a=0.
-	shade.z_index=99
-	add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var fade:=create_tween().set_ignore_time_scale(true)
-	fade.tween_property(shade,"modulate:a",1.,.22)
-	fade.tween_callback(handoff)
-	fade.tween_property(shade,"modulate:a",0.,.28)
-	fade.tween_callback(func():
-		shade.queue_free()
-		changing_turn=false)
+	finish_drill_handoff.call_deferred(handoff)
+
+func finish_drill_handoff(handoff: Callable) -> void:
+	if handoff.is_valid(): handoff.call()
+	changing_turn=false
 
 func change_setter(skipping: bool) -> void:
 	changing_turn = true
 	skip.hide()
-	var curtain := ColorRect.new()
-	curtain.color = Color.BLACK
-	curtain.modulate.a = 0
-	curtain.z_index = 99
-	add_child(curtain)
-	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var fade := create_tween()
-	fade.tween_property(curtain,"modulate:a",1.0,0.35)
-	await fade.finished
+	finish_setter_change.call_deferred(skipping)
+
+func finish_setter_change(skipping: bool) -> void:
 	if skipping:
 		var previous := scorecard.duplicate(true)
 		var done := 0
@@ -831,7 +817,6 @@ func change_setter(skipping: bool) -> void:
 			scorecard.append({"setter":1,"cpu_goal":cpu_goal(1),"target":ORDER[i%3],"station":i/3,"made":made,"error":0.22 if made else 1.65})
 		if not save_scorecard():
 			scorecard.assign(previous)
-			curtain.queue_free()
 			changing_turn = false
 			return
 		rotation_drill.free_ball(Vector3.DOWN)
@@ -843,10 +828,6 @@ func change_setter(skipping: bool) -> void:
 	camera_lead = Vector3.ZERO
 	prompt_phase = ""
 	reset_feed()
-	fade = create_tween()
-	fade.tween_property(curtain,"modulate:a",0.0,0.45)
-	await fade.finished
-	curtain.queue_free()
 	changing_turn = false
 
 func _process(delta: float) -> void:

@@ -122,7 +122,7 @@ func next_serve() -> void:
 
 func _process(delta: float) -> void:
 	if settings.visible or get_tree().paused or replay_inspector.active: return
-	if phase=="coach_feed" and ball.position.z>hitter.position.z+.18:
+	if phase=="coach_feed" and not square_up_for_defense() and ball.position.z>hitter.position.z+.18:
 		GroundControls.face(hitter,ball.global_position-hitter.global_position,delta,8.)
 	if phase=="coach_feed":
 		feed_age+=delta
@@ -193,7 +193,7 @@ func walk_server(delta: float,defending := false) -> void:
 		if actor==hitter and not cpu_defense: continue
 		actor.play_ground_gait(0.)
 		actor.animator.advance(delta)
-		GroundControls.face(actor,ball.global_position-actor.global_position,delta,8.)
+		GroundControls.face(actor,Vector3.BACK if square_up_for_defense() else ball.global_position-actor.global_position,delta,8.)
 
 func feed_height(offset:Vector3) -> float:
 	return lerpf(1.04,.46,smoothstep(.80,1.65,offset.slide(Vector3.UP).length()))

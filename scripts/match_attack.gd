@@ -42,6 +42,7 @@ var rally_shot := "spike"
 var controlled_outlet := false
 var shot_plan := "Drive"
 var drill_speed_mps := 0.
+var practice_drive := false
 var spike_strength := 1.0
 # Jog_Fwd is a loop. The leading ankle reaches support at 0.023 s and half a cycle later.
 const JOG_LEFT_PLANT_PHASE := 0.025
@@ -646,7 +647,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(780.)*delta if cpu_middle_attack else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:
@@ -696,8 +697,8 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		spike_topspin_rps=2.
 	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
-		release_transfer=StrikePalm.transfer(strike_sample,pass_motion)
-		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet)
+		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,practice_drive)
+		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,practice_drive)
 		for modifier in rig.get_children():
 			if modifier.has_method("mark_spike_contact"):
 				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)

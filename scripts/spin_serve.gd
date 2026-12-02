@@ -200,6 +200,8 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",off_hand,Vector3(0.60,-0.20,0.25),weight)
 
 func prepare_spike_driver() -> void:
+	# Keep the legs in the pike longer, with the feet back under the hips before landing.
+	spike_pose_driver.camp_swing.leg_recovery_end=clampf(jump_landing_time()-SPIN_CONTACT-.025,.33,.56)
 	spike_pose_driver.setter = player
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
@@ -227,7 +229,7 @@ func prepare_spike_driver() -> void:
 func sample_spike_swing(time: float) -> void:
 	var age := maxf(0.0,time-SPIN_CONTACT)
 	var weight := 1.0-smoothstep(0.19,0.44,age)
-	if weight <= 0.0: return
+	if age >= maxf(.44,spike_pose_driver.camp_swing.leg_recovery_end): return
 	var rig: Skeleton3D = player.skeleton
 	var drive_start := SPIN_CONTACT-spike_pose_driver.swing_drive_duration
 	var drive := clampf((time-drive_start)/spike_pose_driver.swing_drive_duration,0.0,1.0)

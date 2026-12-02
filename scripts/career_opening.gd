@@ -3,7 +3,6 @@ extends "res://scripts/indoor_practice.gd"
 const WELCOME := "Welcome to tryouts. Around here, the first job is keeping the ball alive for somebody else. Start on the baseline. Watch the first runner. Run to the net, shuffle across, backpedal, then shuffle home. Twice. After that, grab a partner for pepper."
 var captions:=VBoxContainer.new()
 var prompt:=HBoxContainer.new()
-var curtain:=ColorRect.new()
 var partner:Node3D
 const ROUTE := [Vector3(4.35,.04,-4.5),Vector3(4.35,.04,3.4),Vector3(-4.35,.04,3.4),Vector3(-4.35,.04,-4.5)]
 var leg:=0
@@ -67,11 +66,6 @@ func start_drill() -> void:
 	captions.add_child(prompt)
 
 	captions.hide()
-	add_child(curtain)
-	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	curtain.color=Color.BLACK
-	curtain.hide()
 	workout_label=line
 	if CareerSession.stage()=="footwork": begin_run()
 	elif CareerSession.stage()=="pepper" and not CareerSession.data.get_value(CareerSession.key(),"footwork_done",false):
@@ -280,27 +274,17 @@ func reception_brief() -> void:
 	marker.hide()
 	rings.hide()
 	prompt.hide()
-	curtain.show()
-	curtain.modulate.a=0.
-	var fade:=create_tween()
-	fade.tween_property(curtain,"modulate:a",1.,.45)
-	fade.tween_callback(func():
-		coach.position=Vector3(0,.04,-.3)
-		for i in rotation_drill.roster.size():
-			var actor:Node3D=rotation_drill.roster[i]
-			actor.position=coach.position+Vector3((i-1)*.95,0,1.45)
-			actor.look_at(coach.position,Vector3.UP,true)
-			actor.play_action("idle")
-		coach.rotation.y=0.
-		camera.position=Vector3(3.1,2.2,4.4)
-		camera.look_at(coach.position+Vector3(0,1.2,.65))
-		workout_label.text="Coach Ellis: Good job. Bring it in. Next is reception. Watch the platform angle as the ball goes back to the feeder.")
-	fade.tween_property(curtain,"modulate:a",0.,.45)
-	fade.tween_interval(5.)
-	fade.tween_property(curtain,"modulate:a",1.,.4)
-	fade.tween_callback(pair_up)
-	fade.tween_property(curtain,"modulate:a",0.,.5)
-	fade.tween_callback(curtain.hide)
+	coach.position=Vector3(0,.04,-.3)
+	for i in rotation_drill.roster.size():
+		var actor:Node3D=rotation_drill.roster[i]
+		actor.position=coach.position+Vector3((i-1)*.95,0,1.45)
+		actor.look_at(coach.position,Vector3.UP,true)
+		actor.play_action("idle")
+	coach.rotation.y=0.
+	camera.position=Vector3(3.1,2.2,4.4)
+	camera.look_at(coach.position+Vector3(0,1.2,.65))
+	workout_label.text="Coach Ellis: Good job. Bring it in. Next is reception. Watch the platform angle as the ball goes back to the feeder."
+	get_tree().create_timer(5.,false).timeout.connect(pair_up)
 
 func pair_up() -> void:
 	place_drill_captions()
@@ -341,57 +325,37 @@ func finish_pepper() -> void:
 	phase="pepper_complete"
 	training_prompt([[JOY_BUTTON_A,"Continue"]],"Enter to continue")
 
-func fade_receiver_exit() -> void:
-	if curtain.visible: return
-	curtain.z_index=20
-	curtain.modulate.a=0.
-	curtain.show()
-	var fade:=create_tween().set_trans(Tween.TRANS_SINE)
-	fade.tween_property(curtain,"modulate:a",.32,.18)
-	fade.tween_property(curtain,"modulate:a",0.,.30)
-	fade.tween_callback(curtain.hide)
-
 func enter_drill() -> void:
 	var was_footwork:=phase=="footwork_demo"
-	phase="handoff"
 	enter_time=0.
 	if is_instance_valid(enter_meter): enter_meter.hide()
 	prompt.hide()
-	curtain.show()
-	curtain.z_index=20
-	curtain.modulate.a=0.
-	var fade:=create_tween()
-	fade.tween_property(curtain,"modulate:a",1.,.22)
-	fade.tween_callback(func():
-		speech_left=0.
-		if was_footwork:
-			partner.position=setter.position
-			runner_line.append(partner)
-			partner.play_action("idle",0.)
-			leg=0
-			entering_lane=false
-			setter.position=ROUTE[0]
-			setter.rotation.y=0.
-			corner_grace=CORNER_GRACE
-			phase="footwork"
-			run_prompt()
-		else:
-			pepper.start_human_turn()
-			phase="pepper"
-			workout_label.show()
-			prompt.show()
-			workout_label.text="%d / 5 passes"%pepper.score
-			training_prompt([[JOY_BUTTON_A,"Hold, then release at contact"]],"Hold Space, then release at contact")
-		coach_motion.whistle_cue.signal_drill(coach))
-	fade.tween_property(curtain,"modulate:a",0.,.28)
-	fade.tween_callback(curtain.hide)
+	speech_left=0.
+	if was_footwork:
+		partner.position=setter.position
+		runner_line.append(partner)
+		partner.play_action("idle",0.)
+		leg=0
+		entering_lane=false
+		setter.position=ROUTE[0]
+		setter.rotation.y=0.
+		corner_grace=CORNER_GRACE
+		phase="footwork"
+		run_prompt()
+	else:
+		pepper.start_human_turn()
+		phase="pepper"
+		workout_label.show()
+		prompt.show()
+		workout_label.text="%d / 5 passes"%pepper.score
+		training_prompt([[JOY_BUTTON_A,"Hold, then release at contact"]],"Hold Space, then release at contact")
+	coach_motion.whistle_cue.signal_drill(coach)
 
 func receive_down() -> bool:
 	return Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 
 func _process(delta:float) -> void:
 	elapsed+=delta
-	if phase=="handoff" and pepper and pepper.moving: pepper.move_off_turn(delta)
 	if phase in ["demo","footwork_demo"]:
 		enter_time=enter_time+delta if receive_down() else 0.
 		if is_instance_valid(enter_meter): enter_meter.set_fraction(enter_time)
@@ -422,7 +386,7 @@ func opening_checkpoint() -> String:
 		var done:=phase=="pepper_complete" or (not pepper.demonstrating and pepper.score>=5)
 		return "moving_reception_complete" if done else "moving_reception"
 	if not pepper.pairs.is_empty(): return "pepper_complete" if phase=="pepper_complete" else "pepper"
-	if phase in ["footwork","footwork_demo"] or phase=="handoff": return "footwork"
+	if phase in ["footwork","footwork_demo"]: return "footwork"
 	return "welcome"
 
 func save_and_leave_drill() -> void:

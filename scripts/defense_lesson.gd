@@ -20,7 +20,7 @@ func _process(delta:float) -> void:
 		var down:=Input.is_key_pressed(KEY_ENTER) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 		join_time=join_time+delta if down else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_time)
-		if join_time>=1.: fade_into_drill(enter_turn)
+		if join_time>=1.: handoff_drill(enter_turn)
 	super._process(delta)
 
 func _input(event:InputEvent) -> void:
@@ -40,6 +40,7 @@ func enter_turn() -> void:
 func start_drill() -> void:
 	balls=clampi(CareerSession.progress(),0,4) if CareerSession.stage()=="defense_lesson" else 0
 	super.start_drill()
+	pin_attack.practice_drive = true
 	register_student(hitter,1)
 	for blocker in wall: blocker.hide()
 	cpu_defense=watching
@@ -69,6 +70,9 @@ func next_serve() -> void:
 
 func step_serve_wall(_delta:float) -> void:
 	pass
+
+func square_up_for_defense() -> bool:
+	return true
 
 func dig_chases_feed() -> bool:
 	return false

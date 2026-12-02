@@ -364,7 +364,7 @@ func _process(delta:float) -> void:
 		var down:=Input.is_key_pressed(KEY_ENTER) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 		join_time=join_time+delta if down else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_time)
-		if join_time>=1.: fade_into_drill(enter_hitting_turn)
+		if join_time>=1.: handoff_drill(enter_hitting_turn)
 	super._process(delta)
 
 func enter_hitting_turn() -> void:

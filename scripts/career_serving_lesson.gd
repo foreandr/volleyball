@@ -22,7 +22,7 @@ func call_team_in() -> void:
 	panel.hide()
 	for driver in serves: driver.hide()
 	say(coach,"Everyone, bring it in!",1.5)
-	get_tree().create_timer(1.5,false).timeout.connect(func(): fade_into_drill(stage_huddle))
+	get_tree().create_timer(1.5,false).timeout.connect(func(): handoff_drill(stage_huddle))
 
 func stage_huddle() -> void:
 	var crowd=get_children().filter(func(node): return node.get_script()==preload("res://scripts/practice_ambience.gd")).front()
@@ -143,7 +143,7 @@ func _process(delta:float) -> void:
 		var down:=Input.is_key_pressed(KEY_ENTER) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 		join_time=join_time+delta if down else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_time)
-		if join_time>=1.: fade_into_drill(enter_turn)
+		if join_time>=1.: handoff_drill(enter_turn)
 		if phase=="serve_ready":
 			demo_wait+=delta
 			if pending_serve<0 and demo_wait>=.8:
