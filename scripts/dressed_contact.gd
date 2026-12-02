@@ -15,6 +15,9 @@ var frame := -1
 var deformed := PackedVector3Array()
 
 func configure(part: MeshInstance3D, rig: Skeleton3D) -> void:
+	faces.clear()
+	bind_bones.clear()
+	frame=-1
 	garment=part
 	skeleton=rig
 	var arrays := part.mesh.surface_get_arrays(0)

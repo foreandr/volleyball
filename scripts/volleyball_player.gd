@@ -218,8 +218,8 @@ func refresh_kit() -> void:
 		preload("res://scripts/practice_kit.gd").style_hair(self,get_meta("kit_scalp"),get_meta("kit_variant",0))
 		preload("res://scripts/player_kit_choices.gd").apply(self)
 	if beard_material:
-		beard_material.set_shader_parameter("beard_style",[0,1,3,4][Profile.KIT_CHOICES.Beard.find(attributes.Beard)])
-		beard_material.set_shader_parameter("stache",Profile.KIT_CHOICES.Moustache.find(attributes.Moustache))
+		beard_material.set_shader_parameter("beard_style",{"Stubble":1,"Goatee":3,"Short beard":4}.get(attributes.Beard,0))
+		beard_material.set_shader_parameter("stache",{"Trimmed":1,"Full":2}.get(attributes.Moustache,0))
 		beard_material.set_shader_parameter("beard_tone",Profile.HAIR_COLORS[attributes["Facial hair color"]])
 	var number:=int(attributes.get("jersey_number",502+int(get_meta("kit_variant",0))))
 	if shirt_fabric and number!=get_meta("school_jersey_number",-1):

@@ -193,7 +193,7 @@ func initial_profile() -> Dictionary:
 	if CareerSession.creating: return CareerSession.base_profile()
 	return StorySession.draft.duplicate(true) if StorySession.creating_story else Profile.load_profile()
 
-const SLOTS := {"Head": ["Headwear", "Sunglasses"], "Chest": ["Jersey length", "Jersey fit", "Underlayer"], "Shorts": ["Shorts design", "Leg sleeves"], "Shoes": ["Shoe cut", "Shoe design", "Shoe color"], "Left shoulder": ["Left shoulder"], "Left hand": ["Left hand"], "Left quad": ["Left quad"], "Left knee": ["Left knee"], "Left calf": ["Left calf"], "Left ankle": ["Left ankle", "Sock height", "Sock color"], "Right shoulder": ["Right shoulder"], "Right hand": ["Right hand"], "Right quad": ["Right quad"], "Right knee": ["Right knee"], "Right calf": ["Right calf"], "Right ankle": ["Right ankle", "Sock height", "Sock color"]}
+const SLOTS := {"Head": ["Headwear", "Sunglasses"], "Chest": ["Top", "Jersey length", "Jersey fit", "Underlayer"], "Shorts": ["Shorts design", "Leg sleeves"], "Shoes": ["Shoe model", "Shoe cut", "Shoe design", "Shoe color"], "Left shoulder": ["Left shoulder"], "Left hand": ["Left hand"], "Left quad": ["Left quad"], "Left knee": ["Left knee"], "Left calf": ["Left calf"], "Left ankle": ["Left ankle", "Sock height", "Sock color"], "Right shoulder": ["Right shoulder"], "Right hand": ["Right hand"], "Right quad": ["Right quad"], "Right knee": ["Right knee"], "Right calf": ["Right calf"], "Right ankle": ["Right ankle", "Sock height", "Sock color"]}
 const SLOT_BONES := ["Head", "spine_03", "pelvis", "ball_r", "upperarm_l", "hand_l", "thigh_l", "calf_l", "calf_l", "foot_l", "upperarm_r", "hand_r", "thigh_r", "calf_r", "calf_r", "foot_r"]
 var step := 0
 var wardrobe_slot := "Chest"
@@ -253,7 +253,8 @@ func render_step() -> void:
 			add_attribute(controls,"Jersey number","jersey_number",-1,99,profile.jersey_number)
 			controls.add_child(label(wardrobe_slot,22))
 			for key in SLOTS[wardrobe_slot]:
-				controls.add_child(label(key,16))
+				if key in ["Shoe cut","Shoe design"] and profile["Shoe model"]!="Team": continue
+				controls.add_child(label("Eyewear" if key=="Sunglasses" else key,16))
 				var grid:=GridContainer.new()
 				grid.columns=2
 				controls.add_child(grid)
@@ -362,7 +363,7 @@ func render_grooming(controls:VBoxContainer) -> void:
 	if grooming=="Heritage":
 		add_text(controls,"Race or ethnicity (optional)","heritage",64).grab_focus()
 		return
-	var choices:Array=Profile.SKIN_TONES.keys() if grooming=="Skin tone" else ["Natural"]+Profile.HAIR_MESHES.keys() if grooming=="Hair" else (Profile.HAIR_COLORS.keys() if grooming.ends_with("color") else Profile.KIT_CHOICES[grooming])
+	var choices:Array=Profile.SKIN_TONES.keys() if grooming=="Skin tone" else ["Natural"]+Profile.HAIR_MESHES.keys()+Profile.ImportedWardrobe.HAIR.keys() if grooming=="Hair" else (Profile.HAIR_COLORS.keys() if grooming.ends_with("color") else Profile.KIT_CHOICES[grooming])
 	var group:=ButtonGroup.new()
 	for choice in choices:
 		var tile:=button(str(choice),func():

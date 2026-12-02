@@ -1,5 +1,7 @@
 extends RefCounted
 const Profile = preload("res://scripts/player_profile.gd")
+const Imported := Profile.ImportedWardrobe
+const TRAINING_TEE := preload("res://assets/characters/volleyball/training_tee/fitted.res")
 const COLORS := ["f2eee6","292d31","233952","aa343b","e6bf54","32685e"]
 
 static func pick(actor: Node3D, field: String) -> int:
@@ -9,7 +11,23 @@ static func apply(actor: Node3D) -> void:
 	var v: int=actor.get_meta("kit_variant",0)
 	var rig: Skeleton3D=actor.skeleton
 	for side in ["l","r"]:
-		var shoe: ShaderMaterial=rig.get_meta("sole_"+side).get_child(0).material_override
+
+		var sole: Node3D=rig.get_meta("sole_"+side)
+		var trainer: MeshInstance3D=sole.get_child(0)
+		var shoe: ShaderMaterial=trainer.material_override
+		var model: String=actor.attributes["Shoe model"]
+		var alt_key := model+"/"+str(actor.attributes["Shoe color"])
+		var alt := sole.get_node_or_null("ImportedShoe")
+		if sole.get_meta("shoe_model","")!=alt_key:
+			if alt:
+				sole.remove_child(alt)
+				alt.queue_free()
+			if Imported.SHOES.has(model):
+				var shoe_tint := Color.WHITE if actor.attributes["Shoe color"]=="Team" else Color(COLORS[pick(actor,"Shoe color")-1])
+				var piece:=Imported.add_mesh(sole,Imported.SHOES[model]+"_"+side,Vector3.ZERO,shoe_tint)
+				piece.name="ImportedShoe"
+			sole.set_meta("shoe_model",alt_key)
+		trainer.visible=not Imported.SHOES.has(model)
 		var cut := pick(actor,"Shoe cut")
 		shoe.set_shader_parameter("collar_rise",[0.,.038,.082][v%3 if cut==0 else cut-1])
 		var design := pick(actor,"Shoe design")
@@ -42,8 +60,24 @@ static func apply(actor: Node3D) -> void:
 		actor.get_meta("underlayer_material").set_shader_parameter("shoulder_ends",Vector2(tips[pick(actor,"Left shoulder")],tips[pick(actor,"Right shoulder")]))
 		var shirt := pick(actor,"Underlayer")
 		actor.get_meta("underlayer_material").set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][v%5] if shirt==0 else [0.,.42,.66][shirt-1])
+
+	var top: MeshInstance3D=actor.get_meta("kit_top")
+	var is_tee: bool=actor.attributes.Top=="Training tee"
+	var top_mesh: Mesh=TRAINING_TEE if is_tee else actor.get_meta("kit_team_jersey")
+	if top.mesh!=top_mesh:
+		top.mesh=top_mesh
+		top.material_override.set_shader_parameter("imported_tee",is_tee)
+		actor.dressed_surface.configure(top,rig)
 	var scalp: Node3D=actor.get_meta("kit_scalp")
-	var style: String=actor.attributes.Headwear+"/"+actor.attributes.Sunglasses+"/"+actor.attributes.Eyebrows+"/"+actor.attributes["Eyebrow color"]
+
+	var hat: String=actor.attributes.Headwear
+	var glasses: String=actor.attributes.Sunglasses
+	var beard: String=actor.attributes.Beard
+	var moustache: String=actor.attributes.Moustache
+	var tone: String=actor.attributes["Facial hair color"]
+	var cut := scalp.get_node_or_null("Haircut") as MeshInstance3D
+	if cut: cut.visible=not Imported.HATS.has(hat)
+	var style := "/".join([hat,glasses,beard,moustache,tone,actor.attributes.Eyebrows,actor.attributes["Eyebrow color"]])
 	if scalp.get_meta("accessory_style","")==style: return
 	scalp.set_meta("accessory_style",style)
 	var pieces := scalp.get_node_or_null("Accessories")
@@ -53,6 +87,13 @@ static func apply(actor: Node3D) -> void:
 	pieces=Node3D.new()
 	pieces.name="Accessories"
 	scalp.add_child(pieces)
+
+	var anchor := -rig.get_bone_global_rest(rig.find_bone("Head")).origin
+	var facial_tint := Imported.tint_hair(Profile.HAIR_COLORS[tone])
+	if Imported.BEARDS.has(beard): Imported.add_mesh(pieces,Imported.BEARDS[beard],anchor,facial_tint)
+	if Imported.MOUSTACHES.has(moustache): Imported.add_mesh(pieces,Imported.MOUSTACHES[moustache],anchor,facial_tint)
+	if Imported.HATS.has(hat): Imported.add_mesh(pieces,Imported.HATS[hat],anchor)
+	if Imported.GLASSES.has(glasses): Imported.add_mesh(pieces,Imported.GLASSES[glasses],anchor)
 	if actor.attributes.Headwear=="Headband":
 		var band := CylinderMesh.new()
 		band.height=.031

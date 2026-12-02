@@ -1,15 +1,17 @@
 extends RefCounted
+const ImportedWardrobe := preload("res://scripts/imported_wardrobe.gd")
 const PATH := "user://player.cfg"
 const COURT_VERTICAL_SCALE := 4.0/3.0
 const ATTACK_JUMP_PER_POINT := .004
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
-const KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"],"Moustache":["None","Trimmed","Full"],"Eyebrows":["Natural","Fine","Full"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
+static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
 	"Shoe cut":["Team","Low","Mid","High"],"Shoe design":["Team","Stripe","Twin stripe","Wave","Split"],
 	"Shoe color":["Team","White","Black","Navy","Red","Gold","Teal"],"Sock height":["Team","Ankle","Below calf","Calf","Knee"],
 	"Sock color":["Team","White","Black","Navy","Red","Gold","Teal"],"Leg sleeves":["Team","None","Three-quarter","Full"],
-	"Underlayer":["Team","None","T-shirt","Long compression shirt"],"Headwear":["None","Headband","Cap"],
-	"Sunglasses":["None","Sport"],"Finger tape":["Team","None","Left","Right","Both"],
+	"Underlayer":["Team","None","T-shirt","Long compression shirt"],"Headwear":["None","Headband","Cap"]+ImportedWardrobe.HATS.keys(),
+	"Sunglasses":["None","Sport"]+ImportedWardrobe.GLASSES.keys(), "Shoe model":["Team"]+ImportedWardrobe.SHOES.keys(),
+	"Top":["Team jersey","Training tee"],"Finger tape":["Team","None","Left","Right","Both"],
 	"Shorts design":["Team","Solid","Side panels","Double stripe","Diagonal trim"]}
 
 const HAIR_MESHES := {
@@ -42,7 +44,7 @@ const BUILD_HELP := {
 }
 
 static func hair_style(choice: String) -> String:
-	if choice=="Natural" or HAIR_MESHES.has(choice): return choice
+	if choice=="Natural" or HAIR_MESHES.has(choice) or ImportedWardrobe.HAIR.has(choice): return choice
 	return LEGACY_HAIR.get(choice.get_slice(" · ",0),"Natural")
 
 static func natural_weight(inches:float) -> int:
@@ -197,7 +199,12 @@ static func generate() -> Dictionary:
 	values.hometown = ["Hamilton","Burlington","Toronto","Oshawa","Kingston"].pick_random()
 	for rating in RATINGS:
 		values[rating] = randi_range(20,99)
-	for key in KIT_CHOICES: values[key]=KIT_CHOICES[key].pick_random()
+	for key in KIT_CHOICES:
+		var choices: Array=KIT_CHOICES[key]
+		match key:
+			"Headwear", "Sunglasses": choices=choices.slice(0,3 if key=="Headwear" else 2)
+			"Top", "Shoe model": choices=choices.slice(0,1)
+		values[key]=choices.pick_random()
 	return clean(values)
 
 static func load_profile() -> Dictionary:

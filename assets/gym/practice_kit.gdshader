@@ -13,6 +13,7 @@ uniform float signal_lift = 0.;
 uniform bool tucked;
 uniform vec4 waist_color : source_color;
 uniform bool jacket = false;
+uniform bool imported_tee = false;
 uniform bool official = false;
 uniform bool club_staff = false;
 
@@ -132,10 +133,10 @@ void vertex(){
 void fragment(){
 	float x=abs(rest.x), y=rest.y;
 	float hemline=tucked?1.033:.997;
-	if(!jacket && (y<hemline || x>.249)) discard;
+	if(!jacket && !imported_tee && (y<hemline || x>.249)) discard;
 	float neckline=1.572-.041*(1.-smoothstep(.022,.108,x))*smoothstep(-.085,.09,rest.z);
 	{
-		if(!jacket && y>neckline-.009) discard;
+		if(!jacket && !imported_tee && y>neckline-.009) discard;
 		if(jacket){
 			if(x>.69 || y<1.012 || y>neckline) discard;
 		}
@@ -242,11 +243,11 @@ void fragment(){
 		// The bound opening curves inward over the shoulder and down into the axilla.
 		float armhole=x-(.165-.026*smoothstep(1.39,1.54,y)+.17*abs(rest.z));
 		float cut=min(armhole,y-1.342+.22*(x-.16));
-		if(cut>0.) discard;
-		float binding_width=1.-smoothstep(.005,.009,-cut);
+		if(cut>0. && !imported_tee) discard;
+		float binding_width=imported_tee ? 1.-smoothstep(.14,.38,COLOR.g) : 1.-smoothstep(.005,.009,-cut);
 		base=mix(base,trim.rgb,binding_width*.82);
 		// Distance to the fitted neckline follows its asymmetric front and back.
-		float neck_band=1.-smoothstep(.007,.014,neckline-.009-y);
+		float neck_band=imported_tee ? 1.-smoothstep(.14,.31,COLOR.b) : 1.-smoothstep(.007,.014,neckline-.009-y);
 		float seam=1.-smoothstep(.028,.082,abs((neckline-.009-y-.012)*32.));
 		float ribs=cos(atan(rest.z+.018,rest.x)*112.);
 		float resolved_ribs=1.-smoothstep(.001,.004,fwidth(rest.x)+fwidth(rest.z));

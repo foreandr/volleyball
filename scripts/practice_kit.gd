@@ -2,6 +2,7 @@ extends RefCounted
 
 const SCHOOL_CAPTAIN_VARIANT := 8
 const Profile := preload("res://scripts/player_profile.gd")
+const ImportedWardrobe := preload("res://scripts/imported_wardrobe.gd")
 const PLAYER_HAIR := preload("res://assets/characters/hair/quaternius.res")
 const NATURAL_HAIR := ["Side part","Buzz cut","Slick back","Dreads","Close crop","Ponytail"]
 const NATURAL_HAIR_COLORS := ["503d31","211c1d","4f3328","2d211d","754c38","382a22"]
@@ -211,6 +212,8 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 			shell.skeleton=shell.get_path_to(rig)
 			shell.material_override=kit
 			outer_shirt=shell
+			actor.set_meta("kit_top",shell)
+			actor.set_meta("kit_team_jersey",skin_surface)
 			if not coach:
 				var arms := MeshInstance3D.new()
 				arms.mesh=skin_surface
@@ -874,6 +877,15 @@ static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
 		scalp.remove_child(previous)
 		previous.queue_free()
 
+	var rig: Skeleton3D=actor.skeleton
+	var head := rig.get_bone_global_rest(rig.find_bone("Head")).origin
+	var tint: Color=Color(natural_tint) if tone=="Natural" else Profile.HAIR_COLORS[tone]
+	if ImportedWardrobe.HAIR.has(style):
+		var imported := ImportedWardrobe.add_mesh(scalp,ImportedWardrobe.HAIR[style],-head,ImportedWardrobe.tint_hair(tint))
+		imported.name="Haircut"
+		scalp.set_meta("groom",key)
+		return
+
 	if hair_templates.is_empty():
 		var library := PLAYER_HAIR.instantiate()
 		for part: MeshInstance3D in library.find_children("*","MeshInstance3D",true,false):
@@ -890,12 +902,10 @@ static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
 		# These source cuts were modelled on the shorter Quaternius base head.
 		var fit := Transform3D(Basis.from_scale(Vector3(1.065,1.,1.)),Vector3(0.,.048,.007))
 		haircut_mesh.transform=fit*haircut_mesh.transform
-	var rig: Skeleton3D=actor.skeleton
-	haircut_mesh.position-=rig.get_bone_global_rest(rig.find_bone("Head")).origin
-	var tint: Color=Color(natural_tint) if tone=="Natural" else Profile.HAIR_COLORS[tone]
+	haircut_mesh.position-=head
 	for surface in haircut_mesh.mesh.get_surface_count():
 		var material: StandardMaterial3D=haircut_mesh.mesh.surface_get_material(surface).duplicate()
-		material.albedo_color=Color(tint.r*1.8,tint.g*1.8,tint.b*1.8)
+		material.albedo_color=ImportedWardrobe.tint_hair(tint)
 		material.roughness=maxf(material.roughness,.72)
 		haircut_mesh.set_surface_override_material(surface,material)
 	scalp.add_child(haircut_mesh)
