@@ -5,7 +5,7 @@ const COURT_VERTICAL_SCALE := 4.0/3.0
 const ATTACK_JUMP_PER_POINT := .004
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
-static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
+static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full","Straight","Arched"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
 	"Shoe cut":["Team","Low","Mid","High"],"Shoe design":["Team","Stripe","Twin stripe","Wave","Split"],
 	"Shoe color":["Team","White","Black","Navy","Red","Gold","Teal"],"Sock height":["Team","Ankle","Below calf","Calf","Knee"],
 	"Sock color":["Team","White","Black","Navy","Red","Gold","Teal"],"Leg sleeves":["Team","None","Three-quarter","Full"],
@@ -25,6 +25,7 @@ const LEGACY_HAIR := {
 	"Curtains":"Side part", "Faux hawk":"Mohawk", "Top knot":"Ponytail", "Knot":"Ponytail",
 	"Long crop":"Slick back", "Waves":"Buzz cut"
 }
+const EYE_SHAPE := {"eye_opening":"Eye opening","eye_tilt":"Outer corner tilt","lid_fold":"Upper lid fold"}
 const SKIN_TONES := {"Porcelain":Color("fff9f4"),"Light":Color.WHITE,"Peach":Color("ffdfce"),"Golden":Color("edcc9f"),"Olive":Color("d0bf9b"),"Tan":Color("cfaa89"),"Copper":Color("bc906e"),"Brown":Color("9c7863"),"Deep brown":Color("795b50"),"Espresso":Color("5d453e")}
 const HAIR_COLORS := {"Natural":Color("503d31"),"Black":Color("211c1d"),"Dark brown":Color("4f3328"),"Chestnut":Color("754c38"),"Auburn":Color("994c37"),"Blond":Color("c19a64"),"Platinum":Color("e1d6bd")}
 const MEASUREMENTS := {
@@ -227,7 +228,8 @@ static func clean(profile: Dictionary) -> Dictionary:
 	var result := {"name":name,"first_name":first,"last_name":last,"height_cm":clampf(float(profile.get("height_cm",DEFAULTS.height_cm)),152.4,213.36),"handedness":"Left" if profile.get("handedness","Right") == "Left" else "Right"}
 	if profile.has("scouting_id"): result.scouting_id=str(profile.scouting_id).left(96)
 	result["Skin tone"]=profile.get("Skin tone","Light") if SKIN_TONES.has(profile.get("Skin tone","Light")) else "Light"
-	result.heritage=str(profile.get("heritage","")).left(64)
+	for field in EYE_SHAPE:
+		result[field]=clampi(int(profile.get(field,0)),-100,100)
 	result.country=str(profile.get("country","")).to_upper().left(2)
 	result.prestige={}
 	result.perk_tiers={}

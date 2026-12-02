@@ -349,7 +349,7 @@ func render_grooming(controls:VBoxContainer) -> void:
 	var categories:=GridContainer.new()
 	categories.columns=2
 	controls.add_child(categories)
-	for category in ["Skin tone","Heritage","Hair","Hair color","Eyebrows","Eyebrow color","Beard","Moustache","Facial hair color"]:
+	for category in ["Skin tone","Eyes","Hair","Hair color","Eyebrows","Eyebrow color","Beard","Moustache","Facial hair color"]:
 		var tab:=button(category,func():
 			grooming=category
 			render_step())
@@ -360,8 +360,10 @@ func render_grooming(controls:VBoxContainer) -> void:
 	var grid:=GridContainer.new()
 	grid.columns=1 if grooming=="Hair" else 2
 	controls.add_child(grid)
-	if grooming=="Heritage":
-		add_text(controls,"Race or ethnicity (optional)","heritage",64).grab_focus()
+	if grooming=="Eyes":
+		for field in Profile.EYE_SHAPE:
+			add_attribute(controls,Profile.EYE_SHAPE[field],field,-100,100,profile[field])
+		measurement_sliders["eye_opening"].grab_focus()
 		return
 	var choices:Array=Profile.SKIN_TONES.keys() if grooming=="Skin tone" else ["Natural"]+Profile.HAIR_MESHES.keys()+Profile.ImportedWardrobe.HAIR.keys() if grooming=="Hair" else (Profile.HAIR_COLORS.keys() if grooming.ends_with("color") else Profile.KIT_CHOICES[grooming])
 	var group:=ButtonGroup.new()

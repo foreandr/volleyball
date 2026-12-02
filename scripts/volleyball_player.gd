@@ -210,6 +210,7 @@ func set_animation_mirror(left:bool) -> void:
 	if shorts_fabric: shorts_fabric.set_shader_parameter("mirror_print",left)
 
 func refresh_kit() -> void:
+	preload("res://scripts/player_face.gd").apply(self)
 	var tint:Color=Profile.SKIN_TONES[attributes.get("Skin tone","Light")]
 	if body_skin: body_skin.albedo_color=tint
 	if leg_skin: leg_skin.set_shader_parameter("skin_tint",tint)

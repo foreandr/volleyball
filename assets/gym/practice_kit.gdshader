@@ -128,6 +128,12 @@ void vertex(){
 		VERTEX=mix(VERTEX,resting,shoulder);
 		float gap=dot(VERTEX-body_point,body_normal);
 		VERTEX+=body_normal*max(0.,clearance-gap);
+		if(imported_tee){
+			// The separate tee mesh needs ease at the sleeve seam as the arm bends.
+			float sleeve_seam=smoothstep(.10,.19,abs(rest.x))*(1.-smoothstep(.325,.395,abs(rest.x)));
+			float near_shoulder=smoothstep(1.28,1.36,rest.y)*(1.-smoothstep(1.49,1.56,rest.y));
+			VERTEX+=body_normal*.021*sleeve_seam*near_shoulder;
+		}
 	}
 }
 void fragment(){

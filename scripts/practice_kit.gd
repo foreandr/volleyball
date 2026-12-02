@@ -163,6 +163,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 	var rig: Skeleton3D = actor.skeleton
 	actor.set_meta("kit_variant",variant)
 	var outer_shirt: MeshInstance3D
+	var player_skin: MeshInstance3D
 	if coach:
 		actor.set_height_cm(174)
 		actor.scale*=Vector3(1.01,1,1.01)
@@ -187,6 +188,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 		var sleeves := node.mesh == preload("res://assets/characters/volleyball/body.res")
 		if not shirt and not sleeves: continue
 		if sleeves:
+			player_skin=node
 			var kit := ShaderMaterial.new()
 			kit.shader=FABRIC
 			kit.set_shader_parameter("knit_surface",preload("res://assets/gym/training_knit.png"))
@@ -325,6 +327,11 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 		actor.refresh_kit()
 		actor.set_animation_mirror(actor.mirror_animation)
 	reshape_build(rig,coach,variant)
+	if not coach and player_skin:
+		var face_parts: Array[MeshInstance3D]=[player_skin,rig.find_child("Eyes",true,false),rig.find_child("Eyebrows",true,false)]
+		for part in face_parts: part.set_meta("neutral_mesh",part.mesh)
+		actor.set_meta("face_meshes",face_parts)
+		preload("res://scripts/player_face.gd").apply(actor)
 	if outer_shirt: actor.dressed_surface.configure(outer_shirt,rig)
 
 # Taper upper arms in bind space, before joints pose them, so bare skin and
