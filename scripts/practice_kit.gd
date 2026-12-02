@@ -1,6 +1,13 @@
 extends RefCounted
 
 const SCHOOL_CAPTAIN_VARIANT := 8
+const Profile := preload("res://scripts/player_profile.gd")
+const PLAYER_HAIR := preload("res://assets/characters/hair/quaternius.res")
+const NATURAL_HAIR := ["Side part","Buzz cut","Slick back","Dreads","Close crop","Ponytail"]
+const NATURAL_HAIR_COLORS := ["503d31","211c1d","4f3328","2d211d","754c38","382a22"]
+const SHORTER_BASE_HAIR := ["Close crop","Long ponytail","Buns","Bob","Long hair","Long dreads"]
+static var hair_templates: Dictionary
+
 const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
 static var spectator_surface: ArrayMesh
 static var woman_surface: ArrayMesh
@@ -779,7 +786,7 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 	part.skeleton=part.get_path_to(rig)
 	var shader := Shader.new()
 	shader.code="""shader_type spatial;
-	uniform bool gray; uniform bool scalp_base; uniform float shout; uniform int beard_style; uniform int stache=-1; uniform vec4 beard_tone:source_color; uniform float temple_recess;
+	uniform bool gray; uniform float shout; uniform int beard_style; uniform int stache=-1; uniform vec4 beard_tone:source_color; uniform float temple_recess;
 	uniform vec4 tone:source_color;
 	varying vec3 p;
 	void vertex(){p=vec3(UV2,COLOR.r*.6-.3);VERTEX+=NORMAL*.002;}
@@ -793,17 +800,12 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 		float ear_arch=exp(-pow(abs(p.z+.017)/.028,2.));
 		float sideburn=exp(-pow(abs(p.z-.025)/.012,2.));
 		line+=side*(.017*ear_arch-(.027+.38*temple_recess)*sideburn);
-		if(!gray){
-			// Keep the scalp overlay off both ears, including the upper rim.
-			float over_ear=smoothstep(.052,.075,abs(p.x))*(1.-smoothstep(.014,.054,abs(p.z+.017)));
-			line=1.680+.075*smoothstep(-.055,.079,p.z)+.014*temple+.042*over_ear;
-		}
 		// Short growth blends the hairline into the longer moving locks.
 		float comb=p.x*2100.+p.z*540.+sin(p.y*55.+p.x*33.)*4.;
 		float fibers=cos(comb)*(1.-smoothstep(.9,3.,fwidth(comb)));
 		float edge_height=p.y-line+.0028*fibers;
 		float growth=smoothstep(-.006,.020,edge_height);
-		bool scalp=gray ? growth>grain : (scalp_base && p.y>=line);
+		bool scalp=gray && growth>grain;
 		float edge=1.632+.020*smoothstep(.04,.078,abs(p.x));
 		float cheek=smoothstep(-.005,.009,edge-p.y);
 		float taper=smoothstep(1.551,1.566,p.y)*smoothstep(.005,.018,p.z);
@@ -831,15 +833,11 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 		if(scalp){
 			float root_light=1.-smoothstep(.018,.055,edge_height);
 			ALBEDO*=(1.+.34*fibers)*(1.+.36*root_light);
-			if(gray){
-				// Group short silver fibers into locks combed toward the nape.
-				float flow=p.x*810.+3.2*sin(p.y*48.+p.z*18.)+.7*sin(p.x*135.);
-				float lock=.5+.5*cos(flow)*(1.-smoothstep(.85,3.,fwidth(flow)));
-				float salt=smoothstep(.35,.76,.58*lock+.42*grain);
-				ALBEDO=tone.rgb*mix(.36,1.20,salt)*(.88+.18*fibers);
-			}else{
-				ALBEDO=tone.rgb*(.66+.13*grain+.09*fibers);
-			}
+			// Group short silver fibers into locks combed toward the nape.
+			float flow=p.x*810.+3.2*sin(p.y*48.+p.z*18.)+.7*sin(p.x*135.);
+			float lock=.5+.5*cos(flow)*(1.-smoothstep(.85,3.,fwidth(flow)));
+			float salt=smoothstep(.35,.76,.58*lock+.42*grain);
+			ALBEDO=tone.rgb*mix(.36,1.20,salt)*(.88+.18*fibers);
 		}
 		if(jaw){
 			if(stache>=0 && !gray) ALBEDO=beard_tone.rgb*(.72+.47*grain);
@@ -865,29 +863,43 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 	return mat
 
 static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
-	var choice:String=actor.attributes.get("Hair","Natural")
-	var tone:String=actor.attributes.get("Hair color","Natural")
-	var id:=choice+"/"+tone
-	if scalp.get_meta("groom","")==id: return
-	scalp.set_meta("groom",id)
-	var cut:=scalp.get_node_or_null("Haircut")
-	if cut:
-		scalp.remove_child(cut)
-		cut.queue_free()
-	cut=Node3D.new()
-	cut.name="Haircut"
-	scalp.add_child(cut)
-	var color:=Color.from_hsv(.065+.004*variant,.42,.13+.065*(variant%6)) if tone=="Natural" else Color(preload("res://scripts/player_profile.gd").HAIR_COLORS[tone])
-	if actor.beard_material:
-		actor.beard_material.set_shader_parameter("tone",color)
-		actor.beard_material.set_shader_parameter("scalp_base",true)
-	actor.hair_anchors.clear()
-	if choice=="Buzz cut":
-		actor.hair_mount=null
-		actor.hair_material=null
-		return
-	var selected:=preload("res://scripts/player_profile.gd").HAIRSTYLES.find(choice)
-	haircut(cut,color,variant if selected<=0 else selected+5 if selected>=9 else selected-1,actor,true)
+	var style := Profile.hair_style(actor.attributes.get("Hair","Natural"))
+	if style=="Natural": style=NATURAL_HAIR[variant%NATURAL_HAIR.size()]
+	var tone: String=actor.attributes.get("Hair color","Natural")
+	var natural_tint: String=NATURAL_HAIR_COLORS[variant%NATURAL_HAIR_COLORS.size()]
+	var key := style+"/"+(natural_tint if tone=="Natural" else tone)
+	if scalp.get_meta("groom","")==key: return
+	var previous := scalp.get_node_or_null("Haircut")
+	if previous:
+		scalp.remove_child(previous)
+		previous.queue_free()
+
+	if hair_templates.is_empty():
+		var library := PLAYER_HAIR.instantiate()
+		for part: MeshInstance3D in library.find_children("*","MeshInstance3D",true,false):
+			hair_templates[String(part.name)]={"mesh":part.mesh,"transform":part.transform}
+		library.free()
+
+	var template: Dictionary=hair_templates[Profile.HAIR_MESHES[style]]
+	var haircut_mesh := MeshInstance3D.new()
+	haircut_mesh.name="Haircut"
+	haircut_mesh.mesh=template.mesh
+	haircut_mesh.transform=template.transform
+	# The imported meshes and our body share Quaternius bind-space coordinates.
+	if style in SHORTER_BASE_HAIR:
+		# These source cuts were modelled on the shorter Quaternius base head.
+		var fit := Transform3D(Basis.from_scale(Vector3(1.065,1.,1.)),Vector3(0.,.048,.007))
+		haircut_mesh.transform=fit*haircut_mesh.transform
+	var rig: Skeleton3D=actor.skeleton
+	haircut_mesh.position-=rig.get_bone_global_rest(rig.find_bone("Head")).origin
+	var tint: Color=Color(natural_tint) if tone=="Natural" else Profile.HAIR_COLORS[tone]
+	for surface in haircut_mesh.mesh.get_surface_count():
+		var material: StandardMaterial3D=haircut_mesh.mesh.surface_get_material(surface).duplicate()
+		material.albedo_color=Color(tint.r*1.8,tint.g*1.8,tint.b*1.8)
+		material.roughness=maxf(material.roughness,.72)
+		haircut_mesh.set_surface_override_material(surface,material)
+	scalp.add_child(haircut_mesh)
+	scalp.set_meta("groom",key)
 
 static var skull_surface:TriangleMesh
 
@@ -904,7 +916,7 @@ static func scalp_surface() -> TriangleMesh:
 		skull_surface.create_from_faces(crown)
 	return skull_surface
 
-static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D,fit_hairline:=false) -> void:
+static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D) -> void:
 	var surface:=scalp_surface()
 	var rig:Skeleton3D=actor.skeleton
 	var head:=rig.get_bone_global_rest(rig.find_bone("Head")).origin
@@ -926,13 +938,6 @@ static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D,fit_ha
 		var normal := Vector3(radial*cos(a),y,radial*sin(a))
 		var root := Vector3(.081*normal.x,.130+.071*y,-.012+.089*normal.z)
 		var contact:=surface.intersect_segment(skull_center+normal*.16,skull_center)
-		if fit_hairline:
-			if contact.is_empty(): continue
-			var skin: Vector3=contact.position
-			var temple:=smoothstep(.035,.077,absf(skin.x))*smoothstep(-.008,.058,skin.z)
-			var over_ear:=smoothstep(.052,.075,absf(skin.x))*(1.-smoothstep(.014,.054,absf(skin.z+.017)))
-			var hairline:=1.680+.075*smoothstep(-.055,.079,skin.z)+.014*temple+.042*over_ear
-			if skin.y<hairline+.002: continue
 		if not contact.is_empty(): root=Vector3(contact.position)-head-normal*.003
 		var comb := Vector3(parting,-.35,-.95)
 		var length_factor := 1.

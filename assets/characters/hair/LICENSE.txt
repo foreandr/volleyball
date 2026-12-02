@@ -1,0 +1,5 @@
+Quaternius - Universal Base Characters hairstyle meshes and textures
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Original pack: https://quaternius.itch.io/universal-base-characters
+Source file: https://cdn.tosijs.net/quaternius/libraries/hairstyles.glb
+This Godot resource contains the adult hairstyles only, with the original geometry and 1024px textures.

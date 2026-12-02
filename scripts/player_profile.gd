@@ -12,7 +12,17 @@ const KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape"], "Left quad": ["Team
 	"Sunglasses":["None","Sport"],"Finger tape":["Team","None","Left","Right","Both"],
 	"Shorts design":["Team","Solid","Side panels","Double stripe","Diagonal trim"]}
 
-const HAIRSTYLES := ["Natural","Crop","Side swept","High top","Curtains","Faux hawk","Top knot","Long crop","Waves","Crop \u00b7 Low taper","Sweep \u00b7 Low taper","High top \u00b7 Low taper","Curtains \u00b7 Low taper","Faux hawk \u00b7 Low taper","Knot \u00b7 Low taper","Long crop \u00b7 Low taper","Crop \u00b7 Soft taper","Sweep \u00b7 Soft taper","High top \u00b7 Soft taper","Curtains \u00b7 Soft taper","Faux hawk \u00b7 Soft taper","Knot \u00b7 Soft taper","Long crop \u00b7 Soft taper","Crop \u00b7 Deep part","Sweep \u00b7 Deep part","High top \u00b7 Deep part","Curtains \u00b7 Deep part","Faux hawk \u00b7 Deep part","Knot \u00b7 Deep part","Long crop \u00b7 Deep part","Crop \u00b7 Close sides","Sweep \u00b7 Close sides","High top \u00b7 Close sides","Curtains \u00b7 Close sides","Faux hawk \u00b7 Close sides","Knot \u00b7 Close sides","Long crop \u00b7 Close sides","Crop \u00b7 Long crown","Sweep \u00b7 Long crown","High top \u00b7 Long crown","Curtains \u00b7 Long crown","Faux hawk \u00b7 Long crown","Knot \u00b7 Long crown","Long crop \u00b7 Long crown","Crop \u00b7 High fade","Sweep \u00b7 High fade","High top \u00b7 High fade","Curtains \u00b7 High fade","Faux hawk \u00b7 High fade","Knot \u00b7 High fade","Long crop \u00b7 High fade","Crop \u00b7 Textured","Sweep \u00b7 Textured","High top \u00b7 Textured","Curtains \u00b7 Textured","Faux hawk \u00b7 Textured","Knot \u00b7 Textured","Long crop \u00b7 Textured","Crop \u00b7 Full volume","Sweep \u00b7 Full volume","High top \u00b7 Full volume","Curtains \u00b7 Full volume","Faux hawk \u00b7 Full volume","Knot \u00b7 Full volume","Long crop \u00b7 Full volume","Buzz cut"]
+const HAIR_MESHES := {
+	"Buzz cut":"Hair_Buzzed", "Close crop":"Hair_BuzzedFemale", "Side part":"Hair_SimpleParted",
+	"Slick back":"Hair_SlickBack", "Dreads":"Hair_Dreads", "Mohawk":"Hair_Mohawk",
+	"Ponytail":"Hair_Ponytail", "Long ponytail":"Hair_Ponytail_2", "Buns":"Hair_Buns",
+	"Bob":"Hair_Bob", "Long hair":"Hair_Long", "Long dreads":"Hair_LongDreads", "Receding":"Hair_Balding"
+}
+const LEGACY_HAIR := {
+	"Crop":"Close crop", "Side swept":"Side part", "Sweep":"Side part", "High top":"Dreads",
+	"Curtains":"Side part", "Faux hawk":"Mohawk", "Top knot":"Ponytail", "Knot":"Ponytail",
+	"Long crop":"Slick back", "Waves":"Buzz cut"
+}
 const SKIN_TONES := {"Porcelain":Color("fff9f4"),"Light":Color.WHITE,"Peach":Color("ffdfce"),"Golden":Color("edcc9f"),"Olive":Color("d0bf9b"),"Tan":Color("cfaa89"),"Copper":Color("bc906e"),"Brown":Color("9c7863"),"Deep brown":Color("795b50"),"Espresso":Color("5d453e")}
 const HAIR_COLORS := {"Natural":Color("503d31"),"Black":Color("211c1d"),"Dark brown":Color("4f3328"),"Chestnut":Color("754c38"),"Auburn":Color("994c37"),"Blond":Color("c19a64"),"Platinum":Color("e1d6bd")}
 const MEASUREMENTS := {
@@ -30,6 +40,10 @@ const BUILD_HELP := {
 	"foot_in":"Larger · better Blocking, lower Reflexes cap",
 	"head_in":"Changes head size"
 }
+
+static func hair_style(choice: String) -> String:
+	if choice=="Natural" or HAIR_MESHES.has(choice): return choice
+	return LEGACY_HAIR.get(choice.get_slice(" · ",0),"Natural")
 
 static func natural_weight(inches:float) -> int:
 	return roundi(165.+(inches-74.)*3.5)
@@ -222,7 +236,7 @@ static func clean(profile: Dictionary) -> Dictionary:
 	for field in MEASUREMENTS.values():
 		result[field[0]]=clampf(float(profile.get(field[0],field[3])),field[1],field[2])
 	if profile.has("jersey_number"): result.jersey_number=clampi(int(profile.jersey_number),-1,99)
-	result["Hair"]=profile.get("Hair","Natural") if profile.get("Hair","Natural") in HAIRSTYLES else "Natural"
+	result["Hair"]=hair_style(str(profile.get("Hair","Natural")))
 	result["Hair color"]=profile.get("Hair color","Natural") if HAIR_COLORS.has(profile.get("Hair color","Natural")) else "Natural"
 	for field in ["Eyebrow color","Facial hair color"]:
 		result[field]=profile.get(field,"Natural") if HAIR_COLORS.has(profile.get(field,"Natural")) else "Natural"

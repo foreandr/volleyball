@@ -362,7 +362,7 @@ func render_grooming(controls:VBoxContainer) -> void:
 	if grooming=="Heritage":
 		add_text(controls,"Race or ethnicity (optional)","heritage",64).grab_focus()
 		return
-	var choices:Array=Profile.SKIN_TONES.keys() if grooming=="Skin tone" else Profile.HAIRSTYLES if grooming=="Hair" else (Profile.HAIR_COLORS.keys() if grooming.ends_with("color") else Profile.KIT_CHOICES[grooming])
+	var choices:Array=Profile.SKIN_TONES.keys() if grooming=="Skin tone" else ["Natural"]+Profile.HAIR_MESHES.keys() if grooming=="Hair" else (Profile.HAIR_COLORS.keys() if grooming.ends_with("color") else Profile.KIT_CHOICES[grooming])
 	var group:=ButtonGroup.new()
 	for choice in choices:
 		var tile:=button(str(choice),func():
