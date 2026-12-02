@@ -1495,16 +1495,21 @@ func change_arc(amount: float) -> void:
 	else: pass_height = clampf(pass_height+amount,2.75,8.5)
 
 var called_this_pass := false
+var set_call_used := false
 
 func call_for_set() -> void:
-	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or called_this_pass: return
+	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or set_call_used: return
 	if excluded_from_attack(0) or interrupted_hitters.has(0) or cpu_second_spike: return
 	if six_on_six() and not attack_lane_for(0).is_finite(): return
 	if active_identities.get(rally_setter,-1)==6 and Formation.attack_route(lineup_role(0),setter_zones[0]) not in ["left","right"]: return
-	called_this_pass=true
-	cpu_dump=false
-	cpu_fake_dump=false
-	rally_hitter=0
+	set_call_used=true
+	var chance:=Player.Profile.set_call_chance(players[0].effective_rating("Charisma"))
+	called_this_pass=randf()<chance
+	if called_this_pass:
+		cpu_dump=false
+		cpu_fake_dump=false
+		rally_hitter=0
+	trace.write("set_call",match_clock,{"setter":rally_setter,"chance":chance,"accepted":called_this_pass})
 	if manual:
 		manual.call_notice="Called for set"
 		manual.call_until=match_clock+1.
@@ -1872,6 +1877,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		receiving_team = 0 if path_point(flight_end()).z < Net.NET_Z else 1
 	if count_for(receiving_team) >= 3 and kind == "pass" and touches == 1 and possession_team == receiving_team:
 		called_this_pass=false
+		set_call_used=false
 		rally_setter = choose_setter(receiving_team,from)
 		next_setter_read=0.
 		if six_on_six():

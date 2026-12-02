@@ -132,7 +132,7 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 		"Confidence":
 			return "CPU jump-spin pace retained  %.1f%%\nAfter losing a point on serve"%(100.*lerpf(.84,1.,score/100.))
 		"Charisma":
-			return "Career checkpoint  +%d fans"%(1+roundi(float(profile.Charisma)*.06))
+			return "Set-call acceptance when fresh  %.0f%%\nCareer checkpoint  +%d fans"%[100.*set_call_chance(score),1+roundi(float(profile.Charisma)*.06)]
 		"Strength":
 			var range_gain := 8.*score/100.
 			var ground_range := 5.+range_gain
@@ -242,6 +242,9 @@ static func full_name(first: String, last: String) -> String:
 
 static func decision_error_rate(iq:float,setting:bool) -> float:
 	return (1.-clampf(iq/100.,0.,1.))*(.10 if setting else .40)
+
+static func set_call_chance(charisma: float) -> float:
+	return lerpf(.22,.88,clampf(charisma/100.,0.,1.))
 static func save_profile(profile: Dictionary) -> Error:
 	var config := ConfigFile.new()
 	var values := clean(profile)

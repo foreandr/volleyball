@@ -485,6 +485,7 @@ func add_attribute(parent: VBoxContainer, caption: String, key: String, minimum:
 	var heading := label(measurement(caption,key,roundi(initial)),16)
 	parent.add_child(heading)
 	var slider := HSlider.new()
+	slider.scrollable=false
 	slider.min_value=minimum
 	slider.max_value=maximum
 	slider.step=1
