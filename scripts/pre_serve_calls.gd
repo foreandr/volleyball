@@ -4,6 +4,7 @@ const Xbox = preload("res://scripts/xbox_controls.gd")
 const ROUTES := ["Go 4","Quick 51","Gap 31","Pipe","Back 2"]
 const TACTICS := ["Base","Take line","Take cross"]
 const RouteCourt = preload("res://scripts/serve_routes_court.gd")
+const ScoutCourt = preload("res://scripts/match_plan_court.gd")
 var game:Node3D
 var remaining := 0.
 var receiving := false
@@ -46,12 +47,22 @@ func open_call(match_game:Node3D) -> void:
 		post_serve_remaining=POST_SERVE_READ
 		signal_side=1-game.service_team
 		selection=game.announce_scrimmage_play()
-		title.text="%s receive playbook  ·  S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
+		receiving=signal_side==0
 		count.hide()
-		if not is_instance_valid(diagram):
-			diagram=RouteCourt.new()
+		var court := RouteCourt if receiving else ScoutCourt
+		if not is_instance_valid(diagram) or diagram.get_script()!=court:
+			if is_instance_valid(diagram):
+				column.remove_child(diagram)
+				diagram.queue_free()
+			diagram=court.new()
+			if not receiving: diagram.compact=true
 			column.add_child(diagram)
-		diagram.display(game,selection,signal_side,true)
+		if receiving:
+			title.text="Serve receive playbook  ·  S%d"%game.setter_zones[0]
+			diagram.display(game,selection,0,true)
+		else:
+			title.text="Block defense  ·  %s S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
+			diagram.display(game,0,"",-1,-1)
 		modulate.a=0.
 		show()
 		return
@@ -65,7 +76,7 @@ func open_call(match_game:Node3D) -> void:
 	if receiving:
 		diagram=RouteCourt.new()
 	else:
-		diagram=preload("res://scripts/match_plan_court.gd").new()
+		diagram=ScoutCourt.new()
 		diagram.compact=true
 	column.add_child(diagram)
 	for child in controls.get_children():
@@ -113,11 +124,13 @@ func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)
 	if scrimmage:
 		modulate.a=smoothstep(0.,.20,SCRIMMAGE_FLASH-remaining)
-		if remaining>0.: game.pose_service_signal(selection,signal_side)
+		if remaining>0.: game.pose_service_signal(selection,signal_side,delta)
 		else: game.clear_service_signal(signal_side)
 		return remaining<=0.
 	count.text="%.1f s"%remaining
-	if receiving and not game.spectator: game.pose_service_signal(selection)
+	if receiving and not game.spectator:
+		if remaining>0.: game.pose_service_signal(selection,0,delta)
+		else: game.clear_service_signal(0)
 	if remaining<=0.: hide()
 	return not visible
 

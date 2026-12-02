@@ -1081,6 +1081,7 @@ var middle_31:Array[bool]=[false,false]
 const SERVICE_ROUTES := ["left","middle","middle","pipe","right"]
 var called_service_route := ""
 var announced_service_side := -1
+var service_signal_side := -1
 var called_block_tactic := 0
 var pending_pin_exchange := {}
 
@@ -1106,13 +1107,21 @@ func announce_scrimmage_play() -> int:
 	call_service_play(choice,side)
 	return choice
 
-func pose_service_signal(choice:int,side:=0) -> void:
+func pose_service_signal(choice:int,side:int,delta:float) -> void:
+	var setter:=first_on(side)+lineup_roles[side].find(0)
+	var center := Vector3.ZERO
 	for index in slots_for(side):
-		if lineup_role(index)==0:
-			players[index].pose_setter_signal(choice)
-			return
+		if index!=setter: center+=players[index].position
+	center/=float(count_for(side)-1)
+	var actor:=players[setter]
+	var direction: Vector3=(center-actor.position).slide(Vector3.UP)
+	if direction.length_squared()>.04:
+		actor.rotation.y=rotate_toward(actor.rotation.y,atan2(direction.x,direction.z),GymPaths.TURN_RATE*delta)
+	service_signal_side=side
+	actor.pose_setter_signal(choice)
 
 func clear_service_signal(side:int) -> void:
+	if service_signal_side==side: service_signal_side=-1
 	for index in slots_for(side):
 		if lineup_role(index)==0 and players[index].shirt_fabric:
 			players[index].shirt_fabric.set_shader_parameter("signal_lift",0.)
@@ -1344,6 +1353,7 @@ func begin_point() -> void:
 	var point_started := Time.get_ticks_usec() if measure_step_costs else 0
 	called_service_route=""
 	announced_service_side=-1
+	service_signal_side=-1
 	called_block_tactic=0
 	live_step_debt=0.
 	scouting_coverage={}
@@ -1825,7 +1835,11 @@ func award(side: int, reason: String) -> void:
 	last_point = {"reason":reason,"ball":Trace.json_value(ball.global_position),"flight":flight_kind,
 		"net":net_hit.get("kind",""),"winner":side,"time":match_clock}
 	var highlight := highlight_kind(side,reason)
-	if not highlight.is_empty(): last_point["highlight"]=highlight
+	if not highlight.is_empty():
+		last_point["highlight"]=highlight
+		last_point["speed_kmh"]=velocity.length()*3.6
+		last_point["down_speed"]=maxf(0.,-velocity.y)
+		last_point["bounce_rise_speed"]=bounce_velocity.y
 	if exhibition and DisplayServer.get_name()!="headless":
 		if not highlight.is_empty():
 			pending_highlight={"type":highlight,"highlight":highlight,"drill":"Match","time":match_clock,"point":rallies,"speed":.25}
@@ -1953,8 +1967,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if manual: manual.flight_changed(kind)
 	if six_on_six() and kind=="serve":
 		var setting_side:=1-team(from)
-		var setter_index:=first_on(setting_side)+lineup_roles[setting_side].find(0)
-		players[setter_index].shirt_fabric.set_shader_parameter("signal_lift",0.)
+		clear_service_signal(setting_side)
 	interrupted_hitters.clear()
 	flight_number += 1
 	if six_on_six() and kind=="set" and hitter>=0: last_set_to[hitter]=flight_number
@@ -6247,7 +6260,10 @@ func pose_serve_receive_wait(delta: float, moving_human := false) -> void:
 		if not sixes and weight>=.999: actor.animator.seek(0.0,true)
 		else: actor.animator.advance(delta)
 		if sixes and lineup_role(index)==0:
-			if weight>.001 and announced_service_side!=team(index): actor.pose_set_call(1 if middle_31[team(index)] else 0,middle_31[team(index)],weight)
+			var side:=team(index)
+			if service_signal_side==side: continue
+			actor.rotation.y=rotate_toward(actor.rotation.y,0.,GymPaths.TURN_RATE*delta)
+			if weight>.001 and announced_service_side!=side: actor.pose_set_call(1 if middle_31[side] else 0,middle_31[side],weight)
 			else: actor.shirt_fabric.set_shader_parameter("signal_lift",0.)
 			continue
 		if weight <= 0.001: continue

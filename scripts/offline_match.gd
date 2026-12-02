@@ -603,11 +603,23 @@ func react_to_point() -> void:
 		clubs.sell_match_merch(club_merch_id,club_attendance,club_excitement)
 		clubs.save()
 
+static func automatic_replay_qualifies(point:Dictionary,frequency:int) -> bool:
+	if frequency<=0: return false
+	var tier:=clampi(frequency-1,0,2)
+	var speed:float=point.get("speed_kmh",0.)
+	match point.get("highlight",""):
+		"Clean kill": return speed>=[115.,95.,75.][tier]
+		"Bounce": return speed>=[105.,85.,65.][tier] or float(point.get("bounce_rise_speed",0.))>=[6.5,5.,3.8][tier]
+		"Stuff block": return float(point.get("down_speed",0.))>=[10.,7.,4.5][tier]
+		"Block out": return speed>=[75.,55.,30.][tier]
+		"Spin serve ace": return speed>=[95.,80.,65.][tier]
+	return false
+
 func try_cinematic_replay() -> bool:
 	if game.external_point_reset or game.rallies==replay_event_point or game.phase not in [game.Phase.DEAD,game.Phase.FINISHED]: return false
 	if game.dead_age<.55: return false
 	var title:String=game.last_point.get("highlight","")
-	if title not in CROWD_HIGHLIGHTS: return false
+	if not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
 	replay_event_point=game.rallies
 	var point_time:float=game.last_point.time
 	var cut_start:=point_time-(2.30 if title=="Spin serve ace" else 1.34)

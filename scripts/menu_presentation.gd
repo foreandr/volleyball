@@ -394,6 +394,26 @@ func advance_music(finished:AudioStreamPlayer) -> void:
 	clear_crossfade()
 	refresh_music()
 
+const REPLAY_FREQUENCIES := ["Off","Rare","Standard","Frequent"]
+
+func replay_frequency() -> int:
+	return clampi(int(StorySession.game_options.get_value("match","replay_frequency",2)),0,REPLAY_FREQUENCIES.size()-1)
+
+func replay_frequency_option(host:Container) -> void:
+	var row:=HBoxContainer.new()
+	host.add_child(row)
+	var label:=Label.new()
+	label.text="Automatic instant replay"
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var choices:=OptionButton.new()
+	for title in REPLAY_FREQUENCIES: choices.add_item(title)
+	choices.select(replay_frequency())
+	choices.item_selected.connect(func(index:int):
+		StorySession.game_options.set_value("match","replay_frequency",index)
+		StorySession.save_options())
+	row.add_child(choices)
+
 func audio_options(host: Container) -> void:
 	var feedback:=CheckButton.new()
 	feedback.text="Coach feedback"
