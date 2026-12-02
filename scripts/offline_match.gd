@@ -55,7 +55,7 @@ var cinematic_slide := Vector3.ZERO
 var cinematic_angle:=0
 var cinematic_point:=0.
 var cinematic_ace:=false
-const CAMERA_DEFAULTS := {"Camera orbit":0.,"Elevation":18.,"Distance":16.5,"Tilt":0.,"Field of view":55.}
+const CAMERA_DEFAULTS := {"Camera orbit":0.,"Elevation":18.,"Horizontal pan":0.,"Distance":16.5,"Tilt":0.,"Field of view":55.}
 var camera_settings:=CAMERA_DEFAULTS.duplicate()
 var replay_event_point := -1
 var replay_speed_before_cut := .25
@@ -193,6 +193,7 @@ func apply_match_camera() -> void:
 	var radius:float=camera_settings.Distance
 	camera.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))*radius
 	camera.look_at(focus)
+	camera.rotate_y(-deg_to_rad(camera_settings["Horizontal pan"]))
 	camera.rotate_object_local(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
 	camera.fov=camera_settings["Field of view"]
 

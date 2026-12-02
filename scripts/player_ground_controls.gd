@@ -36,6 +36,10 @@ static func speed(focused: bool, sprinting: bool) -> float:
 	if focused: return 4.1 if sprinting else 2.35
 	return 6.2 if sprinting else 4.3
 
+static func screen_motion(stick:Vector2,camera_basis:Basis) -> Vector3:
+	var right := camera_basis.x.slide(Vector3.UP).normalized()
+	return right*stick.x+Vector3.UP.cross(right)*stick.y
+
 static func face(actor: Node3D, direction: Vector3, delta: float, rate := 3.33) -> void:
 	if direction.slide(Vector3.UP).length_squared()>.0025:
 		actor.rotation.y=rotate_toward(actor.rotation.y,atan2(direction.x,direction.z),rate*delta)

@@ -141,6 +141,8 @@ A CPU preparing second contact holds focus and turns its shoulders toward its ow
 
 In sixes, forearm sets can feed either eligible pin, including the back-row opposite. Middle and pipe require a hand set. When neither pin is available, the player sends a free ball over.
 
+Indoor practice and offline match camera options provide full-circle orbit, elevation, and independent horizontal pan. Manual court movement uses the camera's ground-plane axes. Show speed calculation is off by default.
+
 On a CPU middle attack, the pelvis carries the knees toward the outgoing shot and the chest follows. Contact preserves the existing swing pose. During the follow-through, the hips and chest settle toward the release direction before recovering to neutral.
 
 During setting practice LT tracks the live incoming ball. Holding a target button with LT turns the setter toward the appropriate set heading. CPU setters keep zone four as their focus heading across all set calls. Turning away increases placement spread while leaving over-the-shoulder sets available.
@@ -361,7 +363,7 @@ Human reception, dig, attack, set and serve release feedback is shared across ca
 
 Career hitting follows twelve setting makes. Attack a highlighted zone in 1, 6 and 5 from left, middle and right. Only a human spike landing in the called square earns credit. Serving and butterfly instruction follow in a future chapter.
 
-Drill entry shows a clockwise progress ring around the bound button. The target button above the net stays static while the athlete times a set. A full entry hold fades directly from the demonstration to the human turn. Entering the career setting lesson from its demo starts a fresh human sequence at position four, standing, zero of two. In the career setting lesson the called target drives the floor halo, rim, binding and scoring until two sets using the called technique touch or enter the hoop. RB (Right Arrow on keyboard) cycles set arcs and briefly previews the new trajectory. The controlled athlete keeps a single stamina ring.
+Drill entry shows a clockwise progress ring around the bound button. The target button above the net stays static while the athlete times a set. A full entry hold fades directly from the demonstration to the human turn. The career setting demo cycles through zones four, three, and two, then repeats the rotation with the other hand-setting technique. Taking control resumes the athlete's saved target and technique. A new athlete begins with standing sets to zone four. In the career setting lesson the called target drives the floor halo, rim, binding and scoring until two sets using the called technique touch or enter the hoop. RB (Right Arrow on keyboard) cycles set arcs and briefly previews the new trajectory. The controlled athlete keeps a single stamina ring.
 
 Career hitting opens with a teammate attacking preset 2 sets while the career athlete waits at the sideline. Holding the entry button brings the career athlete in. Future feature: increasing Hand setting skill unlocks progressively faster set tempos.
 

@@ -308,9 +308,9 @@ func active_camera() -> Camera3D:
 
 func fields() -> Array:
 	if game.has_method("match_camera_value"):
-		return [["Field of view",35,85,55,"\u00b0"],["Camera orbit",-125,125,0,"\u00b0"],["Elevation",4,68,18,"\u00b0"],["Distance",6,26,16.5," m"],["Tilt",-24,24,0,"\u00b0"],["Master volume",0,100,80,"%"]]
+		return [["Field of view",35,85,55,"\u00b0"],["Camera orbit",-180,180,0,"\u00b0"],["Elevation",4,68,18,"\u00b0"],["Horizontal pan",-75,75,0,"\u00b0"],["Distance",6,26,16.5," m"],["Tilt",-24,24,0,"\u00b0"],["Master volume",0,100,80,"%"]]
 	if not practice: return [["Field of view",35,85,50,"\u00b0"],["Master volume",0,100,80,"%"]]
-	return [["Camera orbit",-145,145,12,"\u00b0"],["Elevation",-12,82,18,"\u00b0"],["Distance",2,26,10," m"],["Master volume",0,100,80,"%"]]
+	return [["Camera orbit",-180,180,12,"\u00b0"],["Elevation",-12,82,18,"\u00b0"],["Horizontal pan",-75,75,0,"\u00b0"],["Distance",2,26,10," m"],["Master volume",0,100,80,"%"]]
 
 func saved(field: Array) -> float:
 	if field[0]!="Master volume" and game.has_method("match_camera_value"): return game.match_camera_value(field[0])
@@ -327,6 +327,7 @@ func apply_field(key: String,value: float,save: bool) -> void:
 			if active_camera(): active_camera().fov = value
 		"Camera orbit": game.yaw = deg_to_rad(value)
 		"Elevation": game.elevation = value
+		"Horizontal pan": game.camera_pan = deg_to_rad(value)
 		"Distance": game.distance = value
 		"Master volume": StorySession.set_master_volume(value)
 	if practice: game.apply_camera()

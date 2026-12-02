@@ -226,6 +226,12 @@ func movement_input() -> Vector2:
 			if stick.length()>0.15: direction += stick*((stick.length()-0.15)/0.85)/stick.length()
 	return direction.limit_length()
 
+func match_move_direction(stick:Vector2) -> Vector3:
+	var camera := page.get_viewport().get_camera_3d()
+	if not camera: return Vector3(-stick.x,0.,stick.y)
+	var court:Node3D=page.preview_player.get_parent_node_3d()
+	return court.global_basis.inverse()*GroundControls.screen_motion(stick,camera.global_basis)
+
 func reset_receive_attempt() -> void:
 	if low_save.active: locomotion = ""
 	receive_elapsed = 0.0
@@ -513,6 +519,7 @@ func move_player(direction: Vector2, delta: float, track_ball := true, setting_t
 	var right := forward.cross(Vector3.UP)
 	var drill := reception_drill_active()
 	var travel := right*direction.x+forward*direction.y
+	if match_movement: travel=match_move_direction(direction)
 	if setting:
 		setter_travel = setter_travel.move_toward(travel*movement_scale,delta*8.0).limit_length(movement_scale)
 		if approach_speed <= 0.0: travel = setter_travel

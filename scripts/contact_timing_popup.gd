@@ -40,7 +40,7 @@ func launch_speed(velocity:Vector3, details:String) -> void:
 	if speed_fade: speed_fade.kill()
 	speed_scene=get_tree().current_scene
 	speed_caption.text="%.1f km/h"%(velocity.length()*3.6)
-	var explain:bool=StorySession.game_options.get_value("presentation","speed_details",true)
+	var explain:bool=StorySession.game_options.get_value("presentation","speed_details",false)
 	if explain and not details.is_empty():
 		var line:=details.replace("\n"," · ")
 		speed_caption.text=line if line.ends_with("= "+speed_caption.text) else speed_caption.text+"   ·   "+line
@@ -48,10 +48,10 @@ func launch_speed(velocity:Vector3, details:String) -> void:
 	speed_fade=fade_feedback(speed_caption)
 
 func speed_options(host:Container) -> void:
-	for item in [["launch_speed","Show attack and serve speed"],["speed_details","Show speed calculation"]]:
+	for item in [["launch_speed","Show attack and serve speed",true],["speed_details","Show speed calculation",false]]:
 		var toggle:=CheckButton.new()
 		toggle.text=item[1]
-		toggle.button_pressed=StorySession.game_options.get_value("presentation",item[0],true)
+		toggle.button_pressed=StorySession.game_options.get_value("presentation",item[0],item[2])
 		host.add_child(toggle)
 		toggle.toggled.connect(func(on:bool):
 			StorySession.game_options.set_value("presentation",item[0],on)

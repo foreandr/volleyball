@@ -119,7 +119,7 @@ func aim(g,dt:float) -> void:
 func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	controls.read_pace_input()
 	var stick:Vector2=controls.movement_input()
-	var velocity:=Vector3(-stick.x,0,stick.y)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
+	var velocity:Vector3=controls.match_move_direction(stick)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
 	pos.x=clampf(pos.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH)
 	pos.z=clampf(pos.z,-15.1,-5.1)

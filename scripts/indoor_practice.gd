@@ -155,6 +155,7 @@ var endpoint := Vector3.ZERO
 var settings := preload("res://scripts/tryout_pause.gd").new()
 var yaw := 0.0
 var elevation := 27.0
+var camera_pan := 0.0
 var distance := 12.0
 var meter := ProgressBar.new()
 
@@ -600,6 +601,7 @@ func place_practice_camera(pivot: Vector3, arm_length: float) -> void:
 	var obstruction := contacts.sweep(world,contacts.camera_shape,pivot,arm,Contact.GYM)
 	camera.position = pivot+arm*float(obstruction.get("fraction",1.0))
 	camera.look_at(pivot)
+	camera.rotate_y(-camera_pan)
 
 func build_settings() -> void:
 	settings.configure(self)
@@ -700,10 +702,7 @@ func move_setter(delta: float,actor: Node3D=setter,off_ball := false) -> bool:
 	motion += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var amount := clampf((motion.length()-.14)/.86,0.,1.)
 	motion=motion.normalized()*amount*lerpf(.64,1.,amount)
-	var direction := Vector3(-motion.x,0,-motion.y).limit_length(1) if off_ball else Vector3.ZERO
-	if solo_setting and not off_ball:
-		var right := camera.global_basis.x.slide(Vector3.UP).normalized()
-		direction=(right*motion.x+right.cross(Vector3.UP)*motion.y).limit_length(1)
+	var direction := GroundControls.screen_motion(Vector2(motion.x,-motion.y),camera.global_basis) if off_ball or solo_setting else Vector3.ZERO
 	var focus := GroundControls.focus(axis)
 	var sprint := GroundControls.sprint(axis)
 	if not off_ball and focus!=focused:

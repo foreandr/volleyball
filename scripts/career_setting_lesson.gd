@@ -59,6 +59,7 @@ func next_slot() -> int:
 	return 12
 
 func called() -> int:
+	if watching: return rep%LANES.size()
 	return (next_slot()%6)/2
 
 func method() -> int:
@@ -82,10 +83,11 @@ func accepts_rim_touch() -> bool:
 	return true
 
 func camp_title() -> String:
+	if watching: return "%s   /   %s   /   CPU demo"%[LANES[called()],METHODS[int(jump_rep())]]
 	return "%s   /   %s   /   %d / 2 correct"%[LANES[called()],METHODS[method()],next_slot()%2]
 
 func jump_rep() -> bool:
-	if watching: return method()==1
+	if watching: return (method()+rep/LANES.size())%METHODS.size()==1
 	return super.jump_rep()
 
 func start_set_flight() -> void:

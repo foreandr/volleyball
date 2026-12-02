@@ -231,7 +231,7 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	else:
 		controls.read_pace_input()
 		var stick:Vector2=controls.movement_input()
-		var shift:=Vector3(-stick.x,0,stick.y)*delta*preload("res://scripts/player_ground_controls.gd").speed(controls.focus_requested,controls.sprint_requested)
+		var shift:Vector3=controls.match_move_direction(stick)*delta*preload("res://scripts/player_ground_controls.gd").speed(controls.focus_requested,controls.sprint_requested)
 		anchor.position+=shift
 		steering+=shift
 		mapper.intercept_shift=mapped_shift-steering.limit_length(.45)
