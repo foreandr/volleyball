@@ -226,6 +226,8 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 				layer.shader=preload("res://assets/gym/practice_underlayer.gdshader")
 				layer.set_shader_parameter("skin_map",node.get_surface_override_material(0).albedo_texture)
 				layer.set_shader_parameter("skin_normal",preload("res://assets/characters/base/T_Superhero_Male_Normal.png"))
+				layer.set_shader_parameter("skin_roughness",preload("res://assets/characters/base/T_Superhero_Male_Roughness.png"))
+				layer.set_shader_parameter("skin_normal_strength",actor.body_skin.normal_scale)
 				layer.set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][variant%5])
 				arms.material_override=layer
 				actor.set_meta("underlayer_material",layer)
@@ -567,7 +569,7 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 		anatomy=vec3(abs(UV2.x),y,COLOR.r);
 		loads=vec2(flex,UV2.x>0.?calf_load.x:calf_load.y);
 	}
-	void fragment(){if(y>hem_y+.055 || y<.070)discard; ALBEDO=texture(skin_map,UV).rgb*skin_tint.rgb; NORMAL_MAP=texture(muscles,UV).rgb; NORMAL_MAP_DEPTH=.68; ROUGHNESS=mix(.42,.86,texture(roughness_map,UV).r);
+	void fragment(){if(y>hem_y+.055 || y<.070)discard; ALBEDO=texture(skin_map,UV).rgb*skin_tint.rgb; NORMAL_MAP=texture(muscles,UV).rgb; NORMAL_MAP_DEPTH=.68; ROUGHNESS=.88*texture(roughness_map,UV).g; SPECULAR=.43;
 		float yarn=.5+.5*cos(y*1250.)*(1.-smoothstep(.0007,.003,fwidth(y)));
 		float tights=smoothstep(tights_hem,tights_hem+.004,y);
 		int segment=y>knee_height?quad_kind:calf_kind; if(segment>0) tights=segment==2?smoothstep(.14,.16,y):0.;
@@ -662,7 +664,7 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 		NORMAL_MAP_DEPTH=mix(.93,.08,gear);
 		SSS_STRENGTH=.18*(1.-gear);
 		SPECULAR=mix(.36,.22,gear);
-		ROUGHNESS=mix(ROUGHNESS,.88-.18*face*pad_mask,gear);}"""
+		ROUGHNESS=mix(ROUGHNESS,.88-.18*face*pad_mask,gear); SPECULAR=mix(SPECULAR,.25,max(gear,tights));}"""
 	skin.shader = cut
 	var both := variant>=20 or variant==0 or variant%4==1
 	skin.set_shader_parameter("padded",Vector2(float(both or variant%4==2),float(both or variant%4==3)))

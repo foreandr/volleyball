@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D skin_map : source_color;
 uniform sampler2D skin_normal : hint_normal;
+uniform sampler2D skin_roughness : hint_roughness_g, filter_linear_mipmap_anisotropic;
 uniform vec4 skin_tint:source_color=vec4(1.);
+uniform float skin_normal_strength = .65;
 uniform float sleeve_end;
 uniform vec2 shoulder_ends=vec2(-1.);
 varying vec3 bind;
@@ -24,7 +26,8 @@ void fragment(){
 	}else{
 		ALBEDO=texture(skin_map,UV).rgb*skin_tint.rgb;
 		NORMAL_MAP=texture(skin_normal,UV).rgb;
-		NORMAL_MAP_DEPTH=.65;
-		ROUGHNESS=.83;
+		NORMAL_MAP_DEPTH=skin_normal_strength;
+		ROUGHNESS=.88*texture(skin_roughness,UV).g;
+		SPECULAR=.43;
 	}
 }

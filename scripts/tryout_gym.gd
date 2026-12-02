@@ -219,7 +219,7 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 	env.background_color = Color("34434c")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d3deeb")
-	env.ambient_light_energy = .46
+	env.ambient_light_energy = .51
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var cinematic := RenderingServer.get_current_rendering_method()=="forward_plus"
 	if cinematic:
@@ -255,17 +255,20 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 			lamp.light_size=.32
 			# Ceiling fixtures fill the gym. Daylight and window projectors cast the shadows.
 			world.add_child(lamp)
-	var bounce := OmniLight3D.new()
-	# A broad, low fill approximates warm light reflected up from the deck.
-	bounce.position = Vector3(0,1.15,4)
-	bounce.light_color = Color("ffe8cd")
-	bounce.light_energy = 0.48
-	bounce.light_specular=0.
-	bounce.omni_range = 13
-	world.add_child(bounce)
+	# Low, diffuse fill from both halves keeps faces readable from either side.
+	# Suppress specular on these lights so they don't make spots on the maple.
+	for depth in [-3.,11.]:
+		var bounce := OmniLight3D.new()
+		bounce.position = Vector3(1.6,2.35,depth)
+		bounce.light_color = Color("fff0df")
+		bounce.light_energy = .74
+		bounce.light_specular=0.
+		bounce.omni_range = 15.
+		bounce.omni_attenuation=1.3
+		world.add_child(bounce)
 	var daylight := SpotLight3D.new()
 	daylight.position = Vector3(-10.6,9.5,-1)
-	daylight.light_energy = 3.6
+	daylight.light_energy = 3.9
 	daylight.light_color = Color("f1f6ff")
 	daylight.light_specular = .72
 	daylight.spot_angle = 51

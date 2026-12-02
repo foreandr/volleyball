@@ -78,8 +78,10 @@ func _ready() -> void:
 				body_skin=skin
 				skin.normal_scale=.65
 				skin.roughness_texture=preload("res://assets/characters/base/T_Superhero_Male_Roughness.png")
-				skin.roughness=.83
-				skin.metallic_specular=.36
+				# The imported ORM map packs roughness into green; red is solid white.
+				skin.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+				skin.roughness=.88
+				skin.metallic_specular=.43
 				skin.subsurf_scatter_enabled=true
 				skin.subsurf_scatter_skin_mode=true
 				skin.subsurf_scatter_strength=.18
@@ -196,7 +198,10 @@ func apply_build(values: Dictionary) -> void:
 	attributes = values.duplicate()
 	var rules:=Profile.build_rules(values)
 	for stat in Profile.RATINGS: attributes[stat]=Profile.effective_skill(values,stat,rules)
-	if body_skin: body_skin.normal_scale=lerpf(.055,.85,smoothstep(30.,95.,float(values.Athleticism)))
+	if body_skin:
+		body_skin.normal_scale=lerpf(.24,.80,smoothstep(30.,95.,float(values.Athleticism)))
+		if has_meta("underlayer_material"):
+			get_meta("underlayer_material").set_shader_parameter("skin_normal_strength",body_skin.normal_scale)
 	stamina.set_ratings(values.Stamina,values.Endurance)
 	set_height_cm(values.height_cm)
 	apply_measurements()
