@@ -779,7 +779,7 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 	part.skeleton=part.get_path_to(rig)
 	var shader := Shader.new()
 	shader.code="""shader_type spatial;
-	uniform bool gray; uniform float shout; uniform int beard_style; uniform int stache=-1; uniform vec4 beard_tone:source_color; uniform float temple_recess;
+	uniform bool gray; uniform bool scalp_base; uniform float shout; uniform int beard_style; uniform int stache=-1; uniform vec4 beard_tone:source_color; uniform float temple_recess;
 	uniform vec4 tone:source_color;
 	varying vec3 p;
 	void vertex(){p=vec3(UV2,COLOR.r*.6-.3);VERTEX+=NORMAL*.002;}
@@ -793,12 +793,17 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 		float ear_arch=exp(-pow(abs(p.z+.017)/.028,2.));
 		float sideburn=exp(-pow(abs(p.z-.025)/.012,2.));
 		line+=side*(.017*ear_arch-(.027+.38*temple_recess)*sideburn);
+		if(!gray){
+			// Keep the scalp overlay off both ears, including the upper rim.
+			float over_ear=smoothstep(.052,.075,abs(p.x))*(1.-smoothstep(.014,.054,abs(p.z+.017)));
+			line=1.680+.075*smoothstep(-.055,.079,p.z)+.014*temple+.042*over_ear;
+		}
 		// Short growth blends the hairline into the longer moving locks.
 		float comb=p.x*2100.+p.z*540.+sin(p.y*55.+p.x*33.)*4.;
 		float fibers=cos(comb)*(1.-smoothstep(.9,3.,fwidth(comb)));
 		float edge_height=p.y-line+.0028*fibers;
 		float growth=smoothstep(-.006,.020,edge_height);
-		bool scalp=gray && growth>grain;
+		bool scalp=gray ? growth>grain : (scalp_base && p.y>=line);
 		float edge=1.632+.020*smoothstep(.04,.078,abs(p.x));
 		float cheek=smoothstep(-.005,.009,edge-p.y);
 		float taper=smoothstep(1.551,1.566,p.y)*smoothstep(.005,.018,p.z);
@@ -832,6 +837,8 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 				float lock=.5+.5*cos(flow)*(1.-smoothstep(.85,3.,fwidth(flow)));
 				float salt=smoothstep(.35,.76,.58*lock+.42*grain);
 				ALBEDO=tone.rgb*mix(.36,1.20,salt)*(.88+.18*fibers);
+			}else{
+				ALBEDO=tone.rgb*(.66+.13*grain+.09*fibers);
 			}
 		}
 		if(jaw){
@@ -871,10 +878,16 @@ static func style_hair(actor:Node3D,scalp:Node3D,variant:int) -> void:
 	cut.name="Haircut"
 	scalp.add_child(cut)
 	var color:=Color.from_hsv(.065+.004*variant,.42,.13+.065*(variant%6)) if tone=="Natural" else Color(preload("res://scripts/player_profile.gd").HAIR_COLORS[tone])
-	if actor.beard_material: actor.beard_material.set_shader_parameter("tone",color)
+	if actor.beard_material:
+		actor.beard_material.set_shader_parameter("tone",color)
+		actor.beard_material.set_shader_parameter("scalp_base",true)
 	actor.hair_anchors.clear()
+	if choice=="Buzz cut":
+		actor.hair_mount=null
+		actor.hair_material=null
+		return
 	var selected:=preload("res://scripts/player_profile.gd").HAIRSTYLES.find(choice)
-	haircut(cut,color,variant if selected<=0 else selected+5 if selected>=9 else selected-1,actor)
+	haircut(cut,color,variant if selected<=0 else selected+5 if selected>=9 else selected-1,actor,true)
 
 static var skull_surface:TriangleMesh
 
@@ -891,7 +904,7 @@ static func scalp_surface() -> TriangleMesh:
 		skull_surface.create_from_faces(crown)
 	return skull_surface
 
-static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D) -> void:
+static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D,fit_hairline:=false) -> void:
 	var surface:=scalp_surface()
 	var rig:Skeleton3D=actor.skeleton
 	var head:=rig.get_bone_global_rest(rig.find_bone("Head")).origin
@@ -913,6 +926,13 @@ static func haircut(scalp: Node3D,color: Color,variant: int,actor: Node3D) -> vo
 		var normal := Vector3(radial*cos(a),y,radial*sin(a))
 		var root := Vector3(.081*normal.x,.130+.071*y,-.012+.089*normal.z)
 		var contact:=surface.intersect_segment(skull_center+normal*.16,skull_center)
+		if fit_hairline:
+			if contact.is_empty(): continue
+			var skin: Vector3=contact.position
+			var temple:=smoothstep(.035,.077,absf(skin.x))*smoothstep(-.008,.058,skin.z)
+			var over_ear:=smoothstep(.052,.075,absf(skin.x))*(1.-smoothstep(.014,.054,absf(skin.z+.017)))
+			var hairline:=1.680+.075*smoothstep(-.055,.079,skin.z)+.014*temple+.042*over_ear
+			if skin.y<hairline+.002: continue
 		if not contact.is_empty(): root=Vector3(contact.position)-head-normal*.003
 		var comb := Vector3(parting,-.35,-.95)
 		var length_factor := 1.

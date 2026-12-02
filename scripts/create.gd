@@ -6,6 +6,8 @@ var first_name_field: LineEdit
 var skill_lists: Array[Skills]=[]
 var skill_budget: Label
 var creator_footer: VBoxContainer
+var back_button: Button
+var rating_panels: Array[PanelContainer]=[]
 var save_button: Button
 var preview: SubViewportContainer
 var preview_camera: Camera3D
@@ -54,10 +56,10 @@ func _ready() -> void:
 		build.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		build.tooltip_text = subtitle
 		title_block.add_child(build)
-	var back := button("Back",open_menu)
-	back.custom_minimum_size = Vector2(110,44)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_END
-	header.add_child(back)
+	back_button=button("Back",open_menu)
+	back_button.custom_minimum_size = Vector2(110,44)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	header.add_child(back_button)
 	var workspace_row := HBoxContainer.new()
 	workspace_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	workspace_row.add_theme_constant_override("separation",12)
@@ -145,6 +147,7 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String, general: 
 	skills.name="AttributesPanel" if general else "SkillsPanel"
 	skills.custom_minimum_size.x=254
 	workspace_row.add_child(skills)
+	rating_panels.append(skills)
 	var inset := MarginContainer.new()
 	for side in ["left","right","top","bottom"]:
 		inset.add_theme_constant_override("margin_"+side,14)
@@ -215,6 +218,9 @@ func build_controls(controls: VBoxContainer) -> void:
 
 func render_step() -> void:
 	var controls := creator_controls
+	var editing_build := step==0 and grooming.is_empty()
+	for pane in rating_panels: pane.visible=editing_build
+	back_button.text="Back to attributes" if not grooming.is_empty() else ("Back to hair and face" if step==1 and not CareerSession.outfitting else "Back")
 	for child in controls.get_children():
 		controls.remove_child(child)
 		child.queue_free()
@@ -239,12 +245,10 @@ func render_step() -> void:
 	if not grooming.is_empty():
 		render_grooming(controls)
 		return
-	var progress := label("ATHLETE CREATION    /    %d OF 4" % ([1,3,4][step]),13)
-	progress.modulate=Color("73e1d2")
-	controls.add_child(progress)
+	if not CareerSession.outfitting: MenuPresentation.section_label(controls,"%d of 3"%([1,3][step]))
 	controls.add_child(label("Wardrobe" if step==1 else "Physical traits",26))
 	match step:
-		0,2: build_traits(controls)
+		0: build_traits(controls)
 		1:
 			add_attribute(controls,"Jersey number","jersey_number",-1,99,profile.jersey_number)
 			controls.add_child(label(wardrobe_slot,22))
@@ -264,14 +268,13 @@ func render_step() -> void:
 					item.toggle_mode=true
 					item.set_pressed_no_signal(profile[key]==choice)
 					grid.add_child(item)
-	var advance := button("Equip wardrobe" if CareerSession.outfitting else "Create athlete" if step==2 else "Next   /   Hair and face" if step==0 else "Next   /   Attributes",advance_step)
-	MenuPresentation.ActionIcons.apply(advance,"check" if step==2 or CareerSession.outfitting else "forward")
+	var advance := button("Equip wardrobe" if CareerSession.outfitting else ("Create athlete" if step==1 else "Next   /   Hair and face"),advance_step)
+	MenuPresentation.ActionIcons.apply(advance,"check" if step==1 else "forward")
 	creator_footer.add_child(advance)
 	save_button=advance
 	save_button.disabled=str(profile.name).strip_edges().is_empty() or ((CareerSession.creating or CareerSession.outfitting) and remaining_points()<0)
 	if step==0: first_name_field.grab_focus()
 	if step==1 and not hotspots.is_empty(): hotspots[0].grab_focus()
-	if step==2: controls.find_children("*","Button",true,false)[0].grab_focus()
 
 func build_traits(controls: VBoxContainer) -> void:
 	if step==0:
@@ -311,7 +314,7 @@ func pause_preview(paused:bool) -> void:
 	if play_toggle: play_toggle.text="Play" if paused else "Pause"
 
 func open_grooming() -> void:
-	body_view={"focus":view_focus,"distance":view_distance,"yaw":orbit_yaw,"pitch":orbit_pitch}
+	body_view={"focus":view_focus,"distance":view_distance,"yaw":orbit_yaw,"pitch":orbit_pitch,"paused":preview_paused}
 	grooming="Hair"
 	pause_preview(true)
 	var rig:Skeleton3D=preview_player.skeleton
@@ -331,11 +334,13 @@ func shift_camera(focus:Vector3,distance:float,yaw:float,pitch:float) -> void:
 func close_grooming() -> void:
 	preview_player.apply_profile(profile)
 	grooming=""
+	pause_preview(body_view.paused)
 	shift_camera(body_view.focus,body_view.distance,body_view.yaw,body_view.pitch)
 	render_step()
 	if step==0: save_button.grab_focus()
 
 func render_grooming(controls:VBoxContainer) -> void:
+	MenuPresentation.section_label(controls,"2 of 3")
 	controls.add_child(label("Hair and face",27))
 	var advance:=button("Next   /   Wardrobe",func(): step=1; close_grooming())
 	MenuPresentation.ActionIcons.apply(advance,"forward")
@@ -390,10 +395,7 @@ func advance_step() -> void:
 	if CareerSession.outfitting:
 		if CareerSession.equip(profile): open_menu()
 	elif step==0: open_grooming()
-	elif step==2: confirm_save()
-	else:
-		step+=1
-		render_step()
+	else: confirm_save()
 
 var countries:Dictionary={}
 func add_country(host:VBoxContainer) -> void:
@@ -764,10 +766,6 @@ func open_menu() -> void:
 	if creator_controls and step==1:
 		step=0
 		open_grooming()
-		return
-	if creator_controls and step>0:
-		step-=1
-		render_step()
 		return
 	if CareerSession.creating:
 		CareerSession.creating = false
