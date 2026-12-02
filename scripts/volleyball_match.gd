@@ -1102,7 +1102,7 @@ var setter_can_run_middle:Array[bool]=[true,true]
 var setter_zones: Array[int]=[1,1]
 var opening_setter_zone := 1
 var lineup_roles: Array[PackedInt32Array]=[]
-var human_receive_bounds:=Rect2()
+var human_pre_serve_bounds:=Rect2()
 var receive_marks: Array[PackedVector2Array]=[]
 var defense_marks: Array[PackedVector2Array]=[]
 
@@ -1340,6 +1340,7 @@ func begin_point() -> void:
 	block_lane_flight = [-1,-1]
 	last_set_apex = 0.0
 	if measure_step_costs: point_started=measure_point_slice(0,point_started)
+	var service_marks := PackedVector2Array()
 	if six_on_six():
 		apply_receive_substitutions()
 		if measure_step_costs: point_started=measure_point_slice(1,point_started)
@@ -1364,8 +1365,10 @@ func begin_point() -> void:
 				defense[1]=defense[3]
 				defense[3]=outside_spot
 			defense_marks.append(defense)
-		var rotation:=int(setter_zones[0])
-		human_receive_bounds=Formation.receive_bounds(receive_marks[0],lineup_role(0),Formation.receive_edges(rotation))
+		service_marks=Formation.service_layout(defense_marks[service_team],setter_zones[service_team])
+		var serving_home:=service_team==0
+		var ready_marks:=service_marks if serving_home else receive_marks[0]
+		human_pre_serve_bounds=Formation.receive_bounds(ready_marks,lineup_role(0),Formation.receive_edges(setter_zones[0],serving_home))
 	for index in recoveries.keys(): end_recovery(index)
 	for index in players.size():
 		var actor := players[index]
@@ -1373,7 +1376,7 @@ func begin_point() -> void:
 		var front_row:=slot>=3 or (count_for(team(index))==3 and slot==2)
 		actor.position=Vector3(2.1*starting_lane(index),.04,.70) if front_row else Vector3(GroundMovement.BACK_ROW_SPACING*starting_lane(index),.04,GroundMovement.BACK_ROW_DEPTH)
 		if six_on_six():
-			actor.position=formation_home(index,team(index)==service_team)
+			actor.position=Formation.on_court(service_marks[lineup_role(index)]) if team(index)==service_team else formation_home(index,false)
 			if team(index)!=service_team and not is_human(index) and lineup_role(index)!=0 and actor.position.z<Net.NET_Z-3.:
 				var serve_read := scouting.serve_read(scouting_id(server_index()))
 				if serve_read.y>0.:
@@ -6191,9 +6194,9 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 	controls.read_pace_input()
 	var stick:Vector2=controls.movement_input()
 	controls.move_player(stick,delta,false,players[server_index()].global_position,1.,.15,true,3.42)
-	if six_on_six() and service_team!=0:
+	if six_on_six():
 		var point:=Formation.from_court(human.position)
-		var legal:=Formation.on_court(point.clamp(human_receive_bounds.position,human_receive_bounds.end))
+		var legal:=Formation.on_court(point.clamp(human_pre_serve_bounds.position,human_pre_serve_bounds.end))
 		human.position.x=legal.x
 		human.position.z=legal.z
 	pose_serve_receive_wait(delta,stick.length()>.01)

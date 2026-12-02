@@ -79,19 +79,29 @@ static func on_court(mark:Vector2) -> Vector3:
 	return Vector3((.5-mark.x)*CourtDimensions.WIDTH,.04,CourtDimensions.NET_Z-CourtDimensions.HALF_LENGTH*mark.y)
 
 # Each edge orders two rotational slots along x (sideline) or y (net depth).
-static func receive_edges(rotation:int) -> Array[Vector3i]:
+static func receive_edges(rotation:int, serving := false) -> Array[Vector3i]:
 	var edges:Array[Vector3i]=[]
 	for pair in [Vector3i(4,3,0),Vector3i(3,2,0),Vector3i(5,6,0),Vector3i(6,1,0),
 			Vector3i(4,5,1),Vector3i(3,6,1),Vector3i(2,1,1),
 			Vector3i(4,1,1),Vector3i(2,5,1)]:
+		if serving and (pair.x==1 or pair.y==1): continue
 		var edge:=Vector3i(posmod(pair.x-rotation,6),posmod(pair.y-rotation,6),pair.z)
 		edges.append(edge)
 	return edges
 
-static func legal_receive(source:PackedVector2Array,rotation:int) -> PackedVector2Array:
+static func service_layout(defense: PackedVector2Array, rotation: int) -> PackedVector2Array:
+	var marks := defense.duplicate()
+	for row in [[4,3,2],[5,6]]:
+		var spots: Array[Vector2] = []
+		for slot in row: spots.append(defense[posmod(slot-rotation,6)])
+		spots.sort_custom(func(a: Vector2,b: Vector2): return a.x<b.x)
+		for i in row.size(): marks[posmod(row[i]-rotation,6)] = spots[i]
+	return legal_receive(marks,rotation,true)
+
+static func legal_receive(source:PackedVector2Array,rotation:int,serving := false) -> PackedVector2Array:
 	var marks:=source.duplicate()
 	for i in marks.size(): marks[i]=marks[i].clamp(Vector2.ONE*.035,Vector2.ONE*.965)
-	var edges:=receive_edges(rotation)
+	var edges:=receive_edges(rotation,serving)
 	# Repair old formations locally, splitting each overlap between the two feet.
 	for iteration in 32:
 		var changed:=false
