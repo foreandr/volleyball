@@ -1,175 +1,88 @@
-# Live volleyball realism checklist
+# Live graphics and performance engineering plan
 
-Target near-photoreal live play across indoor, beach, and grass. Judge the work from the normal playing camera, with readable ball contact and a 60 FPS target. Check an item only when its scope has been tested. Record the verification run or reference clip for completed work.
+## Objective
 
-The indoor lighting, floor and jersey shading first pass shipped in `c56a69a`. The checklist covers remaining work and repeatable release checks.
+Ship convincing live volleyball at 60 FPS across indoor, beach, and grass. Judge lighting, materials, animation, and ball readability in the normal playing camera during actual rallies. Replays add a separate close-up quality bar. They also provide a reproducible source for image comparisons.
 
-First completed motion pass. The visual spring was exercised at 30 Hz and 60 Hz with a run, hard stop, descent, landing, and teleport. Match replay interpolation, rewind, older replay fallback, and return to live play passed the focused check. The hem solver matched the previous offsets over 480 moving samples and ran in 33.3 ms total versus 44.0 ms in that isolated check. The full-match tests used 12 athletes and 48 spectators. The latest build recorded a 16.68 ms median and a 22.61 ms p95 in the repeat run. Another run recorded a 26.94 ms p95. GPU p95 stayed below 6.6 ms, but the full frame times were variable, so there is no clean 60 FPS sign-off. The bench CSV, audit log and motion clip are in `work/live-graphics` on the development machine.
+Use the Xbox-style controls, existing match simulator, career saves, and editable replays. Preserve simulation rates and contact logic when tuning presentation. Keep the current Godot desktop renderer until a measured capability or performance limitation justifies a change.
 
-## Production and review
+## Current evidence
 
-- [ ] Capture a native gameplay baseline for indoor sixes, beach, and grass with the normal playing camera.
-- [ ] Save a comparable approach, swing, block, dig, serve and landing from real rallies.
-- [ ] Fix the roster, camera, viewport, crowd and render settings for image comparisons.
-- [ ] Profile live rallies separately from replay, recording, shader warm-up and loading.
-- [ ] Keep a visual reference board for lighting, athletes, court surfaces and broadcasts.
-- [ ] Review the ball and player silhouettes at gameplay distance before close-ups.
-- [ ] Compare normal-speed motion before judging slow motion.
-- [ ] Track clips by scene, timestamp, frame and commit so regressions can be reproduced.
-- [ ] Keep the live 60 FPS target explicit for every graphics change.
-- [ ] Keep one playable showcase per surface and review the result before expanding content.
+| Area | Status | Evidence and limits |
+| --- | --- | --- |
+| Indoor court and kit materials | Shipped, partial visual pass | `c56a69a` improved maple, varnish, lighting, and jersey finish. |
+| Secondary motion | Shipped, partial motion pass | `27384f1` added cloth response and recorded bulk garment motion. The 30 and 60 Hz checks and legacy replay fallback passed. Imported hairstyle motion and full-motion art approval are open. |
+| Outdoor court materials | Shipped, native approval open | `effaaa3` reached live play in headless grass 6v6 and beach 2v2, 3v3, and 4v4 tests. Native lighting, readability, and performance remain open. |
+| Athlete skin and indoor fill | Shipped, partial visual pass | `8d85af6` corrected the packed roughness channel and compared matched poses on the GPU. The short 6v6 sample was 16.66 ms median and 17.92 ms p95. |
+| Full-release graphics and FPS | Open | There is no release sign-off on any surface. Most evidence comes from short indoor samples on one laptop. |
 
-## Athlete faces and bodies
+The first engineering pass added a match-startup trace, shared immutable athlete source meshes and shaders, and budgets full indoor sixes to 22 animated spectators. Other occupied seats still render and react. The 48-seat match went from 1,078 to 860 median draw calls and from about 4.0 million to 2.7 million median primitives. In short recorder-on diagnostics, scene build to first draw was 14.36 seconds before and 9.71 seconds after. The full frame-time gate remains open.
 
-- [ ] Check head shape and neck transitions on several height and weight presets.
-- [ ] Improve face topology around eyelids, lips, nose, cheeks and ears.
-- [ ] Review eyes from front and side, including iris depth, lids, blinking and gaze.
-- [ ] Support distinct eye shapes and a wide range of facial structures.
-- [ ] Keep hairlines above the intended ear area on cropped cuts.
-- [ ] Fit each beard to the cheeks, jaw, chin and neck without obvious gaps.
-- [ ] Use believable skin color, roughness and detail at close and gameplay distances.
-- [ ] Check hands, knuckles, nails and palm detail during setting, serving and blocking.
-- [ ] Check face and limb shading across pale and dark complexions in sun and shade.
-- [ ] Check calves, shoulders and forearms under muscular load without changing collision geometry.
-- [ ] Assess suitable licensed athlete meshes and hair packs before replacing any production asset.
-- [ ] Build character LODs with the same recognizable face, silhouette and kit colors.
+Local captures, timing CSVs, and logs are in `work/live-graphics`. An isolated Windows desktop is available for GPU checks while the user is playing. Keep the user's monitor placement and settings intact.
 
-## Hair, clothing and secondary motion
+## Acceptance criteria
 
-- [x] Keep the existing hem, strap and procedural hair systems as the integration points.
-- [x] Add bounded cloth response to braking, direction changes and landings.
-- [x] Make loose jerseys move more than fitted or tucked jerseys.
-- [ ] Check shorts leg openings during jumps, dives, shuffles and split landings.
-- [ ] Tune jersey hems through acceleration, plant, airborne movement and recovery.
-- [ ] Make straps and shoulder cloth follow raised arms without popping or passing through skin.
-- [ ] Verify sleeve and elbow-pad motion across body builds.
-- [ ] Give supported hair tips inertia while keeping roots and very short cuts anchored.
-- [ ] Benchmark imported hairstyle cloth or bone support on cuts that actually need it.
-- [ ] Check buns and tied hair through a jump and land without visible scalp separation.
-- [ ] Keep athletic secondary motion subtle and localized to the loaded tissue.
-- [ ] Check hair and clothing render weights across different screen distances.
-- [ ] Reset motion on teleports, roster swaps and long stalls.
-- [ ] Keep paused replay frames visually stable while scrubbing and returning to live play.
-- [ ] Check clothing intersections across hands, torso, sleeves, pads and shorts.
-- [ ] Use distance-based update rates where motion remains readable.
+### Frame delivery
 
-## Footwork and body weight
+- [ ] Treat 16.67 ms as the working budget. At the reference settings, target p95 GPU rendering at or below 13.5 ms and p95 CPU game and render submission at or below 12 ms when measured on the critical path. CPU and GPU overlap. Report them separately.
+- [ ] For warmed, capped 60 Hz live play, target p95 wall frame intervals at or below 17.2 ms, p99 at or below 18 ms, and no frame above 33.3 ms in each reference run. Record both the number above 20 ms and the actual frame-time histogram. The tolerance accounts for timer and presentation jitter around 16.67 ms.
+- [ ] Capture first-frame time, input-ready time, and first-rally stalls separately. Use a provisional goal of input ready within 5 seconds on the reference PC after a warm relaunch. Record a cold load separately. Set cold and transition limits from measured baselines.
+- [ ] Record peak private RAM, GPU memory where available, and memory growth during a 20-minute session spanning match, replay, and menu. Compare to the starting build before selecting absolute memory limits.
+- [ ] Verify 60 Hz simulation behavior at steady display rates and under a forced render stall. A render-quality change must preserve contact outcomes, animation events, input windows, and replay order.
+- [ ] Start with the current RTX 5050 Laptop reference machine. Capture actual window size, render scale, AA, driver, cap, VSync, power state where available, crowd, mode, focus, and recording state. Establish the lowest supported hardware tier from measured data before promising results there.
 
-- [ ] Establish a repeatable outside hitter approach, swing and landing for review.
-- [ ] Measure planted foot slip during a full-speed right-handed and left-handed approach.
-- [ ] Review acceleration, weight transfer and the last two steps at normal speed.
-- [ ] Keep a pin hitter on the diagonal approach when the set arrives.
-- [ ] Review broad-jump drift without passing the contact point.
-- [ ] Align hips, torso and knees over the planted feet during braking.
-- [ ] Keep knees tracking naturally in a blocker squat and landing.
-- [ ] Review one-foot and two-foot landings across takeoff speeds.
-- [ ] Review side shuffles, crossover steps, turns and backpedals with appropriate locomotion.
-- [ ] Check sand and grass foot framing before adopting surface-specific gait differences.
-- [ ] Remove visible pose snaps when control moves between authored clips and procedural adjustments.
-- [ ] Review the full sequence from front and side on each authored animation pass.
+### Image and motion quality
 
-## Attack, serve, block and defense
+- [ ] Compare identical saved poses with the normal camera at the same exposure, render size, and camera placement. Use a close-up separately to check face, hand, fabric, gear, and hair detail.
+- [ ] Review native-speed footage for net and hair shimmer, ball ghosting, player silhouette, skating feet, pose snaps, clipped clothing, and washed-out team colors.
+- [ ] Approve a small reference set of licensed sports footage or original captures for indoor, beach, and grass. Record the visual differences that matter at gameplay distance and use those to prioritize art production.
+- [ ] Demonstrate a representative serve, pin approach, middle quick, double block, dig, and landing. For contact-critical motion, review front and side and pair pose evidence with the game event. Keep the authored clips and contact solver unless the measured defect requires changing them.
+- [ ] Every accepted fix needs an observable result, a compatible fallback where the renderer needs one, and a documented performance cost. Keep unmeasured or renderer-specific work labeled accordingly.
 
-- [ ] Preserve the full spike backswing on both hands, including a shortened playback window for late approaches.
-- [ ] Verify palm-to-ball contact from front and side on hard swings and rolls.
-- [ ] Keep swing timing and ball release consistent across render rates.
-- [ ] Read shoulder and torso rotation clearly for line, crosscourt, and seam shots.
-- [ ] Keep follow-through continuous toward the appropriate hip.
-- [ ] Review realistic topspin and float tosses, arm paths, and landings.
-- [ ] Keep jump-block hands open and able to reach then press over the net.
-- [ ] Watch wrist and elbow extension across strong and late one-hand blocks.
-- [ ] Check net-side late-close footwork and blocker jump coordination.
-- [ ] Use one committed dig action through contact and follow-through.
-- [ ] Review dig entry, changing height, and recovery with real ball pressure.
-- [ ] Verify a dive keeps a believable travel direction without a 180-degree snap.
-- [ ] Review overhead sets, front and back bump sets, and emergency actions at game speed.
-- [ ] Check ball roll, spin, floor bounce, tape deflection and wall contact visually and audibly.
+## Work order and test matrix
 
-## Indoor arena
+### 1. Baseline and attribute the cost
 
-- [ ] Compare believable window light, ceiling fill and warm court bounce on players.
-- [ ] Check directional shadow shape and contact grounding around feet and the net.
-- [ ] Measure baked versus existing lighting on an indoor test scene with suitable UV2 meshes.
-- [ ] Validate distance-filtered maple grain at shallow angles and at native resolution.
-- [ ] Tune varied floor varnish wear around approaches, attack lines and serving areas.
-- [ ] Evaluate floor reflections under movement without distracting hot spots.
-- [ ] Improve net cord, binding and antenna appearance without altering net collision.
-- [ ] Refine masonry, wall pads, banners, bleacher surfaces and fixtures in the normal camera.
-- [ ] Check digital scoreboard readability at match exposure.
-- [ ] Keep benches, referee stand and substitute area legible during play.
+- [ ] Run a deterministic live fixture and a saved-frame visual fixture. Fix roster, venue, camera, start state, and crowd. Keep dedicated run settings outside player saves. Log the simulation phase alongside each frame.
+- [ ] Minimum baseline matrix: indoor 6v6 with 48 spectators and 96 spectators, a career hitting or defense drill, beach 2v2 and 4v4 clubs, and grass custom play. Use the normal match entry points and expected roster sizes.
+- [ ] Use at least three warmed runs per gate. Include at least 60 seconds of live-ball time per run. Use shorter runs for debugging and label them as such.
+- [ ] Pair recording enabled and disabled on the same machine and match. Keep editable replay enabled in both. Add a frozen replay sample to distinguish simulation and animation work from rendering. Keep capture for visual comparisons out of timing runs.
+- [ ] Attribute outliers using CPU script and physics time, render submission, GPU time, draw calls, primitive count, recorder queue, actual GPU read path, and phase. Use a lightweight diagnostic at the source when a spike is missing attribution.
+- [ ] Separate compilation and asset creation, CPU simulation, rendering, and I/O. Use a controlled A/B before optimizing any one subsystem. Keep raw CSV and commit identifiers with the conclusion.
 
-Outdoor surface pass. Grass custom 6v6 and beach club 2v2, 3v3 and 4v4 loaded the continuous court and reached live play in the headless check. The stadium still loads its hard court. The native visual review and outdoor frame-time measurements are pending.
+### 2. Buy back predictable frame time
 
-## Beach
+- [ ] If start-up dominates, instrument roster setup, hair and kit creation, court construction, shadow and reflection warm-up, and first draw. Separate duplicate resources from real compile and upload costs.
+- [ ] If recorder cost is material, trace transfer dimensions, queue latency, resize and encode, fallback readbacks, and output writes. Keep report and montage clip semantics, 20 FPS AVI playback, and independent editable replay. Bound queued work and avoid triggering a second stall during recovery.
+- [ ] If characters dominate, test one, four, and twelve visible skinned athletes while keeping simulation load fixed. Find expensive surfaces, shadow passes, transparent hair, duplicated meshes, and excessive shader updates. Use screen-size LOD and crowd cadence with stable silhouettes.
+- [ ] If simulation dominates, profile per phase and split AI, ball queries, pose solving, and replay sampling. Keep contact ticks at their current cadence. Cache invariant work and reduce optional work only.
+- [ ] If the GPU dominates, compare scaled resolution, AA, shadow passes, lighting, and post effects independently. Use low-impact reductions for distant crowd and scenery before touching the athlete, net, or ball.
+- [ ] Tie new quality tiers to the measurements. Keep a stable Automatic default and saved overrides. Profile quality changes and tier transitions as well as steady state.
 
-- [x] Verify the playable beach entry point and normal beach roster sizes.
-- [ ] Build a sunlit reference court with warm sand bounce on athletes.
-- [ ] Create varied packed and loose sand using filtered terrain detail.
-- [ ] Ground bare feet at rest, plant, toe-off and slide.
-- [ ] Prototype footprint decals with depth cues, overlap and a bounded lifetime.
-- [ ] Add localized sand sprays for jumps, braking and dives using measured event intensity.
-- [ ] Tune beach ball lighting and visibility against sky, sand and spectators.
-- [ ] Check hair and loose kit response to beach wind.
-- [ ] Review hard sunlight and cloudy daylight without changing ball visibility.
-- [ ] Benchmark a live beach rally with realistic crowd density.
+### 3. Build an indoor reference at live quality
 
-## Grass
+- [ ] Set the visual target from actual 6v6 camera views. Expose athlete faces and silhouettes under both halves of the gym while keeping white lines and ball readable.
+- [ ] Refine physically consistent material response for skin, hair, cloth, wood, masonry, metal, and the net. Compare against the same footage before adding more post-processing.
+- [ ] Evaluate baked indirect lighting and static reflections against the existing directional lighting and probe setup. Import or author lightmap-ready meshes where justified. Preserve dynamic shadows for play.
+- [ ] Improve heads, ears, hair fit, eye shapes, hands, and gear using licensed or project-owned assets. Define gameplay and close-up LODs. Verify the character sweep across skin tones, body builds, and common apparel.
+- [ ] Give weight to the outside hitter plant, jump and landing, the block reach and press, and dig transitions. Track foot slip and contact alignment. Treat cloth, hair, and soft tissue as bounded secondary motion driven by live movement.
+- [ ] Preserve functional gear fit, limb clearance, diagnostics, and score and timing readability. Review attire through play and replay.
 
-- [x] Verify the playable grass entry point and existing venue geometry.
-- [ ] Build a reference park court with believable outdoor light and shadows.
-- [ ] Add turf height and color variation at multiple scales.
-- [ ] Place wear in serving lanes, approaches and common landing areas.
-- [ ] Ground cleats and foot shadows on uneven-looking turf.
-- [ ] Prototype subtle turf movement and clipped debris where visible.
-- [ ] Keep lines and ball readable over greens and shadows.
-- [ ] Use distance-based foliage and field detail with stable motion.
-- [ ] Check brighter and overcast field conditions at gameplay exposure.
-- [ ] Benchmark a live grass rally with spectators.
+### 4. Extend the validated systems outdoors
 
-## Crowds, camera and presentation
+- [ ] Apply shared player, ball, and material improvements to real beach and grass modes. Benchmark their normal rosters, crowds, and cameras separately.
+- [ ] Beach must show sand bounce light, shadows at feet, packed and loose texture, and readable net and ball. Prototype footprints and localized sand particles on actual ground events. Add geometric deformation only when the camera makes the improvement worth the cost.
+- [ ] Grass must show turf scale, wear, and believable outdoor shadow. Test cleat contact, short grass shading, localized dirt, and distant foliage without moving the collision plane.
+- [ ] Check bright sunlight and overcast conditions on each outdoor surface. Preserve exposure, ball readability, and material response when changing venues.
 
-- [ ] Check actual attendance against visible seats in representative venues.
-- [ ] Keep near spectators varied, dressed casually, and watching play.
-- [ ] Blend distant crowd detail without an obvious change during camera motion.
-- [ ] Add restrained reaction timing for a kill, stuff block, long rally and ace.
-- [ ] Keep normal gameplay camera motion predictable and the ball in frame.
-- [ ] Check camera near net posts and stands for collision and occlusion.
-- [ ] Compare window, fullscreen and ultrawide framing with HUD intact.
-- [ ] Use more detailed close-ups for replay while preserving the same scene lighting.
-- [ ] Keep live camera motion blur and depth cues compatible with tracking the ball.
-- [ ] Preserve the FPS, clock and mute plate in normal gameplay.
+### 5. Release validation
 
-## Sound and surface feel
+- [ ] Verify capture and pause, editable replay, timing fades, clock and FPS HUD, stamina, reception hold meter, input, and Windows audio using the normal entry points where affected.
+- [ ] Keep career progress, controller and audio settings, formations, drill setups, and saved highlights intact across development runs. Verify data migration when formats change.
+- [ ] Validate normal, low, and high settings on supported desktop configurations. Keep fullscreen and per-monitor handling explicit in any visible QA launcher.
+- [ ] Repeat full-match and long-session gates with recording and replays enabled. Publish the measured FPS, visual artifacts, tested scope, known failures, and commit. Leave unmet gates open.
 
-- [ ] Compare shoe contact character on maple, sand and grass.
-- [ ] Verify audible floor and wall impacts after blocks and hard swings.
-- [ ] Keep spike sound synchronized with visible palm contact.
-- [ ] Use distance and ambience for crowd, whistle and gym acoustics.
-- [ ] Retain the quieter soundtrack for drills and scrimmages within the saved audio settings.
-- [ ] Check surround or stereo balance with Windows loopback and the normal launcher.
-- [ ] Review strong and soft contacts for appropriate dynamic range.
-- [ ] Check mute and volume behavior after scene changes and direct launches.
+## Deferred presentation features
 
-## Performance and release gates
-
-- [x] Log CPU render, GPU and wall-clock timings separately.
-- [ ] Track median, p95, p99 and stalls across repeated comparable full rallies.
-- [x] Compare one visible athlete with all 12 while accounting for continuing simulation.
-- [ ] Measure the difference with and without recorder readback in separate runs.
-- [ ] Review cold load and first-rally stalls separately from warmed-up play.
-- [ ] Budget hair materials, transparent fill, mesh primitives and draw calls.
-- [ ] Validate shaders with the installed renderer and record supported fallbacks.
-- [ ] Check ball and hand ghosting before adopting temporal antialiasing.
-- [ ] Check static net and court shimmer during pans at native and scaled resolutions.
-- [ ] Run indoor 6v6, career drills, beach and grass through their normal entry points.
-- [ ] Check pose and ball contact at lower render rates and with occasional stalls.
-- [ ] Check replay, stamina display, timing feedback and the reception hold meter.
-- [ ] Verify saved options, career progress, replays and drill setups survive updates.
-- [ ] Record the test configuration, artifact paths, known issues and commit on each handoff.
-- [ ] Check only one game window is open on the new build.
-
-
-## Future match presentation
-
-- [ ] Show small trait icons beneath players with exceptional volleyball strengths. Try a heavy topspin server, a quick lateral blocker, a high-contact hitter, or a reliable passer. Tie the icon to an actual trait or rating, show it at relevant moments, and keep the ball and timing meter readable. Consider a setting to hide the icons.
-- [ ] Add crowd pressure during an away serve. From the serving player’s view, scale subtle camera shake and optional controller vibration with the actual crowd and its intensity. Test how Confidence or a composure trait can reduce the effect. Give players independent camera-shake and vibration controls.
+- [ ] Small trait icons beneath athletes at relevant moments. Evaluate heavy topspin servers, quick lateral blockers, high-contact hitters, and reliable passers. Derive icons from actual ratings or traits and protect ball and timing readability.
+- [ ] Away-serve crowd pressure using actual crowd and crowd intensity. Investigate Confidence or composure as mitigation. Provide independent shake and controller vibration controls. Keep any simulation consequences out of the first presentation prototype.

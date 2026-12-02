@@ -40,6 +40,7 @@ var replay_report_status_until := 0
 var montage_save_button: Button
 var montage_save_status_until := 0
 var capture_available := true
+var recordings_folder := FOLDER
 var next_clock_update := 0
 
 static func local_clock() -> String:
@@ -158,9 +159,10 @@ func save_montage_replay() -> void:
 
 func prune() -> void:
 	var now := int(Time.get_unix_time_from_system())
-	for filename in DirAccess.get_files_at(FOLDER):
-		if filename.begins_with("tryout-capture-") and filename.ends_with(".avi") and FileAccess.get_modified_time(FOLDER+"/"+filename)<now-RETENTION:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(FOLDER+"/"+filename))
+	for filename in DirAccess.get_files_at(recordings_folder):
+		var path:=recordings_folder.path_join(filename)
+		if filename.begins_with("tryout-capture-") and filename.ends_with(".avi") and FileAccess.get_modified_time(path)<now-RETENTION:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func tag(value: String) -> void:
 	clip.store_buffer(value.to_ascii_buffer())
@@ -368,7 +370,7 @@ func store_frame(jpeg: PackedByteArray,now:int) -> void:
 func queue_live_segment() -> void:
 	if live_frames.is_empty(): return
 	var stamp := Time.get_datetime_string_from_system().replace(":","-")
-	var path := FOLDER+"/tryout-capture-%s-%d-%d.avi"%[stamp,OS.get_process_id(),live_segment_started]
+	var path := recordings_folder.path_join("tryout-capture-%s-%d-%d.avi"%[stamp,OS.get_process_id(),live_segment_started])
 	live_write=WorkerThreadPool.add_task(write_avi.bind(get_script(),path,live_frames))
 	live_frames=[]
 

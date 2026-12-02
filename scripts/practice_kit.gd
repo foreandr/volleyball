@@ -10,7 +10,11 @@ const SHORTER_BASE_HAIR := ["Close crop","Long ponytail","Buns","Bob","Long hair
 static var hair_templates: Dictionary
 
 const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
-static var spectator_surface: ArrayMesh
+const COURT_LEG_SHADER := preload("res://assets/gym/court_leg_skin.gdshader")
+const COURT_SHORT_SHADER := preload("res://assets/gym/court_shorts.gdshader")
+const COACH_TROUSER_SHADER := preload("res://assets/gym/coach_trousers.gdshader")
+static var jersey_source: ArrayMesh
+static var jacket_source: ArrayMesh
 static var woman_surface: ArrayMesh
 static var woman_body: ArrayMesh
 
@@ -51,11 +55,7 @@ static func apply_spectator(actor:Node3D,variant:int) -> void:
 		if part.mesh==body_mesh: body=part
 		if part.mesh==uniform: part.hide()
 	if not body: return
-	if not spectator_surface:
-		var original:=preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
-		var model:MeshInstance3D=original.find_child("SuperHero_Male",true,false)
-		spectator_surface=tailored_surface(model.mesh,0)
-		original.free()
+	var spectator_surface:=source_tailoring(false)
 	if woman:
 		if not woman_surface: woman_surface=shape_woman(spectator_surface)
 		if not woman_body: woman_body=shape_woman(body_mesh)
@@ -123,6 +123,17 @@ static func add_spectator_hair(scalp:Node3D,color:Color,style:int) -> void:
 
 # Skinning transforms VERTEX before the material runs. Store bind-pose garment
 # coordinates separately so piping and screen printing follow the fabric.
+# These meshes contain only bind-space data. The per-athlete fit pass
+# creates its own geometry, and uniforms remain on individual materials.
+static func source_tailoring(jacket:bool) -> ArrayMesh:
+	if not jersey_source or not jacket_source:
+		var source:=preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
+		var torso:MeshInstance3D=source.find_child("SuperHero_Male",true,false)
+		jersey_source=tailored_surface(torso.mesh,0)
+		jacket_source=tailored_surface(torso.mesh,0,true)
+		source.free()
+	return jacket_source if jacket else jersey_source
+
 static func tailored_surface(source: ArrayMesh,surface: int,jacket := false) -> ArrayMesh:
 	var arrays := source.surface_get_arrays(surface)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -203,12 +214,9 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 			kit.set_shader_parameter("captain",not coach and variant==SCHOOL_CAPTAIN_VARIANT)
 			kit.set_shader_parameter("team_crest",preload("res://assets/gym/falcon.svg"))
 			kit.set_shader_parameter("jacket",coach)
-			var original := preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
-			var torso: MeshInstance3D=original.find_child("SuperHero_Male",true,false)
 			var shell := MeshInstance3D.new()
-			var skin_surface := tailored_surface(torso.mesh,0,coach)
+			var skin_surface := source_tailoring(coach)
 			shell.mesh=skin_surface
-			original.free()
 			shell.skin=node.skin
 			rig.add_child(shell)
 			shell.skeleton=shell.get_path_to(rig)
@@ -252,64 +260,12 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 			if not coach: shorts(rig,node,variant,actor,print_texture)
 			else:
 				var pants := MeshInstance3D.new()
-				var source=preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
-				var body: MeshInstance3D=source.find_child("SuperHero_Male",true,false)
-				pants.mesh=tailored_surface(body.mesh,0,true)
-				source.free()
+				pants.mesh=source_tailoring(true)
 				pants.skin=node.skin
 				rig.add_child(pants)
 				pants.skeleton=pants.get_path_to(rig)
 				var shell_fabric := ShaderMaterial.new()
-				var trouser_shader := Shader.new()
-				trouser_shader.code="""shader_type spatial;
-				uniform vec3 inertia; uniform float motion; varying vec2 cut; varying float azimuth;
-				float ankle_fold(float height,float angle){
-					float gathered=smoothstep(.092,.135,height)*(1.-smoothstep(.22,.42,height));
-					float crease=height-.157-.022*cos(angle);
-					return gathered*.0025*exp(-crease*crease/.0009)*sin(crease*97.);
-				}
-				float knee_fold(vec2 pattern,float angle){
-					float offset=pattern.y-.493+.032*cos(angle)+.012*sin(2.*angle);
-					float rear=1.-smoothstep(-.45,.82,sin(angle));
-					float envelope=exp(-offset*offset/.0031);
-					return .0065*rear*envelope*sin(offset*106.+.42*sin(angle));
-				}
-				void vertex(){
-					cut=UV2;
-					azimuth=atan(COLOR.r*.6-.30,abs(cut.x)-.13);
-					float ankle=smoothstep(.092,.135,cut.y)*(1.-smoothstep(.22,.42,cut.y));
-					float gather=ankle_fold(cut.y,azimuth);
-					VERTEX+=NORMAL*(ankle*.005+gather+knee_fold(cut,azimuth));
-					float weight=1.-smoothstep(.38,1.02,UV2.y);
-					VERTEX+=weight*inertia*.38;
-					VERTEX+=NORMAL*(.019+.004*weight+.005*weight*motion*sin(UV2.y*28.+UV2.x*22.-TIME*12.));
-				}
-				void fragment(){
-					if(cut.y<.088 || cut.y>1.12)discard;
-					float cuff=1.-smoothstep(.111,.116,cut.y);
-					float side=1.-smoothstep(.15,.24,abs(sin(azimuth)));
-					side*=smoothstep(.14,.20,abs(cut.x))*smoothstep(.11,.14,cut.y);
-					// A tapered woven stripe follows the outseam from hip to ankle.
-					float outseam=sin(azimuth+.10*sin((cut.y-.12)*3.8));
-					float width=mix(.12,.24,smoothstep(.14,.86,cut.y));
-					float dist=abs(outseam)-width;
-					float aa=max(.012,fwidth(dist));
-					float outer=smoothstep(.14,.19,abs(cut.x))*smoothstep(.11,.13,cut.y);
-					float insert=(1.-smoothstep(-aa,aa,dist))*outer;
-					float piping=(1.-smoothstep(.014,.026+aa,abs(dist)))*outer;
-					ALBEDO=mix(vec3(.026,.042,.055),vec3(.041,.060,.069),side);
-					ALBEDO=mix(ALBEDO,vec3(.054,.104,.083),insert);
-					ALBEDO=mix(ALBEDO,vec3(.23,.26,.225),piping*.78);
-					float rib=cos(azimuth*65.)*(1.-smoothstep(.009,.045,fwidth(azimuth)));
-					ALBEDO*=1.-cuff*(.24-.08*rib);
-					float relief=knee_fold(cut,azimuth)+ankle_fold(cut.y,azimuth);
-					vec3 dx=dFdx(VERTEX), dy=dFdy(VERTEX);
-					vec3 u=cross(dy,NORMAL), v=cross(NORMAL,dx);
-					float det=dot(dx,u);
-					if(abs(det)>1e-10) NORMAL=normalize(NORMAL-(u*dFdx(relief)+v*dFdy(relief))/det);
-					ROUGHNESS=mix(.77,.88,cuff);
-				}"""
-				shell_fabric.shader=trouser_shader
+				shell_fabric.shader=COACH_TROUSER_SHADER
 				pants.material_override=shell_fabric
 				actor.jersey_materials.append(shell_fabric)
 				node.set_surface_override_material(1,invisible)
@@ -377,87 +333,7 @@ static func reshape_build(rig: Skeleton3D,coach: bool,variant: int) -> void:
 
 static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: Node3D,number: Texture2D) -> void:
 	var material := ShaderMaterial.new()
-	var shader := Shader.new()
-	shader.code = """shader_type spatial;
-	render_mode cull_disabled;
-	uniform int print_style; uniform vec3 inertia; uniform float motion; uniform float hem_y; uniform vec2 stride; uniform vec4 accent:source_color; varying float depth; uniform vec4 cloth:source_color; uniform sampler2D knit_surface:repeat_enable,filter_linear_mipmap_anisotropic; varying vec2 rest;
-	uniform sampler2D leg_number:source_color,filter_linear_mipmap_anisotropic;
-	uniform bool mirror_print = false;
-	float pleat_height(vec2 pattern,float hem,float ripple){
-		float raised=pattern.x>0.?stride.x:stride.y;
-		float pleat=sin(abs(pattern.x)*99.+pattern.y*31.);
-		return hem*((.009+raised*.010)*pleat+motion*.014*ripple);
-	}
-	void vertex(){rest=UV2; depth=COLOR.r*.6-.3;
-		float hem=1.-smoothstep(hem_y,hem_y+.22,rest.y);
-		float ripple=sin(rest.x*47.+rest.y*25.-TIME*14.);
-		float fold_height=pleat_height(rest,hem,ripple);
-		VERTEX+=NORMAL*(.004+hem*(.013+motion*.012)+fold_height);
-		VERTEX+=hem*inertia*.65;
-		VERTEX.y+=hem*motion*.009*ripple;}
-	void fragment(){
-
-		// A bound side vent gives the cuff clearance over the outside of the thigh.
-		float side=smoothstep(.135,.19,abs(rest.x));
-		// Dolphin hems sweep upward over the outer thigh. The rear panel hangs lower.
-		float vent_depth=depth+.018;
-		float vent_span=mix(.047,.080,smoothstep(-.012,.012,vent_depth));
-		float sweep=1.-smoothstep(0.,vent_span,abs(vent_depth));
-		float vent=side*(.043*sweep+.009*smoothstep(.01,.095,vent_depth));
-		float edge_height=rest.y-hem_y-vent;
-		if(edge_height<-.001) discard;
-		float hem=1.-smoothstep(.005,.009,edge_height);
-		float outer=smoothstep(.12,.17,abs(rest.x));
-		float opening=.028+.034*(1.-smoothstep(hem_y,hem_y+.19,rest.y));
-		float seam=abs(depth+.018)-opening;
-		float panel=outer*(1.-smoothstep(-.002,.002,seam));
-		// Open-knit side inserts end above the folded leg opening.
-		vec2 cell=vec2(depth/.0042,rest.y/.0048);
-		float detail=1.-smoothstep(.22,.8,max(fwidth(cell.x),fwidth(cell.y)));
-		cell.x+=.5*mod(floor(cell.y),2.);
-		float eyelet=1.-smoothstep(.12,.36,length(fract(cell)-.5));
-		vec3 insert=accent.rgb*(1.12-.49*detail*eyelet*(1.-hem));
-		if(print_style==1){panel=0.;}
-		if(print_style==3){panel=outer*(1.-smoothstep(.002,.005,abs(abs(seam)-.014)));}
-		if(print_style==4){panel=1.-smoothstep(.004,.009,abs(edge_height-.045-.22*abs(rest.x)));}
-		ALBEDO=mix(cloth.rgb,insert,panel);
-		float waistband=smoothstep(.984,.992,rest.y);
-		ALBEDO*=1.-waistband*(.19+.055*cos(rest.y*1130.));
-		ALBEDO=mix(ALBEDO,cloth.rgb*1.55,hem*.75);
-		float topstitch=1.-smoothstep(.00065,.0015+fwidth(edge_height),abs(edge_height-.006));
-		ALBEDO*=1.-.21*topstitch;
-		float piping=outer*(1.-smoothstep(.001,.003+fwidth(seam),abs(seam)));
-		ALBEDO=mix(ALBEDO,mix(cloth.rgb,accent.rgb,.42)*1.8,piping*.82);
-		// Recover the changing pleat slope in view space so the gym lights
-		// follow the raised thigh and the fabric settling around the cuff.
-		vec3 dx=dFdx(VERTEX), dy=dFdy(VERTEX);
-		vec3 tx=cross(dy,NORMAL), ty=cross(NORMAL,dx);
-		float area=dot(dx,tx);
-		// Evaluate folds across the panel so lighting stays smooth across mesh edges.
-		float fold_height=pleat_height(rest,1.-smoothstep(hem_y,hem_y+.22,rest.y),
-			sin(rest.x*47.+rest.y*25.-TIME*14.));
-		vec3 slope=(tx*dFdx(fold_height)+ty*dFdy(fold_height))*sign(area)/max(abs(area),.0000001);
-		NORMAL=normalize(NORMAL-clamp(slope,vec3(-.65),vec3(.65))*.62);
-		float folds=sin(rest.x*84.+rest.y*38.)*hem;
-		vec3 yarn=texture(knit_surface,UV*28.).rgb;
-		vec2 grain=(yarn.rg-.5)*.32;
-		NORMAL_MAP=normalize(vec3(grain+vec2(folds*.12,.035*hem),1.))*.5+.5;
-		ALBEDO*=.97+.06*yarn.b;
-		// A smaller transfer on the left leg matches the player's jersey number.
-		vec2 number_uv=vec2((rest.x-.105)/.072+.5,(hem_y+.085-rest.y)/.041);
-		if(mirror_print) number_uv.x=1.-number_uv.x;
-		if(FRONT_FACING && depth>.041 && all(greaterThanEqual(number_uv,vec2(0.))) && all(lessThanEqual(number_uv,vec2(1.)))){
-			float ink=texture(leg_number,number_uv).a;
-			ALBEDO=mix(ALBEDO,vec3(.86,.82,.72),ink*.94);
-		}
-		// The folded cuff exposes the reverse of the fabric during a raised stride.
-		if(!FRONT_FACING){
-			ALBEDO=mix(cloth.rgb*.61,cloth.rgb*.89,hem)*(.92+.16*yarn.b);
-			NORMAL_MAP_DEPTH=.45;
-		}
-		ROUGHNESS=.78+.06*hem+.07*(yarn.b-.5);
-	}"""
-	material.shader = shader
+	material.shader = COURT_SHORT_SHADER
 	material.set_shader_parameter("knit_surface",preload("res://assets/gym/training_knit.png"))
 	actor.jersey_materials.append(material)
 	var hem := .69+.019*(variant%7)
@@ -496,176 +372,13 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 	part.material_override = material
 	outfit.set_surface_override_material(1,outfit.get_surface_override_material(0))
 	# Restore the underlying skinned legs from the source character.
-	var source := preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
-	var body: MeshInstance3D = source.find_child("SuperHero_Male",true,false)
 	var legs := MeshInstance3D.new()
-	legs.mesh = tailored_surface(body.mesh,0)
+	legs.mesh = source_tailoring(false)
 	legs.skin = outfit.skin
 	rig.add_child(legs)
 	legs.skeleton = legs.get_path_to(rig)
 	var skin := ShaderMaterial.new()
-	var cut := Shader.new()
-	cut.code = """shader_type spatial;
-	uniform vec4 skin_tint:source_color=vec4(1.); uniform sampler2D muscles:hint_normal; uniform sampler2D roughness_map; uniform float hem_y; uniform sampler2D skin_map:source_color; varying float y;
-	uniform vec2 knee_flex;
-	uniform vec2 calf_load;
-	uniform vec2 padded;
-	uniform float knee_height;
-	uniform float knee_center;
-	uniform float knee_depth;
-	uniform float open_back;
-	float rear_opening(float lateral,float height,float depth){
-		float radius=length(vec2(lateral/.046,height/.031));
-		return open_back*(1.-smoothstep(.37,.49,depth))*(1.-smoothstep(.92,1.,radius));
-	}
-	// Rounded foam face with lateral wings and articulation channels.
-	float pad_face(float lateral,float height){
-		vec2 radius=vec2(lateral/.069,height/.070);
-		return 1.-smoothstep(.72,1.06,length(radius));
-	}
-	float flex_channel(float lateral,float height,float bend){
-		float line=abs(height+.014-abs(lateral)*.40);
-		float lower_line=abs(height+.042-abs(lateral)*.24);
-		float width=mix(.0035,.0075,bend);
-		return max(1.-smoothstep(.0015,width,line),.72*(1.-smoothstep(.001,width*.8,lower_line)));
-	}
-	uniform int ankle_support; uniform int knee_support; uniform ivec2 ankle_options; uniform ivec2 calf_options; uniform ivec2 quad_options; varying flat int ankle_kind; varying flat int calf_kind; varying flat int quad_kind; uniform ivec2 knee_override=ivec2(0); varying flat int knee_kind; uniform float tights_hem = 2.; uniform vec4 sock_color:source_color;
-	uniform float sock_top; uniform vec4 sock_trim:source_color; uniform float striped;
-	uniform vec4 pad_color:source_color;
-	varying vec3 anatomy;
-	varying vec2 loads;
-	float contour(vec2 point,vec2 center,vec2 radius){
-		vec2 d=(point-center)/radius;
-		return exp(-dot(d,d));
-	}
-	varying float enabled_side;
-	varying float pad;
-	varying float knee_facing;
-	varying float foam;
-	varying float sock;
-	void vertex(){
-		y=UV2.y;
-		float flex=UV2.x>0.?knee_flex.x:knee_flex.y;
-		float k=y-knee_height;
-		int ankle=UV2.x>0.?ankle_options.x:ankle_options.y; ankle_kind=ankle==0?ankle_support:ankle-1; calf_kind=UV2.x>0.?calf_options.x:calf_options.y; quad_kind=UV2.x>0.?quad_options.x:quad_options.y;
-		int selected_knee=UV2.x>0.?knee_override.x:knee_override.y;
-		knee_kind=selected_knee==0?knee_support:max(0,selected_knee-2);
-		float enabled=selected_knee>0 ? (selected_knee==2?1.:0.) : knee_support==0 ? (UV2.x>0.?padded.x:padded.y) : 0.;
-		enabled_side=enabled;
-		pad=enabled*(1.-smoothstep(.087,.094,abs(k)));
-		float lateral=abs(UV2.x)-knee_center;
-		float depth=.5+(COLOR.r*.6-.3-knee_depth)/.20;
-		pad*=1.-rear_opening(lateral,k,depth);
-		foam=pad*smoothstep(.49,.62,depth)*pad_face(lateral,k);
-		knee_facing=depth;
-		foam*=1.-mix(.24,.52,flex)*flex_channel(lateral,k,flex);
-		sock=1.-smoothstep(sock_top,sock_top+.004,y);
-		// Compress the sock inside the heel cup and release it above the collar.
-		float inside_shoe=1.-smoothstep(.064,.117,y);
-		float rolled_edge=pad*smoothstep(.073,.079,abs(k))*(1.-smoothstep(.083,.091,abs(k)));
-		float ankle_shell=ankle_kind==2 ? .0045*(1.-smoothstep(.043,.061,abs(y-.148))) : 0.;
-		float knee_shell=knee_kind==2 ? .006*(1.-smoothstep(.078,.099,abs(k))) : 0.;
-		VERTEX+=NORMAL*(ankle_shell+knee_shell+pad*.005+rolled_edge*.003+foam*.018+sock*.002-inside_shoe*.012);
-		anatomy=vec3(abs(UV2.x),y,COLOR.r);
-		loads=vec2(flex,UV2.x>0.?calf_load.x:calf_load.y);
-	}
-	void fragment(){if(y>hem_y+.055 || y<.070)discard; ALBEDO=texture(skin_map,UV).rgb*skin_tint.rgb; NORMAL_MAP=texture(muscles,UV).rgb; NORMAL_MAP_DEPTH=.68; ROUGHNESS=.88*texture(roughness_map,UV).g; SPECULAR=.43;
-		float yarn=.5+.5*cos(y*1250.)*(1.-smoothstep(.0007,.003,fwidth(y)));
-		float tights=smoothstep(tights_hem,tights_hem+.004,y);
-		int segment=y>knee_height?quad_kind:calf_kind; if(segment>0) tights=segment==2?smoothstep(.14,.16,y):0.;
-		if(tights>.0){ ALBEDO=mix(ALBEDO,vec3(.032,.040,.052)*(.96+.04*yarn)*(1.-.18*(1.-smoothstep(.004,.010,y-tights_hem))),tights); NORMAL_MAP_DEPTH=.12; ROUGHNESS=.87; }
-		float sock_mask=1.-smoothstep(sock_top,sock_top+.003,y);
-		float pad_mask=enabled_side*(1.-smoothstep(.087,.091,abs(y-knee_height)));
-		float back_hole=rear_opening(anatomy.x-knee_center,y-knee_height,knee_facing);
-		pad_mask*=1.-back_hole;
-		float below_cuff=sock_top-y;
-		float stripe_dist=min(abs(below_cuff-.014),abs(below_cuff-.025));
-		float stripe=striped*(1.-smoothstep(.002,.003+fwidth(y),stripe_dist));
-		float cuff=1.-smoothstep(.030,.036,below_cuff);
-		float angle=atan((anatomy.z-.5)*.6,anatomy.x-knee_center);
-		float rib=cos(angle*56.)*(1.-smoothstep(.015,.055,fwidth(angle)));
-		// Denser knitting wraps the ankle below the striped cuff.
-		float course=y-.122-.018*cos(angle);
-		float ankle_band=(1.-smoothstep(.012,.015,abs(course)))*(1.-cuff);
-		float knit_phase=angle*45.+course*970.;
-		float diagonal=cos(knit_phase)*(1.-smoothstep(.65,2.9,fwidth(knit_phase)));
-		float selvage=1.-smoothstep(.0006,.0019+fwidth(course),abs(abs(course)-.010));
-		vec3 sock_base=mix(sock_color.rgb,mix(sock_color.rgb*.78,sock_trim.rgb,.13),ankle_band);
-		vec3 knit_color=mix(sock_base*(1.+ankle_band*(.075*diagonal-.13*selvage)),sock_trim.rgb,stripe);
-		ALBEDO=mix(ALBEDO,knit_color*(.91+.09*yarn-.08*cuff+.095*cuff*rib),sock_mask);
-		float height=y-knee_height;
-		float lateral=anatomy.x-knee_center;
-		float face=pad_face(lateral,height)*smoothstep(.49,.62,knee_facing);
-		float channel=flex_channel(lateral,height,loads.x)*face;
-		float binding=smoothstep(.075,.081,abs(height));
-		// Foam bunches into a soft lip above each articulation groove on a bent knee.
-		float fold_width=mix(.0035,.0075,loads.x);
-		float fold_top=height+.014-abs(lateral)*.40-fold_width;
-		float fold_bottom=height+.042-abs(lateral)*.24-fold_width*.8;
-		float fold_edge=min(abs(fold_top),abs(fold_bottom));
-		float foam_lip=(1.-smoothstep(.001,.004+fwidth(height),fold_edge))*face;
-		float edging=1.-smoothstep(.001,.0035,abs(abs(height)-.076));
-		float opening_edge=1.-smoothstep(.03,.14,abs(length(vec2(lateral/.046,height/.031))-1.));
-		float edging_back=open_back*opening_edge*(1.-smoothstep(.37,.49,knee_facing));
-		float cover=.74-.19*edging_back+.12*yarn+.14*face-.25*channel-.16*binding+.11*edging;
-		// Perimeter stitching joins the abrasion-resistant face to the stretch sleeve.
-		vec2 face_uv=vec2(lateral/.069,height/.070);
-		float radius=length(face_uv);
-		float rim_dist=abs(radius-.91);
-		float seam=(1.-smoothstep(.016,.041+fwidth(radius),rim_dist))*smoothstep(.49,.62,knee_facing);
-		float stitch_phase=atan(face_uv.y,face_uv.x)*52.;
-		float stitch=.5+.5*cos(stitch_phase)*(1.-smoothstep(.55,2.6,fwidth(stitch_phase)));
-		vec2 vent_grid=vec2(angle*5.73,height*105.);
-		vent_grid.x+=.5*mod(floor(vent_grid.y),2.);
-		float vent=1.-smoothstep(.12,.26,length(fract(vent_grid)-.5));
-		float vent_zone=(1.-face)*(1.-smoothstep(.054,.069,abs(height)));
-		cover+=foam_lip*(.08+.21*loads.x)+face*(.075-.11*yarn)-seam*(.27-.15*stitch)-.24*vent*vent_zone;
-		// The elastic binding is knitted around the leg, across the direction of stretch.
-		float cuff_phase=angle*96.;
-		float cuff_ribs=cos(cuff_phase)*(1.-smoothstep(.65,2.8,fwidth(cuff_phase)));
-		float folded_edge=1.-smoothstep(.0008,.0026+fwidth(height),abs(abs(height)-.084));
-		cover+=binding*(.105*cuff_ribs+.14*folded_edge);
-		ALBEDO=mix(ALBEDO,pad_color.rgb*cover,pad_mask);
-		float support=0.;
-		for(int joint=0;joint<2;joint++){
-			int kind=joint==0?ankle_kind:knee_kind;
-			if(kind==0) continue;
-			float t=(y-(joint==0?.148:knee_height))/(joint==0?.056:.094);
-			float wrap=abs(t+.25*cos(angle));
-			float mask=1.-smoothstep(.93,1.,wrap);
-			if(kind==1){
-				float overlap=fract(t*2.2+angle/6.283);
-				float lap=smoothstep(.78,.96,overlap);
-				ALBEDO=mix(ALBEDO,vec3(.82,.78,.68)*(.97-.16*lap+.04*yarn),mask);
-			}else{
-				if(joint==1) mask*=smoothstep(.58,.80,radius)+(1.-smoothstep(.58,.80,radius))*(1.-face);
-				float strap=1.-smoothstep(.10,.17,abs(abs(t+.19*cos(angle))-.53));
-				float stay=smoothstep(.78,.95,abs(cos(angle)))*(1.-smoothstep(.65,.84,abs(t)));
-				ALBEDO=mix(ALBEDO,mix(vec3(.044,.053,.060),vec3(.12,.14,.15),max(strap,stay))*(.94+.08*yarn),mask);
-			}
-			support=max(support,mask);
-		}
-		float gear=max(tights,max(support,max(pad_mask,sock_mask)));
-		vec2 p=anatomy.xy;
-		float front=smoothstep(.46,.61,anatomy.z);
-		float quad=contour(p,vec2(.077,.555),vec2(.038,.076))+contour(p,vec2(.167,.666),vec2(.042,.135));
-		float ham=contour(p,vec2(.084,.644),vec2(.034,.135))+contour(p,vec2(.172,.657),vec2(.039,.14));
-		float calf=contour(p,vec2(.091,.316),vec2(.037,.081))+contour(p,vec2(.156,.352),vec2(.038,.079));
-		float relief=mix(ham,quad,front)*(.005+.003*loads.x)+calf*(1.-front)*(.006+.003*loads.y);
-		vec3 dx=dFdx(VERTEX), dy=dFdy(VERTEX);
-		vec3 u=cross(dy,NORMAL),v=cross(NORMAL,dx);
-		float determinant=dot(dx,u);
-		// Give each foam lobe a crown and depress the stitched hinge as the knee bends.
-		float foam_profile=.0045*face*(1.-smoothstep(.15,.98,radius))
-			-.0026*channel-.0008*seam;
-		float surface_height=relief*(1.-gear)+pad_mask*foam_profile;
-		vec3 slope=dFdx(surface_height)*u+dFdy(surface_height)*v;
-		if(abs(determinant)>1e-10) NORMAL=normalize(NORMAL-clamp(slope/determinant,vec3(-.8),vec3(.8)));
-		NORMAL_MAP_DEPTH=mix(.93,.08,gear);
-		SSS_STRENGTH=.18*(1.-gear);
-		SPECULAR=mix(.36,.22,gear);
-		ROUGHNESS=mix(ROUGHNESS,.88-.18*face*pad_mask,gear); SPECULAR=mix(SPECULAR,.25,max(gear,tights));}"""
-	skin.shader = cut
+	skin.shader = COURT_LEG_SHADER
 	var both := variant>=20 or variant==0 or variant%4==1
 	skin.set_shader_parameter("padded",Vector2(float(both or variant%4==2),float(both or variant%4==3)))
 	skin.set_shader_parameter("pad_color",Color("dfdfd7") if variant%3==1 else Color("343d44"))
@@ -691,7 +404,6 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 		skin.set_shader_parameter("ankle_support",[0,1,0,2,0][variant%5])
 		skin.set_shader_parameter("knee_support",[0,0,1,0,2,0,0][variant%7])
 	legs.material_override = skin
-	source.free()
 
 static func number_texture(number: int) -> Texture2D:
 	var digits := "00" if number==-1 else str(number)

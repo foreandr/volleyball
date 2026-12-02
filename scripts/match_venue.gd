@@ -1,6 +1,7 @@
 extends "res://scripts/preview_court.gd"
 
 const CLUB_SEATS := 96
+const NEAR_SPECTATORS := 22
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
 const Gym = preload("res://scripts/tryout_gym.gd")
 const FAN_TEXTURES = [
@@ -57,7 +58,9 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 			env.environment.ambient_light_energy = .8
 		if not court.stadium: light_park(world,venue==3)
 	world.add_child(court)
-	if attendance > 0: populate(court,venue,attendance,22 if arena.has("club") else attendance)
+	if attendance > 0:
+		var budget:=NEAR_SPECTATORS if full_indoor_match or arena.has("club") else attendance
+		populate(court,venue,attendance,mini(budget,attendance))
 	return court
 
 static func light_park(world:Node3D,beach:bool) -> void:
@@ -128,6 +131,11 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			var seat:int=i/2*29%48
 			var lane:int=seat%12
 			seats.append([side,seat/12,[-6.,3.,12.][lane/4]+(lane%4-1.5)*1.55])
+		if posed_limit<count:
+			# Keep real skinned spectators where their silhouettes and reaction
+			# motion are visible from the normal baseline gameplay camera.
+			seats.sort_custom(func(a:Array,b:Array) -> bool:
+				return float(a[1])*4.+float(a[2])*.45<float(b[1])*4.+float(b[2])*.45)
 		var spawn:=func(at:Vector3,color:String) -> Node3D:
 			var actor:=preload("res://scripts/volleyball_player.gd").new()
 			actor.position=at

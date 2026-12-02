@@ -60,6 +60,7 @@ var rally_end_menu := HBoxContainer.new()
 var game_plan: PanelContainer
 
 func _ready() -> void:
+	var build_started:=Time.get_ticks_usec()
 	add_to_group("gameplay_pause")
 	if StorySession.career_scrimmage or game.external_point_reset:
 		add_to_group("practice_soundtrack")
@@ -86,6 +87,7 @@ func _ready() -> void:
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
 	build_officials(court)
+	var venue_ready:=Time.get_ticks_usec()
 	world.add_child(camera)
 	camera.current=true
 	for key in camera_settings:
@@ -124,6 +126,7 @@ func _ready() -> void:
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)
+	var roster_ready:=Time.get_ticks_usec()
 	game.replay.speed=.25
 	game.set_ball_sound(true)
 	game.update_score()
@@ -154,6 +157,17 @@ func _ready() -> void:
 			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
 	refresh_prompts()
+	if DisplayServer.get_name()!="headless":
+		var setup_ready:=Time.get_ticks_usec()
+		var stages:={"venue_ms":(venue_ready-build_started)*.001,
+			"roster_ms":(roster_ready-venue_ready)*.001,
+			"finish_setup_ms":(setup_ready-roster_ready)*.001,
+			"venue":where,"crowd":crowd,"players":game.players.size()}
+		RenderingServer.frame_post_draw.connect(log_match_startup.bind(stages,setup_ready),CONNECT_ONE_SHOT)
+
+func log_match_startup(stages:Dictionary,setup_ready:int) -> void:
+	stages["first_draw_wait_ms"]=(Time.get_ticks_usec()-setup_ready)*.001
+	InteractionTrace.record("match_startup",stages)
 
 func match_camera_value(key:String) -> float:
 	return float(camera_settings[key])
