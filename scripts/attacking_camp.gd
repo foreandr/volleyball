@@ -535,11 +535,15 @@ func show_height_preview(index:int) -> void:
 	height_preview.show_arc(camera,start,end,seconds,index)
 
 func select_attack_touch() -> void:
-	var bumper := -1 if held_bumpers.is_empty() else int(held_bumpers.back())
+	var bumpers := cpu_held_bumpers if cpu_hitter else held_bumpers
+	var bumper := -1 if bumpers.is_empty() else int(bumpers.back())
 	roll_shot=bumper==JOY_BUTTON_LEFT_SHOULDER
 	tip_shot=bumper==JOY_BUTTON_RIGHT_SHOULDER
 
+var cpu_held_bumpers: Array[int] = []
+
 func _input(event: InputEvent) -> void:
+	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
 	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and not settings.visible and not get_tree().paused:
 		if event.pressed:
 			var direction := 1 if event.button_index==JOY_BUTTON_DPAD_UP else -1
@@ -552,9 +556,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
 		for bumper in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 			if event.button_index!=Xbox.physical(bumper): continue
-			held_bumpers.erase(bumper)
-			if event.pressed: held_bumpers.append(bumper)
-			if not cpu_hitter and not settings.visible and not get_tree().paused:
+			var bumpers := cpu_held_bumpers if simulated else held_bumpers
+			bumpers.erase(bumper)
+			if event.pressed: bumpers.append(bumper)
+			if cpu_hitter==simulated and not settings.visible and not get_tree().paused:
 				if manual_shot>=0 and not is_finite(release_at): select_attack_touch()
 				get_viewport().set_input_as_handled()
 				return
@@ -565,7 +570,6 @@ func _input(event: InputEvent) -> void:
 			update_prompts(phase)
 			get_viewport().set_input_as_handled()
 			return
-		var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
 		if (not cpu_hitter or simulated) and phase in ["cart","feed","pass","set_contact","set"] and not event.is_echo():
 			for index in SHOT_BUTTONS.size():
 				var button: bool=event is InputEventJoypadButton and event.button_index==Xbox.physical(SHOT_BUTTONS[index])
@@ -593,16 +597,21 @@ func attack_button(index: int, pressed: bool) -> void:
 		if not approach_started and (phase!="set" or attack_meter_error()<EARLY_LIMIT or attack_meter_error()>LATE_LIMIT): manual_shot=-1
 
 func cpu_pad_button(index: int, pressed: bool) -> void:
+	send_cpu_button(SHOT_BUTTONS[index],pressed)
+
+func send_cpu_button(button:JoyButton,pressed:bool) -> void:
 	var event := InputEventJoypadButton.new()
 	event.device=CPU_PAD_DEVICE
-	event.button_index=Xbox.physical(SHOT_BUTTONS[index])
+	event.button_index=Xbox.physical(button)
 	event.pressed=pressed
 	_input(event)
 
+func cpu_attack_button() -> int:
+	return 0 if bounce_line or not cross_court else (1 if spikes%4==1 else 2)
+
 func drive_cpu_attack() -> void:
 	if phase=="pass" and manual_shot<0:
-		var lane := 0 if bounce_line or not cross_court else (1 if spikes%4==1 else 2)
-		cpu_pad_button(lane,true)
+		cpu_pad_button(cpu_attack_button(),true)
 	elif phase in ["set_contact","set"] and manual_shot>=0 and not is_finite(release_at):
 		if button_timing_error()+GRADE_ADVANCE>=0.:
 			cpu_pad_button(manual_shot,false)
@@ -647,13 +656,19 @@ func initial_attack_aim() -> Vector2:
 
 func steer_attack_aim(delta: float) -> void:
 	if aim_center==Vector2.INF: aim_center=initial_attack_aim()
-	var depth := -axis(JOY_AXIS_LEFT_Y)
+	var depth := -attack_stick_axis(JOY_AXIS_LEFT_Y)
 	var strength := signf(depth)*maxf(0.,(absf(depth)-.16)/.84)
-	var lateral := -axis(JOY_AXIS_LEFT_X)
+	var lateral := -attack_stick_axis(JOY_AXIS_LEFT_X)
 	var lane := initial_attack_aim().x
 	var lateral_input := signf(lateral)*maxf(0.,(absf(lateral)-.16)/.84)
 	aim_center.x=clampf(aim_center.x+lateral_input*lerpf(1.5,3.,placement_skill())*delta,lane-2.5,lane+2.5)
 	aim_center.y=clampf(aim_center.y+strength*lerpf(6.,13.,placement_skill())*delta,4.65,BallNet.NET_Z+9.+3.048)
+
+func attack_stick_axis(which:JoyAxis) -> float:
+	return 0. if cpu_hitter else axis(which)
+
+func uses_player_attack_controls() -> bool:
+	return not cpu_hitter
 
 func team_controls_approach() -> bool:
 	return false
@@ -661,7 +676,7 @@ func team_controls_approach() -> bool:
 func step_attack(delta: float) -> void:
 	step_practice_blockers(delta)
 	if cpu_hitter and not has_meta("sampling_attack"): drive_cpu_attack()
-	if not cpu_hitter and approach_started and phase=="set" and manual_shot>=0 and not is_finite(release_at):
+	if uses_player_attack_controls() and approach_started and phase=="set" and manual_shot>=0 and not is_finite(release_at):
 		steer_attack_aim(delta)
 	if attack_jump.active:
 		# Bell can send the set wider or tighter after the hitter commits.
@@ -674,10 +689,10 @@ func step_attack(delta: float) -> void:
 		hitter.position.z-=BallNet.pose_retreat(hitter,-1.)
 	else:
 		hitter.animator.advance(delta)
-		var stick := Vector2(axis(JOY_AXIS_LEFT_X),axis(JOY_AXIS_LEFT_Y)).limit_length(1.)
-		var steering := not cpu_hitter and stick.length()>.16
-		var lock_on := not cpu_hitter and GroundControls.focus(axis)
-		var tracking := cpu_hitter or (manual_shot>=0 and (phase=="set" or (rep_set_percent()<60. and phase in ["pass","set_contact"])) and not steering)
+		var stick := Vector2(attack_stick_axis(JOY_AXIS_LEFT_X),attack_stick_axis(JOY_AXIS_LEFT_Y)).limit_length(1.)
+		var steering := stick.length()>.16
+		var lock_on := GroundControls.focus(attack_stick_axis)
+		var tracking := not uses_player_attack_controls() or (manual_shot>=0 and (phase=="set" or (rep_set_percent()<60. and phase in ["pass","set_contact"])) and not steering)
 		var recovering := cpu_hitter and phase in ["spike","between","drop"] and not attack_jump.active
 		if not team_controls_approach() and (recovering or (tracking and not approach_started and phase in ["cart","feed","pass","set_contact","set"])):
 			var entry := GroundControls.attack_staging(active_set)
@@ -687,7 +702,7 @@ func step_attack(delta: float) -> void:
 			if phase in ["set_contact","set"]:
 				entry=endpoint+Vector3(1.18*lane_offset(),0.,-2.65)
 				entry.y=START.y
-				if not cpu_hitter:
+				if uses_player_attack_controls():
 					var to_set := (endpoint-hitter.position).slide(Vector3.UP)
 					if manual_route.is_zero_approx():
 						manual_route=to_set.normalized()
@@ -697,35 +712,36 @@ func step_attack(delta: float) -> void:
 			elif phase=="pass" and height_preset()==0:
 				entry=active_set+Vector3(.6*lane_offset(),0.,-2.65)
 				entry.y=START.y
-			elif phase=="pass" and not cpu_hitter:
+			elif phase=="pass" and (uses_player_attack_controls()):
 				var pin: Vector3=active_set
 				var offset := (pin-hitter.position).slide(Vector3.UP)
 				entry=hitter.position+offset.normalized()*maxf(0.,offset.length()-2.85)
 			
 			var far := float(attack_jump.approach_recovery(hitter,(endpoint-hitter.position).slide(Vector3.UP).length())) if phase=="set" else 0.
-			var pace := lerpf(5.8 if cpu_hitter else 4.3,6.2,far) if phase=="set" or (phase=="pass" and height_preset()==0) else (3.8 if cpu_hitter else 1.85)
-			var desired := ((entry-hitter.position)*(6. if not cpu_hitter else 4.)).limit_length(pace)
-			prep_velocity=prep_velocity.move_toward(desired,lerpf(8. if cpu_hitter else 13.,20.,far)*delta)
+			var shared_approach := uses_player_attack_controls()
+			var pace := lerpf(4.3 if shared_approach else 5.8,6.2,far) if phase=="set" or (phase=="pass" and height_preset()==0) else (1.85 if shared_approach else 3.8)
+			var desired := ((entry-hitter.position)*(6. if shared_approach else 4.)).limit_length(pace)
+			prep_velocity=prep_velocity.move_toward(desired,lerpf(13. if shared_approach else 8.,20.,far)*delta)
 			var travel := prep_velocity*delta
 			hitter.position=rotation_drill.move_actor(hitter,travel)
 			var watch := (ball.position-hitter.position).slide(Vector3.UP)
-			if cpu_hitter: watch=GroundControls.forward_sight(watch)
+			if not shared_approach: watch=GroundControls.forward_sight(watch)
 			elif not lock_on: watch=manual_route
 			if watch.length_squared()>.01:
 				hitter.rotation.y=rotate_toward(hitter.rotation.y,atan2(watch.x,watch.z),3.5*delta)
 			var local := hitter.basis.inverse()*prep_velocity
-			if not cpu_hitter and not lock_on and local.length()>2.35:
+			if shared_approach and not lock_on and local.length()>2.35:
 				hitter.play_ground_gait(local.length())
 			else:
 				hitter.play_action("idle",.20)
 			if not shuffle_steps.has(hitter):
 				shuffle_steps[hitter]=preload("res://scripts/directional_footwork.gd").new(hitter)
-			if cpu_hitter or lock_on or local.length()<=2.35: shuffle_steps[hitter].step((local/2.).limit_length(1.),delta,clampf(local.length()/2.,.55,1.35),true,true)
+			if not shared_approach or lock_on or local.length()<=2.35: shuffle_steps[hitter].step((local/2.).limit_length(1.),delta,clampf(local.length()/2.,.55,1.35),true,true)
 		if not tracking and (not approach_started or phase!="set"):
 			var amount := clampf((stick.length()-.16)/.84,0.,1.)
 			var right := camera.global_basis.x.slide(Vector3.UP).normalized()
 			var direction := (right*stick.x+right.cross(Vector3.UP)*stick.y).normalized()
-			var sprinting: bool=steering and GroundControls.sprint(axis) and hitter.stamina.can_sprint()
+			var sprinting: bool=steering and GroundControls.sprint(attack_stick_axis) and hitter.stamina.can_sprint()
 			var desired := direction*amount*GroundControls.speed(lock_on,sprinting)
 			var before_move:=hitter.position
 			prep_velocity=prep_velocity.move_toward(desired,18.*delta)
@@ -752,7 +768,7 @@ func step_attack(delta: float) -> void:
 			begin("between")
 		return
 	if not approach_started and (has_meta("sampling_attack") or manual_shot>=0):
-		if phase=="pass" and (rep_set_percent()<60. or not cpu_hitter):
+		if phase=="pass" and (rep_set_percent()<60. or uses_player_attack_controls()):
 			var predicted_pin := active_set
 			predicted_pin.y=planned_attack_contact_height()
 			var set_time := attack_set_duration(chosen_tempo())
@@ -772,10 +788,11 @@ func plan_attack_plant(remaining: float,destination: Vector3,delta: float) -> vo
 	var distance := (destination-hitter.position).slide(Vector3.UP).length()
 	var steps := 3
 	var cadence := 1.
-	if not cpu_hitter:
+	var shared_approach := uses_player_attack_controls()
+	if shared_approach:
 		if distance<1.25: steps=2
 		elif distance>2.25: steps=4
-	cadence=lerpf(1. if cpu_hitter else .94,.76,attack_jump.approach_recovery(hitter,distance))
+	cadence=lerpf(.94 if shared_approach else 1.,.76,attack_jump.approach_recovery(hitter,distance))
 	var load_time := cadence*((steps-2)*attack_jump.LEAD_STEP_TIME+PLANT_TIME)
 	var plant_start := load_time+rise+.025
 
@@ -900,8 +917,8 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 		if driven:
 			var hand:=StrikePalm.sample(hitter.skeleton,ball.get_parent_node_3d())
 			if not previous_strike_hand.is_empty():
-				var clean_demo := precise_demo_contact()
-				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001),clean_demo,.12 if clean_demo else -1.)
+				var clean_palm := tracks_driven_palm()
+				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001),clean_palm,.12 if clean_palm else -1.)
 			previous_strike_hand=hand
 			if not contact.is_empty(): nearest=previous.lerp(ball.position,contact.fraction)
 		var contact_open := swing_can_contact()
@@ -952,7 +969,8 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			drop_velocity=launch_velocity(ball.position,landing,shot_time,spin_acceleration)
 			if driven:
 				var transfer:=StrikePalm.transfer(contact,drop_velocity)
-				spin_acceleration*=lerpf(.20,1.,transfer)
+				trace("attack_palm",{"pad":contact.part,"transfer":transfer,"speed_kmh":drop_velocity.length()*3.6,"target":str(landing)})
+				spin_acceleration*=lerpf(.20,1.,sqrt(transfer) if tracks_driven_palm() else transfer)
 				drop_velocity=attack_contact_velocity(contact,drop_velocity)
 			strike_launch_speed=drop_velocity.length()
 			hard_spike_floor_pending=driven and strike_launch_speed>=Contact.HARD_SPIKE_SPEED
@@ -990,7 +1008,7 @@ func show_strike_speed() -> void:
 	ContactTiming.launch_speed(drop_velocity,details)
 
 func attack_contact_velocity(contact:Dictionary,intended:Vector3) -> Vector3:
-	return StrikePalm.outgoing(contact,intended)
+	return StrikePalm.outgoing(contact,intended,false,tracks_driven_palm())
 
 func speed_term(amount:float, label:String) -> String:
 	return " %s %.1f %s"%["+" if amount>=0. else "-",absf(amount),label]
@@ -1054,7 +1072,7 @@ func advance_spike(delta: float) -> void:
 		if drop_velocity.z>.1:
 			var observers: Array=get("blockers") if "blockers" in self else practice_blockers
 			for defender in observers: defender.block_read(hitter).record_velocity(drop_velocity)
-		trace("spike_launch",{"origin":str(ball.position),"velocity":str(drop_velocity),"aim":str(aim_center)})
+		trace("spike_launch",{"origin":str(ball.position),"velocity":str(drop_velocity),"aim":str(aim_center),"shot":manual_shot})
 	var incoming_basis := ball.basis
 	var in_flight := roll_time<0.
 	var forward := drop_velocity.slide(Vector3.UP).normalized()
@@ -1132,7 +1150,7 @@ func strike_landing(origin:Vector3) -> Vector3:
 	return shot_landing(origin)
 
 func shot_landing(origin: Vector3) -> Vector3:
-	if not cpu_hitter and manual_shot>=0:
+	if manual_shot>=0 and uses_player_attack_controls():
 		var aim := initial_attack_aim() if aim_center==Vector2.INF else aim_center
 		if roll_shot or tip_shot:
 			aim+=placement_offset*.5
@@ -1149,12 +1167,12 @@ func pose_swing() -> void:
 
 func apply_attack_swing() -> void:
 	var origin := strike_point if phase=="spike" else ball.position
-	var show_clean_contact := precise_demo_contact()
+	var show_clean_contact := tracks_driven_palm()
 	camp_swing.apply(hitter,attack_jump,phase,swing_time,contact_swing_time,ball.global_position,source,endpoint,strike_point,
 		shot_landing(origin),strike_shoulder_offset,effective_attack_height(),arm_speed_factor(),attack_speed(),
 		spike_pike_scale,int(review_setup.get("spin",0)),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact)
 
-func precise_demo_contact() -> bool:
+func tracks_driven_palm() -> bool:
 	return false
 
 func frame_editor_attacker() -> Node3D:

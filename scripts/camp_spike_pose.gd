@@ -18,7 +18,7 @@ var finish_hip := -1.
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_demo_palm := false) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false) -> void:
 	if swing_time>.65:
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
@@ -251,7 +251,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			travel=lerpf(.38,-.15,smoothstep(.102 if receding else .077,.171 if receding else .136,swing_time*speed_factor))
 			if early_palm: travel=lerpf(.35,-.15,smoothstep(.043,.104,swing_time*speed_factor))
 			if quick_stroke: travel=lerpf(.30,-.09,smoothstep(.063,.136,swing_time*speed_factor))
-			if drive_demo_palm: travel=lerpf(.28,-.12,smoothstep(.065,.150,swing_time*speed_factor))
+			if drive_palm: travel=lerpf(.28,-.12,smoothstep(.065,.150,swing_time*speed_factor))
 		# A crossing quick can reach the wrist first. Keep the pad lower and in the drive path.
 		var crossing_offset := (drive_axis*.04+Vector3.DOWN*.08)*crossing_quick
 		if quick_stroke: crossing_offset=Vector3.UP*.055*crossing_quick
@@ -282,7 +282,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		# Lay the fingers behind the pad on a descending pin set.
 		var face_goal:Vector3=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*(.82 if early_palm else (.55 if pin_contact else .17)))).normalized()
 		if quick_stroke: face_goal=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.DOWN*.10)).normalized()
-		if drive_demo_palm: face_goal=(rig.global_basis.inverse()*drive_axis).normalized()
+		if drive_palm: face_goal=(rig.global_basis.inverse()*(drive_axis.slide(Vector3.UP).normalized()+Vector3.UP*.24)).normalized()
 		var tilt:=palm_face.cross(face_goal)
 		if precise_pad_contact:
 			var hand_id_r := rig.find_bone("hand_r")

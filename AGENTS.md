@@ -7,6 +7,7 @@
 - Godot 4.6 / GDScript, Compatibility renderer. Keep character assets and saves independent from FightLab and Alien Optimization.
 - Implement the requested change, run a focused check, commit, and launch a fresh maximized game window at the exact scene and state most recently changed. Verify the playable handoff before sending the GitHub commit. Preserve the real career save when jumping to a review checkpoint. For a Block Defense Lab handoff, load the player's saved setup through the normal scenario controls, including rotations, pass quality, attack tempos and repeat. Keep benchmark presets in separate test launches. Close all previous Volleyball game instances for each playable handoff. Leave the new instance as the only Volleyball game window. Defer broad tests and documentation until requested.
 - Use in-game captures, licensed photography or artist-made art for imagery. Do not use AI-generated images.
+- Drive CPU athletes with the same inputs, movement and contact rules as a human athlete. Keep shot selection and input timing in the AI. Do not add CPU-only velocity, hit, or scoring overrides.
 - Keep the UI minimal. No unsolicited instructions, explanatory copy, view buttons or metadata.
 - Use the shared MenuPresentation dialog theme for every new in-game modal. Give actions clear button labels and visible keyboard/controller focus. Use the destructive action style and default to Cancel for deletion.
 - Use the user-supplied Goalkeeper Idle animation as the default ready stance.

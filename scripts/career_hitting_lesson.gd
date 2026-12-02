@@ -4,10 +4,9 @@ const POSITIONS:=["Left (4)","Middle (3)","Right (2)"]
 const ZONES:=[1,6,5]
 const FEED_LANES := [Vector3(2.85,.04,-.4),Vector3(0.,.04,-.4),Vector3(-2.85,.04,-.4)]
 const OFF_COURT := Vector3(-5.5,.04,-2.8)
-var demo_aim_error := Vector2.ZERO
 var demo_rep := 0
-var demo_retries := 0
 var demo_decision := ""
+var cpu_movement := Vector2.ZERO
 var demo_last_result := ""
 var human_height := 130.
 const HALF_ZONE:=1.35
@@ -86,10 +85,6 @@ func switch_attacker(active:Node3D,waiting:Node3D) -> void:
 	waiting.play_action("idle",0.)
 	waiting.animator.advance(0.)
 
-func planned_attack_contact_height() -> float:
-	# Leave the demonstrator a small reach reserve on descending sets.
-	return super.planned_attack_contact_height()-(.035 if cpu_hitter else 0.)
-
 func shot_slot() -> int:
 	var slot := demo_target if cpu_hitter else makes%3
 	return 2-slot if attack_lane==2 else slot
@@ -97,73 +92,46 @@ func shot_slot() -> int:
 func zone_center() -> Vector3:
 	return Vector3([2.9,0.,-2.9][shot_slot()],.065,BallNet.NET_Z+5.8)
 
-func set_destination(origin:Vector3,aim:Vector3,height_index:int) -> Vector3:
-	var destination:=super.set_destination(origin,aim,height_index)
-	if cpu_hitter and height_preset()<=1:
-		# A quick middle is a committed route. Keep practice feeds within a hand-width of that route.
-		var nominal:=super.set_destination(origin,PINS[active_lane],height_index)
-		destination=nominal+(destination-nominal).limit_length(.14)
-	return destination
+func initial_attack_aim() -> Vector2:
+	return Vector2([2.9,0.,-2.9][manual_shot],BallNet.NET_Z+5.8)
 
-func shot_landing(origin:Vector3) -> Vector3:
-	if not cpu_hitter: return super.shot_landing(origin)
-	var target:=zone_center()+Vector3(demo_aim_error.x,0.,demo_aim_error.y)
-	target.y=Contact.BALL_RADIUS
-	return target
+func cpu_attack_button() -> int:
+	return shot_slot()
 
-func select_attack_touch() -> void:
-	super.select_attack_touch()
-	if cpu_hitter:
-		roll_shot=demo_retries>0
-		tip_shot=false
+func drive_cpu_attack() -> void:
+	if phase=="receive_toss":
+		if not platform_held and not is_finite(receive_release):
+			send_cpu_button(JOY_BUTTON_A,true)
+		elif platform_held and elapsed>=receive_at:
+			send_cpu_button(JOY_BUTTON_A,false)
+		return
+	super.drive_cpu_attack()
 
-func precise_demo_contact() -> bool:
-	return cpu_hitter and not roll_shot
+func allow_cpu_soft_attack() -> bool:
+	return false
+
+func uses_player_attack_controls() -> bool:
+	return true
+
+func planned_attack_contact_height() -> float:
+	# Meet the ball below full extension so the palm can drive through it.
+	return super.planned_attack_contact_height()-.12
+
+func tracks_driven_palm() -> bool:
+	return not roll_shot and not tip_shot
 
 func attack_contact_stance(destination:Vector3) -> Vector3:
 	var stance := super.attack_contact_stance(destination)
-	if not precise_demo_contact(): return stance
-	var shot := (zone_center()-destination).slide(Vector3.UP).normalized()
-	return stance-shot*.43
+	if manual_shot<0 or not tracks_driven_palm(): return stance
+	var aim := initial_attack_aim() if aim_center==Vector2.INF else aim_center
+	var direction := (Vector3(aim.x,destination.y,aim.y)-destination).normalized()
+	return stance-direction*.43
 
 func swing_start_lead() -> float:
-	return .125/arm_speed_factor()+.010 if precise_demo_contact() else super.swing_start_lead()
+	return .185/arm_speed_factor()+.010 if tracks_driven_palm() else super.swing_start_lead()
 
 func swing_can_contact() -> bool:
-	return swing_time*arm_speed_factor()>=.070 and swing_time<=.20 if precise_demo_contact() else super.swing_can_contact()
-
-func attack_contact_velocity(contact:Dictionary,intended:Vector3) -> Vector3:
-	var physical := super.attack_contact_velocity(contact,intended)
-	if not cpu_hitter or contact.part!=StrikePalm.PALM: return physical
-	var drive := StrikePalm.transfer(contact,intended)
-	var direction := intended.normalized()
-	var hand_speed := Vector3(contact.hand_velocity).dot(direction)
-	var palm_angle := rad_to_deg(Vector3(contact.normal).angle_to(direction))
-	var front := Vector3(contact.reach).dot(direction.slide(Vector3.UP).normalized())
-	var face := Vector3(contact.normal).dot(contact.outward)
-	var landing := shot_landing(strike_point)
-	if drive>=.45:
-		demo_decision="Drive · forward palm · %.0f%% transfer"%(drive*100.)
-		return intended
-	if face>=.12 and palm_angle<30. and hand_speed>.50 and front>.10:
-		# The pad is in front of the shoulder and moving through the ball. A
-		# partial-face contact can still drive a slower spike toward the target.
-		var quality := .55*smoothstep(.5,7.,hand_speed)+.45*smoothstep(.12,.65,face)
-		var speed := intended.length()*lerpf(.70,.98,quality)
-		var gravity := Vector3.DOWN*9.81+spin_acceleration
-		var offset := landing-strike_point
-		var flight := LandingMarker.Flight.strike_time(offset,gravity,speed)
-		demo_decision="Drive · palm %.0f° · hand %.1f m/s · partial-face contact"%[palm_angle,hand_speed]
-		return LandingMarker.Flight.strike_velocity(offset,gravity,flight,speed)
-	# Recover a poor drive with a playable roll from the measured palm contact.
-	# A rim/fingertip or wrist collision still uses its normal physical deflection.
-	var time := soft_shot_duration(strike_point,landing,false)
-	roll_shot=true
-	feedback="Roll shot"
-	message.text=feedback
-	demo_decision="Roll · drive not available · palm %.0f° · hand %.1f m/s"%[palm_angle,hand_speed]
-	spin_acceleration=Vector3.DOWN*2.
-	return launch_velocity(strike_point,landing,time,spin_acceleration)
+	return swing_time*arm_speed_factor()>=.070 and swing_time<=.20 if tracks_driven_palm() else super.swing_can_contact()
 
 func camp_title() -> String:
 	if cpu_hitter: return "Hitting   /   Reyes to zone %d" % ZONES[shot_slot()]
@@ -171,17 +139,10 @@ func camp_title() -> String:
 
 func reset_feed() -> void:
 	finish_reception()
-	if cpu_hitter:
-		if demo_hit:
-			demo_rep=(demo_rep+1)%9
-			demo_retries=0
-		elif phase in ["between","drop","spike"]:
-			demo_retries+=1
+	if cpu_hitter and demo_hit:
+		demo_rep=(demo_rep+1)%9
 	demo_target=demo_rep%3
-	if cpu_hitter:
-		var spread:=lerpf(.58,.26,placement_skill())
-		demo_aim_error=Vector2(randfn(0.,spread),randfn(0.,spread)).limit_length(.60) if demo_retries==0 else Vector2.ZERO
-	set_arc_percent=SET_HEIGHTS[2 if demo_retries>0 else 2-demo_rep%2] if cpu_hitter else human_height
+	set_arc_percent=SET_HEIGHTS[2-demo_rep%2] if cpu_hitter else human_height
 	demo_hit=false
 	coach_station=Vector3(-.58,0,BallNet.NET_Z+2.6)
 	attack_lane=mini(2,(demo_rep if cpu_hitter else makes)/3)
@@ -199,16 +160,16 @@ func reset_feed() -> void:
 	panel.show()
 	title.text=camp_title()
 	if cpu_hitter:
-		demo_decision="Retry · higher set and controlled roll" if demo_retries>0 else "Drive · timing the palm through the set"
+		demo_decision="Drive Â· timing the palm through the set"
 
 func practice_player_decision(actor:Node3D) -> String:
 	if actor!=hitter or not cpu_hitter: return ""
-	var next := "%s → Zone %d · tempo %d\n%s"%[POSITIONS[active_lane],ZONES[shot_slot()],height_preset(),demo_decision]
+	var next := "%s â†’ Zone %d Â· tempo %d\n%s"%[POSITIONS[active_lane],ZONES[shot_slot()],height_preset(),demo_decision]
 	return next if demo_last_result.is_empty() else next+"\nLast: "+demo_last_result
 
 func miss_attack() -> bool:
 	if cpu_hitter:
-		demo_decision="Miss · the hand did not reach the ball in the swing window"
+		demo_decision="Miss Â· the hand did not reach the ball in the swing window"
 		demo_last_result=demo_decision
 	return super.miss_attack()
 
@@ -230,29 +191,31 @@ func change_feed_phase(next:String) -> void:
 func team_controls_approach() -> bool:
 	return phase in ["return_to_five","cart","walk","feed","between","drop","spike"]
 
+func attack_stick_axis(which:JoyAxis) -> float:
+	if cpu_hitter and phase=="return_to_five":
+		match which:
+			JOY_AXIS_LEFT_X: return cpu_movement.x
+			JOY_AXIS_LEFT_Y: return cpu_movement.y
+			JOY_AXIS_TRIGGER_LEFT: return 1.
+	return super.attack_stick_axis(which)
+
 func step_attack(delta:float) -> void:
 	if phase=="return_to_five":
-		super.step_attack(delta)
 		var goal:Vector3=FEED_LANES[active_lane]
 		var remaining:=(goal-hitter.position).slide(Vector3.UP)
-		GroundControls.face(hitter,coach.position-hitter.position,delta)
-		hitter.play_action("idle",.18)
-		if not shuffle_steps.has(hitter):
-			shuffle_steps[hitter]=preload("res://scripts/directional_footwork.gd").new(hitter)
-		if remaining.length()<=.09:
-			prep_velocity=Vector3.ZERO
-			GroundControls.shuffle(hitter,shuffle_steps[hitter],Vector3.ZERO,false,delta)
+		if remaining.length()<=.12:
+			cpu_movement=Vector2.ZERO
 			begin(feed_after_return)
-		else:
-			var waypoint:=rotation_drill.routes.waypoint(hitter,goal,delta)
-			var direction:=(waypoint-hitter.position).slide(Vector3.UP).normalized()
-			var pace:=minf(3.3,sqrt(14.*remaining.length()))
-			prep_velocity=prep_velocity.move_toward(direction*pace,9.*delta)
-			var before:=hitter.position
-			hitter.position=rotation_drill.move_actor(hitter,(prep_velocity*delta).limit_length(remaining.length()))
-			var actual:=(hitter.position-before)/maxf(delta,.001)
-			if actual.length()<prep_velocity.length()*.35: rotation_drill.routes.reroute(hitter,goal)
-			GroundControls.shuffle(hitter,shuffle_steps[hitter],actual,true,delta)
+			return
+		var waypoint:=rotation_drill.routes.waypoint(hitter,goal,delta)
+		var direction:=(waypoint-hitter.position).slide(Vector3.UP).normalized()
+		var right:=camera.global_basis.x.slide(Vector3.UP).normalized()
+		var input_amount:=lerpf(.16,1.,minf(1.,remaining.length()*2.5))
+		cpu_movement=Vector2(direction.dot(right),direction.dot(right.cross(Vector3.UP)))*input_amount
+		var before:=hitter.position
+		super.step_attack(delta)
+		if (hitter.position-before).length()<.2*prep_velocity.length()*delta:
+			rotation_drill.routes.reroute(hitter,goal)
 		return
 	var before_step:=hitter.position
 	super.step_attack(delta)
@@ -263,7 +226,7 @@ func step_attack(delta:float) -> void:
 		var previous:=ball.position
 		ball.position=feed_point(elapsed)
 		message.text="Coach toss"
-		var armed:=cpu_hitter or platform_held or is_finite(receive_release)
+		var armed:=platform_held or is_finite(receive_release)
 		if armed and motion.is_empty() and elapsed>RECEIVE_TIME-.6: bind_reception()
 		if not motion.is_empty():
 			var frame:=clampf(motion.contact+60.*(elapsed-receive_at),0.,motion.frames)
@@ -271,7 +234,7 @@ func step_attack(delta:float) -> void:
 		var gap:=reception.segment_gap(hitter,motion,previous,ball.position)
 		closest_receive_gap=minf(closest_receive_gap,gap)
 		if not motion.is_empty() and gap<=0.: touched_at=elapsed
-		var released:=cpu_hitter or absf(receive_release-receive_at)<=.21
+		var released:=absf(receive_release-receive_at)<=.21
 		if released and elapsed-touched_at<=.095:
 			if not cpu_hitter: ContactTiming.scored("Reception",receive_release-receive_at,absf(receive_release-receive_at)<.05,true)
 			source=ball.position
@@ -362,7 +325,8 @@ func update_prompts(next:String) -> void:
 		Xbox.prompts(controls_row,[["LS","Move / aim"],["LT","Lock on"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"]])
 
 func _input(event:InputEvent) -> void:
-	if phase=="receive_toss" and not cpu_hitter and not settings.visible and not get_tree().paused and not event.is_echo():
+	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
+	if phase=="receive_toss" and (not cpu_hitter or simulated) and not settings.visible and not get_tree().paused and not event.is_echo():
 		if (event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (event is InputEventKey and event.physical_keycode==KEY_SPACE):
 			if event.is_pressed(): platform_held=true
 			elif platform_held and not is_finite(receive_release):
@@ -401,7 +365,7 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	var first_contact:=not attack_decided
 	super.attack_surface_contact(point,floor_hit)
 	if cpu_hitter and first_contact and attack_decided:
-		demo_last_result="%s · %.0f km/h · %s"%["Roll" if roll_shot else "Spike",strike_launch_speed*3.6,"Target hit" if attack_drill_succeeded(point,floor_hit) else "Outside the target"]
+		demo_last_result="%s Â· %.0f km/h Â· %s"%["Roll" if roll_shot else "Spike",strike_launch_speed*3.6,"Target hit" if attack_drill_succeeded(point,floor_hit) else "Outside the target"]
 		trace("career_demo_attack",{"lane":active_lane,"zone":ZONES[shot_slot()],"decision":demo_decision,"result":demo_last_result})
 	if not first_contact or not attack_decided or not attack_drill_succeeded(point,floor_hit): return
 	coach_react("praise")

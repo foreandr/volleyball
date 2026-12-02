@@ -77,7 +77,7 @@ static func transfer(contact:Dictionary,aim:Vector3) -> float:
 	var in_front:=smoothstep(-.12,.10,Vector3(contact.reach).dot(aim.slide(Vector3.UP).normalized()))
 	return facing*direction*drive*in_front
 
-static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false) -> Vector3:
+static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false,drive_energy:=false) -> Vector3:
 	var normal:Vector3=contact.outward
 	if controlled_roll and contact.part==PALM:
 		# The open palm redirects the descending set along its surface normal.
@@ -88,4 +88,6 @@ static func outgoing(contact:Dictionary,intended:Vector3,controlled_roll:=false)
 	var closing:=maxf(0.,(hand-arriving).dot(normal))
 	var glance:=arriving+normal*closing*1.17
 	var soft_cap:=minf(intended.length(),clampf(arriving.length()*.65+hand.length()*.35,2.5,9.))
-	return glance.limit_length(soft_cap).lerp(intended,transfer(contact,intended))
+	var quality := transfer(contact,intended)
+	# A clean drive transfers energy. Velocity scales with its square root.
+	return glance.limit_length(soft_cap).lerp(intended,sqrt(quality) if drive_energy else quality)
