@@ -548,13 +548,15 @@ func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	return Vector3.INF
 
 func front_middle(side:int) -> int:
+	if not six_on_six(): return -1
 	var roles:=lineup_roles[side]
 	var middle:=2 if Formation.zone(2,setter_zones[side]) in [2,3,4] else 5
-	return first_on(side)+roles.find(middle)
+	var slot:=roles.find(middle)
+	return first_on(side)+slot if slot>=0 else -1
 
 func middle_showing_quick(side:int) -> bool:
 	var i:=front_middle(side)
-	return players[i].position.y>PLAYER_GROUND_Y+.075 and (quick_flight[side]==flight_number or is_human(i))
+	return i>=0 and players[i].position.y>PLAYER_GROUND_Y+.075 and (quick_flight[side]==flight_number or is_human(i))
 
 static func setter_relative_quick(meet: Vector3, slide: bool) -> Vector3:
 	var spacing := 2.30 if slide else 1.
@@ -587,7 +589,7 @@ func planned_middle_peak(_side:int,_tempo:int) -> float:
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if (not setter_can_run_middle[side] and planned_middle_tempo(side) not in [0,1]) or quick_flight[side]==flight_number: return
 	var i:=front_middle(side)
-	if yielding.has(i) or interrupted_hitters.has(i) or is_human(i) or i==rally_setter or owns_action(i) or recoveries.has(i): return
+	if i<0 or yielding.has(i) or interrupted_hitters.has(i) or is_human(i) or i==rally_setter or owns_action(i) or recoveries.has(i): return
 	var actor:=players[i]
 	var cue:=next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(2))
 	var remaining:=cue-elapsed
@@ -2905,7 +2907,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)
-		var planned_quick := hitter==front_middle(side) and tempo in [0,1] and planned_middle_tempo(side)==tempo
+		var planned_quick := six_on_six() and hitter==front_middle(side) and tempo in [0,1] and planned_middle_tempo(side)==tempo
 		var committed_planned_quick := planned_quick and tempo==0 and quick_actor[side]==hitter and quick_flight[side]==flight_number
 		if planned_quick and not is_finite(custom_peak):
 			var minimum_time := (0. if committed_planned_quick else .74) if tempo==0 else .94

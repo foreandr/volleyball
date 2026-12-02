@@ -182,7 +182,7 @@ static func spectator_texture(seat:int) -> Texture2D:
 	var pictures:=WOMEN_FAN_TEXTURES if women else FAN_TEXTURES
 	return pictures[(seat/2)%pictures.size()]
 
-static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta:float,group:int,group_count:int) -> void:
+static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta := -1.,group := 0,group_count := 1) -> void:
 	if not is_instance_valid(court): return
 	if "spectator_seats" in court:
 		for i in range(group,court.spectator_seats.size(),group_count):
@@ -191,7 +191,8 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 			if seat.duration>0.:
 				seat.update()
 				seat.applause(motion_delta)
-	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-reaction_delta)
+	var decay:=motion_delta if reaction_delta<0. else reaction_delta
+	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-decay)
 	court.set_meta("crowd_reaction",reaction)
 	var cards:Array=court.get_meta("crowd_cards",[])
 	var position:=court.to_local(ball)

@@ -12,7 +12,7 @@ Use the Xbox-style controls, existing match simulator, career saves, and editabl
 | --- | --- | --- |
 | Indoor court and kit materials | Shipped, partial visual pass | `c56a69a` improved maple, varnish, lighting, and jersey finish. |
 | Secondary motion | Shipped, partial motion pass | `27384f1` added cloth response and recorded bulk garment motion. The 30 and 60 Hz checks and legacy replay fallback passed. Imported hairstyle motion and full-motion art approval are open. |
-| Outdoor court materials | Shipped, native approval open | `effaaa3` reached live play in headless grass 6v6 and beach 2v2, 3v3, and 4v4 tests. Native lighting, readability, and performance remain open. |
+| Outdoor court materials | Shipped, native approval open | `effaaa3` reached live play in headless grass 6v6 and beach 2v2, 3v3, and 4v4 tests. Native GPU captures now cover grass 6v6 and beach 2v2. Headless rallies completed through set or spike and multiple points in all four outdoor formats. Full-speed visual approval and release performance remain open. |
 | Athlete skin and indoor fill | Shipped, partial visual pass | `8d85af6` corrected the packed roughness channel and compared matched poses on the GPU. The short 6v6 sample was 16.66 ms median and 17.92 ms p95. |
 | Full-release graphics and FPS | Open | There is no release sign-off on any surface. Most evidence comes from short indoor samples on one laptop. |
 
