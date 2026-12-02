@@ -1,4 +1,5 @@
 extends Node
+signal game_mute_changed(muted: bool)
 const Profile = preload("res://scripts/player_profile.gd")
 var save_directory := "user://stories"
 var creating_story := false
@@ -272,6 +273,7 @@ func set_game_muted(muted: bool) -> void:
 	if not muted: repair_windows_audio()
 	game_options.set_value("audio","muted",muted)
 	save_options()
+	game_mute_changed.emit(muted)
 
 func prepare_ready_frame_editor() -> void:
 	edit_entry={"id":"shared_ready","name":"Ready stance","category":"Setting","type":"Overhead"}

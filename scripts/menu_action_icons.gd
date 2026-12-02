@@ -56,6 +56,9 @@ static func make_icon(symbol: String) -> Texture2D:
 		"settings": drawing = '<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>'
 		"jersey": drawing = '<path d="m8 4 4 3 4-3 6 4-3 4-3-2v10H8V10l-3 2-3-4z"/>'
 		"growth": drawing = '<path d="M4 4v16h16M7 15l4-4 3 2 6-7m-5 0h5v5"/>'
+		"mic", "mic_muted":
+			drawing = '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>'
+			if symbol=="mic_muted": drawing += '<path stroke="#ef9b9b" stroke-width="2.4" d="m4 4 16 16"/>'
 		"sound": drawing = '<path d="M4 9h4l5-5v16l-5-5H4zm12-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
 		"video": drawing = '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/>'
 		"controls": drawing = '<path d="M8 7h8a5 5 0 0 1 5 4l1 4q0 4-3 2l-3-3H8l-3 3q-3 2-3-2l1-4a5 5 0 0 1 5-4Zm-1 3v4m-2-2h4m7-1h.1m3 2h.1"/>'

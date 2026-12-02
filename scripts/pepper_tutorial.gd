@@ -3,6 +3,7 @@ extends RefCounted
 # All pairs face across the court, on the same side of the net as their partner.
 const CENTERS := [Vector3(1.6,.04,-2.9),Vector3(-1.6,.04,1.1),Vector3(-1.6,.04,6.9),Vector3(1.6,.04,10.9)]
 const FEED := .72
+const FOREARM_BACKSPIN_RPS := 1.8
 const TOSS_BANDS := [Vector2(.8,1.15),Vector2(1.4,1.95),Vector2(2.3,3.1)]
 const Physics=preload("res://scripts/gym_physics.gd")
 const Map=preload("res://scripts/mapped_reception.gd")
@@ -155,6 +156,12 @@ func plan_return(pair:Dictionary,timing:float) -> void:
 	var peak:=maxf(maxf(pair.contact_point.y,target.y)+.15,Accuracy.IDEAL_APEX+miss.y)
 	var duration:=sqrt(2.*(peak-pair.contact_point.y)/9.81)+sqrt(2.*(peak-target.y)/9.81)
 	pair.rise=9.81*duration*duration/8.
+	pair.return_basis=pair.ball.global_basis
+	pair.return_axis=return_spin_axis(pair.motion.get("kind",""),pair.return_end-pair.contact_point)
+
+static func return_spin_axis(kind: String, travel: Vector3) -> Vector3:
+	if kind in ["","overhead","pancake"]: return Vector3.ZERO
+	return travel.cross(Vector3.UP).normalized()
 
 func choose_toss(pair:Dictionary) -> void:
 	if pair.bands.is_empty():
@@ -572,11 +579,17 @@ func tick(delta:float) -> void:
 						CareerSession.checkpoint("moving_reception" if moving else "pepper",score)
 					else: feedback.text="%d / 5 passes   ·   Missed"%score
 			if pair.caught:
-				var u:=clampf((t-float(pair.contact_age))/sqrt(8.*float(pair.rise)/9.81),0.,1.)
+				var return_duration:=sqrt(8.*float(pair.rise)/9.81)
+				var return_time:=t-float(pair.contact_age)
+				var u:=clampf(return_time/return_duration,0.,1.)
 				if pair.hit:
 					orb.position=game.arc(pair.contact_point,pair.return_end,u,pair.rise)
+					var axis: Vector3=pair.return_axis
+					if not axis.is_zero_approx():
+						# Rotate only through the pass. A following hand set holds the ball's orientation.
+						orb.global_basis=pair.return_basis.rotated(axis,TAU*FOREARM_BACKSPIN_RPS*u*return_duration)
 					if moving:
-						var dt_set:float=t-pair.contact_age-sqrt(8.*float(pair.rise)/9.81)
+						var dt_set:=return_time-return_duration
 						var pin:Vector3=hands(pin_collector)
 						Ground.face(pass_target,pin-pass_target.position,delta)
 						if dt_set>=-(.10+support_jump.flight_duration(.50,true)*.5) and dt_set<0. and not pair.has("jumped"):

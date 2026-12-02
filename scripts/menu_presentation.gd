@@ -365,6 +365,7 @@ func audio_options(host: Container) -> void:
 	mute.text="Mute game audio"
 	mute.button_pressed=AudioServer.is_bus_mute(0)
 	mute.toggled.connect(StorySession.set_game_muted)
+	StorySession.game_mute_changed.connect(mute.set_pressed_no_signal)
 	host.add_child(mute)
 	var soundtrack := CheckButton.new()
 	soundtrack.text="Menu soundtrack"

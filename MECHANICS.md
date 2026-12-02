@@ -230,7 +230,7 @@ Receive CPU Serves lets the player switch between reception and zone-six defense
 
 LT and RT switch sections in Settings and Offline setup. Y randomizes the current selection. The side selector accepts left and right, with the middle position assigning both squads to the CPU. Play begins at the whistle. Offline Play and My Career scrimmages use the live controls below. View opens the rally replay. Esc or Menu pauses the match. Keyboard prompts and remapped controller glyphs follow the player’s settings.
 
-Sound settings separate navigation and music levels. Ctrl+M toggles global mute. Match and drill ball-sound switches affect their own contacts. Clips accepts Ogg Theora video directly and imports other video formats when FFmpeg is available.
+Sound settings separate navigation and music levels. Ctrl+M and the mic button in the clock and FPS plate both toggle global game audio mute. The mic icon shows the saved mute state. Match and drill ball-sound switches affect their own contacts. Clips accepts Ogg Theora video directly and imports other video formats when FFmpeg is available.
 
 ### Live court controls
 
@@ -251,7 +251,7 @@ Career Hair and face supports right-stick and middle-drag orbit and wheel zoom t
 
 Career practice opens with a four-leg footwork circuit. Use the left stick to run forward and backpedal. Hold LT while moving laterally along the net and baseline. Completing the lap starts partner pepper. Hold A through the toss to return it automatically. Timing feedback measures when platform preparation began. Five successful passes complete the drill.
 
-Moving and stationary pepper display the shared ball landing marker for the incoming toss and outgoing pass. Moving receivers recover to ready at the end of the pass. Demo athletes rotate after five feeds. The human keeps the receiving spot until five successful passes.
+Moving and stationary pepper display the shared ball landing marker for the incoming toss and outgoing pass. Forearm returns visibly backspin through the pass flight. Hand receptions and the setter’s follow-up carry no added spin, and the return arc and scoring use the same calculations. Moving receivers recover to ready at the end of the pass. Demo athletes rotate after five feeds. The human keeps the receiving spot until five successful passes.
 Moving receivers use LT directional footwork while tracking a feed. The contact animation takes over for the final approach. Demo receivers run back to neutral and face the coach before the next toss.
 CPU reception targets the setter with a 6.5 m apex. At skill ratings 0 to 100 the green timing allowance grows from 25 to 90 ms on either side of ideal contact. Outside green, timing error drives lateral, depth and height variation.
 During moving-reception follow-through the focused passer briefly tracks the departing ball, then eases back toward the coach before the next feed.

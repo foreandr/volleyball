@@ -31,6 +31,7 @@ var live_write := -1
 var cleanup_at := 0
 var plate_panel:PanelContainer
 var fps_label: Label
+var mute_button: Button
 var net_alert_label: Label
 var net_alert_fade: Tween
 var clock_label: Button
@@ -77,6 +78,17 @@ func _ready() -> void:
 	row.add_child(fps_label)
 	fps_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	fps_label.add_theme_font_size_override("font_size",19)
+	mute_button=Button.new()
+	mute_button.name="MasterMute"
+	mute_button.flat=true
+	mute_button.focus_mode=Control.FOCUS_NONE
+	mute_button.toggle_mode=true
+	mute_button.custom_minimum_size=Vector2(26,25)
+	mute_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	mute_button.toggled.connect(StorySession.set_game_muted)
+	StorySession.game_mute_changed.connect(update_mute_button)
+	row.add_child(mute_button)
+	update_mute_button(AudioServer.is_bus_mute(0))
 	replay_report_button=Button.new()
 	replay_report_button.text="Report replay"
 	replay_report_button.tooltip_text="Send the latest replay to this chat"
@@ -117,8 +129,15 @@ func apply_display_options() -> void:
 	if not is_instance_valid(plate_panel): return
 	clock_label.visible=StorySession.game_options.get_value("video","show_time",true)
 	fps_label.visible=StorySession.game_options.get_value("video","show_fps",true)
+	mute_button.visible=fps_label.visible or clock_label.visible
 	update_plate_visibility()
 	plate_panel.reset_size.call_deferred()
+
+func update_mute_button(muted: bool) -> void:
+	MenuPresentation.ActionIcons.apply(mute_button,"mic_muted" if muted else "mic")
+	mute_button.set_pressed_no_signal(muted)
+	mute_button.tooltip_text="Unmute game audio" if muted else "Mute game audio"
+	mute_button.accessibility_name=mute_button.tooltip_text
 
 func update_plate_visibility() -> void:
 	plate_panel.visible=clock_label.visible or fps_label.visible or replay_report_button.visible or montage_save_button.visible
