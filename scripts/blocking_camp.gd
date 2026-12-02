@@ -61,6 +61,12 @@ var closing := [false,false,true]
 var height_control := HSlider.new()
 var height_label := Label.new()
 
+func block_standoff() -> float:
+	return .38
+
+func cpu_block_lead() -> float:
+	return Block.CPU_LEAD
+
 func start_drill() -> void:
 	block_vertical=clampf(float(StorySession.game_options.get_value("blocking","vertical_inches",block_vertical)),0.,60.)
 	StorySession.apply_render_quality(get_viewport(),1.,Viewport.MSAA_2X)
@@ -76,7 +82,7 @@ func start_drill() -> void:
 		if node is Light3D: node.transform=switch_ends*node.transform
 	block_load.configure(world)
 	for x: float in blocker_homes:
-		var actor := athlete(Vector3(x,START.y,BallNet.NET_Z+.38),"286881")
+		var actor := athlete(Vector3(x,START.y,BallNet.NET_Z+block_standoff()),"286881")
 		var variant := 5+blockers.size()
 		register_student(actor,variant)
 		preload("res://scripts/practice_kit.gd").apply(actor,false,variant)
@@ -464,11 +470,11 @@ func step_attack(delta: float) -> void:
 			var home := ready_spot(i)
 			if elapsed==0. and attackers[i].position.distance_to(home)>.035: return
 		for i in blockers.size():
-			var home := Vector3(blocker_homes[i],START.y,BallNet.NET_Z+.38)
+			var home := Vector3(blocker_homes[i],START.y,BallNet.NET_Z+block_standoff())
 			if jumps[i]!=null or blockers[i].position.distance_to(home)>.025: return
 		if elapsed==0.:
 			for i in blockers.size():
-				blockers[i].position=Vector3(blocker_homes[i],START.y,BallNet.NET_Z+.38)
+				blockers[i].position=Vector3(blocker_homes[i],START.y,BallNet.NET_Z+block_standoff())
 				lateral_speed[i]=0.
 			ready_whistled=true
 			coach_motion.whistle_cue.signal_drill(coach)
@@ -548,7 +554,7 @@ func step_blocker(slot: int,delta: float) -> void:
 	var goal: float=blocker_homes[slot]
 	if slot==1 and middle_commits() and phase=="pass":
 		goal=attackers[1].position.x+middle_shade(contact_time-elapsed+Block.AIR*.5)
-	var depth_goal := BallNet.NET_Z+.38
+	var depth_goal := BallNet.NET_Z+block_standoff()
 	var can_read: bool= phase!="set" or elapsed>=read_delay+actor.reaction_seconds()
 	if phase=="set" and not read_set and can_read:
 		var seen_velocity := (ball.position-source)/maxf(elapsed,.001)
@@ -608,8 +614,8 @@ func step_blocker(slot: int,delta: float) -> void:
 	else:
 		GroundControls.shuffle(actor,shuffle_steps[actor],velocity,focused,delta)
 	var last_chance := late_window or (phase=="set" and flight_time-elapsed<=Block.AIR*.5)
-	if can_read and read_set and (slot==read_lead or attempted[read_lead] or last_chance) and (automatic_block or slot!=manual_slot) and cpu and closing[slot] and not attempted[slot] and ((phase=="set" and flight_time-elapsed<=Block.START+Block.AIR*.5+Block.CPU_LEAD) or late_window):
-		var preload_fraction := clampf(1.-(flight_time-elapsed-Block.AIR*.5-Block.CPU_LEAD)/Block.START,0.,1.) if phase=="set" else 1.
+	if can_read and read_set and (slot==read_lead or attempted[read_lead] or last_chance) and (automatic_block or slot!=manual_slot) and cpu and closing[slot] and not attempted[slot] and ((phase=="set" and flight_time-elapsed<=Block.START+Block.AIR*.5+cpu_block_lead()) or late_window):
+		var preload_fraction := clampf(1.-(flight_time-elapsed-Block.AIR*.5-cpu_block_lead())/Block.START,0.,1.) if phase=="set" else 1.
 		begin_block(slot,preload_fraction)
 
 func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:

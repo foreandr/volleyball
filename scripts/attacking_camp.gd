@@ -629,7 +629,22 @@ func drive_cpu_attack() -> void:
 		if button_timing_error()+GRADE_ADVANCE>=0.:
 			cpu_pad_button(manual_shot,false)
 
+const ATTACK_STEP := 1./60.
+var attack_step_remainder := 0.
+
+func uses_fixed_attack_step() -> bool:
+	return false
+
 func step_practice(delta: float) -> void:
+	if not uses_fixed_attack_step():
+		step_attack_pose(delta)
+		return
+	attack_step_remainder+=minf(delta,.10)
+	while attack_step_remainder+0.000001>=ATTACK_STEP:
+		attack_step_remainder=maxf(0.,attack_step_remainder-ATTACK_STEP)
+		step_attack_pose(ATTACK_STEP)
+
+func step_attack_pose(delta:float) -> void:
 	var steps := maxi(1,ceili(delta*90.)) if phase=="set" else 1
 	var dt := delta/steps
 	for i in steps:
@@ -908,9 +923,11 @@ func attack_flight_time(origin: Vector3, landing: Vector3) -> float:
 	return preload("res://scripts/pass_flight.gd").strike_time(landing-origin,acceleration,hard_contact_speed())
 
 func swing_can_contact() -> bool:
+	if tracks_driven_palm(): return swing_time*arm_speed_factor()>=.070 and swing_time<=.20
 	return swing_time>=.055 and swing_time<=.30
 
 func swing_start_lead() -> float:
+	if tracks_driven_palm(): return .185/arm_speed_factor()+.010
 	return .16/arm_speed_factor()+(.095 if not has_meta("sampling_attack") else 0.)
 
 func handle_attack_contact(previous: Vector3,delta: float) -> bool:
@@ -1038,7 +1055,18 @@ func speed_term(amount:float, label:String) -> String:
 	return " %s %.1f %s"%["+" if amount>=0. else "-",absf(amount),label]
 
 func contact_deadline() -> float:
-	return flight_time
+	return set_completion_time()
+
+func set_completion_time() -> float:
+	return flight_time+.035 if attack_jump.active and tracks_driven_palm() else flight_time
+
+func set_flight_point(progress:float) -> Vector3:
+	if progress<=1. or set_completion_time()<=flight_time:
+		return super.set_flight_point(progress)
+	# Advance the descending set on its original arc while the palm can still reach it.
+	var after := minf(.035,(progress-1.)*flight_time)
+	var tangent := (endpoint-source-Vector3.UP*4.*set_arc_height)/flight_time
+	return endpoint+tangent*after+Vector3.DOWN*4.905*after*after
 
 func miss_attack() -> bool:
 	play_drill_result(false)
@@ -1339,5 +1367,6 @@ func resolve_block_contact(previous: Vector3,block_jumps: Array, attack_directio
 	touched_by_middle=slot==1
 	last_block_result.text=("Stuff block / " if stuff else "Block touch / ")+contact_report
 	last_block_result.show()
-	trace("block_hand_contact",{"rep":rep,"blocker":role,"arm":limb,"segment":body_part,"stuff":stuff,"outgoing":str(drop_velocity)})
+	trace("block_hand_contact",{"rep":rep,"blocker":role,"arm":limb,"segment":body_part,"stuff":stuff,
+		"surface":str(best.surface),"normal":str(best.normal),"block_age":block.age,"outgoing":str(drop_velocity)})
 	return true

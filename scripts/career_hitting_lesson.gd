@@ -10,8 +10,6 @@ var cpu_movement := Vector2.ZERO
 var demo_last_result := ""
 var human_height := 130.
 const HALF_ZONE:=1.35
-const STEP := 1./60.
-var step_remainder := 0.
 var feed_after_return:=""
 var career_hitter:Node3D
 var sideline_actor:Node3D
@@ -134,26 +132,6 @@ func attack_contact_stance(destination:Vector3) -> Vector3:
 	var direction := (Vector3(aim.x,destination.y,aim.y)-destination).normalized()
 	return stance-direction*.43
 
-func swing_start_lead() -> float:
-	return .185/arm_speed_factor()+.010 if tracks_driven_palm() else super.swing_start_lead()
-
-func swing_can_contact() -> bool:
-	return swing_time*arm_speed_factor()>=.070 and swing_time<=.20 if tracks_driven_palm() else super.swing_can_contact()
-
-func contact_deadline() -> float:
-	return set_completion_time()
-
-func set_completion_time() -> float:
-	return flight_time+.035 if attack_jump.active and tracks_driven_palm() else flight_time
-
-func set_flight_point(progress:float) -> Vector3:
-	if progress<=1. or set_completion_time()<=flight_time:
-		return super.set_flight_point(progress)
-	# Keep the set moving on its original gravity arc through late palm contact.
-	var after := minf(.035,(progress-1.)*flight_time)
-	var tangent := (endpoint-source-Vector3.UP*4.*set_arc_height)/flight_time
-	return endpoint+tangent*after+Vector3.DOWN*4.905*after*after
-
 func camp_title() -> String:
 	if cpu_hitter: return "Hitting   /   Reyes to zone %d" % ZONES[shot_slot()]
 	return "Hitting   /   %s to zone %d   /   Set height %d   /   %d of 9 correct"%[POSITIONS[mini(2,makes/3)],ZONES[shot_slot()],height_preset(),makes]
@@ -220,11 +198,8 @@ func attack_stick_axis(which:JoyAxis) -> float:
 			JOY_AXIS_TRIGGER_LEFT: return 1. if phase=="return_to_five" else 0.
 	return super.attack_stick_axis(which)
 
-func step_practice(delta:float) -> void:
-	step_remainder+=minf(delta,.10)
-	while step_remainder+0.000001>=STEP:
-		step_remainder=maxf(0.,step_remainder-STEP)
-		super.step_practice(STEP)
+func uses_fixed_attack_step() -> bool:
+	return true
 
 func approach_runway() -> Vector3:
 	var target := zone_center()

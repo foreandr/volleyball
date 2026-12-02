@@ -873,10 +873,10 @@ func fade_loading(alpha: float, seconds: float) -> void:
 	fade.tween_property(loading_screen,"modulate:a",alpha,seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await fade.finished
 
-func close_loading(read_fact := true) -> void:
+func close_loading(read_fact := true,fade_seconds := .20) -> void:
 	while read_fact and not dismiss_fact and Time.get_ticks_msec() - fact_started_ms < 300:
 		await get_tree().process_frame
-	await fade_loading(0.,.20)
+	await fade_loading(0.,fade_seconds)
 	loading_screen.hide()
 	loading_screen.queue_free()
 	loading_screen = null
@@ -908,7 +908,7 @@ func load_scene(path: String) -> void:
 	var court_fade:=from in chapters and (key in chapters or key=="offline_match") and not practice_transition
 	show_loading(names.get(key,key.capitalize()),court_fade,practice_transition)
 	var error := ResourceLoader.load_threaded_request(path,"PackedScene")
-	await fade_loading(1.,.18)
+	await fade_loading(1.,.075 if court_fade else .18)
 	await painted()
 	if error == OK:
 		var progress := []
@@ -921,7 +921,7 @@ func load_scene(path: String) -> void:
 			status = ResourceLoader.load_threaded_get_status(path,progress)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
 			if not court_fade: loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
-			await painted()
+			if not court_fade: await painted()
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed
@@ -931,4 +931,4 @@ func load_scene(path: String) -> void:
 		push_error("Could not open "+path+": "+error_string(error))
 		if not court_fade: loading_detail.text = "Could not open this destination"
 		await get_tree().create_timer(1.5).timeout
-	close_loading(not court_fade and key not in ["offline_match","career_setting_lesson","career_hitting_lesson"])
+	close_loading(not court_fade and key not in ["offline_match","career_setting_lesson","career_hitting_lesson","career_blocking_lesson"],.09 if court_fade else .20)
