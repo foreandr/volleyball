@@ -1428,10 +1428,11 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	var index := server_index()
 	var side := team(index)
 	serve = SERVES[style].new()
+	serve.shared_ball_mesh = ball.mesh
+	serve.aim_preview_enabled = is_human(index)
 	frames[side].add_child(serve)
 	var x := 1.6*starting_lane(index)
 	serve.configure(players[index],station if station.is_finite() else Vector3(x,0.04,SERVICE_START[style]))
-	serve.ball.mesh = ball.mesh
 	if style == TOPSPIN_SERVE:
 		var pace:=1.12
 		if not is_human(index) and last_point.get("flight","")=="serve" and int(last_point.get("winner",side))!=side:

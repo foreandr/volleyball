@@ -19,6 +19,8 @@ var external_rally := false
 var moved_after_contact := false
 var forward := Vector3.BACK
 var ball: MeshInstance3D
+var shared_ball_mesh: Mesh
+var aim_preview_enabled := true
 var aim_ring: MeshInstance3D
 var path_preview: MultiMeshInstance3D
 var net_hit: Dictionary = {}
@@ -58,13 +60,22 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	forward = player.basis.z.normalized()
 	player.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	ball = MeshInstance3D.new()
-	ball.mesh = BallPreview.make_ball()
+	ball.mesh = shared_ball_mesh if shared_ball_mesh else BallPreview.make_ball()
 	var style := StandardMaterial3D.new()
 	style.vertex_color_use_as_albedo = true
 	style.roughness = 0.7
 	ball.material_override = style
 	add_child(ball)
 	aim_ring = MeshInstance3D.new()
+	path_preview = MultiMeshInstance3D.new()
+	if aim_preview_enabled:
+		build_aim_preview()
+	add_child(aim_ring)
+	add_child(path_preview)
+	reset()
+	aim(TARGET)
+
+func build_aim_preview() -> void:
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.30
 	ring.outer_radius = 0.34
@@ -73,8 +84,6 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	marker_style.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	marker_style.albedo_color = Color("ffd278")
 	aim_ring.material_override = marker_style
-	add_child(aim_ring)
-	path_preview = MultiMeshInstance3D.new()
 	var dots := MultiMesh.new()
 	dots.transform_format = MultiMesh.TRANSFORM_3D
 	var dot := SphereMesh.new()
@@ -90,9 +99,6 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	dots.instance_count = PREVIEW_DOTS*preview_lane_count()
 	path_preview.multimesh = dots
 	path_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(path_preview)
-	reset()
-	aim(TARGET)
 
 func stop() -> void:
 	player.transform = original_transform
@@ -135,6 +141,7 @@ func preview_lane_offset(_lane: int, _progress: float, _launch: Vector3) -> Vect
 var preview_landing:=Vector3.ZERO
 
 func update_path_preview() -> void:
+	if not aim_preview_enabled: return
 	var count := PREVIEW_DOTS*preview_lane_count()
 	if path_preview.multimesh.instance_count!=count: path_preview.multimesh.instance_count=count
 	var launch := aimed_velocity(preview_origin)

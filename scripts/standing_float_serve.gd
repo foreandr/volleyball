@@ -25,7 +25,7 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	apex = 3.85
 	super.configure(actor,start,yaw)
 	var marker := aim_ring.material_override as StandardMaterial3D
-	marker.albedo_color = Color("64cfff")
+	if marker: marker.albedo_color = Color("64cfff")
 
 func contact_time() -> float:
 	return FLOAT_CONTACT
