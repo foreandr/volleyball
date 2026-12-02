@@ -1293,6 +1293,7 @@ func set_player_blocks(value: bool) -> void:
 var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("res://scripts/coverage_read.gd").new()]
 
 func begin_point() -> void:
+	var point_started := Time.get_ticks_usec() if measure_step_costs else 0
 	called_service_route=""
 	called_block_tactic=0
 	live_step_debt=0.
@@ -1329,8 +1330,10 @@ func begin_point() -> void:
 	defender_assignment = [-1,-1]
 	block_lane_flight = [-1,-1]
 	last_set_apex = 0.0
+	if measure_step_costs: point_started=measure_point_slice(0,point_started)
 	if six_on_six():
 		apply_receive_substitutions()
+		if measure_step_costs: point_started=measure_point_slice(1,point_started)
 		receive_marks.clear()
 		defense_marks.clear()
 		for side in 2:
@@ -1403,6 +1406,7 @@ func begin_point() -> void:
 	ball.hide()
 	aim_ring.hide()
 	trajectory_node.hide()
+	if measure_step_costs: point_started=measure_point_slice(2,point_started)
 	var server := server_index()
 	stamina_actor=server
 	stamina_name=PlayerRing.surname(players[server])
@@ -1414,6 +1418,7 @@ func begin_point() -> void:
 	if manual: manual.new_point()
 	update_score()
 	trace.begin_feed({"mode":"offline_match" if exhibition else "demo_match","score":score,"server":server_index(),"spectator":spectator,"team_size":team_size,"away_size":away_size})
+	if measure_step_costs: measure_point_slice(3,point_started)
 
 func prepare_serve(style: int, station := Vector3.INF) -> void:
 	serve_run_rotations.clear()
@@ -6027,6 +6032,7 @@ var step_costs_us := Vector3i.ZERO # Simulation, replay capture, and fixed-step 
 var live_costs_us := Vector4i.ZERO # Ball and preparation, attack poses, tactics and blocks, reception.
 var tactics_costs_us := Vector4i.ZERO # Setter assignment, offensive positioning, defensive positioning, block read and contact.
 var movement_costs_us := Vector4i.ZERO # CPU navigation, obstacle sweeps, gait and poses, movement calls.
+var point_costs_us := Vector4i.ZERO # Point cleanup, substitutions, formations and player reset, serve preparation.
 
 func tick_match(delta: float, controls: RefCounted) -> void:
 	if measure_step_costs:
@@ -6034,6 +6040,7 @@ func tick_match(delta: float, controls: RefCounted) -> void:
 		live_costs_us=Vector4i.ZERO
 		tactics_costs_us=Vector4i.ZERO
 		movement_costs_us=Vector4i.ZERO
+		point_costs_us=Vector4i.ZERO
 	while not highlight_writes.is_empty() and WorkerThreadPool.is_task_completed(highlight_writes.front()):
 		WorkerThreadPool.wait_for_task_completion(highlight_writes.pop_front())
 	if replay.active:
@@ -6354,6 +6361,11 @@ func step_match(delta: float, controls: RefCounted) -> void:
 func measure_live_slice(index:int,started:int) -> int:
 	var now:=Time.get_ticks_usec()
 	live_costs_us[index]+=now-started
+	return now
+
+func measure_point_slice(index:int,started:int) -> int:
+	var now:=Time.get_ticks_usec()
+	point_costs_us[index]+=now-started
 	return now
 
 func measure_tactics_slice(index:int,started:int) -> int:
