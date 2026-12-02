@@ -10,6 +10,8 @@ var receiving := false
 var scrimmage := false
 var signal_side := 0
 const SCRIMMAGE_FLASH := 2.1
+const POST_SERVE_READ := 1.1
+var post_serve_remaining := 0.
 var selection := 0
 var title := Label.new()
 var count := Label.new()
@@ -41,6 +43,7 @@ func open_call(match_game:Node3D) -> void:
 	game=match_game
 	if scrimmage:
 		remaining=SCRIMMAGE_FLASH
+		post_serve_remaining=POST_SERVE_READ
 		signal_side=1-game.service_team
 		selection=game.announce_scrimmage_play()
 		title.text="%s receive playbook  ·  S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
@@ -109,16 +112,19 @@ func select(choice:int) -> void:
 func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)
 	if scrimmage:
-		modulate.a=smoothstep(0.,.20,SCRIMMAGE_FLASH-remaining)*smoothstep(0.,.27,remaining)
+		modulate.a=smoothstep(0.,.20,SCRIMMAGE_FLASH-remaining)
 		if remaining>0.: game.pose_service_signal(selection,signal_side)
-		else:
-			game.clear_service_signal(signal_side)
-			hide()
-		return not visible
+		else: game.clear_service_signal(signal_side)
+		return remaining<=0.
 	count.text="%.1f s"%remaining
 	if receiving and not game.spectator: game.pose_service_signal(selection)
 	if remaining<=0.: hide()
 	return not visible
+
+func advance_after_serve(delta:float) -> void:
+	post_serve_remaining=maxf(0.,post_serve_remaining-delta)
+	modulate.a=smoothstep(0.,.32,post_serve_remaining)
+	if post_serve_remaining<=0.: hide()
 
 func _input(event:InputEvent) -> void:
 	if handle_input(event): get_viewport().set_input_as_handled()

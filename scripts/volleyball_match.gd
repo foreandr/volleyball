@@ -6416,7 +6416,7 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 		return
 	controls.read_pace_input()
 	var stick:Vector2=controls.movement_input()
-	controls.move_player(stick,delta,false,players[server_index()].global_position,1.,.15,true,3.42)
+	controls.move_player(stick,delta,false,players[server_index()].global_position,1.,.15,false,3.42)
 	if six_on_six():
 		var point:=Formation.from_court(human.position)
 		var legal:=Formation.on_court(point.clamp(human_pre_serve_bounds.position,human_pre_serve_bounds.end))

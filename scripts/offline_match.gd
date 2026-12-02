@@ -519,7 +519,10 @@ func _process(delta:float) -> void:
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		if not club_calls.advance(delta): return
 	elif club_calls and club_calls.visible:
-		club_calls.hide()
+		if not club_calls.scrimmage or game.replay.active or game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
+			club_calls.hide()
+		elif game.phase==game.Phase.LIVE:
+			club_calls.advance_after_serve(delta)
 	if not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		signaled_rally=game.rallies
 		authorized=false
