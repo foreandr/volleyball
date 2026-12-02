@@ -1,6 +1,7 @@
 extends ColorRect
 
 const Xbox = preload("res://scripts/xbox_controls.gd")
+const Profile = preload("res://scripts/player_profile.gd")
 var game
 var body := VBoxContainer.new()
 var categories := HBoxContainer.new()
@@ -203,7 +204,7 @@ func tuning_controls() -> void:
 		slider.value=field[3]
 		slider.custom_minimum_size.y=28
 		body.add_child(slider)
-		var format_value := func(v: float): caption.text="%s    %d%s" % [field[0],roundi(v),field[4]]
+		var format_value := func(v: float): caption.text="%s    %d%s" % [Profile.rating_label(field[0]),roundi(v),field[4]]
 		format_value.call(slider.value)
 		slider.value_changed.connect(func(v):
 			format_value.call(v)

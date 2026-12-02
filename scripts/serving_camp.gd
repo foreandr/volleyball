@@ -8,6 +8,7 @@ const TECHNIQUES := [preload("res://scripts/spin_serve.gd"),preload("res://scrip
 const FACE := [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y]
 const LABELS := ["Spin toss","Jump float toss","Standing toss","Underhand toss"]
 const SwingSpeed = preload("res://scripts/swing_speed.gd")
+const ServeProfile = preload("res://scripts/player_profile.gd")
 const TOSS_POWER_STEP := 0.75
 const SPIN_LABELS := ["Topspin","Left spin","Right spin","Float"]
 const Backcourt=preload("res://scripts/player_ground_controls.gd")
@@ -324,7 +325,7 @@ static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.) -
 	var base: String="Test %.1f"%test_kmh if test_kmh>0. else SwingSpeed.rating_terms(actor)
 	var result:float=shot.velocity.length()*3.6
 	var path_factor:float=shot.velocity.length()/maxf(.001,shot.test_speed_mps)
-	return "%s rating %d  |  (%s) × %.3f %s × %.3f timing/flight = %.1f km/h"%[skill,rating,base,pow(TOSS_POWER_STEP,toss),LABELS[toss].to_lower(),path_factor,result]
+	return "%s rating %d  |  (%s) × %.3f %s × %.3f timing/flight = %.1f km/h"%[ServeProfile.rating_label(skill),rating,base,pow(TOSS_POWER_STEP,toss),LABELS[toss].to_lower(),path_factor,result]
 
 static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false) -> void:
 	shot.origin=origin

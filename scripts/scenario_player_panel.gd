@@ -91,7 +91,8 @@ func _ready() -> void:
 	hand.add_item("Left")
 	hand.item_selected.connect(func(i:int): changed.emit(side,identity,"handedness",hand.get_item_text(i),false))
 	var skills:=make_tab("Skills")
-	for field:String in Profile.RATINGS: add_number(skills,field,field,0,100)
+	for field:String in Profile.ordered_ratings():
+		if field!="vertical_in": add_number(skills,Profile.rating_label(field),field,0,100)
 	column.add_child(message)
 	message.hide()
 	hide()
@@ -117,7 +118,8 @@ func row_label(grid:GridContainer,caption:String) -> Label:
 
 func add_number(grid:GridContainer,caption:String,field:String,low:float,high:float,step_size:=1.) -> void:
 	var label:=row_label(grid,caption)
-	label.tooltip_text=Profile.BUILD_HELP.get(field,Profile.RATING_HELP.get(field,""))
+	label.tooltip_text=Profile.BUILD_HELP.get(field,"")
+	label.mouse_filter=Control.MOUSE_FILTER_PASS
 	if field in Profile.RATINGS: effective_labels[field]=label
 	var spin:=SpinBox.new()
 	spin.min_value=low
@@ -165,6 +167,7 @@ func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 		if field=="vertical_in":
 			spin.min_value=0 if profile.prestige.vertical_in else 30
 			spin.max_value=60+2*int(profile.prestige.vertical_in)
+			spin.tooltip_text=Profile.rating_note(field,profile)
 		spin.set_value_no_signal(float(profile.height_cm)/2.54 if field=="height_cm" else float(profile[field]))
 	hand.select(1 if profile.handedness=="Left" else 0)
 	updating=false
@@ -183,6 +186,10 @@ func refresh_skill_controls() -> void:
 		spin.max_value=110 if globally else 100+2*int(current_profile.prestige.get(field,0))
 		spin.suffix="pts" if globally else ""
 		var effective:=Profile.effective_skill(current_profile,field,rules)
-		effective_labels[field].text=field if globally or effective==int(current_profile[field]) else "%s (%d in play)"%[field,effective]
+		var caption:=Profile.rating_label(field)
+		effective_labels[field].text=caption if globally or effective==int(current_profile[field]) else "%s (%d in play)"%[caption,effective]
+		var note:=Profile.rating_note(field,current_profile)
+		effective_labels[field].tooltip_text=note
+		spin.tooltip_text=note
 		spin.set_value_no_signal(0. if globally else float(current_profile[field]))
 	updating=false

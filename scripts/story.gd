@@ -126,7 +126,7 @@ func development(selected := "") -> void:
 		var cost:=CareerSession.price(rating,value)
 		var rule:Vector2i=CareerSession.Profile.build_rules(athlete).get(rating,Vector2i(100,0))
 		var vertical:bool=rating=="vertical_in"
-		var title:String="Vertical jump" if vertical else str(rating)
+		var title:=CareerSession.Profile.rating_label(rating)
 		var rank:=int(athlete.prestige[rating])
 		var ceiling:float=(60 if vertical else CareerSession.Profile.training_limit(rule))+rank*2
 		var upgrade := add_button("%s   %s%s    %d VP" % [title,value if vertical else CareerSession.Profile.effective_skill(athlete,rating,{rating:rule})," in" if vertical else " / "+str(rule.x),cost],func():

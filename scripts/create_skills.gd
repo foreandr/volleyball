@@ -1,7 +1,6 @@
 extends VBoxContainer
 
 const Profile = preload("res://scripts/player_profile.gd")
-const BUILD_SKILLS := ["Speed","Strength","Athleticism","Arm swing","Blocking","Hand reception","Hand setting","Reflexes"]
 
 var profile: Dictionary
 var change_profile: Callable
@@ -13,19 +12,16 @@ func configure(values: Dictionary, general: bool, career: bool, on_changed: Call
 	uses_points=career
 	change_profile=on_changed
 	add_theme_constant_override("separation",4)
+	var ratings := Profile.ordered_ratings()
 	if general:
-		add_ratings(Profile.ATTRIBUTES)
+		for skill: String in ratings:
+			if skill in Profile.ATTRIBUTES: add_skill(skill)
 		return
-	var offense := Profile.ordered_ratings().filter(func(skill): return skill not in Profile.ATTRIBUTES and skill not in Profile.DEFENSIVE_SKILLS)
-	for group: Array in [["Offense",offense],["Defense",Profile.DEFENSIVE_SKILLS]]:
-		MenuPresentation.section_label(self,group[0])
-		add_ratings(group[1])
-
-func add_ratings(ratings: Array) -> void:
-	for skill: String in ratings:
-		if skill in BUILD_SKILLS: add_skill(skill)
-	for skill: String in ratings:
-		if skill not in BUILD_SKILLS: add_skill(skill)
+	for group: String in ["Offense","Defense"]:
+		MenuPresentation.section_label(self,group)
+		for skill: String in ratings:
+			if skill in Profile.ATTRIBUTES: continue
+			if (skill in Profile.DEFENSIVE_SKILLS)==(group=="Defense"): add_skill(skill)
 
 func add_skill(skill: String) -> void:
 	var entry := VBoxContainer.new()
@@ -35,7 +31,7 @@ func add_skill(skill: String) -> void:
 	entry.add_child(stats)
 	var caption := Label.new()
 	caption.add_theme_font_size_override("font_size",15)
-	caption.text = "Vertical jump" if skill=="vertical_in" else skill
+	caption.text = Profile.rating_label(skill)
 	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stats.add_child(caption)
 	var value := Label.new()
