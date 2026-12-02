@@ -331,7 +331,7 @@ In 6v6 an in-system quick runner takes a spike approach and draws the hitting ar
 
 In 6v6, honor a called quick when the middle is up. A tempo-one pipe also requires the back-row outside to be lined up with the chosen seam and within a plant and jump of contact. If the outside cannot run that seam, use the available airborne middle.
 
-In setter one, P1 switches to the left blocking pin and the opposite switches to the right blocking pin when transitioning to block. A ready middle decoy and unavailable pipe leave a called pin set available.
+For the serving team in setter one, P1 switches to the left blocking pin and the opposite switches to the right blocking pin when transitioning to block. CPU pins cross behind the middle on separate paths and then return to the net. A player-controlled pin keeps manual movement. The team that starts in serve receive keeps the opposite on the left and P1 on the right for that rally. A ready middle decoy and unavailable pipe leave a called pin set available.
 
 On an attacking first pass in 6v6, the mapped A button calls the eligible controlled hitter for the current set. A CPU quick to a middle already in flight targets the hitting shoulder and remaining jump time. The projected travel includes the lateral lunge and the easing of airborne glide, so a slide or crossing quick does not trail the hitter.
 

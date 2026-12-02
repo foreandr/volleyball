@@ -1362,10 +1362,12 @@ func begin_point() -> void:
 			grounded_middle_run_in[side]=-1
 			receive_marks.append(Formation.layout(StorySession.game_options,setter_zones[side],false))
 			var defense:=Formation.layout(StorySession.game_options,setter_zones[side],true)
-			if setter_zones[side]==1 and defense[1].x>defense[3].x:
-				var left_pin:=defense[3]
-				defense[3]=defense[1]
-				defense[1]=left_pin
+			if setter_zones[side]==1:
+				var outside_on_left:=defense[1].x<defense[3].x
+				if outside_on_left!=(side==service_team):
+					var outside_spot:=defense[1]
+					defense[1]=defense[3]
+					defense[3]=outside_spot
 			defense_marks.append(defense)
 			if side!=service_team:
 				receive_marks[side]=Formation.stage_blocking_middle(receive_marks[side],defense,setter_zones[side])
@@ -3452,6 +3454,23 @@ func settle_point(delta: float) -> void:
 	advance_recoveries(delta)
 	advance_idle_players(delta)
 
+# Give the two crossing blockers separate paths behind the middle until the pins exchange.
+func block_pin_switch_target(index: int) -> Vector3:
+	if not six_on_six() or team(index)!=service_team or service_team==receiving_team or flight_kind not in ["serve","pass","set","free"]: return Vector3.INF
+	var side:=team(index)
+	var role:=lineup_role(index)
+	if setter_zones[side]!=1 or role not in [1,3]: return Vector3.INF
+	var home:=formation_home(index,true)
+	var center:=formation_home(front_middle(side),true).x
+	var direction:=1. if role==1 else -1.
+	var current:=players[index].position
+	if direction*(current.x-center)>=Formation.BLOCKER_SPACING: return Vector3.INF
+	var depth:float=minf(2.58,formation_home(front_middle(side),true).z-.70)
+	if role==3: depth-=.74
+	home.z=depth
+	if current.z>depth+.12: home.x=current.x
+	return home
+
 func block_lane_limits(index:int, target_depth:float) -> Vector2:
 	var limits:=Vector2(-INF,INF)
 	var side:=team(index)
@@ -3503,6 +3522,11 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 					serve_run_rotations[bone] = rig.get_bone_pose_rotation(bone)
 		serve.moved_after_contact = true
 	var local := frames[team(index)].to_local(target)
+	var switch_target:=block_pin_switch_target(index)
+	if switch_target.is_finite():
+		local=switch_target
+		receive_facing=Vector3.BACK
+		backpedal=actor.position.z>local.z+.12
 	var block_stance := not backpedal and guarding_net(index,local.z)
 	if block_stance:
 		receive_facing = Vector3.BACK
@@ -3510,8 +3534,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		turn_to_travel = false
 		paced_run = false
 	var limits:=block_lane_limits(index,local.z)
-	if outside_direction>0.: limits.x=maxf(limits.x,shoulder_x)
-	elif outside_direction<0.: limits.y=minf(limits.y,shoulder_x)
+	if not switch_target.is_finite():
+		if outside_direction>0.: limits.x=maxf(limits.x,shoulder_x)
+		elif outside_direction<0.: limits.y=minf(limits.y,shoulder_x)
 	if limits.x<=limits.y: local.x=clampf(local.x,limits.x,limits.y)
 	var offset := (local-actor.position).slide(Vector3.UP)
 	var heading := offset.normalized()
@@ -4575,6 +4600,7 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 		if manual.service.plant.active: return
 	elif serve.player == actor and not serve.can_run_after_contact(): return
 	if (not manual or not is_human(index)) and (actor.position.z < 2.25 or actor.position.z > Net.NET_Z-.10): return
+	if not is_human(index) and block_pin_switch_target(index).is_finite(): return
 	var block := Block.new()
 	block.jump_height = jump_inches(index,block_vertical,"Block jump")*0.0254
 	var base_vertical := jump_inches(index,block_vertical)*0.0254
