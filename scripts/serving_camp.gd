@@ -25,6 +25,7 @@ const SERVE_PERFECT := .055
 var toss_airborne := false
 const SPIN_SERVE := 0
 var toss_style := SPIN_SERVE
+var serve_hold := preload("res://scripts/spike_hold.gd").new()
 var release_time := INF
 const SERVE_HOLD_SECONDS := .25
 var pending_serve := -1
@@ -488,6 +489,7 @@ func next_serve() -> void:
 	phase="serve_ready"
 	pending_serve=-1
 	serve_clock=0.
+	serve_hold.clear()
 	release_time=INF
 	var ready=serves[toss_style]
 	ready.serve_start=serve_station
@@ -555,8 +557,15 @@ func handle_serve_button(style: int,pressed: bool) -> void:
 		elif pending_serve==style:
 			pending_serve=-1
 	elif phase=="serve_toss":
+		if style==0 and toss_style==0:
+			if pressed:
+				serve_hold.press(0,serve_clock)
+				release_time=INF
+				release_at=INF
+				release_grade=INF
+			else: serve_hold.release(0,serve_clock)
 		if not pressed and style==toss_style and not is_finite(release_time):
-			release_time=serve_clock
+			release_time=serve_hold.frozen_error if toss_style==0 else serve_clock
 			var target_time:float=serves[toss_style].contact_time() if not toss_airborne else serves[toss_style].toss_release_time()+flight_time
 			ContactTiming.window("Serve",release_time-(target_time-SERVE_LATE),SERVE_EARLY,SERVE_LATE,-SERVE_PERFECT,SERVE_PERFECT)
 			trace("serve_release",{"toss":toss_style,"spin":SPIN_LABELS[spin_selection],"timing_ms":roundi(serve_meter_error()*1000.)})
@@ -567,6 +576,7 @@ func serve_meter_position(error: float) -> float:
 func serve_meter_error() -> float:
 	if toss_style<2 and not toss_airborne: return SERVE_EARLY-1.
 	var sample := release_time if is_finite(release_time) else serve_clock
+	if toss_style==0: sample=serve_hold.meter_error(serve_clock)
 	var strike: float=serves[toss_style].contact_time()
 	if toss_airborne: strike=serves[toss_style].toss_release_time()+flight_time
 	return sample-(strike-SERVE_LATE)
@@ -771,6 +781,7 @@ func _process(delta: float) -> void:
 				serves[toss_style].ball.basis=ball.basis
 				save_grip()
 				phase="serve_toss"
+				if toss_style==0: serve_hold.press(0,serve_clock)
 				message.text=LABELS[toss_style]
 		return
 	var motion=serves[toss_style]

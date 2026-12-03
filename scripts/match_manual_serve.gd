@@ -11,6 +11,7 @@ var curves:Array=[]
 var spin:=0
 var pending:=-1
 var hold_time:=0.
+var spike_hold := preload("res://scripts/spike_hold.gd").new()
 var release_at:=INF
 var clock:=0.
 var contact_time:=INF
@@ -44,6 +45,7 @@ func _ready() -> void:
 	grip=StorySession.game_options.get_value("serving","grip_angle",0.)
 
 func reset(g) -> void:
+	spike_hold.clear()
 	pending=-1
 	turning=0
 	release_at=INF
@@ -62,7 +64,14 @@ func curve():
 
 func button(g,style:int,down:bool) -> void:
 	if g.serve_pending:
-		if not down and style==g.serve_style and not is_finite(release_at): release_at=clock
+		if g.serve_style==3 and style==3:
+			if down:
+				spike_hold.press(style,clock)
+				release_at=INF
+			else:
+				spike_hold.release(style,clock)
+				release_at=spike_hold.frozen_error
+		elif not down and style==g.serve_style and not is_finite(release_at): release_at=clock
 		return
 	if down:
 		if style!=g.serve_style:
@@ -86,6 +95,7 @@ func save_grip() -> void:
 	StorySession.save_options()
 
 func error() -> float:
+	if not spike_hold.buttons.is_empty() or is_finite(spike_hold.frozen_error): return spike_hold.meter_error(clock)-(contact_time-Camp.SERVE_LATE)
 	return (release_at if is_finite(release_at) else clock)-(contact_time-Camp.SERVE_LATE)
 
 func prepare_curve(g,origin:Vector3):
@@ -150,6 +160,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	g.serve.reset()
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	g.start_serve()
+	if g.serve_style==3: spike_hold.press(3,clock)
 	contact_time=g.serve.contact_time()
 
 func jump_pose(g,dt:float,after:bool) -> void:
@@ -232,7 +243,6 @@ func fault(g) -> void:
 	g.serve.hide()
 	g.serve.contact_clock=clock
 	g.serve.moved_after_contact=true
-	plant.active=false
 	g.serve.external_rally=true
 	g.phase=g.Phase.LIVE
 	g.launch(at,Vector3.DOWN*.5,"free",0)
