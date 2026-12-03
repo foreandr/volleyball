@@ -144,7 +144,6 @@ func show_athlete() -> void:
 	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
 	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
 	var condition:=CareerSession.Season.readiness(CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}))
-	season_text(balances,"Stamina %d%%"%condition)
 	var stamina_bar:=ProgressBar.new()
 	stamina_bar.custom_minimum_size=Vector2(72,10)
 	stamina_bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
