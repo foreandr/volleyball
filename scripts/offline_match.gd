@@ -220,7 +220,7 @@ func _ready() -> void:
 		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		status.hide()
 		warmup_skip=Button.new()
-		warmup_skip.text=Xbox.hint("Skip warm-up","Skip warm-up  ·  K")
+		warmup_skip.text=Xbox.hint("LS  ·  Skip warm-up","Skip warm-up  ·  K")
 		warmup_skip.focus_mode=Control.FOCUS_NONE
 		warmup_skip.custom_minimum_size=Vector2(200,44)
 		add_child(warmup_skip)
@@ -344,10 +344,14 @@ func build_hud() -> void:
 	if game.sets_to_win>1: format+="   /   Best of %d"%(2*game.sets_to_win-1)
 	MenuPresentation.section_label(box,format)
 	box.add_child(board)
+	if not game.external_point_reset:
+		build_score_rows(box)
+		board.hide()
 	board.add_theme_font_size_override("font_size",24)
 	if game.sets_to_win>1:
 		game.sets_label=Label.new()
 		box.add_child(game.sets_label)
+		game.sets_label.visible=score_rows.is_empty()
 	box.add_child(status)
 	status.add_theme_font_size_override("font_size",15)
 	if season_match:
@@ -480,15 +484,69 @@ func build_match_debug_controls() -> void:
 func restart_activity() -> void:
 	MenuPresentation.load_scene(scene_file_path)
 
-var timeouts_left:=2
+var score_rows: Array[PanelContainer]=[]
+var point_labels: Array[Label]=[]
+var set_labels: Array[Label]=[]
+var timeout_labels: Array[Label]=[]
+var score_rally := -1
+var next_rotation := 1
+var break_age := 0.
+var break_hold := 0.
+var break_camera := Transform3D.IDENTITY
+
+func build_score_rows(box: VBoxContainer) -> void:
+	for side in 2:
+		var club: Dictionary={"name":game.side_names[side]}
+		if StorySession.offline_clubs.size()==2 and not game.external_point_reset:
+			club=StorySession.offline_clubs[side if game.venue_home_side==0 else 1-side]
+		var row:=PanelContainer.new()
+		row.add_theme_stylebox_override("panel",MenuPresentation.box(Color("152b3c"),club.get("kit",Color("68d7bd")),3))
+		box.add_child(row)
+		score_rows.append(row)
+		var strip:=HBoxContainer.new()
+		strip.add_theme_constant_override("separation",10)
+		row.add_child(strip)
+		strip.add_child(preload("res://scripts/editor_art.gd").logo(club,28.))
+		var nameplate:=Label.new()
+		nameplate.text=game.side_names[side]
+		nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		strip.add_child(nameplate)
+		for group in [timeout_labels,set_labels,point_labels]:
+			var label:=Label.new()
+			strip.add_child(label)
+			group.append(label)
+		point_labels[side].custom_minimum_size.x=36
+		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		point_labels[side].add_theme_font_size_override("font_size",26)
+
+func update_score_rows() -> void:
+	if score_rows.is_empty(): return
+	var replaying: bool=game.replay.active and not game.replay.frames.is_empty()
+	var frame: Dictionary=game.replay.frames[game.replay.index] if replaying else {}
+	var points: Vector2i=frame.get("point_score",Vector2i(game.score[0],game.score[1]))
+	var sets: Vector2i=frame.get("sets_score",game.sets_won)
+	for side in 2:
+		point_labels[side].text=str(points[side])
+		set_labels[side].text="%d SET"%sets[side]
+		var counts: Vector2i=frame.get("timeout_counts",game.match_report.current.timeouts)
+		timeout_labels[side].visible=not replaying or frame.has("timeout_counts")
+		timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
+	if score_rally!=game.rallies:
+		score_rally=game.rallies
+		if game.rallies>0 and not replaying:
+			var row:=score_rows[int(game.last_point.get("winner",0))]
+			row.self_modulate=Color(1.7,2.2,1.6)
+			create_tween().tween_property(row,"self_modulate",Color.WHITE,1.)
+
+var timeouts_left: int:
+	get: return 2-game.match_report.current.timeouts.x
 
 func can_take_timeout() -> bool:
-	return authorized and timeouts_left>0 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
+	return not game.between_sets and authorized and timeouts_left>0 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
 
 func take_timeout() -> void:
 	if not can_take_timeout(): return
-	timeouts_left-=1
-	if game.track_match_report: game.match_report.timeout(0)
+	game.match_report.timeout(0)
 	for athlete in game.players: athlete.stamina.recover(30.)
 
 func open_match_summary() -> void:
@@ -710,6 +768,7 @@ func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if not game.replay.active: update_spectators(delta)
+	update_score_rows()
 	if fan_notice: fan_notice.visible=Time.get_ticks_msec()<fan_notice_until
 	if warmup:
 		if game.replay.active:
@@ -730,14 +789,63 @@ func _process(delta:float) -> void:
 	update_bench_hold(delta)
 	update_bench_fade(delta)
 	if sim_to_sub and bench_fade_amount>=1.:
-		# Give live contact detection its usual fixed steps during fast-forward.
-		for step in 5:
-			step_match_view(minf(delta,1./60.))
-			if game.is_human(0): sim_to_sub=false
-			if not sim_to_sub or game.phase==game.Phase.FINISHED or game.replay.active: break
+		# Resolve the scorebook directly during bench simulation.
+		for point in 32:
+			if game.phase==game.Phase.FINISHED or game.is_human(0): break
+			if game.phase==game.Phase.READY and game.career_waiting_for_sub and game.rallies>=4 and (game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity):
+				step_career_substitution(2.)
+				break
+			game.simulate_bench_point()
+		if game.phase==game.Phase.FINISHED or game.is_human(0): sim_to_sub=false
+		if game.phase==game.Phase.FINISHED: step_match_view(delta)
 	else:
 		step_match_view(delta)
-	update_bench_view(delta)
+	if break_age==0.: update_bench_view(delta)
+
+func run_set_break(delta:float) -> bool:
+	if break_age==0.:
+		break_camera=camera.global_transform
+		next_rotation=game.opening_setter_zone
+		whistle.signal_drill(ref,1.)
+		whistle.long_signal=true
+	break_age+=delta
+	whistle.step_whistle(ref,delta)
+	if break_age>1.3: whistle.cross_arms(ref,smoothstep(1.3,1.8,break_age)*(1.-smoothstep(3.,3.5,break_age)))
+	var pads:=Input.get_connected_joypads()
+	var held:=Input.is_physical_key_pressed(KEY_ENTER) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)))
+	break_hold=break_hold+delta if held else 0.
+	for side in 2:
+		var bench: Vector3=team_benches.teams[side].bench.global_position
+		var coach:=bench+Vector3(-.6,-.42,1.1)
+		if break_age>4.: team_benches.teams[side].coach.animator.advance(delta)
+		for index in game.slots_for(side):
+			var actor:Node3D=game.players[index]
+			var slot:int=index-game.first_on(side)
+			var target:=Vector3((slot-2.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
+			if break_age>4.:
+				var angle:=PI*(.24+.72*slot/5.)
+				target=game.frames[side].to_local(coach+Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6))
+				target.y=.04
+			var offset:=target-actor.position
+			var facing:=offset if offset.length()>.12 else game.frames[side].to_local(coach)-actor.position
+			actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),delta*5.)
+			var before:=actor.position
+			actor.position=before.move_toward(target,delta*2.5)
+			actor.play_ground_gait(actor.position.distance_to(before)/maxf(.0001,delta))
+			actor.animator.advance(delta)
+	if break_age>4.:
+		var bench: Vector3=team_benches.teams[0].bench.global_position
+		camera.global_position=camera.global_position.lerp(bench+Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
+		camera.look_at(bench+Vector3(-.45,1.,0.))
+	banner.text="Set break   ·   ◀  S%d  ▶   ·   Hold A to continue"%next_rotation
+	banner.show()
+	if break_hold<.55 and break_age<15.: return true
+	game.opening_setter_zone=next_rotation
+	game.begin_point()
+	camera.global_transform=break_camera
+	break_age=0.
+	break_hold=0.
+	return false
 
 func update_bench_fade(delta: float) -> void:
 	if not bench_fade: return
@@ -748,6 +856,8 @@ func update_bench_fade(delta: float) -> void:
 		sim_to_sub=false
 
 func step_match_view(delta: float) -> void:
+	if game.between_sets and not game.replay.active and not sim_to_sub and team_benches:
+		if run_set_break(delta): return
 	if teammate_grade and not game.replay.active:
 		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
 		if not game.is_human(0):
@@ -1171,13 +1281,20 @@ func _input(event:InputEvent) -> void:
 		pause_menu.show()
 		get_viewport().set_input_as_handled()
 		return
+	if break_age>0. and not get_tree().paused and event.is_pressed() and not event.is_echo():
+		var left:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_LEFT or event is InputEventKey and event.keycode==KEY_LEFT
+		var right:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_RIGHT or event is InputEventKey and event.keycode==KEY_RIGHT
+		if left or right:
+			next_rotation=posmod(next_rotation-1+(1 if right else -1),6)+1
+			get_viewport().set_input_as_handled()
+			return
 	if warmup and not get_tree().paused:
 		var presses_replay: bool=(event is InputEventKey and event.physical_keycode==KEY_R) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)
 		if presses_replay and event.is_pressed() and not event.is_echo():
 			toggle_match_replay()
 			get_viewport().set_input_as_handled()
 			return
-		var pressed_skip: bool=event is InputEventKey and event.physical_keycode==KEY_K
+		var pressed_skip: bool=(event is InputEventKey and event.physical_keycode==KEY_K) or (event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_LEFT_STICK))
 		if pressed_skip and event.is_pressed() and not event.is_echo() and can_skip_warmup():
 			skip_warmup()
 			get_viewport().set_input_as_handled()

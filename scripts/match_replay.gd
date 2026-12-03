@@ -41,7 +41,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"stamina_name":match_.stamina_name,"attack_block_stamina":match_.attack_block_stamina_state(),"scouting_coverage":match_.scouting_coverage,
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
-		"score":match_.score_label.text,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+		"score":match_.score_label.text,"timeout_counts":match_.match_report.current.timeouts,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
 	if not match_.replay_extras.is_empty():
 		var props := []
 		for node: Node3D in match_.replay_extras:

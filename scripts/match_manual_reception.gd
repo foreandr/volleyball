@@ -137,7 +137,9 @@ func plan(g,previous:float,index:=0) -> void:
 					mapper.entry_frame=5.
 				else:
 					mapper.entry_frame=clampf(motion.contact-mapper.incoming_lead_seconds*60.,minf(6.,motion.contact),motion.contact)
-				mapper.entry_duration=clampf(motion.contact-mapper.entry_frame,.01,12.)
+				mapper.entry_duration=clampf(motion.contact-mapper.entry_frame,3.,12.)
+				if g.defensive_ball() and motion.kind not in ["dive","wide_dive","pancake"]:
+					mapper.intercept_shift=mapper.intercept_shift.limit_length(.16)
 				mapped_shift=mapper.intercept_shift
 				steering=Vector3.ZERO
 				return
@@ -182,7 +184,8 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var pose := actor.global_transform
 	pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*pose.basis
 	var travel := pose.origin-before
-	var horizontal := travel.slide(Vector3.UP).limit_length(g.FIRST_TOUCH_SPEED_LIMIT*step)
+	var max_speed:float=g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
+	var horizontal := travel.slide(Vector3.UP).limit_length(max_speed*step)
 	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose
 	g.animated[index]=true
@@ -213,6 +216,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	return true
 
 func step(g,previous:float,delta:float,controls) -> bool:
+	var before: Vector3=g.human.global_position
 	mapper.defensive_contact=g.defensive_ball()
 	if not eligible(g):
 		prepare_weight=0.
@@ -243,6 +247,10 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	var frame:=float(motion.contact)+offset*60.
 	if offset<0.: frame=motion.contact+minf(0.,(mapper.incoming_lead_seconds+offset)*rate-mapper.incoming_lead_seconds)*60.
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
+	if g.defensive_ball():
+		var travel:Vector3=g.human.global_position-before
+		var speed_limit:float=g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
+		g.human.global_position=before+travel.slide(Vector3.UP).limit_length(speed_limit*delta)+Vector3.UP*travel.y
 	g.animated[0]=true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position

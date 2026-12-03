@@ -1603,7 +1603,7 @@ func begin_point() -> void:
 	stamina_action_at=match_clock
 	var style := serve_style
 	if not is_human(server):
-		style = cpu_serve_override if cpu_serve_override >= 0 else cpu_policy.choose_serve(team(server))
+		style = cpu_serve_override if cpu_serve_override >= 0 else cpu_policy.choose_serve(team(server),players[server])
 	prepare_serve(style)
 	if manual: manual.new_point()
 	update_score()
@@ -1986,6 +1986,50 @@ func report_missed_set(hitter:int,reason:String) -> void:
 		"tempo":actual_tempo,"swing_started":is_finite(driver.swing_drive_started),
 		"contact_eta":driver.pin_arrival,"hitter_position":Trace.json_value(players[hitter].position)
 	})
+
+func simulate_bench_point() -> void:
+	if phase==Phase.FINISHED: return
+	if phase==Phase.DEAD:
+		begin_point()
+		return
+	var strength := Vector2.ZERO
+	for side in 2:
+		for index in slots_for(side):
+			strength[side]+=players[index].effective_rating("Arm swing")/count_for(side)
+	var server:=server_index()
+	var serving_side:=service_team
+	var winner := 0 if randf()<clampf(.5+(strength.x-strength.y)*.005,.18,.82) else 1
+	score[winner]+=1
+	rallies+=1
+	if winner!=service_team:
+		service_team=winner
+		setter_zones[winner]=posmod(setter_zones[winner]-2,6)+1
+		server_slot[winner]=rotation_server(winner)
+	lost_point_runs[winner]=0
+	lost_point_runs[1-winner]+=1
+	last_point={"winner":winner,"reason":"Simulated rally","time":match_clock}
+	var roll:=randf()
+	if winner==serving_side and roll<.10:
+		career_count(server,"aces")
+	elif roll>.86:
+		career_count(slots_for(1-winner).pick_random(),"errors")
+	else:
+		var eligible:=slots_for(winner).filter(func(i:int): return active_identities.get(i,-1)!=6 and lineup_role(i)!=0)
+		if not eligible.is_empty():
+			var scorer:int=eligible.pick_random()
+			career_count(scorer,"kills")
+			var setter:=choose_setter(winner,scorer)
+			if setter>=0: career_count(setter,"assists")
+	phase=Phase.DEAD
+	if score[winner]>=win_score and score[winner]-score[1-winner]>=2:
+		sets_won[winner]+=1
+		if track_match_report: match_report.finish_set(score)
+		between_sets=sets_won[winner]<sets_to_win
+		if not between_sets:
+			phase=Phase.FINISHED
+			match_report.winner=winner
+	update_score()
+	if phase!=Phase.FINISHED: begin_point()
 
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
@@ -4175,6 +4219,7 @@ func assign_emergency_setter() -> void:
 		var time := arrival(height)
 		if time<flight_end()-.025: available.append(Vector2(time,height))
 	if available.is_empty(): return
+	if lineup_role(rally_setter)==0 and second_ball_reach(rally_setter,available)>=0.: return
 	var replacement := middle_in_setter_lane(rally_setter,available)
 	var middle_takes := replacement>=0
 	if not middle_takes:
@@ -5808,7 +5853,9 @@ static func pin_cross_cover(home: Vector3, attack_x: float, short: bool) -> Vect
 		return home
 	var depth := minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.35)
 	var corner := Vector3(diagonal*(CourtDimensions.HALF_WIDTH-.35),home.y,depth)
-	return home.move_toward(corner,.85)
+	var cover := home.move_toward(corner,.85)
+	cover.z=maxf(depth,cover.z-1.)
+	return cover
 
 func repeated_block_shift(blocker: int, attack: Vector3, read: Vector3) -> float:
 	if read.y>0. and tactical_misread(blocker,0): return 0.
@@ -6768,8 +6815,10 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 		pose_serve_receive_wait(delta)
 		return
 	controls.read_pace_input()
-	var stick:Vector2=controls.dpad_movement_input() if six_on_six() and service_team!=0 else controls.movement_input()
-	controls.move_player(stick,delta,false,players[server_index()].global_position,1.,.15,false,3.42)
+	var stick:Vector2=controls.movement_input()
+	var face_net := six_on_six() and service_team==0 and Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4]
+	var focus := human.global_position+frames[0].global_basis.z if face_net else players[server_index()].global_position
+	controls.move_player(stick,delta,false,focus,1.,.15,false,3.42)
 	if six_on_six():
 		var point:=Formation.from_court(human.position)
 		var legal:=Formation.on_court(point.clamp(human_pre_serve_bounds.position,human_pre_serve_bounds.end))
@@ -6922,7 +6971,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		var block_shuffle:=1.
 		var focus_target: Vector3 = ball.global_position
 		if manual:
-			var near_net_block:bool=manual.context()=="block" and absf(human.position.z-Net.NET_Z)<manual.net_block_stance.NET_RANGE and (not six_on_six() or Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4])
+			var near_net_block:bool=(manual.context()=="block" or (flight_kind=="serve" and service_team==0)) and absf(human.position.z-Net.NET_Z)<manual.net_block_stance.NET_RANGE and (not six_on_six() or Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4])
 			var latched:bool=manual.net_block_stance.ground(near_net_block,manual.axis(PromptControls.trigger(true)))
 			controls.focus_requested=controls.focus_requested or latched
 			if near_net_block and controls.focus_requested:

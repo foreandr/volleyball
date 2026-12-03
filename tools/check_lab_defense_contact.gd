@@ -63,7 +63,7 @@ func check() -> void:
 			assert(cross!=roles.z and game.Formation.zone(game.lineup_role(cross),game.setter_zones[side]) in [1,5,6])
 			var base: Vector3=game.formation_home(cross,true)
 			var deep: Vector3=game.pin_cross_cover(base,wing*3.6,false)
-			assert(deep.z<base.z and wing*deep.x<=wing*base.x and deep.distance_to(base)<=.851)
+			assert(deep.z<base.z and wing*deep.x<=wing*base.x and deep.distance_to(base)<=1.851 and deep.z<=maxf(base.z-1.,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH+.35)+.001)
 			var shallow: Vector3=game.pin_cross_cover(Vector3(-wing,.04,3.42),wing*3.6,true)
 			assert(shallow.z<=2.10 and wing*shallow.x<-1.)
 	print("PASS grounded dig reaches through the torso and both teams cover deep and short crosscourt on either pin")

@@ -96,6 +96,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	draw_load *= 1.-smoothstep(-.11,.045,apex_offset)
 	var arch := (deg_to_rad(9.)*load_weight+deg_to_rad(11.)*draw_load)*spike_pike_scale
 	twist-=deg_to_rad(lerpf(18.,25.,hardness))*draw_load
+	if straight_finish:
+		var square:=smoothstep(.35,.96,reach)
+		hip_turn=lerpf(hip_turn,heading*hip_share,square)
+		twist=lerpf(twist,heading*(1.-hip_share),square)
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,-arch*.45)
 	author.rotate_world(pose,"spine_02",Vector3.RIGHT,-arch*.55)
 	author.rotate_world(pose,"spine_01",Vector3.UP,twist*.45)

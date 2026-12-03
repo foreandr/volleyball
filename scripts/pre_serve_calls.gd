@@ -158,9 +158,9 @@ func _input(event:InputEvent) -> void:
 
 func handle_input(event:InputEvent) -> bool:
 	if scrimmage or not visible: return false
-	var previous:=event.is_action_pressed("ui_left")
-	var next:=event.is_action_pressed("ui_right")
-	var confirm:=event.is_action_pressed("ui_accept")
+	var previous:=event is InputEventKey and event.is_action_pressed("ui_left")
+	var next:=event is InputEventKey and event.is_action_pressed("ui_right")
+	var confirm:=event is InputEventKey and event.is_action_pressed("ui_accept")
 	if event is InputEventJoypadButton and event.pressed:
 		previous=previous or event.button_index==JOY_BUTTON_DPAD_LEFT
 		next=next or event.button_index==JOY_BUTTON_DPAD_RIGHT

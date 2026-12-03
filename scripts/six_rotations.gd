@@ -91,13 +91,25 @@ static func receive_edges(rotation:int, serving := false) -> Array[Vector3i]:
 	return edges
 
 static func service_layout(defense: PackedVector2Array, rotation: int) -> PackedVector2Array:
-	var marks := defense.duplicate()
-	for row in [[4,3,2],[5,6]]:
-		var spots: Array[Vector2] = []
-		for slot in row: spots.append(defense[posmod(slot-rotation,6)])
-		spots.sort_custom(func(a: Vector2,b: Vector2): return a.x<b.x)
-		for i in row.size(): marks[posmod(row[i]-rotation,6)] = spots[i]
-	return stage_blocking_middle(legal_receive(marks,rotation,true),defense,rotation)
+	# Project each role's defensive target into legal order with room for two bodies.
+	var marks:=defense.duplicate()
+	var edges:=receive_edges(rotation,true)
+	for iteration in 32:
+		var done:=true
+		for edge in edges:
+			var axis:=edge.z
+			var gap:=BLOCKER_SPACING/(CourtDimensions.WIDTH if axis==0 else CourtDimensions.HALF_LENGTH)
+			var overlap:=marks[edge.x][axis]+gap-marks[edge.y][axis]
+			if overlap<=.0001: continue
+			var low:=marks[edge.x]
+			var high:=marks[edge.y]
+			low[axis]=clampf(low[axis]-overlap*.5,.035,.965-gap)
+			high[axis]=maxf(high[axis],low[axis]+gap)
+			marks[edge.x]=low
+			marks[edge.y]=high
+			done=false
+		if done: break
+	return marks
 
 static func stage_blocking_middle(marks:PackedVector2Array,defense:PackedVector2Array,rotation:int) -> PackedVector2Array:
 	var middle:=2 if zone(2,rotation) in [2,3,4] else 5

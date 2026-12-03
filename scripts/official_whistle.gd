@@ -7,6 +7,9 @@ var signal_time := -1.0
 var play_count := 0
 var raised := 0.0
 var signal_speed := 1.
+var long_signal := false
+var long_chirp := AudioStreamWAV.new()
+var short_chirp: AudioStreamWAV
 
 func fit_whistle(rig: Skeleton3D) -> void:
 	rig.add_child(whistle)
@@ -55,6 +58,16 @@ func fit_whistle(rig: Skeleton3D) -> void:
 		var wave := sin(TAU*3030*t+.8*sin(TAU*32*t))+.46*sin(TAU*3380*t)
 		samples.encode_s16(i*2,int(wave*7500*envelope))
 	chirp.data = samples
+	short_chirp=chirp
+	long_chirp.format=chirp.format
+	long_chirp.mix_rate=chirp.mix_rate
+	var sustained:=PackedByteArray()
+	sustained.resize(44100)
+	for i in 22050:
+		var t:=float(i)/22050.
+		var wave:=sin(TAU*3030*t+.8*sin(TAU*32*t))+.46*sin(TAU*3380*t)
+		sustained.encode_s16(i*2,int(wave*7500*smoothstep(0.,.025,t)*(1.-smoothstep(.84,1.,t))))
+	long_chirp.data=sustained
 	sound.stream = chirp
 	rig.skeleton_updated.connect(update_whistle.bind(rig))
 	update_whistle(rig)
@@ -76,6 +89,7 @@ func update_whistle(rig: Skeleton3D) -> void:
 		cord[i].transform = Transform3D(Basis(across,axis,across.cross(direction)),(shoulder+whistle.position)*.5)
 
 func signal_drill(actor: Node3D,speed:=1.) -> void:
+	long_signal=false
 	signal_time = 0
 	signal_speed = speed
 	actor.play_action("base/Idle",.15)
@@ -101,7 +115,23 @@ func step_whistle(actor: Node3D,dt: float) -> bool:
 		var i := rig.find_bone(bone)
 		rig.set_bone_pose_rotation(i,rig.get_bone_pose_rotation(i).slerp(pose[i].basis.orthonormalized().get_rotation_quaternion(),grip))
 	if before < .74 and signal_time >= .74:
+		sound.stream=long_chirp if long_signal else short_chirp
 		sound.play()
 		play_count+=1
 	if signal_time >= 1.76: signal_time = -1
 	return true
+
+func cross_arms(actor: Node3D, weight: float) -> void:
+	actor.animator.advance(0.)
+	var rig: Skeleton3D=actor.skeleton
+	var author: RefCounted=actor.get_pose_author()
+	var pose: Array=[]
+	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var chest: Vector3=author.point(pose,"spine_03")
+	for side in ["l","r"]:
+		var sign_x:=signf(author.point(pose,"upperarm_"+side).x)
+		var target:=chest+Vector3(-sign_x*.13,.03 if side=="l" else -.045,.17)
+		author.limb(pose,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(sign_x,-.8,.1))
+		for prefix in ["upperarm_","lowerarm_"]:
+			var i:=rig.find_bone(prefix+side)
+			rig.set_bone_pose_rotation(i,rig.get_bone_pose_rotation(i).slerp(pose[i].basis.orthonormalized().get_rotation_quaternion(),weight))

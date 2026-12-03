@@ -33,9 +33,11 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		label.rotation=Vector3(-PI*.5,0.,-PI*.5)
 		court.add_child(label)
 		var seat_z:=depth+1.10
+		var assistant: Node3D
 		for role in ["Assistant coach","Trainer"]:
 			var staff:=actor(club.kit,true)
 			staff.display_name=club.staff[role].name
+			if role=="Assistant coach": assistant=staff
 			staff.set_meta("bench_role",role)
 			sit(staff,bench,seat_z)
 			seat_z-=1.10
@@ -44,7 +46,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		if game.six_on_six():
 			incoming=actor(club.kit,false)
 			incoming.set_meta("bench_role","Next substitution")
-		teams.append({"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
+		teams.append({"coach":assistant,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
 			"entry":entry,"color":club.kit,"moving":false})
 		var reserves:Array=club.get("reserves",[])
 		for i in reserves.size():

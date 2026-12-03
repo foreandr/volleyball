@@ -974,7 +974,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 	var in_air := jump.active and setter.position.y > jump.start.y+0.02 and (not uses_assisted_approach() or jump.elapsed > jump.load_duration())
 	var air_age := maxf(0.0,jump.elapsed-jump.load_duration())
 	if uses_assisted_approach() and in_air and not is_finite(swing_started): start_attack_swing()
-	if in_air and not swing_practice and (air_age < 0.10 or not is_finite(swing_started)):
+	if in_air and not swing_practice and not is_finite(swing_started):
 		var incoming_yaw := incoming_set_heading()
 		if uses_assisted_approach():
 			var glance := clampf(angle_difference(takeoff_yaw,incoming_yaw),-deg_to_rad(25.0),deg_to_rad(25.0))
@@ -1360,7 +1360,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 			knee = author.point(pose,calf)
 			author.aim_joint(pose,calf,foot,knee+shin_axis.slerp(thigh_axis,straighten*(0.86 if uses_assisted_approach() else 0.98)))
 	if uses_assisted_approach():
-		var hip_open := deg_to_rad(30.0)*smoothstep(0.0,0.80,rotation_phase)
+		var hip_open := deg_to_rad(8.0)*smoothstep(0.0,0.80,rotation_phase)
 		hip_open *= 1.0-smootherstep(0.02,0.25,clock-stage_start) if stage == Stage.HIT else 1.0
 		var spine: Transform3D = author.world_pose(pose,rig.find_bone("spine_01"))
 		author.rotate_world(pose,"pelvis",Vector3.UP,hip_open*airborne*weight)
@@ -1378,7 +1378,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 	var ball_target := rig.to_local(frame.to_global(contact))
 	# Twist the ribcage around its own axis so the lean stays independent.
 	var chest_axis: Vector3 = (author.point(pose,"neck_01")-author.point(pose,"spine_03")).normalized()
-	var chest_yaw := clampf(turn*rotation_weight-deg_to_rad(12.0)*strike_reach*weight,-1.45,1.45)
+	var chest_yaw := clampf(turn*rotation_weight-deg_to_rad(12.0)*strike_reach*weight,-0.60,0.60)
 	author.rotate_world(pose,"spine_03",chest_axis,chest_yaw)
 	var load_back := 1.0-smoothstep(0.04,0.55,extension)
 	var backswing_weight := draw_progress*(1.0-arm_lift)*(1.0-smoothstep(0.0,0.38,extension))

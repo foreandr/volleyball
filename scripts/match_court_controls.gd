@@ -180,7 +180,7 @@ func context() -> String:
 	if g.phase==g.Phase.READY: return "serve" if g.is_human(g.server_index()) else "receive"
 	if g.phase!=g.Phase.LIVE: return ""
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
-	if not g.back_row_setter(0) and (g.expected_hitter==0 or (g.flight_kind=="pass" and g.possession_team==0 and g.touches==1)): return "attack"
+	if g.expected_hitter==0 or (not g.back_row_setter(0) and g.flight_kind=="pass" and g.possession_team==0 and g.touches==1): return "attack"
 	if g.human.position.z>=2.25 and (g.blocks.has(0) or g.possession_team==1 or g.expected_hitter>=g.team_size) and g.flight_kind!="serve": return "block"
 	return "receive"
 
@@ -446,7 +446,7 @@ func claim_held_target() -> void:
 		var previous_mode: String=owners[key]
 		# X/Y/B have no blocking action. Keep a shot held during coverage
 		# available as the rally transitions back to our attack.
-		if previous_mode not in ["receive","attack"] and not (mode=="attack" and previous_mode=="block"): continue
+		if previous_mode not in ["receive","attack"] and not (mode=="attack" and previous_mode in ["block","set",""]): continue
 		owners[key]=mode
 		if mode=="set":
 			lane=index

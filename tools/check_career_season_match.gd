@@ -105,7 +105,10 @@ func run() -> void:
 			requested=true
 		if requested and page.warmup.attempt==2 and page.warmup.tossed: break
 	assert(requested and page.warmup.attempt==2 and game.warmup_receiver==0)
-	page.skip_warmup()
+	var skip:=InputEventJoypadButton.new()
+	skip.button_index=JOY_BUTTON_LEFT_STICK
+	skip.pressed=true
+	page._input(skip)
 	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
 	for i in 4:
 		if not page.warmup.advance(4.): break
@@ -123,7 +126,11 @@ func run() -> void:
 	page.update_bench_fade(.25)
 	assert(page.bench_fade.visible and is_equal_approx(page.bench_fade.modulate.a,1.))
 	assert(game.win_score==11 and game.sets_to_win==2)
-	game.rallies=4
+	var before_skip:int=game.rallies
+	while game.rallies<4: game.simulate_bench_point()
+	assert(game.rallies>before_skip and game.score[0]+game.score[1]==4)
+	page.update_score_rows()
+	assert(page.point_labels[0].text==str(game.score[0]) and page.point_labels[1].text==str(game.score[1]))
 	var complete := false
 	for tick in 240:
 		if not page.step_career_substitution(1./24.):
@@ -135,6 +142,20 @@ func run() -> void:
 	page.update_bench_view(.6)
 	assert(not page.bench_card.visible and page.camera.transform.is_equal_approx(page.match_camera_transform()))
 	assert(game.career_player_id(0)=="user")
+	game.between_sets=true
+	for frame in 300: assert(page.run_set_break(1./60.))
+	assert(page.break_age>4. and page.whistle.long_signal)
+	var rotate:=InputEventJoypadButton.new()
+	rotate.button_index=JOY_BUTTON_DPAD_RIGHT
+	rotate.pressed=true
+	page._input(rotate)
+	var chosen:int=page.next_rotation
+	assert(chosen!=game.opening_setter_zone)
+	page.break_hold=.56
+	page.break_age=15.
+	assert(not page.run_set_break(.01))
+	assert(game.setter_zones[0]==chosen and not game.between_sets)
+	print("PASS controller warm-up skip, scorebook simulation, bench huddle and next-set rotation")
 	game.career_count(0,"kills")
 	game.career_count(0,"line")
 	game.career_count(0,"perfect_pass")
@@ -156,6 +177,7 @@ func run() -> void:
 	assert(summary.continue_button.has_focus())
 	assert(game.match_report.timeouts()==Vector2i(1,0) and game.match_report.highlights.size()==1)
 	summary.show_stats(0)
+	summary.pick_player(game.report_player(0))
 	assert(summary.court.locations.size()==1)
 	summary.show_highlights()
 	page.play_summary_clips(game.match_report.highlights)

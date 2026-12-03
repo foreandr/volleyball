@@ -86,7 +86,7 @@ func choose(side: int, context: String, options: Array[int], fallback: int) -> i
 	decisions[side][context] = selected
 	return selected
 
-func choose_serve(side: int) -> int:
+func choose_serve(side: int, athlete: Node = null) -> int:
 	var context := "serve type"
 	var history: Dictionary = table.get(context,{})
 	var demonstrations: Dictionary = demo_table.get(context,{})
@@ -103,6 +103,9 @@ func choose_serve(side: int) -> int:
 		var wins := sample.y+(float(past[1])+float(demo[1]))*historical_weight
 		if option == 0 and count < 24.0: continue
 		var value := (wins+prior.x*prior.y)/(count+prior.y)
+		if athlete:
+			var skill: float=athlete.effective_rating(["Underhand serve","Standing float","Jump float","Spin serve"][option])
+			value+=(skill-50.)*.003
 		if option == 0: value -= 0.045
 		else: value += 0.14/sqrt(count+1.0)
 		if value > best:
