@@ -201,7 +201,14 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 			bar.add_theme_stylebox_override(item[0],style)
 	var skill_list:=Skills.new()
 	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	skill_scroll.add_child(skill_list)
+	if developing:
+		var scroll_inset := MarginContainer.new()
+		scroll_inset.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		scroll_inset.add_theme_constant_override("margin_right",8)
+		skill_scroll.add_child(scroll_inset)
+		scroll_inset.add_child(skill_list)
+	else:
+		skill_scroll.add_child(skill_list)
 	skill_list.training=developing
 	skill_list.request_upgrade=stage_rating
 	skill_list.request_prestige=confirm_prestige
