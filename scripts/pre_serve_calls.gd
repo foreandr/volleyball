@@ -9,6 +9,8 @@ var game:Node3D
 var remaining := 0.
 var receiving := false
 var scrimmage := false
+var manual_call := false
+var setter_only := false
 var signal_side := 0
 const SCRIMMAGE_FLASH := 2.1
 const POST_SERVE_READ := 1.1
@@ -42,6 +44,15 @@ func _ready() -> void:
 
 func open_call(match_game:Node3D) -> void:
 	game=match_game
+	manual_call=game.service_team==1 and game.manual!=null and game.manual.playbook_enabled()
+	if manual_call:
+		remaining=5.
+		hide()
+		return
+	if setter_only:
+		remaining=0.
+		hide()
+		return
 	if scrimmage:
 		remaining=SCRIMMAGE_FLASH
 		post_serve_remaining=POST_SERVE_READ
@@ -121,6 +132,10 @@ func select(choice:int) -> void:
 
 func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)
+	if manual_call:
+		if remaining>0.: game.pose_service_signal(game.manual.Playbook.Signs[game.manual.play_choice],0,delta)
+		else: game.clear_service_signal(0)
+		return remaining<=0.
 	if scrimmage:
 		modulate.a=smoothstep(0.,.20,SCRIMMAGE_FLASH-remaining)
 		if remaining>0.: game.pose_service_signal(selection,signal_side,delta)

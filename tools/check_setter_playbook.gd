@@ -1,0 +1,101 @@
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var story = root.get_node("StorySession")
+	var profiles = load("res://scripts/player_profile.gd")
+	story.offline_size=6
+	story.offline_away_size=6
+	story.offline_controller=0
+	story.career_scrimmage=true
+	story.offline_clubs.clear()
+	story.offline_roster.clear()
+	for side in 2:
+		for role in ["Setter","P1","M1","Opposite","P2","M2"]:
+			var athlete: Dictionary=profiles.clean({"name":"Test "+role,"position":role,"Hand setting":95,"height_cm":190.,"vertical_in":35.})
+			story.offline_roster.append(athlete)
+	change_scene_to_file("res://scenes/offline_match.tscn")
+	await scene_changed
+	var page = current_scene
+	page.set_process(false)
+	var game = page.game
+	game.service_team=1
+	game.begin_point()
+	assert(game.manual.playbook_enabled() and game.manual.play_choice==0)
+	var left: int=game.manual_play_hitter("left")
+	var middle: int=game.front_middle(0)
+	var right: int=game.manual_play_hitter("right")
+	assert(left>=0 and middle>=0 and right>=0)
+	var origin: Vector3=game.manual.Playbook.DefaultOrigin
+	var base: Dictionary=game.manual_play_trajectory(left,origin)
+	assert(base.tempo==1)
+	page.club_calls.open_call(game)
+	page.club_calls.advance(.1)
+	var rig: Skeleton3D=game.human.skeleton
+	var knuckle:=rig.find_bone("pinky_01_r")
+	var base_sign:=rig.get_bone_pose_rotation(knuckle)
+	call_play(game,JOY_BUTTON_DPAD_LEFT)
+	page.club_calls.advance(.1)
+	assert(not base_sign.is_equal_approx(rig.get_bone_pose_rotation(knuckle)))
+	assert(game.attack_lane_for(left).x<base.pin.x-1.)
+	page.setter_playbook.update_view(game,.2)
+	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==3 and "Inside 4" in page.setter_playbook.title.text)
+	print("PASS pre-serve audible changes the hand signal, route arrows, and trajectory card")
+
+	stage_pass(game,origin)
+	call_play(game,JOY_BUTTON_DPAD_UP)
+	assert(game.attack_lane_for(left).x>4.)
+	call_play(game,JOY_BUTTON_DPAD_LEFT)
+	var inside: Dictionary=game.manual_play_trajectory(left,origin)
+	assert(absf(inside.pin.x-2.81)<.01 and inside.tempo==1)
+	game.manual.advance_audible_gesture()
+	assert(game.manual.play_gesture_visible)
+	game.manual.lane=0
+	assert(game.hitter_for_set(0)==left and absf(game.set_pin_for(0).x-2.81)<.01)
+	var start: Vector3=game.players[left].position
+	game.position_attack(.1)
+	assert(not game.players[left].position.is_equal_approx(start))
+	seed(7713)
+	game.receive_contact(0,origin,Vector3.UP*6.,1)
+	assert(game.flight_kind=="set" and game.expected_hitter==left and game.actual_tempo==1)
+	assert(absf(game.attackers[0].rally_set_target.x-2.81)<.70)
+	print("PASS live Inside 4 changes the CPU hitter's run and the actual set landing")
+
+	stage_pass(game,origin)
+	call_play(game,JOY_BUTTON_DPAD_RIGHT)
+	if not game.is_back_row_opposite(right):
+		assert(absf(game.manual_play_trajectory(right,origin).pin.x+2.78)<.01)
+	call_play(game,JOY_BUTTON_DPAD_DOWN)
+	assert(game.manual_play_trajectory(left,origin).tempo==0)
+	assert(game.manual_play_trajectory(middle,origin).tempo==1)
+	game.quick_flight[0]=game.flight_number
+	game.players[middle].position.y=.90
+	assert(game.manual_play_trajectory(middle,origin).tempo==0)
+	var off_net := Vector3(-1.4,2.6,1.4)
+	assert(game.manual_play_trajectory(left,off_net).tempo in [1,2])
+	assert(game.manual_play_trajectory(middle,off_net).tempo==2)
+	game.manual.lane=1
+	game.receive_contact(0,off_net,Vector3.UP*6.,1)
+	assert(game.flight_kind=="set" and game.expected_hitter==middle and game.actual_tempo==2)
+	print("PASS Fast and 61, grounded/airborne middle, and a legal high out-of-system middle option")
+	page.queue_free()
+	await process_frame
+	quit()
+
+func call_play(game,physical: int) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index=physical
+	var pads:=Input.get_connected_joypads()
+	if not pads.is_empty(): event.device=pads[0]
+	event.pressed=true
+	assert(game.manual.handle(event))
+
+func stage_pass(game, origin: Vector3) -> void:
+	game.phase=game.Phase.LIVE
+	game.possession_team=0
+	game.touches=1
+	game.human.position=Vector3(origin.x,.04,origin.z)
+	game.launch(Vector3(origin.x,1.2,origin.z),Vector3.UP*6.9,"pass",1)
+	game.rally_setter=0

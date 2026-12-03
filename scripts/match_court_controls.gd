@@ -6,6 +6,15 @@ const Attack=preload("res://scripts/attacking_camp.gd")
 const Hands=preload("res://scripts/hand_setting_pose.gd")
 const Flight=preload("res://scripts/pass_flight.gd")
 const Ground=preload("res://scripts/player_ground_controls.gd")
+const Playbook=preload("res://scripts/setter_playbook.gd")
+var play_choice:=0
+var play_signal_until:=-INF
+var play_gesture_visible:=false
+var play_revision:=0
+var forecast_flight:=-1
+var forecast_clock:=-INF
+var forecast_jump:=false
+var forecast_origin:=Playbook.DefaultOrigin
 var g
 var service:=preload("res://scripts/match_manual_serve.gd").new()
 var reception:=preload("res://scripts/match_manual_reception.gd").new()
@@ -102,6 +111,60 @@ func new_point() -> void:
 	bump_touch=-INF
 	feedback={}
 	feedback_until=0.
+	play_signal_until=-INF
+
+func playbook_enabled() -> bool:
+	return g.six_on_six() and g.lineup_roles.size()==2 and g.is_human(0) and g.lineup_role(0)==0
+
+func can_call_play() -> bool:
+	return playbook_enabled() and (g.phase==g.Phase.LIVE or (g.phase==g.Phase.READY and g.server_index()!=0))
+
+func select_play(choice: int) -> void:
+	if not can_call_play() or choice<0 or choice>=Playbook.Names.size(): return
+	play_choice=choice
+	play_revision+=1
+	play_signal_until=g.match_clock+.58
+	g.trace.write("setter_audible",g.match_clock,{"choice":Playbook.Names[choice],"live":g.phase==g.Phase.LIVE})
+
+func handle_play_input(event: InputEvent) -> bool:
+	if not can_call_play() or event.is_echo(): return false
+	var button := -1
+	if event is InputEventJoypadButton:
+		var pads := Input.get_connected_joypads()
+		if not pads.is_empty() and event.device!=pads[0]: return false
+		button=event.button_index
+	elif event is InputEventKey:
+		match event.physical_keycode if event.physical_keycode else event.keycode:
+			KEY_UP: button=JOY_BUTTON_DPAD_UP
+			KEY_LEFT: button=JOY_BUTTON_DPAD_LEFT
+			KEY_RIGHT: button=JOY_BUTTON_DPAD_RIGHT
+			KEY_DOWN: button=JOY_BUTTON_DPAD_DOWN
+	var choice := Playbook.Buttons.find(button)
+	if choice<0: return false
+	if event.is_pressed(): select_play(choice)
+	return true
+
+func forecast_set_origin() -> Vector3:
+	if g.phase==g.Phase.LIVE and g.flight_kind=="pass" and g.rally_setter==0 and g.receiving_team==0:
+		if is_finite(set_met): return g.frames[0].to_local(set_point)
+		if forecast_flight!=g.flight_number or forecast_clock!=g.match_clock or forecast_jump!=set_jump:
+			forecast_flight=g.flight_number
+			forecast_clock=g.match_clock
+			forecast_jump=set_jump
+			var at: float=g.arrival(2.4 if set_jump else g.human.height_cm*.0108)
+			forecast_origin=g.frames[0].to_local(g.path_point(clampf(at,g.elapsed,g.flight_end())))
+		return forecast_origin
+	return Playbook.DefaultOrigin
+
+func advance_audible_gesture() -> void:
+	var preparing: bool=lane>=0 and context()=="set" and (g.jump_set_started[0] or set_offset()>-.48)
+	var free_hands: bool=not preparing and not reception.held and not g.owns_action(0) and not g.recoveries.has(0)
+	if g.phase==g.Phase.LIVE and playbook_enabled() and g.match_clock<play_signal_until and free_hands:
+		g.human.pose_setter_signal(Playbook.Signs[play_choice])
+		play_gesture_visible=true
+	elif play_gesture_visible:
+		g.clear_service_signal(0)
+		play_gesture_visible=false
 
 func axis(which:int) -> float:
 	var pads:=Input.get_connected_joypads()
@@ -135,6 +198,7 @@ func handle(event:InputEvent) -> bool:
 		if key==KEY_B: button=JOY_BUTTON_B
 		if key==KEY_SPACE and (context()=="attack" if event.pressed else owners.get(JOY_BUTTON_X)=="attack"): button=JOY_BUTTON_X
 	if button<0: return false
+	if handle_play_input(event): return true
 	if event.is_pressed() and owners.has(button): return true
 	var down:=event.is_pressed()
 	var mode:=context() if down else str(owners.get(button,""))
@@ -187,7 +251,7 @@ func handle(event:InputEvent) -> bool:
 		modifiers.erase(button)
 		if down: modifiers.append(button)
 		if mode=="set":
-			if down and button==JOY_BUTTON_RIGHT_SHOULDER: high=not high
+			if down and button==JOY_BUTTON_RIGHT_SHOULDER and not playbook_enabled(): high=not high
 			if down and button==JOY_BUTTON_LEFT_SHOULDER and lane>=0: set_jump=true
 		return true
 	if mode=="set" and button==JOY_BUTTON_LEFT_STICK and down: show_arc=not show_arc
@@ -254,6 +318,10 @@ func jump_if_ready() -> void:
 		block_buffer=-1.
 
 func aim_set() -> Vector3:
+	if playbook_enabled() and not bump_set and lane>=0:
+		var route: String=Playbook.Routes[lane]
+		var hitter: int=g.manual_play_hitter(route)
+		if hitter>=0: return g.manual_play_lane(hitter,forecast_set_origin())
 	var x:float=-3.75*bump_lateral if bump_set else [3.75,0.,-3.75][maxi(0,lane)]
 	return Vector3(x,.065,3.2)
 
@@ -269,6 +337,12 @@ func draw_set_arc() -> void:
 	var apex:=maxf(origin.y+.18,set_apex())
 	var motion:Vector3=driver.set_toward_pin(origin,aim_set(),apex,driver.set_contact_height(apex))
 	var duration:float=driver.descending_time(origin,motion,driver.set_contact_height(apex))
+	if playbook_enabled() and not bump_set and lane>=0:
+		var hitter: int=g.manual_play_hitter(Playbook.Routes[lane])
+		if hitter>=0:
+			var plan: Dictionary=g.manual_play_trajectory(hitter,g.frames[0].to_local(origin))
+			duration=plan.time
+			motion=(g.frames[0].to_global(plan.pin)-origin)/duration+Vector3.UP*.5*Flight.GRAVITY*duration
 	g.trajectory.clear_surfaces()
 	g.trajectory.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,g.trajectory_style)
 	for i in 33:

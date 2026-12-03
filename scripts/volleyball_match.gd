@@ -543,6 +543,11 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	return Formation.attack_route(lineup_role(index),rotation,side==service_team)
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
+	if preview_rotation==0 and team(index)==0 and manual_play_routes():
+		return manual_play_lane(index,manual.forecast_set_origin())
+	return stock_attack_lane(index,preview_rotation)
+
+func stock_attack_lane(index: int, preview_rotation := 0) -> Vector3:
 	var role:=lineup_role(index)
 	var rotation:=setter_zones[team(index)] if preview_rotation==0 else preview_rotation
 	var front:=Formation.zone(role,rotation) in [2,3,4]
@@ -554,6 +559,74 @@ func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 		"pipe": return Vector3(pipe_gap[team(index)],.065,1.46)
 		"middle": return Vector3(1.30 if middle_31[team(index)] else 0.,.065,3.30)
 	return Vector3.INF
+
+func manual_play_routes() -> bool:
+	if not manual or not manual.playbook_enabled(): return false
+	if phase==Phase.READY: return service_team==1
+	return phase==Phase.LIVE and receiving_team==0 and (flight_kind in ["serve","free"] or (flight_kind=="pass" and rally_setter==0))
+
+func manual_play_hitter(route: String) -> int:
+	for i in slots_for(0):
+		if i==0 or excluded_from_attack(i) or interrupted_hitters.has(i): continue
+		if attack_route_for(i)==route and stock_attack_lane(i).is_finite(): return i
+	return -1
+
+func manual_play_lane(hitter: int, point: Vector3) -> Vector3:
+	return manual.Playbook.lane(attack_route_for(hitter),stock_attack_lane(hitter),point,manual.play_choice,is_back_row_opposite(hitter))
+
+func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
+	var route := attack_route_for(hitter)
+	var pin := manual_play_lane(hitter,point)
+	var actor := players[hitter]
+	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
+	var jump: float = jump_inches(hitter,attack_vertical,"Attack jump")*.0254*actor.stamina.effectiveness()
+	var extra := maxf(0.,standing+jump*Jump.COURT_VERTICAL_SCALE-3.78)
+	var reach := Attack.set_contact_band(standing+jump*.91+.40*extra,extra)
+	var back := is_back_row_opposite(hitter)
+	var rise: float=attackers[0].jump.flight_duration(jump,true)
+	var approach := pin_approach_time(hitter,pin,rise) if route!="middle" else .0
+	var live := phase==Phase.LIVE and flight_kind=="pass"
+	var quick := route=="middle" and middle_showing_quick(0)
+	var tempo: int=manual.Playbook.tempo(route,point,manual.play_choice,quick,live and approach>.82,back)
+	var apex := six_set_apex(point.y,reach,tempo)
+	if route!="middle":
+		var span := (pin-point).slide(Vector3.UP).length()
+		var ready := approach if live else (.78 if back else .47)
+		var minimum := maxf(ready+.035,span/(11.2 if tempo==0 else 8.1))
+		apex=Attack.apex_for_contact_time(point.y,apex,reach,minimum)
+	var contact := Attack.set_contact_band(reach,extra,apex)
+	var duration := Attack.set_flight_time(point.y,apex,contact)
+	pin.y=contact
+	return {"route":route,"pin":pin,"apex":apex,"tempo":tempo,"time":duration}
+
+func release_manual_play(hitter: int, point: Vector3, world_point: Vector3, airborne: bool, carry: Vector3) -> void:
+	var plan := manual_play_trajectory(hitter,point)
+	var target: Vector3=plan.pin
+	var seconds: float=plan.time
+	var quick := {}
+	if plan.route=="middle" and plan.tempo==0:
+		quick=planned_quick_contact(hitter,point,plan.apex)
+	if not quick.is_empty():
+		target=quick.target
+		seconds=quick.time
+	else:
+		var quality := clampf(absf(manual.feedback.get("offset",0.))/.21,0.,1.)
+		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
+		var skill: float=platforms[0].setting_skill_override*human.stamina.effectiveness()
+		var error := Bump.Accuracy.sample_set_offset(Bump.Accuracy.spread(quality,incoming.length(),spin,skill,true))
+		var reachable: Vector3=human.reachable_set(point,target+error.slide(Vector3.UP),airborne,carry,seconds)
+		target.x=reachable.x
+		target.z=reachable.z
+	var motion := (target-point)/maxf(.04,seconds)+Vector3.UP*.5*Flight.GRAVITY*seconds
+	actual_tempo=plan.tempo
+	last_set_apex=point.y+maxf(0.,motion.y)**2/(2.*Flight.GRAVITY)
+	last_called_set_x[0]=target.x
+	set_decision="%s · %s · Tempo %d"%[manual.Playbook.Names[manual.play_choice],plan.route.capitalize(),plan.tempo]
+	attack_decision=""
+	trace.write("manual_play_release",match_clock,{"play":manual.play_choice,"route":plan.route,"tempo":plan.tempo,
+		"hitter":hitter,"target":target,"arrival_seconds":seconds,"horizontal_kmh":motion.slide(Vector3.UP).length()*3.6},true)
+	launch(world_point,frames[0].global_basis*motion,"set",0,1.,hitter,frames[0].to_global(target),
+		Vector3.INF,Vector3.INF,false,false,seconds)
 
 func front_middle(side:int) -> int:
 	if not six_on_six(): return -1
@@ -586,9 +659,14 @@ static func middle_runway_start(meet: Vector3, lane: Vector3, plant: Vector3) ->
 	return start
 
 func middle_set_lane(side:int,meet:Vector3) -> Vector3:
+	if side==0 and manual_play_routes():
+		var hitter := front_middle(0)
+		if hitter>=0: return manual_play_lane(hitter,meet)
 	return setter_relative_quick(meet,middle_31[side])
 
 func planned_middle_tempo(side:int) -> int:
+	if side==0 and manual_play_routes():
+		return 0 if manual.Playbook.in_system(manual.forecast_set_origin()) else -1
 	return 0 if announced_service_side==side and use_service_play(side) and setter_can_run_middle[side] else -1
 
 func planned_middle_peak(_side:int,_tempo:int) -> float:
@@ -1039,6 +1117,9 @@ func hitter_for_set(setter: int, allow_quick: bool = true) -> int:
 	return nearest_on_team(side,frames[side].to_global(Vector3(0.0,0.04,1.45)),setter)
 
 func manual_target_hitter(setter:int) -> int:
+	if manual.playbook_enabled() and not manual.bump_set and manual.lane>=0:
+		var selected := manual_play_hitter(manual.Playbook.Routes[manual.lane])
+		if selected>=0: return selected
 	var target:Vector3=manual.aim_set()
 	if six_on_six():
 		var closest:=-1
@@ -3066,6 +3147,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var quick_feed := {}
 		var called_hitter := hitter
 		var high_outlet := false
+		if is_human(index) and manual and manual.playbook_enabled() and manual.lane>=0 and technique!=0 and hitter>=0:
+			release_manual_play(hitter,point,world_point,airborne,carry)
+			return
 		var pattern_available := set_pattern_available(index,hitter,point)
 		if forearm_outlet and hitter>=0:
 			pattern_available=attack_route_for(hitter) in ["left","right"]
@@ -5379,6 +5463,7 @@ func position_attack(delta: float) -> void:
 		return
 	var receive_at := arrival(1.55)
 	var lane := set_pin_for(setter)
+	if setter==0 and manual_play_routes(): lane=attack_lane_for(hitter)
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
 	var staging := pin_staging(hitter,lane,fast_pin)
 	var distance := (staging-players[hitter].position).slide(Vector3.UP).length()
@@ -6435,6 +6520,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	step_match(delta,controls)
 	limit_defender_roots(defense_roots,delta)
 	for actor in players: actor.step_live_turn(delta)
+	if manual: manual.advance_audible_gesture()
 	var strike_frame:=flight_number!=previous_flight and flight_kind=="spike"
 	if lab_incidents and phase==Phase.LIVE and flight_number==previous_flight:
 		check_defender_turn(defense_roots)

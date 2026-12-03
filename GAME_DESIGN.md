@@ -497,3 +497,5 @@ Pause Camera saves match orbit, elevation, horizontal pan, distance, tilt and fi
 ## Professional career
 
 A save owns a seeded league world. The Challenger, National and Premier leagues play three-, six- and eight-month seasons. Calendar days can contain playable fixtures, simulation, or free-day practice. Regular season standings seed the playable league playoffs. All-star events, summer beach doubles, and fourth-season national qualifiers and finals are simulated. Player development, sponsor contracts, roster changes, earned salary, VP, and honors survive each season.
+
+In 6v6, a controlled setter calls Base, Inside 4, 61 or Fast with the D-pad before serve or during the rally. The call changes the live hitter routes and collapses to normal outlets on an out-of-system pass. The playbook draws the route, arc, tempo and nominal horizontal speed from the same plan the set uses. Each call has a distinct shirt-hidden hand signal.

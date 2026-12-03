@@ -29,6 +29,7 @@ var replay_notice := ""
 var replay_notice_until := 0
 var signaled_rally := -1
 var club_calls:Control
+var setter_playbook:PanelContainer
 var club_call_rally := -1
 var crowd_rally := 0
 var crowd_clap: AudioStreamPlayer
@@ -170,10 +171,14 @@ func _ready() -> void:
 			crowd_base_volume=lerpf(-23.,-12.,float(crowd)/96.)
 			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
-	if full_match and (club_match or StorySession.career_scrimmage):
+	if full_match and (club_match or StorySession.career_scrimmage or (game.manual and game.manual.playbook_enabled())):
 		club_calls=preload("res://scripts/pre_serve_calls.gd").new()
 		club_calls.scrimmage=StorySession.career_scrimmage
+		club_calls.setter_only=not club_match and not StorySession.career_scrimmage
 		add_child(club_calls)
+	if full_match and game.manual:
+		setter_playbook=preload("res://scripts/setter_playbook_card.gd").new()
+		add_child(setter_playbook)
 	refresh_prompts()
 	if DisplayServer.get_name()!="headless":
 		var setup_ready:=Time.get_ticks_usec()
@@ -446,6 +451,9 @@ func refresh_prompts() -> void:
 	elif not game.is_human(0) and not game.replay.active:
 		entries=[]
 		keys=""
+	if setter_playbook and setter_playbook.visible and not game.replay.active:
+		entries=[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Middle"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_LEFT_SHOULDER,"Jump set"]]
+		keys="Hold J / I / L  Set left / middle / right     Z  Jump set     Release to time"
 	footer.get_parent().get_parent().visible=not keys.is_empty()
 	if not game.replay.active and game.manual and game.manual.can_send_free_ball():
 		entries.append([JOY_BUTTON_A,"Hold / release for free ball"])
@@ -553,6 +561,10 @@ func _process(delta:float) -> void:
 			merch_settled=false
 		if game.rallies>crowd_rally: react_to_point()
 		if try_cinematic_replay(): return
+	if setter_playbook:
+		var card_was_visible := setter_playbook.visible
+		setter_playbook.update_view(game,delta)
+		if card_was_visible!=setter_playbook.visible: refresh_prompts()
 	if greet_between_points(delta): return
 	if club_calls and not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		if club_call_rally!=game.rallies:
@@ -564,7 +576,7 @@ func _process(delta:float) -> void:
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		if not club_calls.advance(delta): return
 	elif club_calls and club_calls.visible:
-		if not club_calls.scrimmage or game.replay.active or game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
+		if (setter_playbook and setter_playbook.visible) or not club_calls.scrimmage or game.replay.active or game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 			club_calls.hide()
 		elif game.phase==game.Phase.LIVE:
 			club_calls.advance_after_serve(delta)
@@ -840,6 +852,9 @@ func _input(event:InputEvent) -> void:
 		if skip:
 			finish_cinematic_replay()
 			get_viewport().set_input_as_handled()
+		return
+	if not game.replay.active and not get_tree().paused and game.manual and game.manual.handle_play_input(event):
+		get_viewport().set_input_as_handled()
 		return
 	if not formation_spots.is_empty() and not game.replay.active:
 		if event.is_pressed() and not event.is_echo():
