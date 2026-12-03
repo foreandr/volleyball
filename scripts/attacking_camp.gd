@@ -342,6 +342,9 @@ func middle_reach(jump: RefCounted, lane: float) -> void:
 	jump.reach_input=Vector2(negative,positive) if left_is_negative else Vector2(positive,negative)
 	jump.lean_input=clampf(offset,-.85 if negative_open else -.12,.85 if positive_open else .12)
 
+func blocker_home_x(slot:int) -> float:
+	return (1-slot)*2.15
+
 func step_practice_blockers(delta: float) -> void:
 	for i in mini(practice_blockers.size(),attack_blocker_count):
 		var actor := practice_blockers[i]
@@ -381,7 +384,7 @@ func step_practice_blockers(delta: float) -> void:
 			if not jump.step(delta,ball.global_position): practice_jumps[i]=null
 			continue
 		if phase=="set" and elapsed<actor.reaction_seconds(): continue
-		var home_x := (1-i)*2.15
+		var home_x := blocker_home_x(i)
 		var goal := home_x+clampf(shot_read.prediction,-1.,1.)*(-.35 if disguise_read else .75)
 		if phase=="set" or phase=="spike":
 			var seam_offset := ((attack_blocker_count-1)*.5-i)*.68

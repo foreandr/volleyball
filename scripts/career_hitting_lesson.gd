@@ -209,6 +209,9 @@ func show_practice_grade(attempts:int) -> void:
 		pulse.tween_callback(layer.queue_free)
 	practice_score.text="Current practice grade  %s    ·    %d / %d \n%s"%[grade,vp,possible,score_note]
 
+func feed_attack_lane() -> int:
+	return mini(2,(demo_rep if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes))/3)
+
 func reset_feed() -> void:
 	if closing: return
 	if CareerSession.season_practice and live_feed:
@@ -233,7 +236,7 @@ func reset_feed() -> void:
 	set_arc_percent=SET_HEIGHTS[2-demo_rep%2] if cpu_hitter else human_height
 	demo_hit=false
 	coach_station=Vector3(-.58,0,BallNet.NET_Z+2.6)
-	attack_lane=mini(2,(demo_rep if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes))/3)
+	attack_lane=feed_attack_lane()
 	next_set=Vector3([3.65,0.,-3.65][attack_lane],2.65,3.)
 	var previous:=hitter.position
 	var previous_yaw:=hitter.rotation.y
