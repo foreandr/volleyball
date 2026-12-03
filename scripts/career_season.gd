@@ -322,6 +322,9 @@ static func next_playoff_draw(world: Dictionary) -> int:
 			if event.id==id: return day
 	return 0
 
+static func readiness(world:Dictionary) -> int:
+	return clampi(int(world.get("readiness",100)),25,100)
+
 static func advance(world: Dictionary, until: int) -> int:
 	var awarded := 0
 	while int(world.day)<=until:
@@ -332,6 +335,7 @@ static func advance(world: Dictionary, until: int) -> int:
 			var rng := random_for(world.seed+world.year*8191+str(event.id).hash())
 			if event.type in ["match","playoff"]: awarded+=match_result(world,event,rng)
 			else: special(world,event,rng)
+		world.readiness=mini(100,readiness(world)+5)
 		world.day=day+Day
 	return awarded
 
@@ -344,7 +348,9 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 	var ratings := [0.,0.]
 	for side in 2:
 		var team_id: String = [home,away][side]
-		for id in starters[side]: ratings[side]+=selection(world.players[id])/maxi(1,starters[side].size())
+		for id in starters[side]:
+			var condition:=readiness(world)*.01 if id=="user" else 1.
+			ratings[side]+=selection(world.players[id])*condition/maxi(1,starters[side].size())
 		var bench: Array = world.teams[team_id].roster.filter(func(id): return id not in starters[side])
 		bench.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
 		for id in bench:
@@ -388,6 +394,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			if id=="user":
 				earned+=vp+pay
 				world.cash+=pay
+				world.readiness=maxi(25,readiness(world)-12)
 				world.last_match={"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
 					"grade":roundi(grade*100.),"vp":vp,"pay":pay,"played":not live.is_empty(),"day":world.day}
 	if postseason: advance_playoff(world,event)
@@ -528,6 +535,7 @@ static func update_sponsor(world: Dictionary, player: Dictionary, rng: RandomNum
 static func match_profile(world: Dictionary, id: String) -> Dictionary:
 	var player: Dictionary = world.players[id]
 	var profile := Profile.clean(player.profile)
+	if id=="user": profile["career_readiness"]=readiness(world)
 	var brand: Dictionary = world.brands.get(player.brand,{})
 	if not brand.is_empty():
 		profile.merge(brand.kit,true)

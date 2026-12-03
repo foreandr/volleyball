@@ -231,9 +231,9 @@ func build_management(ids:Array) -> void:
 		if portrait: portrait.texture=SchoolHeadshots.request(member.profile,0,team.kit)
 		var agent:Dictionary=World.AGENTS[member.agent]
 		var sponsor:Dictionary=database.companies.get(member.sponsor,{})
-		details.text="%s  ·  %d years  ·  %d FP / year\n%s  ·  %d%% commission  ·  %d negotiation\n%s"%[
+		details.text="%s  ·  %d years  ·  %d VP / year\n%s  ·  %d%% commission  ·  %d negotiation\n%s"%[
 			member.profile.position,member.contract.years,member.contract.annual,agent.name,roundi(agent.commission*100),agent.negotiation,
-			"Open sponsorship" if sponsor.is_empty() else "%s  ·  %d FP / year  ·  %s"%[sponsor.name,sponsor.annual,sponsor.gear]]
+			"Open sponsorship" if sponsor.is_empty() else "%s  ·  %d VP / year  ·  %s"%[sponsor.name,sponsor.annual,sponsor.gear]]
 	members.item_selected.connect(show_player)
 	show_player.call(0)
 	button(roster,"Start this player",func():
@@ -253,8 +253,8 @@ func build_management(ids:Array) -> void:
 	var club:=VBoxContainer.new()
 	club.name="Club"
 	tabs.add_child(club)
-	label(club,"Merchandise sold  %d   /   Revenue  %d FP"%[int(team.get("merch_units",0)),int(team.get("merch_revenue",0))])
-	label(club,"%s  ·  %d seats\n%s  ·  Grade %d\n%d fans  ·  %d FP market value  ·  %d FP / %d FP player payroll"%[
+	label(club,"Merchandise sold  %d   /   Revenue  %d VP"%[int(team.get("merch_units",0)),int(team.get("merch_revenue",0))])
+	label(club,"%s  ·  %d seats\n%s  ·  Grade %d\n%d fans  ·  %d VP market value  ·  %d VP / %d VP player payroll"%[
 		team.arena.name,team.arena.capacity,team.training_gym,team.training_grade,team.fans,team.market_value,database.payroll(club_ids[0]),team.payroll_budget])
 	if editor_section.is_empty():
 		staff_controls(club,team)
@@ -292,7 +292,7 @@ func build_management(ids:Array) -> void:
 	brands.add_item("No sponsor")
 	for id:String in database.companies:
 		var brand:Dictionary=database.companies[id]
-		brands.add_item("%s  ·  %d FP  ·  %s"%[brand.name,brand.annual,brand.gear])
+		brands.add_item("%s  ·  %d VP  ·  %s"%[brand.name,brand.annual,brand.gear])
 		brands.set_item_metadata(brands.item_count-1,id)
 	var brand_mark:=CenterContainer.new()
 	brand_mark.custom_minimum_size.y=62
@@ -311,7 +311,7 @@ func build_management(ids:Array) -> void:
 	var price:=func(_index:int):
 		var agent_id:String=World.AGENTS.keys()[agents.selected]
 		var salary:int=database.quote_salary(profile,agent_id)
-		offer.text="%d FP / year gross  ·  %d FP after agent commission"%[salary,roundi(salary*(1.-World.AGENTS[agent_id].commission))]
+		offer.text="%d VP / year gross  ·  %d VP after agent commission"%[salary,roundi(salary*(1.-World.AGENTS[agent_id].commission))]
 	agents.item_selected.connect(price)
 	price.call(0)
 	button(deal,"Sign created player",func():
@@ -472,7 +472,7 @@ func staff_controls(host:Container,team:Dictionary) -> void:
 		skill=number_field(host,"Skill",60,0,100)
 	var show_staff:=func(index:int):
 		var member:Dictionary=team.staff[World.STAFF[index]]
-		staff_details.text="%d FP / year  ·  %d years  ·  %d skill"%[member.annual_pay,member.term_years,member.skill]
+		staff_details.text="%d VP / year  ·  %d years  ·  %d skill"%[member.annual_pay,member.term_years,member.skill]
 		staff_name.text=member.name
 		if annual:
 			staff_details.hide()

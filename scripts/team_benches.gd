@@ -145,7 +145,7 @@ func step_exchange(delta: float) -> bool:
 		player.global_position=at
 		reserve.apply_profile(exchange.old_profile)
 		player.apply_profile(exchange.profile)
-		player.stamina.restore_full()
+		player.stamina.enter_match(exchange.profile.get("career_readiness",100))
 		exchange.crossed=true
 		return false
 	var seated := walk_exchange(reserve,exchange.warmup,delta)

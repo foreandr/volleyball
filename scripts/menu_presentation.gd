@@ -5,9 +5,9 @@ const ActionIcons = preload("res://scripts/menu_action_icons.gd")
 const Dialogs = preload("res://scripts/menu_dialogs.gd")
 const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
-	{"title":"Acid House","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.37,"gain":-1.6,"bpm":128.,"beat_in":.12},
-	{"title":"Cyberacid","stream":preload("res://assets/menu/cyberacid.ogg"),"end":335.73,"gain":-8.1,"bpm":128.,"beat_in":.105},
-	{"title":"4 Am","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
+	{"title":"Acid House","artist":"Rare Audio","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.37,"gain":-1.6,"bpm":128.,"beat_in":.12},
+	{"title":"Cyberacid","artist":"Infraction","stream":preload("res://assets/menu/cyberacid.ogg"),"end":335.73,"gain":-8.1,"bpm":128.,"beat_in":.105},
+	{"title":"4 Am","artist":"Infraction","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
 ]
 const CROSSFADE_BEATS := 4.
 const PRACTICE_MUSIC_LEVEL := .60
@@ -264,6 +264,7 @@ func refresh_music() -> void:
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
 		music.play(music_cue)
+		if announced_track!=music_track: announce_track(music_track)
 		music_cue=0.
 
 func step_practice_music(delta:float) -> void:
@@ -286,10 +287,42 @@ func track_enabled(index:int) -> bool:
 	return index>=0 and index<MENU_PLAYLIST.size() and track_key(index) not in disabled_music_tracks
 
 func next_music_track(index:int) -> int:
-	for step in range(1,MENU_PLAYLIST.size()+1):
-		var candidate: int=posmod(index+step,MENU_PLAYLIST.size())
-		if track_enabled(candidate): return candidate
-	return -1
+	var choices:Array[int]=[]
+	for candidate in MENU_PLAYLIST.size():
+		if candidate!=index and track_enabled(candidate): choices.append(candidate)
+	if choices.is_empty(): return index if track_enabled(index) else -1
+	return choices.pick_random()
+
+var song_card:PanelContainer
+var song_fade:Tween
+var announced_track:=-1
+
+func announce_track(index:int) -> void:
+	if index<0: return
+	if is_instance_valid(song_card): song_card.queue_free()
+	if song_fade: song_fade.kill()
+	announced_track=index
+	song_card=PanelContainer.new()
+	song_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(song_card)
+	song_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	song_card.offset_left=-286
+	song_card.offset_right=-20
+	song_card.offset_top=18
+	song_card.add_theme_stylebox_override("panel",box(Color("112635ef"),Color("6fdccb"),3))
+	var lines:=VBoxContainer.new()
+	song_card.add_child(lines)
+	for key in ["title","artist"]:
+		var line:=Label.new()
+		line.text=MENU_PLAYLIST[index][key]
+		line.add_theme_font_size_override("font_size",20 if key=="title" else 15)
+		lines.add_child(line)
+	song_card.modulate.a=0.
+	song_fade=create_tween()
+	song_fade.tween_property(song_card,"modulate:a",1.,.35)
+	song_fade.tween_interval(3.)
+	song_fade.tween_property(song_card,"modulate:a",0.,.65)
+	song_fade.tween_callback(song_card.queue_free)
 
 func set_track_enabled(index:int, enabled:bool) -> void:
 	if index<0 or index>=MENU_PLAYLIST.size() or track_enabled(index)==enabled: return
@@ -330,6 +363,7 @@ func seek_music(seconds:float) -> void:
 	refresh_music()
 
 func replace_music(index:int) -> void:
+	announced_track=-1
 	music.stop()
 	clear_crossfade()
 	music_track=index
@@ -395,6 +429,7 @@ func advance_music(finished:AudioStreamPlayer) -> void:
 	music=incoming_music
 	incoming_music=previous
 	music_track=incoming_music_track
+	announce_track(music_track)
 	clear_crossfade()
 	refresh_music()
 

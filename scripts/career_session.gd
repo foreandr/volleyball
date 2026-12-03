@@ -306,6 +306,14 @@ func simulate_season(until: int) -> bool:
 func off_day_available(world: Dictionary) -> bool:
 	return not world.is_empty() and world.offer.is_empty() and Season.user_match(world,world.day).is_empty() and not world.practice.has(str(world.day))
 
+func rest_activity() -> bool:
+	var world:=season_world().duplicate(true)
+	if not off_day_available(world): return false
+	var before:=Season.readiness(world)
+	world.readiness=mini(100,before+30)
+	world.practice[str(world.day)]={"rest":{"gain":world.readiness-before}}
+	return save_season(world)
+
 func media_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
@@ -361,6 +369,7 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	score["simulated"]=simulated
 	prior[drill]=score
 	world.practice[date_key]=prior
+	world.readiness=maxi(25,Season.readiness(world)-20)
 	var vp:=roundi(15.*score.credited_hits/attempts)-roundi(15.*int(old.get("credited_hits",0))/attempts)
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp

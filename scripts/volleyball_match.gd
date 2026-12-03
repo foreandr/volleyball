@@ -349,6 +349,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 			if roster_active:
 				var roster_index := (0 if setup_side == 0 else StorySession.offline_size)+slot if exhibition else first_on(side)+slot
 				avatar.apply_profile(StorySession.offline_roster[roster_index])
+				avatar.stamina.enter_match(StorySession.offline_roster[roster_index].get("career_readiness",100))
 				avatar.team_color = StorySession.kit_colors[setup_side]
 				if avatar.kit_material: avatar.kit_material.albedo_color = avatar.team_color
 			if not avatar.shirt_fabric:
@@ -1303,6 +1304,7 @@ func build_six_lineups() -> void:
 		if exhibition and not external_point_reset and not StorySession.career_scrimmage and StorySession.offline_clubs.size()==2 and StorySession.offline_clubs[roster_side].has("libero"):
 			profiles[6]=StorySession.offline_clubs[roster_side].libero
 			energies[6]=preload("res://scripts/player_stamina.gd").new()
+			energies[6].enter_match(profiles[6].get("career_readiness",100))
 		for identity in [2,5,6]:
 			if profiles.has(identity): continue
 			var reserve:=preload("res://scripts/player_profile.gd").generate()
@@ -1888,6 +1890,8 @@ func career_count(index: int, key: String) -> void:
 	if CareerSession.season_fixture.is_empty() and not StorySession.career_scrimmage: return
 	var id := career_player_id(index)
 	if id.is_empty(): return
+	if id=="user" and key in ["aces","kills","blocks","digs"]:
+		GameRecording.capture_personal_highlight(CareerSession.athlete_id,get_tree().current_scene,key)
 	var stats: Dictionary = career_stat_lines.get_or_add(id,{})
 	stats[key]=int(stats.get(key,0))+1
 

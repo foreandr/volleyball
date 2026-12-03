@@ -95,7 +95,7 @@ func reveal_drill(score:Dictionary) -> void:
 		unused.hide()
 	label(layout,"FINAL  /  PRACTICE",16).modulate=Color("93eadd")
 	label(layout,"Hitting   ·   Teammate grade %s"%score.grade,34)
-	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d FP possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
+	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d VP possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
 	layout.add_child(body)
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	layout.add_child(save_status)

@@ -523,3 +523,5 @@ Post-match results use the menu playlist and cover the on-court labels. Highligh
 Career National and Premier League fixtures are best of five. High School and Challenger League fixtures are best of three. Played and simulated playoff fixtures follow the same league format.
 
 New career playoff rounds use best-of-three match series, alternating hosts each game. The deciding game returns to the opening venue.
+
+Future off-day activities include sponsor appearances, charity events, and designing signature shoes or other gear. Each uses the single activity slot for that day.

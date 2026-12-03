@@ -29,8 +29,14 @@ func set_ratings(pool: float, recovery: float) -> void:
 	value=clampf(value/previous*capacity(),0.,rested_capacity)
 	exhausted=value<=0.
 
+var match_capacity_fraction:=1.
+
+func enter_match(percent:float) -> void:
+	match_capacity_fraction=clampf(percent*.01,0.,1.)
+	restore_full()
+
 func restore_full() -> void:
-	rested_capacity = capacity()
+	rested_capacity = capacity()*match_capacity_fraction
 	value = rested_capacity
 	spent_total = 0.
 	delay = 0.
@@ -67,6 +73,6 @@ func recover(delta: float, boost := 1.) -> void:
 	var rest := maxf(0.0,delta-delay)
 	delay = maxf(0.0,delay-delta)
 	var recovery := lerpf(1.,10.,endurance/100.)*boost
-	rested_capacity=minf(capacity(),rested_capacity+rest*.02*recovery)
+	rested_capacity=minf(capacity()*match_capacity_fraction,rested_capacity+rest*.02*recovery)
 	value=minf(rested_capacity,value+rest*recovery)
 	if value>=capacity()*.05: exhausted=false

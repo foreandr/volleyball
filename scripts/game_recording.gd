@@ -402,6 +402,31 @@ func show_incident_alert(jersey:Variant,reason:String) -> void:
 	net_alert_fade.tween_property(net_alert_label,"modulate:a",0.,.65)
 	net_alert_fade.tween_callback(net_alert_label.hide)
 
+func capture_personal_highlight(id:String,scene:Node,action:String) -> void:
+	if id.is_empty() or not capture_available: return
+	await get_tree().create_timer(.65).timeout
+	if not is_instance_valid(scene) or get_tree().current_scene!=scene: return
+	var count:=mini(recent_frames.size(),FPS*4)
+	if count<FPS or Time.get_ticks_msec()-last_capture_at>CAPTURE_GAP_MS: return
+	var tool:=MenuPresentation.highlights.converter()
+	if tool.is_empty(): return
+	var folder:=MenuPresentation.highlights.athlete_folder(id)
+	if DirAccess.make_dir_recursive_absolute(folder)!=OK: return
+	var path:=folder.path_join("%d-%d-%s"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id(),action])
+	var frames:Array[PackedByteArray]=[]
+	for i in range(recent_frames.size()-count,recent_frames.size()):
+		var source:=(next_recent_frame+i)%NET_ALERT_FRAMES if recent_frames.size()==NET_ALERT_FRAMES else i
+		frames.append(recent_frames[source])
+	alert_jobs.append(WorkerThreadPool.add_task(encode_personal.bind(get_script(),ProjectSettings.globalize_path(path),frames,tool)))
+
+static func encode_personal(writer:Script,path:String,frames:Array[PackedByteArray],tool:String) -> void:
+	if not write_avi(writer,path+".avi",frames): return
+	var temp:=path+".part"
+	var status:=OS.execute(tool,["-v","error","-y","-i",path+".avi","-an","-threads","1","-c:v","libtheora","-q:v","7","-f","ogg",temp])
+	if status==0: DirAccess.rename_absolute(temp,path+".ogv")
+	if FileAccess.file_exists(temp): DirAccess.remove_absolute(temp)
+	DirAccess.remove_absolute(path+".avi")
+
 func save_incident_clip(details:Dictionary) -> String:
 	if recent_frames.size()<2 or Time.get_ticks_msec()-last_capture_at>CAPTURE_GAP_MS: return ""
 	if DirAccess.make_dir_recursive_absolute(NET_ALERT_FOLDER)!=OK: return ""

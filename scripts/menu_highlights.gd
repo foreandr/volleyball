@@ -47,7 +47,34 @@ func stop() -> void:
 	player.hide()
 	current = ""
 
+var career_folder:=""
+var last_personal:=""
+
+static func athlete_folder(id:String) -> String:
+	return "user://career_highlights".path_join(id.sha256_text())
+
+func set_career(id:String) -> void:
+	var folder:=athlete_folder(id) if not id.is_empty() else ""
+	if folder==career_folder: return
+	career_folder=folder
+	last_personal=""
+	if running: next_clip()
+
 func next_clip() -> void:
+	if running and not career_folder.is_empty() and DirAccess.dir_exists_absolute(career_folder):
+		var files:=DirAccess.get_files_at(career_folder)
+		var choices:Array[String]=[]
+		for file in files:
+			if file.ends_with(".ogv") and not file.begins_with("."): choices.append(file)
+		if choices.size()>1: choices.erase(last_personal)
+		if not choices.is_empty():
+			last_personal=choices.pick_random()
+			var stream:=VideoStreamTheora.new()
+			stream.file=career_folder.path_join(last_personal)
+			player.stream=stream
+			player.show()
+			player.play()
+			return
 	if not running or rotation.is_empty():
 		stop()
 		return
