@@ -157,7 +157,15 @@ func show_athlete() -> void:
 			activity="Practice"
 			action=CareerSession.practice_season
 			icon="attacking"
-	var next_activity:=add_button("Next Activity  ·  "+activity,action,icon)
+	MenuPresentation.section_label(column,"Today")
+	var inset:=MarginContainer.new()
+	inset.add_theme_constant_override("margin_left",18)
+	inset.add_theme_constant_override("margin_bottom",8)
+	column.add_child(inset)
+	var daily:=VBoxContainer.new()
+	daily.add_theme_constant_override("separation",3)
+	inset.add_child(daily)
+	var next_activity:=add_button(activity,action,icon,daily)
 	next_activity.name="NextActivity"
 	if pro and activity=="Practice":
 		var available:=CareerSession.off_day_available(CareerSession.season_world())
@@ -165,9 +173,9 @@ func show_athlete() -> void:
 		next_activity.text="Practice · Hitting" if available else "Off-day activity complete"
 		if available:
 			add_button("Media interview · +3 fans",func():
-				if CareerSession.media_activity(): show_athlete(),"people")
+				if CareerSession.media_activity(): show_athlete(),"people",daily)
 		elif CareerSession.season_world().practice.get(str(CareerSession.season_world().day),{}) is Dictionary and CareerSession.season_world().practice[str(CareerSession.season_world().day)].has("media"):
-			season_text(column,"Media interview · +3 fans")
+			season_text(daily,"Media interview · +3 fans")
 	if pro and activity=="Practice":
 		var world:=CareerSession.season_world()
 		var record_:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
@@ -175,12 +183,16 @@ func show_athlete() -> void:
 			var today=world.practice.get(str(world.day),{})
 			var used:bool=today is bool or today.has("hitting_lesson")
 			var sim:=add_button("Sim hitting · %s (%d/%d)"%[CareerSession.practice_grade(record_.hits,record_.attempts,int(record_.get("special",0))),record_.hits,record_.attempts],func():
-				if CareerSession.finish_practice_score("hitting_lesson",record_.hits,record_.attempts,true): show_athlete(),"play")
+				if CareerSession.finish_practice_score("hitting_lesson",record_.hits,record_.attempts,true): show_athlete(),"play",daily)
 			sim.disabled=not CareerSession.off_day_available(world)
 			if today is Dictionary and used:
 				var last:Dictionary=today.hitting_lesson
-				season_text(column,"Drill final · %s · %d/%d targets · %d / %d FP"%[CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.hits,last.attempts,last.get("vp",0),last.get("possible_vp",15)])
-	add_button("Wardrobe",func():
+				season_text(daily,"Drill final · %s · %d/%d targets · %d / %d FP"%[CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.hits,last.attempts,last.get("vp",0),last.get("possible_vp",15)])
+	for activity_button in daily.get_children():
+		if activity_button is Button:
+			activity_button.custom_minimum_size.y=42
+			activity_button.add_theme_stylebox_override("normal",MenuPresentation.box(Color("102331"),Color("345163"),2))
+	var wardrobe:=add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
@@ -192,7 +204,7 @@ func show_athlete() -> void:
 	honors.disabled=not pro
 	add_button("Back",show_home,"back")
 	show_calendar()
-	next_activity.grab_focus()
+	(wardrobe if next_activity.disabled else next_activity).grab_focus()
 
 func show_calendar() -> void:
 	calendar=PanelContainer.new()
