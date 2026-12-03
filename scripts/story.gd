@@ -144,12 +144,25 @@ func show_athlete() -> void:
 	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
 	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
 	var condition:=CareerSession.Season.readiness(CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}))
+	var stamina_label:=Label.new()
+	var state:="Full" if condition==100 else "%d missing"%(100-condition)
+	stamina_label.text="Stamina  %d / 100  ·  %s"%[condition,state]
+	stamina_label.add_theme_font_size_override("font_size",15)
+	facts.add_child(stamina_label)
 	var stamina_bar:=ProgressBar.new()
-	stamina_bar.custom_minimum_size=Vector2(72,10)
+	stamina_bar.custom_minimum_size=Vector2(180,9)
 	stamina_bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	stamina_bar.show_percentage=false
 	stamina_bar.value=condition
-	balances.add_child(stamina_bar)
+	var track:=StyleBoxFlat.new()
+	track.bg_color=Color("394e60")
+	track.set_border_width_all(1)
+	track.border_color=Color("78939e")
+	stamina_bar.add_theme_stylebox_override("background",track)
+	var fill:=StyleBoxFlat.new()
+	fill.bg_color=Color("57d6ba")
+	stamina_bar.add_theme_stylebox_override("fill",fill)
+	facts.add_child(stamina_bar)
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
 	var pro := CareerSession.league_started()
 	var activity := str(next_event[0])
@@ -184,7 +197,7 @@ func show_athlete() -> void:
 		next_activity.disabled=not available
 		next_activity.text="Practice · Hitting · −20 stamina" if available else "Off-day activity complete"
 		if available:
-			add_button("Rest · +30 stamina",func():
+			add_button("Rest · +%d stamina"%CareerSession.rest_gain(CareerSession.season_world()),func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
 			add_button("Media interview · +3 fans",func():
 				if CareerSession.media_activity(): show_athlete(),"people",daily)

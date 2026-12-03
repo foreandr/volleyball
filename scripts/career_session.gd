@@ -306,11 +306,15 @@ func simulate_season(until: int) -> bool:
 func off_day_available(world: Dictionary) -> bool:
 	return not world.is_empty() and world.offer.is_empty() and Season.user_match(world,world.day).is_empty() and not world.practice.has(str(world.day))
 
+func rest_gain(world:Dictionary) -> int:
+	var endurance:=clampf(float(profile().get("Endurance",40)),0.,100.)
+	return mini(100-Season.readiness(world),roundi(20.+endurance*.25))
+
 func rest_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
 	var before:=Season.readiness(world)
-	world.readiness=mini(100,before+30)
+	world.readiness=before+rest_gain(world)
 	world.practice[str(world.day)]={"rest":{"gain":world.readiness-before}}
 	return save_season(world)
 
