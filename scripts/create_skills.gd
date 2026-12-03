@@ -68,10 +68,8 @@ func add_skill(skill: String) -> void:
 	var increase := adjustment("+", "Increase "+caption.text, change_skill.bind(skill,1))
 	controls.add_child(decrease)
 	controls.add_child(increase)
-	var cost := Label.new()
-	cost.add_theme_font_size_override("font_size",13)
-	cost.visible=uses_points
-	controls.add_child(cost)
+	var cost := MenuPresentation.vp_amount(controls,"",13)
+	cost.get_parent().visible=uses_points
 	MenuPresentation.stat_help(decrease,caption,caption.text,func(): return Profile.rating_note(skill,profile),[increase,value])
 	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase,
 		"cost":cost,"perk":perk_slot,"extra":extra_slots}
@@ -148,9 +146,10 @@ func refresh(points: int, pending: Dictionary = {}) -> void:
 		var capped:=trained>=bounds.y
 		var prestige:=training and pending.is_empty() and capped and int(profile.prestige[skill])<Profile.Perks.MAX_PRESTIGE
 		row.increase.text="Prestige" if prestige else "+"
-		row.cost.text="%d VP"%price if not capped else ""
+		row.cost.text=str(price)
+		row.cost.get_parent().visible=uses_points and not capped
 		row.increase.disabled=(capped and not prestige) or (uses_points and not capped and points<price)
-		row.increase.tooltip_text=("Prestige "+row.caption.text) if prestige else (("Increase %s (%d VP)"%[row.caption.text,price]) if uses_points else "Increase "+row.caption.text)
+		row.increase.tooltip_text=("Prestige " if prestige else "Increase ")+row.caption.text
 
 
 func highlight(changed_skills: Array) -> void:

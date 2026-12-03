@@ -189,7 +189,7 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String) -> void:
 	total_card.custom_minimum_size.x=204
 	total_card.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	rail.add_child(total_card)
-	label(total_card,"VP earned",26)
+	label(total_card,"Points earned",26)
 	var wallet: Label=MenuPresentation.wallet(total_card,0)
 	var rows: Array=breakdown.rows.duplicate()
 	if earned!=int(breakdown.total):
@@ -204,7 +204,7 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String) -> void:
 		var title := label(entry,item.label,20)
 		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var change: int=item.change
-		var amount := label(entry,"%+d VP"%change,20)
+		var amount := MenuPresentation.vp_amount(entry,"%+d"%change,20)
 		amount.modulate=Color("91e4b9") if change>=0 else Color("ffa095")
 		var age := 0.
 		while age<.55:

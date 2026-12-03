@@ -76,7 +76,8 @@ func render() -> void:
 		if owned<perk.max:
 			var cost := Perks.cost(perk,owned)
 			var label_: String="Buy & equip" if owned==0 else "Upgrade to "+str(Perks.TIERS[owned])
-			var buy := perk_button("%s  ·  %d VP"%[label_,cost],choose.bind(perk.id,"buy"),options)
+			var buy := perk_button("%s  ·  %d"%[label_,cost],choose.bind(perk.id,"buy"),options)
+			MenuPresentation.ActionIcons.apply(buy,"vp")
 			buy.disabled=balance<cost
 		if owned>0:
 			var action := "deactivate" if active_slot==slot else "equip"

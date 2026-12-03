@@ -180,9 +180,8 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	if CareerSession.creating:
-		var budget:=label("",16)
+		var budget:=MenuPresentation.vp_amount(header,"",16)
 		budget.modulate=Color("ffd185")
-		header.add_child(budget)
 		skill_budgets.append(budget)
 	var guide := MenuPresentation.section_label(column,"Rating / Max")
 	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -552,7 +551,10 @@ func add_choice(host: VBoxContainer,caption: String,key: String,choices: Array) 
 		if key in Profile.KIT_CHOICES and (CareerSession.creating or CareerSession.outfitting):
 			var owned := CareerSession.inventory() if CareerSession.outfitting else []
 			price=CareerSession.gear_price(key,choice,owned)
-		picker.add_item(str(choice)+("   %d VP" % price if price else ""))
+		if price:
+			picker.add_icon_item(MenuPresentation.ActionIcons.texture("vp"),"%s   %d"%[choice,price])
+		else:
+			picker.add_item(str(choice))
 	picker.select(choices.find(profile[key]))
 	host.add_child(picker)
 	picker.item_selected.connect(func(i):
@@ -628,7 +630,11 @@ func confirm_save() -> void:
 		return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Unspent volleyball points"
-	dialog.dialog_text="Keep %d VP for later and create this athlete?"%remaining_points()
+	dialog.dialog_text="Create this athlete and keep the remaining balance?"
+	var remaining := HBoxContainer.new()
+	remaining.alignment=BoxContainer.ALIGNMENT_CENTER
+	dialog.add_child(remaining)
+	MenuPresentation.vp_amount(remaining,str(remaining_points()),20)
 	dialog.ok_button_text="Create athlete"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
@@ -847,10 +853,12 @@ func refresh_skills() -> void:
 	var budgets:=CareerSession.creation_budgets(profile) if CareerSession.creating else Vector2i.ZERO
 	var wallet:=CareerSession.balance()-training_cost if developing else 0
 	for i in skill_lists.size(): skill_lists[i].refresh(wallet if developing else budgets[i],staged_training)
-	for i in skill_budgets.size(): skill_budgets[i].text="%d VP"%(wallet if developing else budgets[i])
+	for i in skill_budgets.size(): skill_budgets[i].text=str(wallet if developing else budgets[i])
 	if developing:
 		development_wallet.text=str(wallet)
-		confirm_training_button.text="Confirm  ·  %d VP"%training_cost if training_cost>0 else "Confirm"
+		confirm_training_button.text="Confirm  ·  %d"%training_cost if training_cost>0 else "Confirm"
+		confirm_training_button.icon=MenuPresentation.ActionIcons.texture("vp") if training_cost>0 else null
+		confirm_training_button.add_theme_constant_override("icon_max_width",20)
 		confirm_training_button.disabled=staged_training.is_empty()
 
 func stage_rating(skill: String, direction: int) -> void:
