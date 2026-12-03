@@ -5,6 +5,7 @@ const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const ReplayControls=preload("res://scripts/replay_controls.gd")
 var live_camera:=Transform3D.IDENTITY
 var live_fov:=55.
+var camera_changed_in_replay:=false
 var timeline:=HSlider.new()
 const Xbox = preload("res://scripts/xbox_controls.gd")
 const Player = preload("res://scripts/volleyball_player.gd")
@@ -97,8 +98,10 @@ func _ready() -> void:
 	world.add_child(camera)
 	camera.current=true
 	for key in camera_settings:
-		var section:="tryout_camera" if key=="Field of view" else "match_camera"
-		camera_settings[key]=float(StorySession.game_options.get_value(section,key,camera_settings[key]))
+		var fallback: float=camera_settings[key]
+		if key=="Field of view":
+			fallback=float(StorySession.game_options.get_value("tryout_camera",key,fallback))
+		camera_settings[key]=float(StorySession.game_options.get_value("match_camera",key,fallback))
 	apply_match_camera()
 	add_child(preview)
 	preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -182,10 +185,10 @@ func match_camera_value(key:String) -> float:
 
 func set_match_camera(key:String,value:float,save:bool) -> void:
 	camera_settings[key]=value
-	if not game.replay.active: apply_match_camera()
+	if game.replay.active: camera_changed_in_replay=true
+	else: apply_match_camera()
 	if save:
-		var section:="tryout_camera" if key=="Field of view" else "match_camera"
-		StorySession.game_options.set_value(section,key,value)
+		StorySession.game_options.set_value("match_camera",key,value)
 		StorySession.save_options()
 
 func apply_match_camera() -> void:
@@ -198,6 +201,14 @@ func apply_match_camera() -> void:
 	camera.rotate_y(-deg_to_rad(camera_settings["Horizontal pan"]))
 	camera.rotate_object_local(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
 	camera.fov=camera_settings["Field of view"]
+
+func restore_live_camera() -> void:
+	if camera_changed_in_replay:
+		camera_changed_in_replay=false
+		apply_match_camera()
+	else:
+		camera.global_transform=live_camera
+		camera.fov=live_fov
 
 func build_officials(court:Node3D) -> void:
 	var stand_x := CourtDimensions.HALF_WIDTH+1.16
@@ -692,8 +703,7 @@ func finish_cinematic_replay() -> void:
 	cinematic_replay=false
 	if game.replay.active: game.replay.toggle(game,false)
 	game.replay.speed=replay_speed_before_cut
-	camera.global_transform=live_camera
-	camera.fov=live_fov
+	restore_live_camera()
 	cinematic_caption.hide()
 	refresh_prompts()
 
@@ -752,8 +762,7 @@ func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_
 
 func toggle_match_replay() -> void:
 	if game.replay.active:
-		camera.global_transform=live_camera
-		camera.fov=live_fov
+		restore_live_camera()
 	else:
 		live_camera=camera.global_transform
 		live_fov=camera.fov

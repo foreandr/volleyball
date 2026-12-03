@@ -62,7 +62,7 @@ func open_call(match_game:Node3D) -> void:
 			diagram.display(game,selection,0,true)
 		else:
 			title.text="Block defense  ·  %s S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
-			diagram.display(game,0,"",-1,-1)
+			diagram.display_front_row(game,signal_side)
 		modulate.a=0.
 		show()
 		return
@@ -115,10 +115,7 @@ func select(choice:int) -> void:
 		diagram.display(game,selection)
 	else:
 		if not game.spectator: game.called_block_tactic=selection
-		diagram.display(game,0,"",-1,-1)
-		if not diagram.sets.any(func(route): return route.count>0):
-			var default_call:int=game.club_default_call(1)
-			if default_call>=0: title.text="Block defense  ·  S%d  ·  Default %s"%[game.setter_zones[1],ROUTES[default_call]]
+		diagram.display_front_row(game,1)
 
 func advance(delta:float) -> bool:
 	remaining=maxf(0.,remaining-delta)

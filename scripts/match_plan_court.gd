@@ -15,12 +15,96 @@ var court_box := Rect2()
 var serve_target := Vector3.INF
 var set_share_caption := "Set share"
 var compact := false
+var front_row: Array[Dictionary]=[]
 
 func _ready() -> void:
-	custom_minimum_size.y=142 if compact else 245
+	custom_minimum_size.y=126 if compact else 245
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
+
+func display_front_row(game: Node3D, side: int) -> void:
+	front_row.assign([{}, {}, {}])
+	var rotation: int=game.setter_zones[side]
+	var setter := {}
+	for index in game.slots_for(side):
+		var role: int=game.lineup_role(index)
+		if Formation.zone(role,rotation) not in [2,3,4]: continue
+		var athlete := scouting_athlete(game,index,rotation)
+		var name_: String=athlete.name
+		var label := "#%d %s"%[athlete.jersey,name_.get_slice(" ",name_.get_slice_count(" ")-1)]
+		var route: String=game.attack_route_for(index,rotation)
+		var column := ["right","middle","left"].find(route)
+		if column<0:
+			setter={"label":label,"lane":"Setter","target":Vector3.INF}
+			continue
+		var plan_route: int=[2,0,1][column]
+		var target := most_scored_target(game.scouting.rows(athlete.id,rotation),plan_route)
+		front_row[column]={"label":label,"lane":["Right side","Middle","Left side"][column],
+			"target":opponent_point(target) if target.is_finite() else Vector3.INF}
+	if not setter.is_empty():
+		for i in front_row.size():
+			if not front_row[i].is_empty(): continue
+			front_row[i]=setter
+			break
+	queue_redraw()
+
+static func scouting_athlete(game:Node3D,index:int,rotation:int) -> Dictionary:
+	var actor: Node3D=game.players[index]
+	var role: int=game.lineup_role(index)
+	if role in [2,5] and game.active_identities.get(index,-1)==6 and Formation.zone(role,rotation) in [2,3,4]:
+		var side: int=game.team(index)
+		var profile: Dictionary=game.middle_profiles[side][role]
+		var jersey: int=profile.get("jersey_number",90+role)
+		var id: String=profile.get("scouting_id","")
+		if id.is_empty(): id=game.scouting_profile_id(side,profile.name,jersey)
+		return {"name":profile.name,"jersey":jersey,"id":id}
+	return {"name":actor.display_name,"jersey":actor.get_meta("school_jersey_number",index),"id":game.scouting_id(index)}
+
+static func most_scored_target(records:Dictionary,route:int) -> Vector3:
+	var counts := PackedInt32Array()
+	var sums := PackedVector2Array()
+	counts.resize(10)
+	sums.resize(10)
+	for key: Vector3i in records:
+		if key.y!=route or key.z<=0 or key.z>=counts.size(): continue
+		var row: Array=records[key]
+		counts[key.z]+=int(row[0])
+		sums[key.z]+=Vector2(row[5])
+	var best := 0
+	for zone in range(1,counts.size()):
+		if counts[zone]>counts[best]: best=zone
+	if best==0: return Vector3.INF
+	var average := sums[best]/float(counts[best])
+	return Vector3(average.x,0.,average.y)
+
+func draw_front_row() -> void:
+	var font := ThemeDB.fallback_font
+	var width := size.x/3.
+	for i in front_row.size():
+		var athlete := front_row[i]
+		if athlete.is_empty(): continue
+		var left := width*i
+		draw_string(font,Vector2(left,14.),athlete.label,HORIZONTAL_ALIGNMENT_CENTER,width,14,INK)
+		draw_string(font,Vector2(left,30.),athlete.lane,HORIZONTAL_ALIGNMENT_CENTER,width,12,SHIFT)
+		if athlete.lane=="Setter": continue
+		var court := Rect2(Vector2(left+8.,38.),Vector2(width-16.,63.))
+		draw_rect(court,Color("#143140"))
+		draw_rect(court,Color("#63808d"),false,1.)
+		draw_line(court.position,Vector2(court.end.x,court.position.y),INK,2.,true)
+		var target: Vector3=athlete.target
+		var summary := "No read yet"
+		if target.is_finite():
+			var depth := clampf((Court.NET_Z-target.z)/Court.HALF_LENGTH,0.,1.)
+			var across := clampf(.5-target.x/Court.WIDTH,0.,1.)
+			var start := court.position+Vector2(court.size.x*[.14,.5,.86][i],1.)
+			var finish := court.position+Vector2(across,depth)*court.size
+			arrow(start,finish,KILL,false)
+			draw_circle(finish,4.,KILL,true,-1.,true)
+			var depth_label := "Short" if depth<1./3. else ("Deep" if depth>2./3. else "Midcourt")
+			var lane_label := "left" if across<1./3. else ("right" if across>2./3. else "center")
+			summary="%s %s"%[depth_label,lane_label]
+		draw_string(font,Vector2(left,120.),summary,HORIZONTAL_ALIGNMENT_CENTER,width,13,INK)
 
 func display(game: Node3D, side: int, player: String, area: int, route_filter: int, rotation_filter := -1) -> void:
 	sets.clear()
@@ -36,14 +120,8 @@ func display(game: Node3D, side: int, player: String, area: int, route_filter: i
 	var total_sets := 0
 	var scripted_routes: Dictionary=game.attack_options if game.external_point_reset and side==0 else {}
 	for index in game.slots_for(1-side):
-		var id: String=game.scouting_id(index)
-		var jersey: int=game.players[index].get_meta("school_jersey_number",index)
-		var role: int=game.lineup_role(index)
-		if role in [2,5] and game.active_identities.get(index,-1)==6 and Formation.zone(role,rotation) in [2,3,4]:
-			var profile: Dictionary=game.middle_profiles[1-side][role]
-			jersey=int(profile.get("jersey_number",90+role))
-			id=profile.get("scouting_id","")
-			if id.is_empty(): id=game.scouting_profile_id(1-side,profile.name,jersey)
+		var athlete := scouting_athlete(game,index,rotation)
+		var id: String=athlete.id
 		if player.is_empty() or player==id:
 			var serve: Vector3=game.scouting.serve_read(id)
 			if serve.y>=serve_strength:
@@ -61,7 +139,7 @@ func display(game: Node3D, side: int, player: String, area: int, route_filter: i
 		if id not in candidates: candidates[id]={}
 		candidates[id][plan_route]=point
 		if (player.is_empty() or id==player) and (route_filter<0 or route_filter==plan_route):
-			var label := route_name.capitalize() if compact else "#%d %s"%[jersey,route_name.capitalize()]
+			var label := "#%d %s"%[athlete.jersey,route_name.capitalize()]
 			if scripted_routes.has(route_name): label+=" T%d"%scripted_routes[route_name]
 			sets.append({"point":point,"label":label,"count":count})
 	for option in sets: option["total"]=total_sets
@@ -148,6 +226,9 @@ func court_point(point: Vector3) -> Vector2:
 		(3.7+Court.NET_Z-point.z)/12.7*court_box.size.y)
 
 func _draw() -> void:
+	if compact:
+		draw_front_row()
+		return
 	var font := ThemeDB.fallback_font
 	court_box=Rect2(Vector2(12,9),Vector2(maxf(1.,size.x-24.),maxf(1.,size.y-37.)))
 	var top := court_box.position
@@ -162,16 +243,16 @@ func _draw() -> void:
 			[Vector2(.17,.13),"4"],[Vector2(.17,.82),"5"],[Vector2(.5,.82),"6"]]:
 		var at:=Vector2(top.x+float(cell[0].x)*court_box.size.x,net+float(cell[0].y)*(court_box.end.y-net))
 		draw_string(font,at,str(cell[1]),HORIZONTAL_ALIGNMENT_CENTER,-1,14,Color("#7996a3"))
-	for shot in (kills.slice(0,3) if compact else kills):
+	for shot in kills:
 		var start := court_point(shot.from)
 		var finish := court_point(shot.to)
 		var spread := 19.+minf(14.,shot.count*2.)
 		var edge := (finish-start).normalized().orthogonal()*spread
 		draw_colored_polygon(PackedVector2Array([start,finish+edge,finish-edge]),Color(KILL,.13))
 		arrow(start,finish,Color(KILL,.75),true)
-		draw_circle(finish,12. if compact else clampf(14.+sqrt(float(shot.count))*2.,16.,23.),Color(KILL,.94),true,-1.,true)
-		caption(finish if compact else finish-Vector2(0.,4.),rate(shot.count,shot.total),Color("#29171b"))
-		if not compact: caption(finish+Vector2(0.,8.),"%d/%d"%[shot.count,shot.total],Color("#29171b"))
+		draw_circle(finish,clampf(14.+sqrt(float(shot.count))*2.,16.,23.),Color(KILL,.94),true,-1.,true)
+		caption(finish-Vector2(0.,4.),rate(shot.count,shot.total),Color("#29171b"))
+		caption(finish+Vector2(0.,8.),"%d/%d"%[shot.count,shot.total],Color("#29171b"))
 	draw_line(Vector2(top.x,net),Vector2(court_box.end.x,net),INK,2.,true)
 	var source := court_point(get_meta("set_source",Vector3(1.4,.04,4.85)))
 	for option in sets:
@@ -179,19 +260,9 @@ func _draw() -> void:
 		arrow(source,end,SET,option.count==0)
 		var label: String=option.label
 		var x := clampf(end.x,top.x+58.,court_box.end.x-58.)
-		if compact:
-			var summary:=label
-			if option.total>0: summary+=" "+rate(option.count,option.total)
-			var label_y:=maxf(top.y+6.,end.y-10.)
-			var label_x:=clampf(end.x,top.x+32.,court_box.end.x-32.)
-			if label=="Pipe":
-				label_y=maxf(top.y+5.,end.y+10.)
-				label_x=maxf(top.x+24.,label_x-30.)
-			caption(Vector2(label_x,label_y),summary,SET)
-		else:
-			caption(Vector2(x,end.y-28.),label,SET)
-			if option.total>0:
-				caption(Vector2(x,end.y-15.),"%s · %d/%d"%[rate(option.count,option.total),option.count,option.total],SET)
+		caption(Vector2(x,end.y-28.),label,SET)
+		if option.total>0:
+			caption(Vector2(x,end.y-15.),"%s · %d/%d"%[rate(option.count,option.total),option.count,option.total],SET)
 	draw_circle(source,5.,SET,true,-1.,true)
 	if serve_target.is_finite():
 		var at := court_point(serve_target)
@@ -208,7 +279,7 @@ func _draw() -> void:
 	draw_string(font,Vector2(top.x,court_box.end.y+20.),set_share_caption,HORIZONTAL_ALIGNMENT_LEFT,-1,13,SET)
 	draw_string(font,Vector2(top.x+94.,court_box.end.y+20.),"Kills per swing",HORIZONTAL_ALIGNMENT_LEFT,-1,13,KILL)
 	draw_string(font,Vector2(top.x+233.,court_box.end.y+20.),"Block / defense",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SHIFT)
-	if serve_target.is_finite() and not compact:
+	if serve_target.is_finite():
 		draw_string(font,Vector2(top.x+350.,court_box.end.y+20.),"Serve pressure",HORIZONTAL_ALIGNMENT_LEFT,-1,13,SERVE)
 
 func arrow(start: Vector2, finish: Vector2, color: Color, dashed: bool) -> void:
