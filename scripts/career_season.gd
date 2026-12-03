@@ -397,6 +397,8 @@ static func schedule_playoff(world: Dictionary, tier: int, batch: Array, round_:
 	var stage: Array=[]
 	for i in batch.size()/2:
 		var event := {"id":"playoff-%d-%d-%d"%[tier,round_,i],"type":"playoff","tier":tier,"round":round_,"home":batch[i*2],"away":batch[i*2+1]}
+		event["game_number"]=1
+		event["series_id"]=event.id
 		stage.append(event)
 		add_event(world,at,event)
 	world.playoffs[tier].stage=stage
@@ -404,17 +406,38 @@ static func schedule_playoff(world: Dictionary, tier: int, batch: Array, round_:
 static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
 	var bracket: Dictionary=world.playoffs[event.tier]
 	var stage: Array=bracket.stage
+	var result_game: Dictionary=world.results[event.id]
+	bracket.matches.append(result_game)
+	var series_id: String=event.get("series_id",event.id)
+	for fixture: Dictionary in stage:
+		if fixture.id!=series_id: continue
+		var wins: Dictionary=fixture.get_or_add("wins",{})
+		var winner: String=result_game.winner
+		wins[winner]=int(wins.get(winner,0))+1
+		if wins[winner]>=2 or not event.has("series_id"):
+			fixture["series_winner"]=winner
+		else:
+			var number:=int(event.game_number)+1
+			var next:=event.duplicate()
+			next.id="%s-g%d"%[series_id,number]
+			next.game_number=number
+			next.home=event.away
+			next.away=event.home
+			add_event(world,int(world.day)+Day,next)
+			return
+		break
 	var winners := []
 	for fixture: Dictionary in stage:
-		if not world.results.has(fixture.id): return
-		winners.append(world.results[fixture.id].winner)
-	for fixture: Dictionary in stage: bracket.matches.append(world.results[fixture.id])
+		if not fixture.has("series_winner"):
+			if fixture.has("series_id") or not world.results.has(fixture.id): return
+			fixture["series_winner"]=world.results[fixture.id].winner
+		winners.append(fixture.series_winner)
+		if world.user_team in [fixture.home,fixture.away] and world.user_team!=fixture.series_winner:
+			bracket["eliminated_by"]=fixture.series_winner
 	if winners.size()>1:
-		schedule_playoff(world,event.tier,winners,int(event.round)+1,int(world.day)+3*Day)
+		schedule_playoff(world,event.tier,winners,int(event.round)+1,int(world.day)+Day)
 		return
-	var eliminated := ""
-	for fixture in bracket.matches:
-		if world.user_team in [fixture.home,fixture.away] and world.user_team!=fixture.winner: eliminated=fixture.winner
+	var eliminated: String=bracket.get("eliminated_by","")
 	var champion: String=winners[0]
 	var result := {"type":"playoffs","day":world.day,"title":LeagueNames[event.tier]+" Championship","winner":world.teams[champion].name,
 		"champion":champion,"mvp":bracket.mvp,"bracket":bracket.matches,"eliminated_by":eliminated,"standings":bracket.standings}

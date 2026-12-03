@@ -76,6 +76,11 @@ func close_to_pair(point: Vector3) -> bool:
 	return xy.distance_to(Geometry2D.get_closest_point_to_segment(xy,Vector2(partners[0].position.x,partners[0].position.z),Vector2(partners[1].position.x,partners[1].position.z)))<3.5
 
 func _process(delta: float) -> void:
+	InteractionTrace.begin_work()
+	measured_sideline_activity(delta)
+	InteractionTrace.end_work("sideline_activity")
+
+func measured_sideline_activity(delta: float) -> void:
 	if partners.is_empty() or game.settings.visible: return
 	speaker_clock += delta
 	for i in seats.size():

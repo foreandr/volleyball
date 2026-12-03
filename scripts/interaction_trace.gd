@@ -18,6 +18,7 @@ func _process(_delta: float) -> void:
 	var elapsed := now-previous_frame_us
 	previous_frame_us=now
 	if elapsed<=0: return
+	profile_frame(now)
 	frames+=1
 	window_us+=elapsed
 	worst_us=maxi(worst_us,elapsed)
@@ -91,3 +92,62 @@ func record(kind: String, fields: Dictionary) -> void:
 	row.merge(fields)
 	file.store_line(JSON.stringify(row))
 	file.flush()
+
+# Exclusive main-thread times. Subtract nested instrumented calls from the parent.
+var starts: Array[int]=[]
+var work_us := {}
+var buckets: Array[Dictionary]=[]
+var bucket_start := 0
+var bucket_frames := 0
+var gpu_sum := 0.
+var render_sum := 0.
+var last_write := 0
+
+func begin_work() -> void:
+	starts.append(Time.get_ticks_usec())
+
+func end_work(label: String) -> void:
+	var used := Time.get_ticks_usec()-int(starts.pop_back())
+	work_us[label]=int(work_us.get(label,0))+used
+	if not starts.is_empty(): starts[-1]+=used
+
+func profile_frame(now: int) -> void:
+	if bucket_start==0: bucket_start=now
+	bucket_frames+=1
+	var rid:=get_viewport().get_viewport_rid()
+	gpu_sum+=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	render_sum+=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	if now-bucket_start<1000000: return
+	var scene:=get_tree().current_scene
+	var record_ := {"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
+		"elapsed_ms":(now-bucket_start)*.001,"exclusive_script_us":work_us,"gpu_ms_sum":gpu_sum,"render_cpu_ms_sum":render_sum,
+		"engine_static_bytes":OS.get_static_memory_usage(),"video_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
+		"texture_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
+		"buffer_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)}
+	buckets.append(record_)
+	while not buckets.is_empty() and now-int(buckets[0].t)>300000000: buckets.pop_front()
+	bucket_start=now
+	bucket_frames=0
+	work_us={}
+	gpu_sum=0.
+	render_sum=0.
+	if now-last_write<5000000: return
+	last_write=now
+	var totals:={}
+	var frame_count:=0
+	var gpu:=0.
+	var render_cpu:=0.
+	var duration:=0.
+	for sample in buckets:
+		frame_count+=int(sample.frames)
+		duration+=float(sample.elapsed_ms)
+		gpu+=float(sample.gpu_ms_sum)
+		render_cpu+=float(sample.render_cpu_ms_sum)
+		for label in sample.exclusive_script_us:
+			totals[label]=float(totals.get(label,0.))+float(sample.exclusive_script_us[label])*.001
+	for label in totals: totals[label]=snappedf(float(totals[label])/frame_count,.001)
+	var report:=FileAccess.open("user://interaction_logs/performance_last_5_minutes.json",FileAccess.WRITE)
+	if report:
+		report.store_string(JSON.stringify({"updated":Time.get_datetime_string_from_system(),"seconds":duration/1000.,
+			"fps":frame_count*1000./duration,"exclusive_script_ms_per_frame":totals,"gpu_ms_per_frame":gpu/frame_count,
+			"render_cpu_ms_per_frame":render_cpu/frame_count,"latest":record_,"samples":buckets}))

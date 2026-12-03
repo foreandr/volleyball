@@ -836,8 +836,8 @@ func show_loading(destination: String, hold_court:=false) -> void:
 		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		loading_screen.add_child(cover)
 		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		return
-	backdrop(loading_screen,true)
+	else:
+		backdrop(loading_screen,true)
 	var center := CenterContainer.new()
 	loading_screen.add_child(center)
 	center.anchor_right=.55
@@ -860,6 +860,7 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	loading_progress.indeterminate=true
 	loading_progress.custom_minimum_size.y=5
 	column.add_child(loading_progress)
+	if hold_court: return
 	var fact := Label.new()
 	fact.text = next_fact()
 	if FACT_ART.has(fact.text):
@@ -875,6 +876,13 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	var fit := func(): fact.custom_minimum_size.x = clampf(center.size.x - 56,120,580)
 	center.resized.connect(fit)
 	fit.call()
+
+func court_load_stage(value: float, caption: String) -> void:
+	if not is_instance_valid(loading_screen) or not is_instance_valid(loading_progress): return
+	loading_detail.text = caption
+	loading_progress.indeterminate = false
+	loading_progress.value = value
+	if DisplayServer.get_name() != "headless": RenderingServer.force_draw(false)
 
 func capture_court_frame() -> Texture2D:
 	if DisplayServer.get_name() != "headless" and get_tree().root.is_visible():
@@ -966,14 +974,14 @@ func load_scene(path: String) -> void:
 		var progress := []
 		var status := ResourceLoader.load_threaded_get_status(path,progress)
 		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			if progress.size() and not hold_court:
+			if progress.size():
 				loading_progress.indeterminate=false
-				loading_progress.value=progress[0]*100.
+				loading_progress.value=progress[0]*35.
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(path,progress)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			if not hold_court: loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
-			if not hold_court: await painted()
+			loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
+			await painted()
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed
@@ -981,6 +989,6 @@ func load_scene(path: String) -> void:
 		else: error = ERR_CANT_OPEN
 	if error != OK:
 		push_error("Could not open "+path+": "+error_string(error))
-		if not hold_court: loading_detail.text = "Could not open this destination"
+		loading_detail.text = "Could not open this destination"
 		if not hold_court: await get_tree().create_timer(1.5).timeout
 	close_loading(not hold_court and key not in ["offline_match","career_setting_lesson","career_hitting_lesson","career_blocking_lesson"],.09 if hold_court else .20)

@@ -1,7 +1,7 @@
 extends "res://scripts/preview_court.gd"
 
 const CLUB_SEATS := 96
-const NEAR_SPECTATORS := 22
+const NEAR_SPECTATORS := 10
 const OUTDOOR_SKY_ENERGY := 1.35
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
 const Gym = preload("res://scripts/tryout_gym.gd")

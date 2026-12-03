@@ -130,6 +130,7 @@ func _ready() -> void:
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
 	build_officials(court)
+	MenuPresentation.court_load_stage(60,"Preparing teams")
 	var venue_ready:=Time.get_ticks_usec()
 	world.add_child(camera)
 	camera.current=true
@@ -176,6 +177,7 @@ func _ready() -> void:
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)
+	MenuPresentation.court_load_stage(85,"Preparing match")
 	var roster_ready:=Time.get_ticks_usec()
 	game.replay.speed=.25
 	game.set_ball_sound(true)
@@ -770,6 +772,11 @@ func finish_greeting() -> void:
 	banner.hide()
 
 func _process(delta:float) -> void:
+	InteractionTrace.begin_work()
+	measured_match_controller(delta)
+	InteractionTrace.end_work("match_controller")
+
+func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if not game.replay.active: update_spectators(delta)

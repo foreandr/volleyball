@@ -259,12 +259,14 @@ func _ready() -> void:
 	original_msaa=get_viewport().msaa_3d
 	add_to_group("practice_soundtrack")
 	add_child(world)
+	MenuPresentation.court_load_stage(42,"Building court")
 	world.add_child(gym)
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
 	StorySession.apply_render_quality(get_viewport(),.90 if get_viewport().get_window().size.y>900 else 1.,Viewport.MSAA_2X)
 	camera.fov = 52
 	world.add_child(camera)
 	camera.current = true
+	MenuPresentation.court_load_stage(60,"Preparing players")
 	setter = athlete(Vector3(-0.8,0.04,1.1),"e97937")
 	var profile := CareerSession.profile()
 	if solo_setting and profile.is_empty(): profile=preload("res://scripts/player_profile.gd").load_profile()
@@ -302,6 +304,7 @@ func _ready() -> void:
 	world.add_child(ball)
 	world.add_child(court_boundary)
 	landing_ring=LandingMarker.attach(ball,projected_landing)
+	MenuPresentation.court_load_stage(78,"Preparing drill")
 	rotation_drill.configure(self)
 	add_child(replay_inspector)
 	for a in rotation_drill.roster: energy[a]=a.stamina
@@ -320,6 +323,7 @@ func _ready() -> void:
 	var commands := preload("res://scripts/tryout_command_overlay.gd").new()
 	commands.game = self
 	add_child(commands)
+	MenuPresentation.court_load_stage(90,"Preparing gym")
 	start_drill()
 	if populated_practice and not has_meta("live_sampler") and not has_meta("sampling_attack"):
 		var ambience := preload("res://scripts/practice_ambience.gd").new()
@@ -831,6 +835,11 @@ func finish_setter_change(skipping: bool) -> void:
 	changing_turn = false
 
 func _process(delta: float) -> void:
+	InteractionTrace.begin_work()
+	measured_practice_gameplay(delta)
+	InteractionTrace.end_work("practice_gameplay")
+
+func measured_practice_gameplay(delta: float) -> void:
 	spectator_prompt.visible = rotation_drill.turn == 1 and phase not in ["intro","net_guide","complete"] and not demonstration and not settings.visible and not changing_turn
 	if changing_turn: return
 	update_speech(delta)

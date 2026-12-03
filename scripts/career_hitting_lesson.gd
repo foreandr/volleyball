@@ -13,6 +13,8 @@ const HALF_ZONE:=1.35
 var feed_after_return:=""
 var career_hitter:Node3D
 var sideline_actor:Node3D
+var graded_attempts:=0
+var live_feed:=false
 var makes:=0
 var demo_target:=0
 var demo_hit:=false
@@ -86,7 +88,7 @@ func switch_attacker(active:Node3D,waiting:Node3D) -> void:
 	waiting.animator.advance(0.)
 
 func shot_slot() -> int:
-	var slot := demo_target if cpu_hitter else makes%3
+	var slot := demo_target if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes)%3
 	return 2-slot if attack_lane==2 else slot
 
 func zone_center() -> Vector3:
@@ -134,9 +136,21 @@ func attack_contact_stance(destination:Vector3) -> Vector3:
 
 func camp_title() -> String:
 	if cpu_hitter: return "Hitting   /   Reyes to zone %d" % ZONES[shot_slot()]
+	if CareerSession.season_practice: return "Hitting · Ball %d/9 · %d targets"%[mini(9,graded_attempts+1),makes]
 	return "Hitting   /   %s to zone %d   /   Set height %d   /   %d of 9 correct"%[POSITIONS[mini(2,makes/3)],ZONES[shot_slot()],height_preset(),makes]
 
 func reset_feed() -> void:
+	if closing: return
+	if CareerSession.season_practice and live_feed:
+		graded_attempts+=1
+		live_feed=false
+		if graded_attempts>=9:
+			closing=true
+			CareerSession.exit_lesson_practice()
+			CareerSession.finish_practice_score("hitting_lesson",makes,graded_attempts)
+			CareerSession.season_return=true
+			MenuPresentation.load_scene("res://scenes/story.tscn")
+			return
 	finish_reception()
 	if cpu_hitter and demo_hit:
 		demo_rep=(demo_rep+1)%9
@@ -144,7 +158,7 @@ func reset_feed() -> void:
 	set_arc_percent=SET_HEIGHTS[2-demo_rep%2] if cpu_hitter else human_height
 	demo_hit=false
 	coach_station=Vector3(-.58,0,BallNet.NET_Z+2.6)
-	attack_lane=mini(2,(demo_rep if cpu_hitter else makes)/3)
+	attack_lane=mini(2,(demo_rep if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes))/3)
 	next_set=Vector3([3.65,0.,-3.65][attack_lane],2.65,3.)
 	var previous:=hitter.position
 	var previous_yaw:=hitter.rotation.y
@@ -174,6 +188,7 @@ func miss_attack() -> bool:
 
 func change_feed_phase(next:String) -> void:
 	if next=="pass" and phase=="feed" and is_instance_valid(hitter):
+		live_feed=CareerSession.season_practice and not cpu_hitter
 		toss_start=ball.position
 		var offsets:=[Vector3(0,1.12,.58),Vector3(-.34,1.55,.54),Vector3(.10,2.05,.42)]
 		receive_point=FEED_LANES[active_lane]+Vector3(offsets[feed_index%offsets.size()])
@@ -393,13 +408,10 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 		demo_hit=true
 		return
 	makes+=1
+	if CareerSession.season_practice: return
 	if makes==9:
 		closing=true
-		if CareerSession.season_practice:
-			CareerSession.complete_season_practice()
-			CareerSession.season_return=true
-			MenuPresentation.load_scene("res://scenes/story.tscn")
-		elif CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
+		if CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
 	else:
 		CareerSession.checkpoint("hitting_lesson",makes)
 		title.text=camp_title()

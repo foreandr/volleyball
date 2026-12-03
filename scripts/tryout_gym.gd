@@ -13,6 +13,7 @@ var brace_transforms: Array[Transform3D]=[]
 var digits: Array[Array] = []
 var board_headings: Array[Label3D] = []
 var board_values := Vector2i(-1,-1)
+var stand_rows := 4
 var benches: Array[MeshInstance3D] = []
 var spectator_seats: Array = []
 
@@ -54,7 +55,10 @@ func _ready() -> void:
 	get_node("Floorboard0").material_override = maple
 	var block := ShaderMaterial.new()
 	block.shader = preload("res://assets/gym/masonry.gdshader")
-	var paint := material("a12b40")
+	var venue_key := 0 if club_name=="F A L C O N S" else club_name.hash()
+	stand_rows = 4 + venue_key % 3
+	var bench_length := 8. + .20 * (venue_key % 5)
+	var paint := material("a12b40" if venue_key==0 else club_color.to_html(false))
 	var wood := ShaderMaterial.new()
 	wood.shader=preload("res://assets/gym/bleacher_wood.gdshader")
 	var steel := material("535951")
@@ -64,13 +68,13 @@ func _ready() -> void:
 	box("Ceiling",Vector3(34,0.2,36+rear_extension),Vector3(0,CEILING_HEIGHT,2-rear_extension*.5),white)
 	for side in [-1,1]:
 		box("Side masonry",Vector3(0.25,CEILING_HEIGHT,36+rear_extension),Vector3(side*16.3,5.9,2-rear_extension*.5),block)
-		for row in 4:
+		for row in stand_rows:
 			var x: float = side*(FRONT_BENCH_X+row*0.69)
 			var height := .48+row*.37
 			for center in [-6.,3.,12.]:
-				box("Bleacher bench",Vector3(.65,.15,8.),Vector3(x,height,center),wood)
-				box("Seat front lip",Vector3(.037,.036,7.98),Vector3(x-side*.312,height+.048,center),wood)
-				box("Seat underframe",Vector3(.06,.085,7.96),Vector3(x,height-.115,center),steel)
+				box("Bleacher bench",Vector3(.65,.15,bench_length),Vector3(x,height,center),wood)
+				box("Seat front lip",Vector3(.037,.036,bench_length-.02),Vector3(x-side*.312,height+.048,center),wood)
+				box("Seat underframe",Vector3(.06,.085,bench_length-.04),Vector3(x,height-.115,center),steel)
 			for z in [-9,-5,-1,3,7,11,15]:
 				box("Bleacher foot plate",Vector3(.30,.028,.22),Vector3(x,.018,z),steel)
 				brace(Vector3(x,.10,z),Vector3(x,height-.1,z+.75),.045,steel)
@@ -78,11 +82,12 @@ func _ready() -> void:
 	for dir in [-1,1]:
 		var z := 19.57 if dir==1 else -15.8-rear_extension
 		box("Painted stripe",Vector3(32.5,0.42,0.08),Vector3(0,3.1,z),paint)
-		for i in 5:
-			var x := (i-2)*3.4
+		var banners := 5 - venue_key % 3
+		for i in banners:
+			var x := (i-(banners-1)*.5)*3.4
 			box("Championship felt",Vector3(1.5,2.3,0.07),Vector3(x,5.5,z-dir*0.10),paint)
 			var label := Label3D.new()
-			label.text = "VARSITY\n\u25c6\n%d" % (2006+i*3)
+			label.text = "VARSITY\n\u25c6\n%d" % (2006+i*3-venue_key%11)
 			label.font_size = 40
 			label.pixel_size = 0.0068
 			label.position = Vector3(x,5.5,z-dir*0.16)
@@ -165,7 +170,7 @@ func seat_teammates(create_player: Callable, profile: Callable = Callable(), lim
 		athlete_.play_action("base/Sitting_Talking",0)
 		athlete_.animator.seek(i*.31,true)
 		var section := clampi(roundi((float(seat[2])+6.)/9.),0,2)
-		var idx := ((4 if side==1 else 0)+row)*3+section
+		var idx := ((stand_rows if side==1 else 0)+row)*3+section
 		var constraint := preload("res://scripts/bleacher_seat.gd").new()
 		constraint.configure(athlete_,benches[idx],benches[idx-3] if row>0 else null,-signi(roundi(inward.x)),seat_world.z)
 		occupied.append(constraint)

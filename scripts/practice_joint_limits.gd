@@ -90,6 +90,11 @@ func resume_from_current_pose() -> void:
 		previous[j]=rig.get_bone_pose_rotation(joints[j]).normalized()
 
 func _process_modification() -> void:
+	InteractionTrace.begin_work()
+	measured_joint_constraints()
+	InteractionTrace.end_work("joint_constraints")
+
+func measured_joint_constraints() -> void:
 	var rig := get_skeleton()
 	if joints.is_empty():
 		cache_floor_bones(rig)

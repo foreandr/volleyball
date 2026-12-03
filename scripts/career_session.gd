@@ -307,15 +307,37 @@ func practice_season() -> void:
 	practice_lesson("hitting_lesson")
 	season_practice=true
 
-func complete_season_practice() -> int:
-	if not season_practice: return 0
-	exit_lesson_practice()
+static func practice_grade(hits:int, attempts:int) -> String:
+	var pct:=float(hits)/maxi(1,attempts)
+	if pct>=1.: return "A+"
+	if pct>=.85: return "A"
+	if pct>=.70: return "B"
+	if pct>=.50: return "C"
+	if pct>=.30: return "D"
+	return "F"
+
+func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false) -> bool:
 	var world := season_world().duplicate(true)
-	var date_key := str(world.day)
-	if world.practice.has(date_key): return 0
-	world.practice[date_key]=true
-	var vp := 15+Season.credit(world,"user",{"practice_targets":9})
-	return vp if save_season(world,vp) else 0
+	if world.is_empty() or attempts<=0 or hits<0 or hits>attempts: return false
+	var records:Dictionary=world.get_or_add("practice_records",{})
+	var best:Dictionary=records.get(drill,{})
+	if simulated and (best.is_empty() or hits!=best.hits or attempts!=best.attempts): return false
+	var date_key:=str(world.day)
+	var prior=world.practice.get(date_key,{})
+	if prior is bool: return false
+	var old:Dictionary=prior.get(drill,{})
+	if simulated and not old.is_empty(): return false
+	var score:={"hits":hits,"attempts":attempts,"grade":practice_grade(hits,attempts)}
+	if best.is_empty() or hits*int(best.attempts)>int(best.hits)*attempts:
+		records[drill]=score.duplicate()
+	var earned:=maxi(0,hits-int(old.get("credited_hits",0)))
+	score["credited_hits"]=maxi(hits,int(old.get("credited_hits",0)))
+	score["simulated"]=simulated
+	prior[drill]=score
+	world.practice[date_key]=prior
+	var vp:=roundi(15.*score.credited_hits/attempts)-roundi(15.*int(old.get("credited_hits",0))/attempts)
+	vp+=Season.credit(world,"user",{"practice_targets":earned})
+	return save_season(world,vp)
 
 func play_season_match() -> void:
 	var world := season_world().duplicate(true)

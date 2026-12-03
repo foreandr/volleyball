@@ -109,6 +109,9 @@ func capture(rendered := false) -> Dictionary:
 		candidates.append(game.defense_map.player)
 	for obj in candidates:
 		if obj is not Node3D: continue
+		if rendered and "skeleton" in obj and not obj.visible:
+			objects[obj]=[obj.global_transform,false]
+			continue
 		if "skeleton" in obj and obj.skeleton is Skeleton3D:
 			var rig: Skeleton3D = obj.skeleton
 			var bones: Array[Transform3D] = []
@@ -349,6 +352,11 @@ func edit_setter_frames() -> void:
 	StorySession.animation_draft.clear()
 
 func _process(delta: float) -> void:
+	InteractionTrace.begin_work()
+	measured_practice_replay(delta)
+	InteractionTrace.end_work("practice_replay")
+
+func measured_practice_replay(delta: float) -> void:
 	if active:
 		if CareerSession.prompt.visible: return
 		var pad_id: int=game.pad()

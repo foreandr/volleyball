@@ -150,6 +150,18 @@ func show_athlete() -> void:
 			icon="attacking"
 	var next_activity:=add_button("Next Activity  ·  "+activity,action,icon)
 	next_activity.name="NextActivity"
+	if pro and activity=="Practice":
+		var world:=CareerSession.season_world()
+		var record_:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
+		if not record_.is_empty():
+			var today=world.practice.get(str(world.day),{})
+			var used:=today is bool or today.has("hitting_lesson")
+			var sim:=add_button("Sim hitting · %s (%d/%d)"%[record_.grade,record_.hits,record_.attempts],func():
+				if CareerSession.finish_practice_score("hitting_lesson",record_.hits,record_.attempts,true): show_athlete(),"play")
+			sim.disabled=used
+			if today is Dictionary and used:
+				var last:Dictionary=today.hitting_lesson
+				season_text(column,"Today · %s · %d/%d targets"%[last.grade,last.hits,last.attempts])
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
@@ -557,7 +569,9 @@ func season_event_title(world: Dictionary, event: Dictionary) -> String:
 		"match","playoff":
 			if world.user_team in [event.home,event.away]:
 				var round_title: String=["Quarterfinal · ","Semifinal · ","Final · "][event.round] if event.type=="playoff" else ""
-				return "%s%s  vs.  %s"%[round_title,world.teams[event.home].name,world.teams[event.away].name]
+				var location := "Home" if event.home==world.user_team else "Away"
+				var game_number := "Game %d · "%event.game_number if event.has("game_number") else ""
+				return "%s%s%s · %s vs. %s · %s"%[round_title,game_number,location,world.teams[event.home].name,world.teams[event.away].name,world.teams[event.home].arena.name]
 		"all_star": return CareerSession.Season.LeagueNames[event.tier]+" All-Star Game"
 		"playoff_seed": return CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw"
 		"qualifiers": return "World Championship Qualifiers"

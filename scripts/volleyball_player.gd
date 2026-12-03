@@ -510,7 +510,12 @@ func step_live_turn(dt: float) -> void:
 			last_live_reflected=reflected
 
 func _process(dt: float) -> void:
-	if jersey_materials.is_empty() or dt<=0.: return
+	InteractionTrace.begin_work()
+	measured_player_visuals(dt)
+	InteractionTrace.end_work("player_visuals")
+
+func measured_player_visuals(dt: float) -> void:
+	if jersey_materials.is_empty() or dt<=0. or not is_visible_in_tree(): return
 	if is_instance_valid(turn_replay) and turn_replay.active:
 		var replay_time:float=turn_replay.clock
 		if is_equal_approx(fabric_replay_clock,replay_time): return
@@ -522,10 +527,18 @@ func _process(dt: float) -> void:
 		if is_finite(fabric_replay_clock): reset_fabric_history()
 		fabric_replay_clock=-INF
 	fabric_elapsed+=dt
-	if fabric_interval>0.:
+	var interval := fabric_interval
+	var camera:=get_viewport().get_camera_3d()
+	if camera and not is_finite(fabric_replay_clock):
+		var center:=global_position+Vector3.UP
+		var distance:=camera.global_position.distance_squared_to(center)
+		if not camera.is_position_in_frustum(center): interval=maxf(interval,.20)
+		elif distance>100.: interval=maxf(interval,.08)
+		elif distance>25.: interval=maxf(interval,.04)
+	if interval>0.:
 		fabric_until_update-=dt
 		if fabric_until_update>0.: return
-		fabric_until_update=maxf(0.,fabric_until_update+fabric_interval)
+		fabric_until_update=maxf(0.,fabric_until_update+interval)
 	dt=fabric_elapsed
 	fabric_elapsed=0.
 	fabric_time+=dt

@@ -655,11 +655,13 @@ func step_practice(delta: float) -> void:
 		step_attack_pose(ATTACK_STEP)
 
 func step_attack_pose(delta:float) -> void:
+	InteractionTrace.begin_work()
 	var steps := maxi(1,ceili(delta*90.)) if phase=="set" else 1
 	var dt := delta/steps
 	for i in steps:
 		step_attack(dt)
 		smooth_wrists(dt)
+	InteractionTrace.end_work("attack_simulation")
 
 func smooth_wrists(delta: float) -> void:
 	var rig: Skeleton3D=hitter.skeleton

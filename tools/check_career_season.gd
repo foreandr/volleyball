@@ -45,7 +45,9 @@ func run() -> void:
 	assert(quarterfinal.type=="playoff")
 	assert(Season.match_result(world,quarterfinal,Season.random_for(77),{"winner":world.user_team,"sets":Vector2i(2,1),"stats":actual,"grade":.90})>0)
 	Season.advance(world,world.day)
-	assert(Season.next_match_day(world)>world.day)
+	assert(Season.next_match_day(world)==world.day)
+	var return_leg := Season.user_match(world,world.day)
+	assert(return_leg.home==quarterfinal.away and return_leg.away==quarterfinal.home and return_leg.game_number==2)
 	Season.advance(world,Season.date(2031,5,24))
 	assert(world.year==2030 and world.players.user.age==20)
 	assert(world.retired.size()>0 and world.players.size()==792)
@@ -58,7 +60,8 @@ func run() -> void:
 	for tier in Season.HIGH_SCHOOL:
 		var event: Dictionary=world.results["all-star-%d"%tier]
 		assert(event.selected.size()==14 and event.contests.size()==4)
-		assert(world.results["playoffs-%d"%tier].bracket.size()==7)
+		var games: Array=world.results["playoffs-%d"%tier].bracket
+		assert(games.size()>=14 and games.size()<=21)
 	for roster in world.results.qualifiers.national.values():
 		assert(roster.size()==7)
 	var config := ConfigFile.new()
