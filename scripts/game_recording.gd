@@ -286,8 +286,9 @@ func _process(_dt: float) -> void:
 		next_clock_update=now+50
 		if clock_label.visible: clock_label.text=local_clock()
 		var scene := get_tree().current_scene
-		var report:=is_instance_valid(scene) and scene.has_method("queue_replay_report")
-		var montage:=is_instance_valid(scene) and scene.has_method("save_replay_for_montage")
+		var show_tools: bool=is_instance_valid(scene) and (not scene.has_method("show_match_debug_controls") or scene.show_match_debug_controls())
+		var report:=show_tools and scene.has_method("queue_replay_report")
+		var montage:=show_tools and scene.has_method("save_replay_for_montage")
 		if report!=replay_report_button.visible or montage!=montage_save_button.visible:
 			replay_report_button.visible=report
 			montage_save_button.visible=montage

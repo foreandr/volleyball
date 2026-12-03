@@ -225,7 +225,7 @@ func handle(event:InputEvent) -> bool:
 	return true
 
 func report(label:String,error:float,state:Dictionary) -> void:
-	if not g.six_on_six() and state.get("released",false):
+	if not g.exhibition and not g.six_on_six() and state.get("released",false):
 		var band:Vector2=state.contact
 		var value:float=state.value
 		ContactTiming.scored(label,error,state.grade=="Perfect",state.get("playable",value>=band.x and value<=band.y))

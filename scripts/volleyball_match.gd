@@ -1691,24 +1691,22 @@ func attack_block_stamina_state() -> Dictionary:
 			rings[index]={"alpha":alpha,"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
 	if exhibition and six_on_six() and is_human(0):
 		rings[0]={"alpha":1.,"fraction":human.stamina.fraction(),"surname":PlayerRing.surname(human),"persistent":true}
-	if six_on_six():
-		var timings := ActionTiming.active(self)
-		for index in completed_action_timing:
-			if timings.has(index) and timings[index].action!=completed_action_timing[index].action: continue
-			var state: Dictionary=completed_action_timing[index]
-			var alpha := PlayerRing.action_opacity(match_clock-float(state.at)+.12)
-			if alpha>.01:
-				timings[index]=state.duplicate()
-				timings[index].alpha=alpha
-		for index in timings:
-			var state: Dictionary=timings[index]
-			if not rings.has(index):
-				rings[index]={"alpha":state.get("alpha",1.),"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
-			rings[index].timing=state
+	var timings := ActionTiming.active(self) if six_on_six() else {}
+	for index in completed_action_timing:
+		var state: Dictionary=completed_action_timing[index]
+		var alpha := PlayerRing.action_opacity(match_clock-float(state.at)+.12)
+		if alpha>.01:
+			timings[index]=state.duplicate()
+			timings[index].alpha=alpha
+	for index in timings:
+		var state: Dictionary=timings[index]
+		if not rings.has(index):
+			rings[index]={"alpha":state.get("alpha",1.),"fraction":players[index].stamina.fraction(),"surname":PlayerRing.surname(players[index])}
+		rings[index].timing=state
 	return rings
 
 func record_action_timing(index: int, action: String, meter: Dictionary) -> void:
-	if not six_on_six(): return
+	if not exhibition and not six_on_six(): return
 	var state:=meter.duplicate()
 	state["action"]=action
 	state["at"]=match_clock
@@ -1811,11 +1809,17 @@ func award(side: int, reason: String) -> void:
 			diagnosis="Missed contact" if manual.attack_release_valid() else ("Released early" if error<0. else "Released late")
 		trace.write("human_attack_miss",match_clock,{"reason":diagnosis,"release_ms":error*1000.,
 			"nearest_palm_m":driver.nearest_swing_palm,"swept_contact_found":driver.swept_contact_found},true)
-		ContactTiming.display("Attack · "+diagnosis,Color("ff998a"))
+		if exhibition or six_on_six(): record_action_timing(0,"Attack",{"grade":diagnosis,"missed":true})
+		else: ContactTiming.display("Attack · "+diagnosis,Color("ff998a"))
 	finish_cpu_dig_pose()
 	finish_cpu_dig_pose(backup_reception)
 	if manual and side!=0 and manual.reception.eligible(self) and is_finite(manual.reception.closest_receive_gap):
-		ContactTiming.missed_reception(manual.reception.miss_offset,manual.reception.closest_receive_gap,"Dig" if defensive_ball() else "Reception",manual.reception.miss_grade)
+		var action := "Dig" if defensive_ball() else "Reception"
+		var gap: float=manual.reception.closest_receive_gap
+		var grade: String=manual.reception.miss_grade
+		var result := "Out of reach" if gap>0. else "Missed"
+		if exhibition or six_on_six(): record_action_timing(0,action,{"grade":grade,"detail":result,"missed":true})
+		else: ContactTiming.missed_reception(manual.reception.miss_offset,gap,action,grade)
 	if career_contributed: career_involvement+=1
 	if side!=0 and last_player==0: career_errors+=1
 	career_contributed=false
@@ -1974,7 +1978,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		var side := team(hitter)
 		var rotation := setter_zones[side]
 		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
-		scouting.record_set(scouting_id(hitter),rotation,Scouting.pass_zone(frames[side].to_local(point)),scouting_attack_route(hitter,lane,rotation))
+		scouting.record_set(scouting_id(hitter),rotation,Scouting.pass_zone(frames[side].to_local(point)),
+			scouting_attack_route(hitter,lane,rotation),frames[side].to_local(set_pin))
 	line_read_error=randf_range(-1.,1.)
 	origin = point
 	velocity = motion
@@ -2049,6 +2054,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].jump.plant_limit = Net.NET_Z-3.18 if from_back_row else INF
 		attackers[side].cpu_c_attack=is_back_row_opposite(hitter) and not is_human(hitter)
 		attackers[side].timed_human=manual!=null and is_human(hitter)
+		attackers[side].timing_at_player=exhibition
 		var lane := frame.to_local(set_pin)
 		attackers[side].diagonal_entry=six_on_six() and diagonal_pin_entry(hitter,lane)
 		var attack_route := attack_route_for(hitter) if six_on_six() else ""

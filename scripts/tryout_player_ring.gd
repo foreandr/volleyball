@@ -279,7 +279,9 @@ func draw_match_timing(actor: Node3D, timing: Dictionary) -> void:
 	var grade: String=timing.get("grade","")
 	var caption: String=timing.action
 	if not grade.is_empty(): caption+=" · "+grade
-	var tint := Color("82eab2") if grade=="Perfect" else (Color("ffd571") if grade in ["Early","Late"] else Color.WHITE)
+	var detail: String=timing.get("detail","")
+	if not detail.is_empty(): caption+=" · "+detail
+	var tint := Color("ff998a") if timing.get("missed",false) else (Color("82eab2") if grade=="Perfect" else (Color("ffd571") if grade in ["Early","Late"] else Color.WHITE))
 	var at := camera.unproject_position(foot)
 	var radius := clampf(at.distance_to(camera.unproject_position(foot+camera.global_basis.x*.67)),25.,77.)
 	var label_at := at+Vector2(-105.,radius*.35+34.)

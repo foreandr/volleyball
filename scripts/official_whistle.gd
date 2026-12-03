@@ -6,6 +6,7 @@ var sound := AudioStreamPlayer.new()
 var signal_time := -1.0
 var play_count := 0
 var raised := 0.0
+var signal_speed := 1.
 
 func fit_whistle(rig: Skeleton3D) -> void:
 	rig.add_child(whistle)
@@ -74,14 +75,15 @@ func update_whistle(rig: Skeleton3D) -> void:
 		var across := direction.cross(Vector3.RIGHT).normalized()
 		cord[i].transform = Transform3D(Basis(across,axis,across.cross(direction)),(shoulder+whistle.position)*.5)
 
-func signal_drill(actor: Node3D) -> void:
+func signal_drill(actor: Node3D,speed:=1.) -> void:
 	signal_time = 0
+	signal_speed = speed
 	actor.play_action("base/Idle",.15)
 
 func step_whistle(actor: Node3D,dt: float) -> bool:
 	if signal_time < 0: return false
 	var before := signal_time
-	signal_time += dt
+	signal_time += dt*signal_speed
 	actor.animator.advance(dt)
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()

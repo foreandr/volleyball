@@ -252,28 +252,7 @@ func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 	return person
 
 func build_hud() -> void:
-	var actions := HBoxContainer.new()
-	add_child(actions)
-	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	actions.offset_left = -16
-	actions.offset_right = -16
-	actions.offset_top = 44
-	actions.offset_bottom = 72
-	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	actions.add_theme_constant_override("separation",8)
-	if StorySession.offline_size==6 and StorySession.offline_away_size==6:
-		var plan_button := Button.new()
-		plan_button.text="Game plan"
-		actions.add_child(plan_button)
-		game_plan=preload("res://scripts/match_game_plan.gd").new()
-		add_child(game_plan)
-		plan_button.pressed.connect(func():
-			if game_plan.visible: game_plan.hide()
-			else: open_game_plan())
-	var pause:=Button.new()
-	pause.text="Pause"
-	actions.add_child(pause)
-	pause.pressed.connect(pause_menu.show)
+	if show_match_debug_controls(): build_match_debug_controls()
 	var plate:=PanelContainer.new()
 	plate.position=Vector2(22,48)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -345,6 +324,33 @@ func build_hud() -> void:
 		rally_end_menu.add_child(b)
 		if title=="Rematch": b.pressed.connect(restart_activity)
 		else: b.pressed.connect(leave_match)
+
+func show_match_debug_controls() -> bool:
+	return game.external_point_reset
+
+func build_match_debug_controls() -> void:
+	var actions := HBoxContainer.new()
+	add_child(actions)
+	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	actions.offset_left = -16
+	actions.offset_right = -16
+	actions.offset_top = 44
+	actions.offset_bottom = 72
+	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	actions.add_theme_constant_override("separation",8)
+	if StorySession.offline_size==6 and StorySession.offline_away_size==6:
+		var plan_button := Button.new()
+		plan_button.text="Game plan"
+		actions.add_child(plan_button)
+		game_plan=preload("res://scripts/match_game_plan.gd").new()
+		add_child(game_plan)
+		plan_button.pressed.connect(func():
+			if game_plan.visible: game_plan.hide()
+			else: open_game_plan())
+	var pause:=Button.new()
+	pause.text="Pause"
+	actions.add_child(pause)
+	pause.pressed.connect(pause_menu.show)
 
 func restart_activity() -> void:
 	MenuPresentation.load_scene(scene_file_path)
@@ -441,7 +447,8 @@ func refresh_prompts() -> void:
 
 var greeting_rally := -1
 var greeting_age := 0.
-var skip_age := 0.
+var skipped_greeting_rally := -1
+const SERVE_WHISTLE_SPEED := 2.4
 var formation_spots: Array[Vector3] = []
 var point_end_spots: Array[Vector3] = []
 
@@ -451,17 +458,16 @@ func greet_between_points(delta:float) -> bool:
 	if greeting_rally!=game.rallies:
 		greeting_rally=game.rallies
 		greeting_age=0.
-		skip_age=0.
 		formation_spots.clear()
 		for i in game.players.size():
 			formation_spots.append(game.players[i].position)
 			if game.phase==game.Phase.READY and point_end_spots.size()==game.players.size():
 				game.players[i].position=point_end_spots[i]
 	if formation_spots.is_empty(): return false
+	if skipped_greeting_rally==game.rallies:
+		finish_greeting()
+		return false
 	greeting_age+=delta
-	var pads:=Input.get_connected_joypads()
-	var held:=Input.is_key_pressed(KEY_SPACE) or (pads.size()>0 and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)))
-	skip_age=skip_age+delta if held else 0.
 	var returning:=greeting_age>=3.6
 	var settled:=true
 	for i in game.players.size():
@@ -488,18 +494,21 @@ func greet_between_points(delta:float) -> bool:
 			var palm:Vector3=actor.global_position.lerp(partner.global_position,.5)
 			palm.y=minf(actor.height_cm,partner.height_cm)*.009
 			actor.pose_high_five(palm,weight)
-	if skip_age>=.55 or (returning and settled):
-		for i in game.players.size():
-			game.players[i].position=formation_spots[i]
-			game.players[i].rotation.y=0.
-			game.players[i].reset_ready_idle()
-		if game.phase==game.Phase.READY: game.serve.pose(0.)
-		formation_spots.clear()
-		banner.hide()
+	if returning and settled:
+		finish_greeting()
 		return false
 	banner.text="Team huddle"
 	banner.show()
 	return true
+
+func finish_greeting() -> void:
+	for i in game.players.size():
+		game.players[i].position=formation_spots[i]
+		game.players[i].rotation.y=0.
+		game.players[i].reset_ready_idle()
+	if game.phase==game.Phase.READY: game.serve.pose(0.)
+	formation_spots.clear()
+	banner.hide()
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
@@ -525,6 +534,7 @@ func _process(delta:float) -> void:
 			club_call_rally=game.rallies
 			banner.hide()
 			club_calls.open_call(game)
+			if skipped_greeting_rally==game.rallies: club_calls.remaining=0.
 			if is_instance_valid(game_plan) and game_plan.visible: game_plan.hide()
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		if not club_calls.advance(delta): return
@@ -536,12 +546,13 @@ func _process(delta:float) -> void:
 	if not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		signaled_rally=game.rallies
 		authorized=false
-		whistle.signal_drill(ref)
+		whistle.signal_drill(ref,SERVE_WHISTLE_SPEED)
 		banner.text=("Your position / "+str(StorySession.offline_roster[0].position)) if StorySession.career_scrimmage else "Waiting for the whistle"
 		banner.show()
 	if whistle.signal_time>=0 and not game.replay.active:
+		var whistles_before:int=whistle.play_count
 		whistle.step_whistle(ref,delta)
-		if not authorized and whistle.signal_time>=.74:
+		if not authorized and whistle.play_count>whistles_before:
 			authorized=true
 			banner.text="Your serve" if game.is_human(game.server_index()) else str(game.side_names[game.service_team])+" to serve"
 	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
@@ -568,9 +579,6 @@ func _process(delta:float) -> void:
 		var heading:String=replay_notice if Time.get_ticks_msec()<replay_notice_until else ("Replay" if game.six_on_six() else game.replay_meter.get("label","Replay"))
 		banner.text="%s   ·   %sx   ·   Frame %d / %d"%[heading,game.replay.speed,game.replay.index+1,game.replay.frames.size()]
 		if frame.has("recorded_at"): banner.text+="   ·   "+str(frame.recorded_at)
-		banner.show()
-	elif game.manual and game.match_clock<game.manual.feedback_until:
-		banner.text=game.manual.feedback_text
 		banner.show()
 	elif game.manual and game.match_clock<game.manual.call_until:
 		banner.text=game.manual.call_notice
@@ -784,7 +792,14 @@ func _input(event:InputEvent) -> void:
 			finish_cinematic_replay()
 			get_viewport().set_input_as_handled()
 		return
-	if not formation_spots.is_empty() and not game.replay.active: return
+	if not formation_spots.is_empty() and not game.replay.active:
+		if event.is_pressed() and not event.is_echo():
+			var space: bool=event is InputEventKey and (event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE)
+			var confirm: bool=event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)
+			if space or confirm:
+				skipped_greeting_rally=game.rallies
+				get_viewport().set_input_as_handled()
+		return
 	if game.replay.active and ReplayControls.mouse_camera(camera,event):
 		get_viewport().set_input_as_handled()
 		return
@@ -816,18 +831,12 @@ func pick_player(mouse:Vector2) -> int:
 
 func _unhandled_input(event:InputEvent) -> void:
 	if cinematic_replay or not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
-	if game.six_on_six():
+	if is_instance_valid(game_plan):
 		if event is InputEventKey and event.keycode==KEY_F3 and event.pressed and not event.echo:
 			if game_plan.visible: game_plan.hide()
 			else: open_game_plan()
 			get_viewport().set_input_as_handled()
 			return
-		if not game.external_point_reset and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-			var picked := pick_player(event.position)
-			if picked>=0:
-				open_game_plan(picked)
-				get_viewport().set_input_as_handled()
-				return
 	if event is InputEventMouseMotion and not game.spectator and not game.replay.active:
 		var src:=camera.project_ray_origin(event.position)
 		var dir:=camera.project_ray_normal(event.position)

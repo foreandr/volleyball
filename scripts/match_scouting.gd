@@ -8,6 +8,7 @@ var path := ""
 var players := {}
 var rotations := {}
 var set_counts := {}
+var set_landmarks := {}
 var imports := []
 var serves := {}
 var dirty := false
@@ -22,6 +23,7 @@ func open(file: String) -> void:
 		players=data.get_value("scouting","players",{})
 		rotations=data.get_value("scouting","rotations",{})
 		set_counts=data.get_value("scouting","sets",{})
+		set_landmarks=data.get_value("scouting","set_landmarks",{})
 		imports=data.get_value("scouting","imports",[])
 		serves=data.get_value("scouting","serves",{})
 
@@ -49,6 +51,7 @@ func flush() -> void:
 	data.set_value("scouting","players",players)
 	data.set_value("scouting","rotations",rotations)
 	data.set_value("scouting","sets",set_counts)
+	data.set_value("scouting","set_landmarks",set_landmarks)
 	data.set_value("scouting","imports",imports)
 	data.set_value("scouting","serves",serves)
 	var temporary:=path+".tmp"
@@ -86,12 +89,21 @@ static func add_result(sheet: Dictionary, key: Vector3i, landing: Vector3, resul
 	row[result]+=1
 	if result==0 and key.z>0: row[5]+=Vector2(landing.x,landing.z)
 
-func record_set(player: String, rotation: int, pass_area: int, route: int) -> void:
+func record_set(player: String, rotation: int, pass_area: int, route: int, target := Vector3.INF) -> void:
 	var sheet: Dictionary=set_counts.get_or_add(player,{})
 	var key := Vector3i(rotation,pass_area,route)
 	sheet[key]=int(sheet.get(key,0))+1
+	if target.is_finite():
+		var landmarks: Dictionary=set_landmarks.get_or_add(player,{})
+		var lane := Vector2i(rotation,route)
+		landmarks[lane]=Vector3(landmarks.get(lane,Vector3.ZERO))+Vector3(target.x,1.,target.z)
 	dirty=true
 	revision+=1
+
+func set_landmark(player:String,rotation:int,route:int) -> Vector2:
+	var samples: Dictionary=set_landmarks.get(player,{})
+	var total: Vector3=samples.get(Vector2i(rotation,route),Vector3.ZERO)
+	return Vector2(total.x,total.z)/total.y if total.y>0. else Vector2.INF
 
 func sets_for(player: String, rotation: int, pass_area: int, route: int) -> int:
 	var sheet: Dictionary=set_counts.get(player,{})

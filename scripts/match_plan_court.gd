@@ -8,8 +8,8 @@ const KILL := Color("#ff7468")
 const SHIFT := Color("#77e8d5")
 const SERVE := Color("#c6aaff")
 const INK := Color("#e2edf4")
-const HIGH_DANGER := Color("#ff544f")
-const LOWER_DANGER := Color("#ffdc48")
+enum Danger { LOW, MEDIUM, HIGH }
+const DANGER_COLORS := [Color("#48d885"),Color("#ffdc48"),Color("#ff544f")]
 var sets: Array[Dictionary]=[]
 var kills: Array[Dictionary]=[]
 var positions: Array[Dictionary]=[]
@@ -36,11 +36,16 @@ func display_front_row(game: Node3D, side: int) -> void:
 		var route: String=game.attack_route_for(index,rotation)
 		var column := ["right","middle","left"].find(route)
 		if column<0:
-			setter={"targets":[]}
+			setter={"targets":[],"source":Vector2.INF,"observed":false}
 			continue
 		var plan_route: int=[2,0,1][column]
 		var targets := scoring_targets(game.scouting.rows(athlete.id,rotation),plan_route)
-		front_row[column]={"targets":targets}
+		var source: Vector2=game.scouting.set_landmark(athlete.id,rotation,plan_route)
+		var observed := source.is_finite()
+		if not observed:
+			var lane: Vector3=game.attack_lane_for(index,rotation)
+			source=Vector2(lane.x,lane.z)
+		front_row[column]={"targets":targets,"source":source,"observed":observed}
 	if not setter.is_empty():
 		for i in front_row.size():
 			if not front_row[i].is_empty(): continue
@@ -61,29 +66,41 @@ static func scouting_athlete(game:Node3D,index:int,rotation:int) -> Dictionary:
 	return {"name":actor.display_name,"jersey":actor.get_meta("school_jersey_number",index),"id":game.scouting_id(index)}
 
 static func scoring_targets(records:Dictionary,route:int) -> Array[Dictionary]:
-	var counts := PackedInt32Array()
+	var attempts := PackedInt32Array()
+	var points := PackedInt32Array()
+	var kills := PackedInt32Array()
 	var sums := PackedVector2Array()
-	counts.resize(10)
+	attempts.resize(10)
+	points.resize(10)
+	kills.resize(10)
 	sums.resize(10)
-	var swings := 0
 	for key: Vector3i in records:
-		if key.y!=route: continue
+		if key.y!=route or key.z<=0 or key.z>=attempts.size(): continue
 		var row: Array=records[key]
-		for outcome in Scouting.OUTCOMES.size(): swings+=int(row[outcome])
-		if key.z<=0 or key.z>=counts.size(): continue
-		counts[key.z]+=int(row[0])
+		for outcome in Scouting.OUTCOMES.size(): attempts[key.z]+=int(row[outcome])
+		points[key.z]+=int(row[0])+int(row[1])
+		kills[key.z]+=int(row[0])
 		sums[key.z]+=Vector2(row[5])
 	var ranked: Array[int]=[]
-	for zone in range(1,counts.size()):
-		if counts[zone]>0: ranked.append(zone)
-	ranked.sort_custom(func(a:int,b:int): return counts[a]>counts[b])
+	for zone in range(1,attempts.size()):
+		if attempts[zone]>0: ranked.append(zone)
+	# Keep the most productive lane and the next most-used lane on the compact court.
+	ranked.sort_custom(func(a:int,b:int): return points[a]>points[b] if points[a]!=points[b] else attempts[a]>attempts[b])
 	var targets: Array[Dictionary]=[]
 	for zone in ranked.slice(0,2):
-		if not targets.is_empty() and (counts[zone]<2 or 3*counts[zone]<counts[ranked[0]]): break
-		var average := sums[zone]/float(counts[zone])
+		var average := sums[zone]/float(kills[zone]) if kills[zone]>0 else zone_center(zone)
+		var risk := Danger.LOW
+		if points[zone]>0:
+			risk=Danger.HIGH if points[zone]>=2 and 2*points[zone]>=attempts[zone] else Danger.MEDIUM
 		targets.append({"point":opponent_point(Vector3(average.x,0.,average.y)),
-			"dangerous":counts[zone]>=3 and 5*counts[zone]>=swings})
+			"risk":risk})
 	return targets
+
+static func zone_center(zone:int) -> Vector2:
+	var cell := [2,3,4,7,8,9,1,6,5].find(zone)
+	var column := cell%3
+	var row := floori(cell/3.)
+	return Vector2((1-column)*Court.WIDTH/3.,Court.NET_Z+(row+.5)*Court.HALF_LENGTH/3.)
 
 func draw_front_row() -> void:
 	var court := Rect2(Vector2(8.,7.),Vector2(size.x-16.,size.y-14.))
@@ -95,7 +112,10 @@ func draw_front_row() -> void:
 	for i in front_row.size():
 		var athlete := front_row[i]
 		if athlete.is_empty(): continue
-		var start := Vector2(court.position.x+court.size.x*[.15,.5,.85][i],court.position.y+7.)
+		var source: Vector2=athlete.source
+		var across_start := clampf(.5+source.x/Court.WIDTH,.025,.975) if source.is_finite() else float([.15,.5,.85][i])
+		var depth_start := clampf((Court.NET_Z-source.y)/3.,.12,.82) if source.is_finite() else .31
+		var start := Vector2(court.position.x+court.size.x*across_start,net_y-front_depth*depth_start)
 		for lane: Dictionary in athlete.targets:
 			var target: Vector3=lane.point
 			var depth := clampf((Court.NET_Z-target.z)/Court.HALF_LENGTH,0.,1.)
@@ -104,10 +124,10 @@ func draw_front_row() -> void:
 			var spread := start.direction_to(finish).orthogonal()*lerpf(9.,22.,depth)
 			var a := (finish+spread).clamp(court.position, court.end)
 			var b := (finish-spread).clamp(court.position, court.end)
-			var color := HIGH_DANGER if lane.dangerous else LOWER_DANGER
-			draw_colored_polygon(PackedVector2Array([start,a,b]),Color(color,.34 if lane.dangerous else .19))
+			var color: Color=DANGER_COLORS[lane.risk]
+			draw_colored_polygon(PackedVector2Array([start,a,b]),Color(color,.34 if lane.risk==Danger.HIGH else .19))
 			draw_polyline(PackedVector2Array([start,a,b,start]),Color(color,.92),1.4,true)
-		draw_circle(start,3.,INK,true,-1.,true)
+		draw_circle(start,3.,INK,athlete.observed,-1. if athlete.observed else 1.2,true)
 	draw_rect(court,Color("#829da9"),false,1.)
 	draw_line(Vector2(court.position.x,net_y),Vector2(court.end.x,net_y),Color(INK,.78),1.4,true)
 

@@ -3,9 +3,10 @@ extends "res://scripts/attack_drill.gd"
 signal struck(actor: Node3D, point: Vector3, velocity: Vector3, spin: float)
 
 var timed_human := false
+var timing_at_player := false
 
 func show_contact_timing() -> bool:
-	return not personalized_contact and not timed_human
+	return not timing_at_player and not personalized_contact and not timed_human
 var manual_release_valid := false
 var enabled := false
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
