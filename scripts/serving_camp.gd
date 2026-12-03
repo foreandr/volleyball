@@ -314,6 +314,7 @@ func configure_flight(shot,origin: Vector3) -> void:
 static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spin_mode:int,clearance:float,arc_offset:float) -> void:
 	shot.test_speed_mps=maximum*pow(TOSS_POWER_STEP,toss)/3.6
 	shot.tape_clearance=clearance
+	if spin_mode==3: shot.recover_jump_float_range=toss==1
 	if spin_mode!=3: shot.sidespin=[0.,.30,-.30][spin_mode]
 	shot.apex=maxf(origin.y+.03,(4.9 if spin_mode==3 else 4.3)+arc_offset)
 

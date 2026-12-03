@@ -118,6 +118,8 @@ Serve release uses the attack ground timing arc. Its colored bounds use the same
 Once a jump-serve toss leaves the hand it becomes a live set trajectory. Serving uses the attacking drill plant, jump, swing, palm-contact test and follow-through. Toss and outgoing flight retain their selected serving techniques.
 Serving practice uses a 57-inch fresh jump vertical. Jump float uses the shared three-step spike approach. Its low toss has no spin and timing uses the descending contact. In practice and player-controlled matches, the float toss peaks 0.60 m above its higher endpoint.
 
+When a jump float's normal launch would catch the net or fall short, try clearing the tape at the selected pace. Keep the aim if reachable. Otherwise shorten the target along the selected serving lane while keeping the ball in court. Volley contact and the server's power limit still apply.
+
 In rotation-one serve receive the setter signals the intended attacker and the middle�s 51 or 31 before the toss. Pass depth, travel time, jump reach, hand-setting skill and hitter recovery influence the final call. The opposite attacks on the left, P1 on the right and P2 from the pipe. The contrasting-jersey libero receives without an attack assignment. Receiving teammates steer around occupied ground space.
 
 The setter squares to zone four for front and back sets. The libero takes second contact after the setter receives. Deep passes rule out pipe. On an in-system pass the middle approaches before release. An airborne middle gets zero tempo and a grounded middle gets a one. Ready pin and pipe hitters can also receive a one. Short block closes use lifted shuffle steps, a stable hold allows a deep squat walk, and longer CPU closes turn into a swing block.

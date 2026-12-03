@@ -2,12 +2,16 @@ extends SceneTree
 
 # Run with Godot --headless --fixed-fps 60 --path . --script tools/check_float_and_pass.gd.
 
+const Net := preload("res://scripts/net_collision.gd")
+const Flight := preload("res://scripts/pass_flight.gd")
+
 func _initialize() -> void:
 	ProjectSettings.set_setting("application/config/custom_user_dir_name","VolleyballFloatAndPassQA")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://"))
 	check.call_deferred()
 
 func check() -> void:
+	check_float_range()
 	var story = root.get_node("StorySession")
 	story.offline_controller=0
 	story.offline_size=6
@@ -58,6 +62,8 @@ func check() -> void:
 				peak=maxf(peak,serve.ball.position.y)
 			if is_finite(serve.contact_clock): break
 		assert(is_finite(serve.contact_clock) and serve.velocity.is_finite())
+		serve.advance_serve_curve(serve.planned_duration)
+		assert(serve.net_hit.is_empty() and Net.CourtDimensions.contains(serve.flight_point(serve.planned_duration)))
 		assert(serve.player.position.z>before_z+1.)
 		assert(peak<serve.origin.y+.75 and is_zero_approx(serve.reception_spin_rps()),
 			"Float toss peak %.2f, contact %.2f, spin %.2f"%[peak,serve.origin.y,serve.reception_spin_rps()])
@@ -78,7 +84,33 @@ func check() -> void:
 		service.step(game,1./120.)
 		if game.phase!=game.Phase.READY: break
 	assert(service.launched and game.flight_kind=="serve", "manual float failed at %.3f with fault %s"%[service.clock,game.last_point])
+	assert(game.net_hit.is_empty() and Net.CourtDimensions.contains(game.flight_point(game.duration)))
 	print("PASS player jump float releases at real palm contact")
 	page.queue_free()
 	await process_frame
 	quit()
+
+func check_float_range() -> void:
+	var camp = load("res://scripts/serving_camp.gd")
+	var shot = camp.TECHNIQUES[2].new()
+	var passed := [0,0]
+	var total := 0
+	for height in [2.45,2.70,3.15]:
+		for kmh in [38.,42.,47.,55.,65.]:
+			for depth in [7.,9.2,11.,12.4]:
+				for lane in [-2.5,2.5]:
+					var start := Vector3(-1.6,height,-5.4)
+					var goal := Vector3(lane,Flight.FLOOR,depth)
+					shot.test_speed_mps=kmh/3.6
+					for recovery in 2:
+						seed(total)
+						shot.recover_jump_float_range = recovery==1
+						camp.strike_serve(shot,start,goal,0.,false,true)
+						assert(shot.velocity.length()<=shot.test_speed_mps+.001)
+						var landing: Vector3 = shot.flight_point(shot.planned_duration)
+						if shot.net_hit.is_empty() and landing.z>Net.NET_Z and Net.CourtDimensions.contains(landing):
+							passed[recovery]+=1
+					total+=1
+	assert(passed[0]<total and passed[1]==total)
+	print("PASS jump float range: %d/%d in before recovery, %d/%d in after recovery"%[passed[0],total,passed[1],total])
+	shot.free()

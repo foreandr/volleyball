@@ -6,6 +6,9 @@ const FLOAT_TAKEOFF := FLOAT_APPROACH+.74
 const FLOAT_STRIKE := FLOAT_TAKEOFF+.31
 const TOSS_CLEARANCE := .60
 
+func _init() -> void:
+	recover_jump_float_range = true
+
 func toss_release_time() -> float:
 	return FLOAT_TOSS
 
@@ -23,6 +26,10 @@ func front_start_limit() -> float:
 
 func strike_spin_mode() -> int:
 	return 3
+
+func begin_serve_curve() -> void:
+	super.begin_serve_curve()
+	advance_serve_curve(planned_duration)
 
 func toss_curve_height() -> float:
 	var apex := maxf(toss_origin.y,preview_origin.y)+TOSS_CLEARANCE

@@ -7,6 +7,38 @@ const TOSS_RELEASE := 0.34
 
 var toss_origin: Vector3
 var drift_segments: Array[Dictionary] = []
+var recover_jump_float_range := false
+
+func aimed_velocity(start: Vector3, pace := 1.0) -> Vector3:
+	var nominal := super.aimed_velocity(start,pace)
+	if not recover_jump_float_range or test_speed_mps<=0. or start.z>=Net.NET_Z:
+		return nominal
+	if target.z<=Net.NET_Z or not Net.CourtDimensions.contains(target):
+		return nominal
+	var crossing_time := (Net.NET_Z-start.z)/maxf(.001,nominal.z)
+	var landing_time := Flight.landing_time(start,nominal)
+	var tape := Net.NET_TOP+Net.RADIUS
+	var crossing_height := start.y+nominal.y*crossing_time-.5*Flight.GRAVITY*crossing_time*crossing_time
+	var requested_clearance := minf(.14,tape_clearance) if tape_clearance>=0. else .14
+	if crossing_time<landing_time and crossing_height>=tape+requested_clearance:
+		return nominal
+	var speed := test_speed_mps*pace
+	# Try the same target first. At lower pace, keep the serving lane and
+	# shorten the target until the ball can both clear the tape and land in.
+	for attempt in 16:
+		var depth := lerpf(target.z,Net.NET_Z+.65,attempt/15.)
+		var goal := start.lerp(target,(depth-start.z)/(target.z-start.z))
+		goal.y=Flight.FLOOR
+		var displacement := goal-start
+		var fraction := (Net.NET_Z-start.z)/displacement.z
+		var fast_time := Flight.strike_time(displacement,Vector3.DOWN*Flight.GRAVITY,speed)
+		var rise := tape+.20-lerpf(start.y,goal.y,fraction)
+		var clear_time := sqrt(maxf(0.,2.*rise/(Flight.GRAVITY*fraction*(1.-fraction))))
+		var time := maxf(fast_time,clear_time)
+		var candidate := displacement/time+Vector3.UP*.5*Flight.GRAVITY*time
+		if candidate.length_squared()<=speed*speed+.001:
+			return candidate
+	return nominal
 
 func flight_duration(start: Vector3) -> float:
 	if tape_clearance<0. or target.z<=start.z: return super.flight_duration(start)
