@@ -4060,7 +4060,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				if name_.begins_with("spine_") or name_.begins_with("clavicle_") or name_.begins_with("upperarm_") or name_.begins_with("lowerarm_") or name_.begins_with("hand_"):
 					serve_run_rotations[bone] = rig.get_bone_pose_rotation(bone)
 		serve.moved_after_contact = true
-	var local := frames[team(index)].to_local(target)
+	var side := team(index)
+	var frame := frames[side]
+	var local := frame.to_local(target)
 	var switch_target:=block_pin_switch_target(index)
 	if switch_target.is_finite():
 		local=switch_target
@@ -4110,7 +4112,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 			rig.set_meta("run_bones_version",rig.get_version())
 		for bone in rig.get_meta("run_bones"):
 			previous_body_pose[bone]=rig.get_bone_pose(bone)
-	var first_touch := (index==cpu_choice or index==backup_digger) and team(index)==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
+	var first_touch := (index==cpu_choice or index==backup_digger) and side==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
 	var pace := shuffle_pace if shuffle_pace>0. else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
 	if backpedal and is_back_row_opposite(index): pace=maxf(pace,3.55)
 	if sprint:
@@ -4118,7 +4120,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if roster_active and exhibition:
 		pace*=lerpf(.78,1.18,float(actor.attributes.Speed)/100.)
 	var block_scale:=1.
-	if six_on_six() and not sprint and local.z>=2.9 and actor.position.z>=2.25 and flight_kind in ["pass","set"] and team(index)!=receiving_team and Formation.zone(lineup_role(index),setter_zones[team(index)]) in [2,3,4]:
+	if six_on_six() and not sprint and local.z>=2.9 and actor.position.z>=2.25 and flight_kind in ["pass","set"] and side!=receiving_team and Formation.zone(lineup_role(index),setter_zones[side]) in [2,3,4]:
 		block_scale=lerpf(1.,GroundMovement.block_shuffle_scale(actor),absf(heading.x))
 		pace*=block_scale
 	if first_touch:
@@ -4132,14 +4134,14 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		acceleration=maxf(acceleration,7.2)
 	var setting_footwork := index==rally_setter and cpu_is_setting(index)
 	var setter_release := not external_point_reset and six_on_six() and chase and turn_to_travel and index!=cpu_choice \
-		and team(index)==receiving_team and lineup_role(index)==0 and flight_kind in ["serve","free"]
+		and side==receiving_team and lineup_role(index)==0 and flight_kind in ["serve","free"]
 	if setter_release:
 		acceleration=maxf(acceleration,10.0)
 	elif setting_footwork:
 		acceleration=maxf(acceleration,8.0)
 	if backpedal: acceleration*=2.3 if is_back_row_opposite(index) else 1.75
 	# A planted shuffle brakes toward the new lane before accelerating back across.
-	var long_pin_run: bool = paced_run and expected_hitter==index and attackers[team(index)].cpu_long_left_outlet()
+	var long_pin_run: bool = paced_run and expected_hitter==index and attackers[side].cpu_long_left_outlet()
 	if (shuffle_pace>0. or long_pin_run or setting_footwork) and velocity.dot(heading)<0.:
 		acceleration*=2.
 	if long_pin_run and sprint:
@@ -4165,7 +4167,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if first_touch: velocity=velocity.limit_length(FIRST_TOUCH_SPEED_LIMIT)
 	movement_times[index]=match_clock
 	court_velocities[index]=velocity
-	var world_step := frames[team(index)].global_basis*(velocity*delta).limit_length(distance)
+	var world_step := frame.global_basis*(velocity*delta).limit_length(distance)
 	var sweep_started := Time.get_ticks_usec() if measure_step_costs else 0
 	var safe := gym_contacts.travel(self,actor.global_position,world_step,actor.height_cm*.01)
 	if measure_step_costs:
@@ -4173,7 +4175,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		movement_costs_us.x += sweep_started-movement_started
 		movement_costs_us.y += sweep_finished-sweep_started
 		movement_started = sweep_finished
-	var step_target := frames[team(index)].to_local(safe)
+	var step_target := frame.to_local(safe)
 	var grounded := Court.clamp_setter(step_target,CPU_COURT_FRONT_LIMIT)
 	if is_server and before.z < Court.RUNOFF_NEAR_BASELINE:
 		grounded.z = clampf(step_target.z,before.z,CPU_COURT_FRONT_LIMIT)
