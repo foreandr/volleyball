@@ -65,7 +65,7 @@ func check() -> void:
 		serve.advance_serve_curve(serve.planned_duration)
 		assert(serve.net_hit.is_empty() and Net.CourtDimensions.contains(serve.flight_point(serve.planned_duration)))
 		assert(serve.player.position.z>before_z+1.)
-		assert(peak<serve.origin.y+.75 and is_zero_approx(serve.reception_spin_rps()),
+		assert(absf(peak-maxf(serve.toss_origin.y,serve.origin.y)-1.20)<.02 and is_zero_approx(serve.reception_spin_rps()),
 			"Float toss peak %.2f, contact %.2f, spin %.2f"%[peak,serve.origin.y,serve.reception_spin_rps()])
 		print("PASS jump float side %d: toss peak %.2f, strike %.2f, no spin"%[side,peak,serve.origin.y])
 
@@ -78,14 +78,17 @@ func check() -> void:
 	service.reset(game)
 	service.spin=3
 	game.start_serve()
+	var manual_peak := 0.
 	for i in 460:
 		if service.airborne and not is_finite(service.release_at) and service.clock>=service.contact_time-.13:
 			service.release_at=service.clock
 		service.step(game,1./120.)
 		if game.phase!=game.Phase.READY: break
+		if service.airborne: manual_peak=maxf(manual_peak,game.serve.ball.position.y)
 	assert(service.launched and game.flight_kind=="serve", "manual float failed at %.3f with fault %s"%[service.clock,game.last_point])
+	assert(absf(manual_peak-maxf(service.toss_origin.y,service.endpoint.y)-1.20)<.02)
 	assert(game.net_hit.is_empty() and Net.CourtDimensions.contains(game.flight_point(game.duration)))
-	print("PASS player jump float releases at real palm contact")
+	print("PASS player jump float peaks at %.2f m and releases at real palm contact"%manual_peak)
 	check_attack_hold(game)
 	check_replay_zoom(page)
 	page.queue_free()
