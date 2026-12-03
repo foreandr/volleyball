@@ -1,0 +1,231 @@
+extends Control
+
+signal action_requested(action: String)
+signal clips_requested(clips: Array)
+
+const Stats := preload("res://scripts/career_season.gd")
+const COLUMNS := [["K","Kills","kills"],["B","Point blocks","blocks"],["A","Aces","aces"],
+	["AST","Assists","assists"],["DIG","Digs","digs"],["ERR","Errors","errors"],["GRADE","Teammate grade","grade"]]
+var report
+var teams: Array
+var body := VBoxContainer.new()
+var tab_strip := HBoxContainer.new()
+var save_progress := ProgressBar.new()
+var save_status := Label.new()
+var actions := HBoxContainer.new()
+var continue_button: Button
+var selected_set := -1
+var selected_player := ""
+var court: CourtChart
+var court_title: Label
+
+func build(data, names: Array, sets_won: Vector2i) -> void:
+	report=data
+	teams=names
+	selected_player=report.mvp()
+	var shade := ColorRect.new()
+	shade.color=Color("060d16dd")
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left=52
+	panel.offset_right=-52
+	panel.offset_top=64
+	panel.offset_bottom=-55
+	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("10212ff5"),Color("71d4c5"),3))
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation",10)
+	panel.add_child(layout)
+	var title := label(layout,"Match summary",30)
+	title.add_theme_color_override("font_color",Color("93eadd"))
+	var score := label(layout,"%s  %d  –  %d  %s"%[teams[0],sets_won.x,sets_won.y,teams[1]],27)
+	score.autowrap_mode=TextServer.AUTOWRAP_WORD
+	layout.add_child(tab_strip)
+	add_button(tab_strip,"Match",show_stats.bind(-1))
+	for i in report.sets.size(): add_button(tab_strip,"Set %d"%[i+1],show_stats.bind(i))
+	add_button(tab_strip,"Highlights",show_highlights,"replay")
+	layout.add_child(body)
+	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var footer := HBoxContainer.new()
+	layout.add_child(footer)
+	footer.add_child(actions)
+	continue_button=add_button(actions,"Continue",action_requested.emit.bind("continue"),"play")
+	add_button(actions,"Restart",action_requested.emit.bind("restart"),"restart")
+	add_button(actions,"Main menu",action_requested.emit.bind("menu"),"exit")
+	var spacer := Control.new()
+	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	footer.add_child(save_status)
+	footer.add_child(save_progress)
+	save_progress.custom_minimum_size=Vector2(116,8)
+	save_progress.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	save_progress.show_percentage=false
+	save_progress.indeterminate=true
+	save_progress.hide()
+	show_stats(-1)
+
+func show_stats(set_index: int) -> void:
+	selected_set=set_index
+	clear_body()
+	var match_total := set_index<0
+	var set_: Dictionary={} if match_total else report.sets[set_index]
+	var timeouts: Vector2i=report.timeouts() if match_total else set_.timeouts
+	var subhead := HBoxContainer.new()
+	body.add_child(subhead)
+	var headline := ""
+	if match_total:
+		var mvp_id: String=report.mvp()
+		if not mvp_id.is_empty(): headline="Match MVP  ·  "+str(report.players[mvp_id].name)
+	else:
+		headline="Set %d  ·  %d – %d"%[set_index+1,set_.score.x,set_.score.y]
+	var heading := label(subhead,headline,21)
+	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	label(subhead,"Timeouts  %d – %d"%[timeouts.x,timeouts.y],16)
+	if match_total:
+		var set_scores := HBoxContainer.new()
+		set_scores.add_theme_constant_override("separation",18)
+		body.add_child(set_scores)
+		for i in report.sets.size():
+			var points: Vector2i=report.sets[i].score
+			label(set_scores,"Set %d   %d–%d"%[i+1,points.x,points.y],16)
+	var stats_panel := HBoxContainer.new()
+	stats_panel.add_theme_constant_override("separation",20)
+	stats_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	body.add_child(stats_panel)
+	var list := scroll_column(stats_panel)
+	var header := HBoxContainer.new()
+	list.add_child(header)
+	var athlete := label(header,"Athlete",16)
+	athlete.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for column in COLUMNS:
+		var item := number_label(header,column[0])
+		item.tooltip_text=column[1]
+	for side in 2:
+		var team := label(list,str(teams[side]),17)
+		team.add_theme_color_override("font_color",Color("93eadd"))
+		for id: String in report.players:
+			var player: Dictionary=report.players[id]
+			if player.side!=side or (not match_total and not set_.stats.has(id)): continue
+			var stats: Dictionary=player.stats if match_total else set_.stats[id]
+			var row := HBoxContainer.new()
+			list.add_child(row)
+			var name_button := add_button(row,"#%d  %s"%[player.number,player.name],pick_player.bind(id))
+			name_button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			name_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			name_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+			var grade := roundi(Stats.teammate_grade(stats)*100.)
+			for column in COLUMNS:
+				var value := number_label(row,str(grade if column[2]=="grade" else stats.get(column[2],0)))
+				value.tooltip_text=column[1]
+				if column[2]=="grade": value.modulate=Color("91e4b9") if grade>=70 else Color("d8e7ec")
+	var chart_panel := VBoxContainer.new()
+	chart_panel.custom_minimum_size.x=230
+	stats_panel.add_child(chart_panel)
+	court_title=label(chart_panel,"Scoring locations",19)
+	court_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	court=CourtChart.new()
+	court.custom_minimum_size=Vector2(210,182)
+	chart_panel.add_child(court)
+	var key := HBoxContainer.new()
+	chart_panel.add_child(key)
+	for kind: String in CourtChart.Ink:
+		var item := label(key,"● "+kind,15)
+		item.modulate=CourtChart.Ink[kind]
+	if selected_player.is_empty() and not report.players.is_empty(): selected_player=report.players.keys()[0]
+	pick_player(selected_player)
+
+func pick_player(id: String) -> void:
+	selected_player=id
+	var player: Dictionary=report.players.get(id,{})
+	if player.is_empty(): return
+	court_title.text=str(player.name)
+	var set_: Dictionary={} if selected_set<0 else report.sets[selected_set]
+	var points: Array=player.landings if selected_set<0 else set_.landings.get(id,[])
+	court.load_points(points)
+	court.tooltip_text="Scoring locations on the opposing court"
+
+func show_highlights() -> void:
+	clear_body()
+	var clips: Array=report.highlights.duplicate()
+	clips.sort_custom(func(a,b): return a.time<b.time)
+	if clips.is_empty():
+		label(body,"No highlights recorded",20)
+		return
+	var playlist := scroll_column(body)
+	var header := HBoxContainer.new()
+	playlist.add_child(header)
+	add_button(header,"Play all",clips_requested.emit.bind(clips),"play")
+	for entry: Dictionary in clips:
+		var clip := add_button(playlist,"%s  ·  %s  ·  Set %d"%[entry.title,entry.athlete,entry.set],
+			clips_requested.emit.bind([entry]),"play")
+		clip.alignment=HORIZONTAL_ALIGNMENT_LEFT
+
+func saving(active: bool, message: String) -> void:
+	save_status.text=message
+	save_progress.visible=active
+	for button: Button in actions.get_children(): button.disabled=active
+	for button: Button in tab_strip.get_children(): button.disabled=active
+	body.mouse_filter=Control.MOUSE_FILTER_IGNORE if active else Control.MOUSE_FILTER_PASS
+	if not active: continue_button.grab_focus()
+
+func clear_body() -> void:
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+
+func number_label(parent: Container, text: String) -> Label:
+	var value := label(parent,text,16)
+	value.custom_minimum_size.x=54
+	value.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	value.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	value.mouse_filter=Control.MOUSE_FILTER_PASS
+	return value
+
+func label(parent: Container, text: String, font_size: int) -> Label:
+	var item := Label.new()
+	item.text=text
+	item.add_theme_font_size_override("font_size",font_size)
+	parent.add_child(item)
+	return item
+
+func add_button(parent: Container, text: String, callback: Callable, icon := "") -> Button:
+	var button := Button.new()
+	button.text=text
+	button.custom_minimum_size.y=34
+	if not icon.is_empty(): MenuPresentation.ActionIcons.apply(button,icon)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func scroll_column(parent: Container) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
+	parent.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	return content
+
+class CourtChart extends Control:
+	const Ink := {"Kill":Color("ffbf69"),"Ace":Color("96efc3"),"Block":Color("9cc8ff")}
+	var locations: Array
+
+	func load_points(points: Array) -> void:
+		locations=points
+		queue_redraw()
+
+	func _draw() -> void:
+		var area := Rect2(Vector2(8,12),size-Vector2(16,24))
+		draw_rect(area,Color("183d48"))
+		draw_rect(area,Color("8ab4b9"),false,1.5)
+		draw_line(area.position,Vector2(area.end.x,area.position.y),Color.WHITE,3.)
+		var attack_line := area.position.y+area.size.y/3.
+		draw_line(Vector2(area.position.x,attack_line),Vector2(area.end.x,attack_line),Color("63919b"),1.)
+		for mark: Dictionary in locations:
+			var at := area.position+area.size*Vector2(mark.point)
+			draw_circle(at,4.,Ink[mark.kind])

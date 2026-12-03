@@ -247,7 +247,7 @@ func season_world() -> Dictionary:
 		save_season(world)
 	return world
 
-func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float) -> int:
+func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}) -> int:
 	if not has_athlete() or role not in SCRIMMAGE_ROLES: return 0
 	var world: Dictionary=data.get_value("seasons",athlete_id,{})
 	if not str(world.get("user_team","")).is_empty(): return 0
@@ -260,6 +260,7 @@ func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: fl
 	else:
 		world=world.duplicate(true)
 	Season.enroll_high_school(world,athlete,role)
+	world.opening_scrimmage=summary
 	var minutes:=minf(seconds/60.,rallies*.65)
 	var award:=maxi(1,roundi(minutes*(12.+6.*grade+(3. if won else 0.))))
 	data.set_value("athletes",athlete_id,athlete)
@@ -361,7 +362,7 @@ func play_season_match() -> void:
 	athlete_menu=true
 	MenuPresentation.load_scene("res://scenes/offline_match.tscn")
 
-func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary) -> int:
+func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}) -> int:
 	if season_fixture.is_empty(): return 0
 	var world := season_world().duplicate(true)
 	sync_season_profile(world)
@@ -371,6 +372,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	var stats: Dictionary=stat_lines.get("user",{})
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
 		"grade":grade,"stats":stats,"players":stat_lines,"reward":roundi(38.+grade*94.)})
+	if not summary.is_empty(): world.results[match_.id]["summary"]=summary
 	award+=Season.advance(world,world.day)
 	if not save_season(world,award): return 0
 	season_fixture.clear()

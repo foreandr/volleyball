@@ -1350,7 +1350,7 @@ func reset_match() -> void:
 	career_involvement=0
 	career_errors=0
 	career_stat_lines.clear()
-	career_grade=0.
+	match_report=preload("res://scripts/match_report.gd").new()
 	career_contributed=false
 	court_velocities.clear()
 	movement_times.clear()
@@ -1511,6 +1511,8 @@ func begin_point() -> void:
 		var serving_home:=service_team==0
 		var ready_marks:=service_marks if serving_home else receive_marks[0]
 		human_pre_serve_bounds=Formation.receive_bounds(ready_marks,lineup_role(0),Formation.receive_edges(setter_zones[0],serving_home))
+	if track_match_report:
+		for index in players.size(): report_player(index)
 	for index in recoveries.keys(): end_recovery(index)
 	for index in players.size():
 		var actor := players[index]
@@ -1815,9 +1817,10 @@ func update_score() -> void:
 var career_involvement:=0
 var career_errors:=0
 var career_stat_lines: Dictionary = {}
-var career_grade := 0.
 var career_setter := -1
 var career_waiting_for_sub := false
+var track_match_report := false
+var match_report := preload("res://scripts/match_report.gd").new()
 
 func career_player_id(index: int) -> String:
 	if index<0 or index>=players.size(): return ""
@@ -1827,19 +1830,37 @@ func career_player_id(index: int) -> String:
 	return ""
 
 func career_count(index: int, key: String) -> void:
+	if index<0 or index>=players.size(): return
+	if track_match_report: match_report.count(report_player(index),key)
 	if CareerSession.season_fixture.is_empty(): return
 	var id := career_player_id(index)
 	if id.is_empty(): return
 	var stats: Dictionary = career_stat_lines.get_or_add(id,{})
 	stats[key]=int(stats.get(key,0))+1
 
+func report_player(index: int) -> String:
+	var actor := players[index]
+	var id := "%d:%s"%[team(index),scouting_id(index)]
+	var number: int=actor.attributes.get("jersey_number",actor.get_meta("school_jersey_number",index+1))
+	match_report.register(id,actor.display_name,number,team(index))
+	return id
+
+func report_point_landing(index: int, kind: String) -> void:
+	var landing := frames[team(index)].to_local(bounce_origin if bounce_end>0. else ball.global_position)
+	var location := Vector2((landing.x+CourtDimensions.HALF_WIDTH)/CourtDimensions.WIDTH,
+		(landing.z-Net.NET_Z)/CourtDimensions.HALF_LENGTH)
+	match_report.landing(report_player(index),location.clamp(Vector2.ZERO,Vector2.ONE),kind)
+
 func career_point(winner: int, reason: String, highlight: String) -> void:
-	if CareerSession.season_fixture.is_empty() or last_player<0: return
+	if (not track_match_report and CareerSession.season_fixture.is_empty()) or last_player<0: return
 	var winning_attack := previous_attacker if reason=="Block out" else last_player
 	if flight_kind=="serve" and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"aces")
 		career_count(last_player,"spin_ace" if absf(spin)>4. else "float_ace")
-	if winning_attack>=0 and winner==team(winning_attack) and (flight_kind=="spike" and reason in ["Ball down","Wall"] or reason=="Block out"):
+		if track_match_report:
+			match_report.offer_highlight("Ace","Ace",players[last_player].display_name,match_clock,rallies,velocity.length())
+			report_point_landing(last_player,"Ace")
+	if winning_attack>=0 and winner==team(winning_attack) and (flight_kind=="spike" and not last_was_block and reason=="Ball down" or reason=="Block out"):
 		career_count(winning_attack,"kills")
 		if reason=="Block out": career_count(winning_attack,"wipe")
 		if highlight=="Bounce": career_count(winning_attack,"bounce")
@@ -1851,8 +1872,15 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		var landing := frame.to_local(bounce_origin if bounce_end>0. else ball.global_position)
 		var start := frame.to_local(previous_attack_origin)
 		career_count(winning_attack,"seam" if absf(landing.x)<1.4 else ("line" if absf(landing.x-start.x)<1.8 else "cross"))
+		if track_match_report:
+			var title := highlight if not highlight.is_empty() else "Kill"
+			match_report.offer_highlight("Kill",title,players[winning_attack].display_name,match_clock,rallies,velocity.length()+(5. if title=="Bounce" else 0.))
+			if reason!="Block out": report_point_landing(winning_attack,"Kill")
 	if last_was_block and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"blocks")
+		if track_match_report:
+			match_report.offer_highlight("Block",highlight if not highlight.is_empty() else "Point block",players[last_player].display_name,match_clock,rallies,velocity.length())
+			report_point_landing(last_player,"Block")
 		var teammates := 0
 		for blocker in blocks:
 			if team(blocker)==winner and players[blocker].position.y>.14: teammates+=1
@@ -1996,7 +2024,9 @@ func award(side: int, reason: String) -> void:
 	for index in players.size():
 		if not owns_action(index) and not recoveries.has(index): begin_recovery(index)
 	var set_won:bool=score[side]>=win_score and score[side]-score[1-side]>=2
-	if set_won: sets_won[side]+=1
+	if set_won:
+		sets_won[side]+=1
+		if track_match_report: match_report.finish_set(score)
 	update_score()
 	if set_won and sets_won[side]<sets_to_win:
 		phase=Phase.DEAD
@@ -2004,6 +2034,7 @@ func award(side: int, reason: String) -> void:
 		info.text="%s wins set %d"%( [side_names[side],sets_won.x+sets_won.y] )
 	elif set_won:
 		phase = Phase.FINISHED
+		match_report.winner=side
 		scouting.flush()
 		remember_opponent_reads()
 		if cpu_policy.demo_recording:
@@ -2011,15 +2042,6 @@ func award(side: int, reason: String) -> void:
 			trace.write("demo_learning_saved",match_clock,{"error":error},true)
 			if error != OK: push_warning("Could not save Demo Match learning: "+error_string(error))
 		var winner := str(side_names[side])+" wins"
-		if exhibition and not CareerSession.season_fixture.is_empty() and not spectator:
-			career_grade=CareerSession.Season.teammate_grade(career_stat_lines.get("user",{}))
-			var earned:=CareerSession.finish_season_match(side==0,sets_won,career_grade,career_stat_lines)
-			winner+="   |   Teammate %d/100   +%d VP"%[roundi(career_grade*100.),earned]
-		elif exhibition and StorySession.career_scrimmage and not spectator:
-			var grade:=clampf(.60+.40*float(career_involvement)/maxi(1,rallies)-.50*float(career_errors)/maxi(1,rallies),0.,1.)
-			var role:=str(StorySession.offline_roster[0].get("position",""))
-			var earned:=CareerSession.finish_opening_scrimmage(role,side==0,rallies,match_clock,grade)
-			winner+="   |   Teammate %d/100   +%d VP"%[roundi(grade*100.),earned]
 		info.text = winner if exhibition else winner+("\nRematch starting soon" if auto_rematch and spectator else "\nUse Reset Match to play again")
 	else:
 		phase = Phase.DEAD
@@ -3069,7 +3091,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if is_finite(cue): timing=ActionTiming.receive_meter(self,index,technique,(touch if is_finite(touch) else elapsed)-cue,true)
 	if not can_touch(index): return
 	if not action.is_empty(): record_action_timing(index,action,timing)
-	if not CareerSession.season_fixture.is_empty():
+	if track_match_report or not CareerSession.season_fixture.is_empty():
 		var state: Dictionary = completed_action_timing.get(index,{})
 		var perfect: bool = state.get("grade","")=="Perfect" and match_clock-float(state.get("at",-8.))<.65
 		if touches==1:
@@ -3077,6 +3099,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if defensive_ball():
 				career_count(index,"digs")
 				if perfect: career_count(index,"perfect_dig")
+				if track_match_report:
+					match_report.offer_highlight("Dig","Dig",players[index].display_name,match_clock,rallies+1,velocity.length()+(3. if perfect else 0.))
 			else:
 				career_count(index,"passes")
 				if perfect:
@@ -6486,6 +6510,7 @@ func highlight_kind(winner:int, reason:String) -> String:
 	return ""
 
 func save_pending_highlight() -> void:
+	if track_match_report and not match_report.candidates.is_empty(): match_report.collect_highlights(replay.current)
 	if pending_highlight.is_empty(): return
 	var frames_:Array[Dictionary]=[]
 	for sample in replay.current:

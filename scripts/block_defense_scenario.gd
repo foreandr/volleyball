@@ -370,7 +370,6 @@ func run_feed(repeating:bool) -> void:
 	reset_button.show()
 	replay_button.disabled=false
 	edit_button.disabled=false
-	rally_end_menu.hide()
 	note.text=""
 
 func reset_scenario() -> void:

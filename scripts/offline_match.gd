@@ -64,7 +64,12 @@ var replay_speed_before_cut := .25
 const CROWD_HIGHLIGHTS := ["Stuff block","Bounce","Spin serve ace"]
 var last_prompt := ""
 var banner := Label.new()
-var rally_end_menu := HBoxContainer.new()
+var match_summary: Control
+var summary_queue: Array = []
+var summary_replay := false
+var saving_result := false
+var result_saved := false
+var earned_vp := 0
 var game_plan: PanelContainer
 var season_match := false
 var exchange_started:=false
@@ -123,6 +128,7 @@ func _ready() -> void:
 		game.venue_scoreboard=court
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
+	game.track_match_report=not game.external_point_reset
 	if StorySession.career_scrimmage and not StorySession.offline_roster.is_empty():
 		var chosen_role:=game.Formation.ROLES.find(StorySession.offline_roster[0].get("position",""))
 		if chosen_role>=0:
@@ -332,17 +338,6 @@ func build_hud() -> void:
 	cinematic_caption.add_theme_constant_override("outline_size",6)
 	cinematic_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	cinematic_caption.hide()
-	add_child(rally_end_menu)
-	rally_end_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	rally_end_menu.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	rally_end_menu.hide()
-	var return_title := "Season calendar" if season_match or StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")
-	for title in ([return_title] if season_match or StorySession.career_scrimmage else ["Rematch",return_title]):
-		var b:=Button.new()
-		b.text=title
-		rally_end_menu.add_child(b)
-		if title=="Rematch": b.pressed.connect(restart_activity)
-		else: b.pressed.connect(leave_match)
 
 func show_match_debug_controls() -> bool:
 	return game.external_point_reset
@@ -382,9 +377,62 @@ func can_take_timeout() -> bool:
 func take_timeout() -> void:
 	if not can_take_timeout(): return
 	timeouts_left-=1
+	if game.track_match_report: game.match_report.timeout(0)
 	for athlete in game.players: athlete.stamina.recover(30.)
 
+func open_match_summary() -> void:
+	game.save_pending_highlight()
+	match_summary=preload("res://scripts/match_summary.gd").new()
+	match_summary.name="MatchSummary"
+	add_child(match_summary)
+	match_summary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	match_summary.action_requested.connect(on_summary_action)
+	match_summary.clips_requested.connect(play_summary_clips)
+	match_summary.build(game.match_report,game.side_names,game.sets_won)
+	match_summary.continue_button.grab_focus()
+
+func save_finished_match() -> bool:
+	if result_saved or game.phase!=game.Phase.FINISHED: return true
+	if game.spectator or (not season_match and not StorySession.career_scrimmage): return true
+	game.save_pending_highlight()
+	var summary: Dictionary=game.match_report.save_data()
+	summary.teams=game.side_names.duplicate()
+	var won: bool=game.match_report.winner==0
+	if season_match:
+		var grade: float=CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
+		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary)
+		result_saved=CareerSession.season_fixture.is_empty()
+	else:
+		var grade:=clampf(.60+.40*float(game.career_involvement)/maxi(1,game.rallies)-.50*float(game.career_errors)/maxi(1,game.rallies),0.,1.)
+		var role:=str(StorySession.offline_roster[0].get("position",""))
+		earned_vp=CareerSession.finish_opening_scrimmage(role,won,game.rallies,game.match_clock,grade,summary)
+		result_saved=CareerSession.league_started()
+	return result_saved
+
+func on_summary_action(action: String) -> void:
+	if saving_result: return
+	if action=="restart":
+		restart_activity()
+		return
+	saving_result=true
+	if not game.spectator and (season_match or StorySession.career_scrimmage):
+		match_summary.saving(true,"Saving career…")
+		await RenderingServer.frame_post_draw if DisplayServer.get_name()!="headless" else get_tree().process_frame
+		if not save_finished_match():
+			saving_result=false
+			match_summary.saving(false,"Save failed")
+			return
+		match_summary.saving(true,"Saved  ·  +%d VP"%earned_vp)
+		await get_tree().create_timer(.35).timeout
+	if action=="menu":
+		StorySession.career_scrimmage=false
+		MenuPresentation.return_page="Home"
+		MenuPresentation.load_scene("res://scenes/main.tscn")
+	else:
+		leave_match()
+
 func leave_match() -> void:
+	if not save_finished_match(): return
 	if season_match:
 		CareerSession.season_fixture.clear()
 		CareerSession.season_substitute.clear()
@@ -541,6 +589,7 @@ func finish_greeting() -> void:
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if is_instance_valid(match_summary) and match_summary.visible: return
 	if teammate_grade and not game.replay.active:
 		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
 		teammate_grade.text="Bench" if game.career_waiting_for_sub else "Teammate grade  %d"%grade
@@ -627,11 +676,8 @@ func _process(delta:float) -> void:
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
 		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]
 	status.visible=game.replay.active or (authorized and (game.phase!=game.Phase.LIVE))
-	if game.phase!=game.Phase.FINISHED or game.replay.active:
-		rally_end_menu.hide()
-	elif not rally_end_menu.visible:
-		rally_end_menu.show()
-		rally_end_menu.get_child(0).grab_focus()
+	if game.track_match_report and game.phase==game.Phase.FINISHED and game.dead_age>=.56 and not game.replay.active and not is_instance_valid(match_summary):
+		open_match_summary()
 	refresh_prompts()
 
 func update_spectators(delta:float) -> void:
@@ -685,6 +731,9 @@ func try_cinematic_replay() -> bool:
 	for sample:Dictionary in game.replay.current:
 		if sample.time>=cut_start and sample.time<=point_time+.55: clip.append(sample)
 	if clip.size()<2: return false
+	return start_cinematic(clip,title,point_time)
+
+func start_cinematic(clip: Array[Dictionary], title: String, point_time: float) -> bool:
 	var landing:Vector3=clip.back().ball.origin
 	var start:Vector3=clip.front().ball.origin
 	if title!="Spin serve ace":
@@ -702,7 +751,7 @@ func try_cinematic_replay() -> bool:
 	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
 	cinematic_point=point_time-float(clip.front().time)
 	cinematic_ace=title=="Spin serve ace"
-	cinematic_angle=0
+	cinematic_angle=2 if summary_replay else 0
 	frame_cinematic_angle()
 	banner.hide()
 	cinematic_caption.text="Replay  ·  "+title
@@ -754,6 +803,22 @@ func finish_cinematic_replay() -> void:
 	restore_live_camera()
 	cinematic_caption.hide()
 	refresh_prompts()
+	if summary_replay: next_summary_clip()
+
+func play_summary_clips(clips: Array) -> void:
+	if saving_result or clips.is_empty(): return
+	summary_queue=clips.duplicate()
+	summary_replay=true
+	match_summary.hide()
+	next_summary_clip()
+
+func next_summary_clip() -> void:
+	while not summary_queue.is_empty():
+		var clip: Dictionary=summary_queue.pop_front()
+		if start_cinematic(clip.frames,clip.title,clip.time): return
+	summary_replay=false
+	match_summary.show()
+	match_summary.continue_button.grab_focus()
 
 func aim_stick(delta:float) -> void:
 	var pads:=Input.get_connected_joypads()
@@ -766,6 +831,8 @@ func aim_stick(delta:float) -> void:
 func _notification(what:int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_PAUSED] and is_instance_valid(game) and game.manual:
 		game.manual.clear_input()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(game):
+		save_finished_match()
 
 func handle_incident(details:Dictionary) -> void:
 	if DisplayServer.get_name()=="headless" and incident_directory==INCIDENT_DIRECTORY: return
@@ -841,6 +908,7 @@ func toggle_match_replay() -> void:
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if is_instance_valid(match_summary) and match_summary.visible: return
 	if is_instance_valid(game) and game.replay.active and not get_tree().paused and ReplayControls.is_zoom_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -897,6 +965,7 @@ func pick_player(mouse:Vector2) -> int:
 	return picked
 
 func _unhandled_input(event:InputEvent) -> void:
+	if is_instance_valid(match_summary) and match_summary.visible: return
 	if cinematic_replay or not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(game_plan):
 		if event is InputEventKey and event.keycode==KEY_F3 and event.pressed and not event.echo:

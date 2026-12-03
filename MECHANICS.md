@@ -424,6 +424,10 @@ Pause Camera saves match orbit, elevation, horizontal pan, distance, tilt and fi
 
 ## Career seasons
 
+To simulate, select a future day on the career calendar and choose Sim to this date in its agenda. It advances to the start of that day. Matchday cards show both teams and their crests in equal-width columns.
+
+The finished offline match opens Match Summary. Select Match or a set to see its result, timeouts, grades and player stats. Select a player to see their scoring chart. Use Highlights to watch a single clip or Play all. Continue is focused by default. In career, Continue and Main menu save the result and its stat summary with a visible progress indicator. Restart keeps the fixture and discards that attempt's unsaved result.
+
 Finishing the opening scrimmage earns VP and puts the athlete on the Riverside Falcons high school roster after either result. The scrimmage position carries into the school season. The Season calendar opens on the first school match with Player development available for spending VP. The school season runs September through November. The Challenger, National and Premier indoor seasons run from September for three, six and eight months. The summer beach doubles tour runs June through August. Each career generates its own clubs, rosters, staff, agents and fictional sponsors. Players age at rollover. Retiring athletes give way to rookies and expiring contracts enter a role-based transfer pool.
 
 Play Today opens the club 6v6 match. Form and role skills determine the starting lineup. A scheduled reserve watches the opening rallies, then walks on through the substitution zone at the referee's whistle. Play and simulation both credit match results and stat milestones. Simulation gives the career athlete half VP for ordinary matches and match milestones. The teammate grade rewards scoring, defensive contributions and assists, and falls on attack errors, repeated calls and missed coverage. Free-day practice uses the existing hitting challenge and pays once per career date. Salary and sponsor income are tracked separately from VP.

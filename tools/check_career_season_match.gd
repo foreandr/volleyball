@@ -44,16 +44,39 @@ func run() -> void:
 	game.career_count(0,"kills")
 	game.career_count(0,"line")
 	game.career_count(0,"perfect_pass")
+	game.report_point_landing(0,"Kill")
+	game.match_report.timeout(0)
+	game.replay.record(game)
+	game.match_clock+=.5
+	game.replay.record(game)
+	game.match_report.offer_highlight("Dig","Dig","Season Tester",game.match_clock,5,20.)
 	game.phase=game.Phase.LIVE
 	game.score=[10,5]
 	game.sets_won=Vector2i(1,0)
 	var before: int=career.balance()
 	game.award(0,"Ball down")
-	assert(game.phase==game.Phase.FINISHED and career.season_fixture.is_empty())
+	assert(game.phase==game.Phase.FINISHED and not career.season_fixture.is_empty())
+	assert(career.balance()==before)
+	page.open_match_summary()
+	var summary=page.match_summary
+	assert(summary.continue_button.has_focus())
+	assert(game.match_report.timeouts()==Vector2i(1,0) and game.match_report.highlights.size()==1)
+	summary.show_stats(0)
+	assert(summary.court.locations.size()==1)
+	summary.show_highlights()
+	page.play_summary_clips(game.match_report.highlights)
+	assert(game.replay.active and not summary.visible)
+	page.finish_cinematic_replay()
+	assert(not game.replay.active and summary.visible)
+	assert(page.save_finished_match() and career.season_fixture.is_empty())
 	var world: Dictionary=career.season_world()
 	assert(world.results[match_.id].played)
+	assert(world.results[match_.id].summary.highlights.size()==1)
+	assert(not world.results[match_.id].summary.highlights[0].has("frames"))
 	assert(world.players.user.career.kills==1 and world.players.user.career.line==1)
 	assert(career.balance()>before and world.cash>0)
+	var after: int=career.balance()
+	assert(page.save_finished_match() and career.balance()==after)
 	print("PASS story calendar, recruitment, play today, bench exchange, career stats, match VP and next day")
 	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	page.queue_free()
@@ -86,6 +109,18 @@ func run() -> void:
 			career.play_season_match()
 			await scene_changed
 			assert(current_scene.season_match and current_scene.game.win_score==11)
+			while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+			var fixture_balance: int=career.balance()
+			var first_game=current_scene.game
+			first_game.phase=first_game.Phase.LIVE
+			first_game.score=[10,5]
+			first_game.sets_won=Vector2i(1,0)
+			first_game.award(0,"Ball down")
+			current_scene.open_match_summary()
+			current_scene.match_summary.action_requested.emit("restart")
+			await scene_changed
+			assert(current_scene.game.phase!=current_scene.game.Phase.FINISHED)
+			assert(career.balance()==fixture_balance and career.season_fixture.id==first.id)
 			assert(career.finish_season_match(true,Vector2i(2,0),.75,{"user":{"kills":4}})>0)
 			var played: Dictionary=career.season_world()
 			assert(played.results[first.id].played and played.cash==0 and played.players.user.role=="P1")

@@ -493,20 +493,12 @@ func show_league() -> void:
 			season_text(column,"%s  ·  %d VP"%[player.role,CareerSession.balance()])
 		else:
 			season_text(column,"$%s salary  ·  $%s earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
-		var next := CareerSession.Season.next_match_day(world)
-		var draw := CareerSession.Season.next_playoff_draw(world)
 		var today := CareerSession.Season.user_match(world,world.day)
 		if not today.is_empty():
 			add_button("Play today",CareerSession.play_season_match,"play").grab_focus()
-		elif next>world.day:
-			add_button("Sim to next match",simulate_to.bind(next-1),"calendar").grab_focus()
-		elif draw>=world.day:
-			add_button("Sim to playoff draw",simulate_to.bind(draw),"calendar").grab_focus()
 		else:
-			add_button("Sim to next season",simulate_to.bind(CareerSession.Season.date(world.year+1,9)),"calendar").grab_focus()
-		add_button("Sim today",simulate_to.bind(world.day),"clock")
-		if today.is_empty(): add_button("Practice  ·  VP earned" if world.practice.has(str(world.day)) else "Practice",
-			CareerSession.practice_season,"attacking")
+			add_button("Practice  ·  VP earned" if world.practice.has(str(world.day)) else "Practice",
+				CareerSession.practice_season,"attacking").grab_focus()
 		if team_tier==CareerSession.Season.HIGH_SCHOOL: add_button("Player development",development,"growth")
 		var sponsor: Dictionary=world.brands.get(player.brand,{})
 		if not sponsor.is_empty(): season_text(column,"%s  ·  $%s sponsorship"%[sponsor.name,money(sponsor.annual)])
@@ -524,33 +516,46 @@ func simulate_to(day: int) -> void:
 func season_events_on(world: Dictionary, day: int) -> PackedStringArray:
 	var events := PackedStringArray()
 	for event: Dictionary in CareerSession.Season.games_on(world,day):
-		match event.type:
-			"match","playoff":
-				if world.user_team in [event.home,event.away]:
-					events.append("%s%s  vs.  %s"%[["Quarterfinal · ","Semifinal · ","Final · "][event.round] if event.type=="playoff" else "",world.teams[event.home].name,world.teams[event.away].name])
-			"all_star": events.append(CareerSession.Season.LeagueNames[event.tier]+" All-Star Game")
-			"playoff_seed": events.append(CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw")
-			"qualifiers": events.append("World Championship Qualifiers")
-			"worlds": events.append("World Championship")
-			"beach": events.append("Summer Beach Tour · Stop %d"%(event.round+1))
+		var title := season_event_title(world,event)
+		if not title.is_empty(): events.append(title)
 	return events
+
+func season_event_title(world: Dictionary, event: Dictionary) -> String:
+	match event.type:
+		"match","playoff":
+			if world.user_team in [event.home,event.away]:
+				var round_title: String=["Quarterfinal · ","Semifinal · ","Final · "][event.round] if event.type=="playoff" else ""
+				return "%s%s  vs.  %s"%[round_title,world.teams[event.home].name,world.teams[event.away].name]
+		"all_star": return CareerSession.Season.LeagueNames[event.tier]+" All-Star Game"
+		"playoff_seed": return CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw"
+		"qualifiers": return "World Championship Qualifiers"
+		"worlds": return "World Championship"
+		"beach": return "Summer Beach Tour · Stop %d"%(event.round+1)
+	return ""
 
 func render_season_agenda() -> void:
 	var world := CareerSession.season_world()
-	for title in season_events_on(world,selected_date): season_text(day_agenda,title)
 	var today: bool = selected_date==world.day
 	for event: Dictionary in CareerSession.Season.games_on(world,selected_date):
 		if event.type not in ["match","playoff"]:
+			var title := season_event_title(world,event)
+			if not title.is_empty(): season_text(day_agenda,title)
 			var result: Dictionary=world.results.get(event.id,{})
 			if result.has("winner") and not str(result.winner).is_empty(): season_text(day_agenda,str(result.winner))
 			continue
 		if world.user_team.is_empty() or world.user_team not in [event.home,event.away]: continue
 		var versus := HBoxContainer.new()
-		versus.alignment=BoxContainer.ALIGNMENT_CENTER
+		versus.add_theme_constant_override("separation",14)
 		day_agenda.add_child(versus)
-		season_club_card(versus,world.teams[event.home])
-		season_text(versus,"VS")
-		season_club_card(versus,world.teams[event.away])
+		var home := season_club_card(versus,world.teams[event.home],true)
+		home.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var divider := Label.new()
+		divider.text="VS"
+		divider.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		versus.add_child(divider)
+		var away := season_club_card(versus,world.teams[event.away],true)
+		away.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		if event.type=="playoff": season_text(day_agenda,["Quarterfinal","Semifinal","Final"][event.round])
 		var result: Dictionary=world.results.get(event.id,{})
 		if not result.is_empty():
 			season_text(day_agenda,"%s wins %d–%d"%[world.teams[result.winner].name,maxi(result.sets.x,result.sets.y),mini(result.sets.x,result.sets.y)])
@@ -561,16 +566,23 @@ func render_season_agenda() -> void:
 	elif today and season_events_on(world,selected_date).is_empty() and world.offer.is_empty():
 		season_text(day_agenda,"Training day")
 
-func season_club_card(host: Container, club: Dictionary) -> void:
-	var card := HBoxContainer.new()
+func season_club_card(host: Container, club: Dictionary, centered := false) -> BoxContainer:
+	var card: BoxContainer=VBoxContainer.new() if centered else HBoxContainer.new()
 	host.add_child(card)
 	var badge := TextureRect.new()
 	badge.texture=preload("res://scripts/club_emblem.gd").texture(club.mark,club.kit)
 	badge.custom_minimum_size=Vector2(48,48)
 	badge.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if centered: badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	card.add_child(badge)
-	season_text(card,club.name)
+	var title := season_text(card,club.name)
+	if centered:
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		title.autowrap_mode=TextServer.AUTOWRAP_OFF
+		title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.tooltip_text=club.name
+	return card
 
 func season_text(host: Container, value: String) -> Label:
 	var text := Label.new()
