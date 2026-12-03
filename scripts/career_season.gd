@@ -4,9 +4,11 @@ extends RefCounted
 
 const Profile = preload("res://scripts/player_profile.gd")
 const Day := 86400
-const LeagueNames := ["Challenger League","National League","Premier League"]
-const Months := [3,6,8]
-const TeamCounts := [18,22,26]
+const OPENING_YEAR := 2026
+const HIGH_SCHOOL := 3
+const LeagueNames := ["Challenger League","National League","Premier League","High School League"]
+const Months := [3,6,8,3]
+const TeamCounts := [18,22,26,8]
 const Salaries := [24000,78000,230000]
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
@@ -64,7 +66,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 		var title := "%s %s"%[Clubs[i%12],family]
 		world.brands[str(i)]={"name":title,"mark":"B"+str(i),"color":Color.from_hsv(float(i)*.6180339-floorf(float(i)*.6180339),.54,.92),
 			"annual":1400+i*850,"minimum":8+i*8,"kit":{"Shoe color":Profile.KIT_CHOICES["Shoe color"][i%Profile.KIT_CHOICES["Shoe color"].size()],"Jersey length":["Standard","Short","Long"][i%3]}}
-	for tier in LeagueNames.size():
+	for tier in HIGH_SCHOOL:
 		for i in TeamCounts[tier]:
 			var id := club_id(tier,i)
 			var title: String = "%s %s"%[Clubs[i],Mascots[(i+tier*7)%Mascots.size()]]
@@ -86,21 +88,48 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	build_schedule(world)
 	return world
 
+static func enroll_high_school(world: Dictionary, profile: Dictionary, role: String) -> void:
+	var rng := random_for(world.seed+317)
+	for i in TeamCounts[HIGH_SCHOOL]:
+		var id := club_id(HIGH_SCHOOL,i)
+		var name := "Riverside Falcons" if i==0 else "%s %s"%[Clubs[i+4],Mascots[i+4]]
+		var staff := {}
+		for title in ["Head coach","Assistant coach","Trainer"]:
+			staff[title]={"name":"Ellis" if i==0 and title=="Head coach" else person(rng),"skill":rng.randi_range(40,68),"salary":0}
+		world.teams[id]={"name":name,"mark":"HS"+str(i+1),"tier":HIGH_SCHOOL,
+			"kit":Color.from_hsv(.58 if i==0 else float(i)/TeamCounts[HIGH_SCHOOL],.68,.74),
+			"fans":48,"market_value":0,"payroll_budget":0,"arena":{"name":name+" Gym","venue":0,"capacity":96},
+			"training_gym":name+" Gym","staff":staff,"roster":[],"wins":0,"losses":0}
+		for slot in 14: add_player(world,id,slot,rng)
+	var team := club_id(HIGH_SCHOOL,0)
+	var user: Dictionary=world.players.user
+	user.profile=profile
+	user.role=role
+	user.team=team
+	user.contract=contract_for(world,user,HIGH_SCHOOL,0)
+	world.teams[team].roster.append("user")
+	world.user_team=team
+	world.offer={}
+	build_league_schedule(world,HIGH_SCHOOL)
+	advance(world,date(world.year,9,8))
+
 static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator) -> void:
 	var team: Dictionary = world.teams[team_id]
 	var tier: int = team.tier
 	var role: String = Roles[slot%Roles.size()]
 	var group: String = RoleGroups[role]
 	var nation: String = world.nations[(int(team_id.get_slice("-",1))+slot*3+int(world.year))%world.nations.size()]
-	var age := rng.randi_range(19,34) if world.year==world.first_year else rng.randi_range(19,22)
+	var school := tier==HIGH_SCHOOL
+	var age := rng.randi_range(15,18) if school else (rng.randi_range(19,34) if world.year==world.first_year else rng.randi_range(19,22))
+	var level := 0 if school else tier
 	var height := rng.randf_range(174.,184.) if group=="Libero" else rng.randf_range(189.,204.) if group=="Middle" else rng.randf_range(180.,198.)
 	var id := "%s-%d-%d"%[team_id,world.year,slot]
 	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
-		"vertical_in":rng.randf_range(23.+tier*2.,36.+tier*3.),"handedness":"Left" if rng.randf()<.14 else "Right",
+		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.),"handedness":"Left" if rng.randf()<.14 else "Right",
 		"jersey_number":slot+1,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
 	for key in Profile.RATINGS:
-		profile[key]=clampi(35+17*tier+rng.randi_range(-10,13)+(8 if key in Ratings[group] else 0),20,98)
-	var fame := rng.randi_range(3,45)+tier*35
+		profile[key]=clampi(35+17*level-(7 if school else 0)+rng.randi_range(-10,13)+(8 if key in Ratings[group] else 0),20,98)
+	var fame := rng.randi_range(3,18) if school else rng.randi_range(3,45)+tier*35
 	var player := {"profile":profile,"age":age,"role":role,"team":team_id,"career":{},"season":{},"vp":0,"games":0,"fame":fame,
 		"form":50.,"agent":str(rng.randi_range(0,world.agents.size()-1)),"brand":"","gear":[],"contract":{}}
 	player.contract=contract_for(world,player,tier,rng.randi_range(1,3))
@@ -112,6 +141,7 @@ static func club_id(tier: int, index: int) -> String:
 	return "%d-%d"%[tier,index]
 
 static func contract_for(world: Dictionary, player: Dictionary, tier: int, years: int) -> Dictionary:
+	if tier==HIGH_SCHOOL: return {"annual":0,"years":years,"commission":0.}
 	var agent: Dictionary = world.agents[player.agent]
 	var value := float(Salaries[tier])*(.62+quality(player)*.005+float(player.fame)*.001+float(agent.negotiation)*.002)
 	return {"annual":roundi(value),"years":years,"commission":agent.commission}
@@ -143,29 +173,33 @@ static func build_schedule(world: Dictionary) -> void:
 	world.results={}
 	world.playoffs={}
 	var year: int = world.year
-	var start := date(year,9)
 	for tier in LeagueNames.size():
-		var clubs: Array[String]=[]
-		for i in TeamCounts[tier]: clubs.append(club_id(tier,i))
-		var end_month: int = 9+Months[tier]
-		var end := date(year+(end_month-1)/12,posmod(end_month-1,12)+1)
-		var regular_days := float(end-start)/Day-9.
-		var rounds := (clubs.size()-1)*2
-		for round_ in rounds:
-			var at := start+Day*(1+floori(regular_days*round_/rounds))
-			for i in clubs.size()/2:
-				var a: String=clubs[i]
-				var b: String=clubs[clubs.size()-1-i]
-				var reverse := (round_+i)%2==1
-				add_event(world,at,{"id":"%d-%d-%d"%[tier,round_,i],"type":"match","tier":tier,"home":b if reverse else a,"away":a if reverse else b})
-			clubs.insert(1,clubs.pop_back())
-		add_event(world,start+Day*floori(float(end-start)/Day*.52),{"id":"all-star-%d"%tier,"type":"all_star","tier":tier})
-		add_event(world,end-8*Day,{"id":"playoff-seed-%d"%tier,"type":"playoff_seed","tier":tier})
+		if world.teams.has(club_id(tier,0)): build_league_schedule(world,tier)
 	if (year-world.first_year+1)%4==0:
 		add_event(world,date(year+1,5,10),{"id":"qualifiers","type":"qualifiers"})
 		add_event(world,date(year+1,5,24),{"id":"worlds","type":"worlds"})
 	for i in 9:
 		add_event(world,date(year+1,6,9)+i*7*Day,{"id":"beach-%d"%i,"type":"beach","round":i})
+
+static func build_league_schedule(world: Dictionary, tier: int) -> void:
+	var year: int=world.year
+	var start := date(year,9,8 if tier==HIGH_SCHOOL else 1)
+	var clubs: Array[String]=[]
+	for i in TeamCounts[tier]: clubs.append(club_id(tier,i))
+	var end_month: int=9+Months[tier]
+	var end := date(year+(end_month-1)/12,posmod(end_month-1,12)+1)
+	var regular_days := float(end-start)/Day-9.
+	var rounds := (clubs.size()-1)*2
+	for round_ in rounds:
+		var at := start+Day*(1+floori(regular_days*round_/rounds))
+		for i in clubs.size()/2:
+			var a: String=clubs[i]
+			var b: String=clubs[clubs.size()-1-i]
+			var reverse := (round_+i)%2==1
+			add_event(world,at,{"id":"%d-%d-%d"%[tier,round_,i],"type":"match","tier":tier,"home":b if reverse else a,"away":a if reverse else b})
+		clubs.insert(1,clubs.pop_back())
+	add_event(world,start+Day*floori(float(end-start)/Day*.52),{"id":"all-star-%d"%tier,"type":"all_star","tier":tier})
+	add_event(world,end-8*Day,{"id":"playoff-seed-%d"%tier,"type":"playoff_seed","tier":tier})
 
 static func quality(player: Dictionary) -> float:
 	var profile: Dictionary = player.profile
@@ -378,6 +412,7 @@ static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scal
 	return reward
 
 static func update_sponsor(world: Dictionary, player: Dictionary, rng: RandomNumberGenerator) -> void:
+	if world.teams.get(player.get("team",""),{}).get("tier",-1)==HIGH_SCHOOL: return
 	var deal: Dictionary=world.brands.get(player.brand,{})
 	if not deal.is_empty() and player.games>=6 and float(player.form)<42.:
 		player.brand=""
@@ -577,7 +612,8 @@ static func rollover(world: Dictionary) -> void:
 			var player: Dictionary = world.players[id]
 			if id=="user": continue
 			player.age+=1
-			if player.age>=39 or (player.age>=34 and rng.randf()<.19):
+			var school: bool=team.tier==HIGH_SCHOOL
+			if (school and player.age>18) or player.age>=39 or (player.age>=34 and rng.randf()<.19):
 				world.retired[id]={"name":player.profile.name,"career":player.career,"country":player.profile.country,"role":player.role,"year":world.year}
 				team.roster[slot]=""
 				world.players.erase(id)
@@ -587,6 +623,7 @@ static func rollover(world: Dictionary) -> void:
 			else:
 				var rank := selection(player)
 				player.season={}
+				if school: continue
 				player.contract.years-=1
 				if player.contract.years<=0:
 					free_agents.get_or_add(player.role,[]).append({"id":id,"rank":rank})
@@ -608,6 +645,9 @@ static func rollover(world: Dictionary) -> void:
 	var user: Dictionary=world.players.user
 	user.age+=1
 	user.season={}
+	if world.teams.get(world.user_team,{}).get("tier",-1)==HIGH_SCHOOL:
+		build_schedule(world)
+		return
 	if not user.contract.is_empty():
 		user.contract.years-=1
 		if int(user.contract.years)<=0: offer(world)

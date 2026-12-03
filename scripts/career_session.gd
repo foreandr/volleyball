@@ -181,7 +181,7 @@ func create_athlete(values: Dictionary) -> bool:
 	data.set_value("athletes",athlete_id,values)
 	data.set_value("selection","athlete",athlete_id)
 	data.set_value("points",athlete_id,remaining)
-	data.set_value("seasons",athlete_id,Season.create(athlete_id.hash(),values,2027))
+	data.set_value("seasons",athlete_id,Season.create(athlete_id.hash(),values,Season.OPENING_YEAR))
 	save_gear(values,[])
 	if checkpoint("origin",0):
 		SchoolHeadshots.request(values)
@@ -232,25 +232,40 @@ func profile() -> Dictionary:
 	return data.get_value("athletes",athlete_id,{})
 
 func league_available() -> bool:
-	return league_started() or stage()=="serving_complete"
+	return league_started()
 
 func league_started() -> bool:
-	if data.get_value("league_unlocked",athlete_id,false) or stage() in ["after_tryout","complete"]: return true
 	var world: Dictionary=data.get_value("seasons",athlete_id,{})
-	return not str(world.get("user_team","")).is_empty()
+	if not str(world.get("user_team","")).is_empty(): return true
+	if stage() in ["serving_complete","scrimmage"]: return false
+	return data.get_value("league_unlocked",athlete_id,false) or stage() in ["after_tryout","complete"]
 
 func season_world() -> Dictionary:
 	var world: Dictionary = data.get_value("seasons",athlete_id,{})
 	if world.is_empty() and has_athlete():
-		world=Season.create(athlete_id.hash(),profile(),2027)
+		world=Season.create(athlete_id.hash(),profile(),Season.OPENING_YEAR)
 		save_season(world)
 	return world
 
-func unlock_league() -> void:
-	if not has_athlete() or league_started(): return
-	data.set_value("league_unlocked",athlete_id,true)
-	season_world()
-	persist()
+func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float) -> int:
+	if not has_athlete() or role not in SCRIMMAGE_ROLES: return 0
+	var world: Dictionary=data.get_value("seasons",athlete_id,{})
+	if not str(world.get("user_team","")).is_empty(): return 0
+	var previous := profile()
+	var athlete := previous.duplicate(true)
+	athlete.position=role
+	athlete.scouting_id="career:"+athlete_id
+	if world.is_empty() or int(world.first_year)!=Season.OPENING_YEAR:
+		world=Season.create(athlete_id.hash(),athlete,Season.OPENING_YEAR)
+	else:
+		world=world.duplicate(true)
+	Season.enroll_high_school(world,athlete,role)
+	var minutes:=minf(seconds/60.,rallies*.65)
+	var award:=maxi(1,roundi(minutes*(12.+6.*grade+(3. if won else 0.))))
+	data.set_value("athletes",athlete_id,athlete)
+	if save_season(world,award): return award
+	data.set_value("athletes",athlete_id,previous)
+	return 0
 
 func save_season(world: Dictionary, vp := 0) -> bool:
 	var before: Dictionary = data.get_value("seasons",athlete_id,{})
@@ -527,23 +542,6 @@ var tournament:=""
 
 func circuit_record() -> Dictionary:
 	return data.get_value("circuits",athlete_id,{}).duplicate(true)
-
-func match_reward(won:bool,rallies:int,seconds:float,grade:float) -> int:
-	if athlete_id.is_empty(): return 0
-	var minutes:=minf(seconds/60.,rallies*.65)
-	var award:=maxi(1,roundi(minutes*(12.+6.*grade+(3. if won else 0.))))
-	var before:=data.encode_to_text()
-	if EVENTS.has(tournament):
-		var record:=circuit_record()
-		var wins:=int(record.get(tournament,0))
-		award=roundi(award*(1.+.1*mini(2,wins/3)))
-		if won: record[tournament]=wins+1
-		data.set_value("circuits",athlete_id,record)
-	data.set_value("points",athlete_id,balance()+award)
-	if persist(): return award
-	data.clear()
-	data.parse(before)
-	return 0
 
 func upgrade_skill(skill: String) -> bool:
 	if not has_athlete() or skill not in Profile.RATINGS+["vertical_in"]: return false

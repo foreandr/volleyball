@@ -70,7 +70,7 @@ func show_positions() -> void:
 	role_panel.add_child(role_picker)
 	role_picker.add_item("Choose your position")
 	role_picker.set_item_disabled(0,true)
-	for label in ["Setter","Outside hitter 1","Outside hitter 2","Opposite","Middle blocker 1","Middle blocker 2","Libero"]:
+	for label in ["Setter","P1 · Outside hitter 1","P2 · Outside hitter 2","Opposite","M1 · Middle blocker 1","M2 · Middle blocker 2","Libero"]:
 		role_picker.add_item(label)
 	role_picker.select(0)
 	role_panel.add_child(start_match)

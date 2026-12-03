@@ -2017,8 +2017,8 @@ func award(side: int, reason: String) -> void:
 			winner+="   |   Teammate %d/100   +%d VP"%[roundi(career_grade*100.),earned]
 		elif exhibition and StorySession.career_scrimmage and not spectator:
 			var grade:=clampf(.60+.40*float(career_involvement)/maxi(1,rallies)-.50*float(career_errors)/maxi(1,rallies),0.,1.)
-			var earned:=CareerSession.match_reward(side==0,rallies,match_clock,grade)
-			CareerSession.unlock_league()
+			var role:=str(StorySession.offline_roster[0].get("position",""))
+			var earned:=CareerSession.finish_opening_scrimmage(role,side==0,rallies,match_clock,grade)
 			winner+="   |   Teammate %d/100   +%d VP"%[roundi(grade*100.),earned]
 		info.text = winner if exhibition else winner+("\nRematch starting soon" if auto_rematch and spectator else "\nUse Reset Match to play again")
 	else:

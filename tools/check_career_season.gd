@@ -10,7 +10,7 @@ func run() -> void:
 	var world := Season.create(41238,profile,2027)
 	assert(world.teams.size()==66 and world.players.size()==925)
 	assert(world.agents.size()==72 and world.brands.size()==60)
-	for tier in Season.LeagueNames.size():
+	for tier in Season.HIGH_SCHOOL:
 		var schedule_count := 0
 		for day: int in world.schedule:
 			for game: Dictionary in world.schedule[day]:
@@ -53,7 +53,7 @@ func run() -> void:
 	for id in world.teams:
 		for member in world.teams[id].roster:
 			assert(world.players[member].team==id)
-	for tier in Season.LeagueNames.size():
+	for tier in Season.HIGH_SCHOOL:
 		var event: Dictionary=world.results["all-star-%d"%tier]
 		assert(event.selected.size()==14 and event.contests.size()==4)
 		assert(world.results["playoffs-%d"%tier].bracket.size()==7)

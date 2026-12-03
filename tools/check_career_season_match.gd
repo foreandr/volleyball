@@ -55,6 +55,39 @@ func run() -> void:
 	assert(world.players.user.career.kills==1 and world.players.user.career.line==1)
 	assert(career.balance()>before and world.cash>0)
 	print("PASS story calendar, recruitment, play today, bench exchange, career stats, match VP and next day")
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	page.queue_free()
 	await process_frame
+	for won in [false,true]:
+		career.athlete_id="qa-school-"+str(won)
+		career.data.set_value("athletes",career.athlete_id,career.Profile.clean({"name":"School Tester","position":"Setter","Speed":40}))
+		career.data.set_value(career.key(),"stage","serving_complete")
+		career.data.set_value("league_unlocked",career.athlete_id,true)
+		assert(not career.league_started() and not career.league_available())
+		var earned: int=career.finish_opening_scrimmage("P1",won,8,120.,.70)
+		assert(earned>0 and career.balance()==earned)
+		assert(career.finish_opening_scrimmage("Opposite",won,8,120.,.70)==0)
+		var reopened:=ConfigFile.new()
+		assert(reopened.load(career.store_path)==OK)
+		career.data=reopened
+		var school: Dictionary=career.season_world()
+		var team: Dictionary=school.teams[school.user_team]
+		assert(team.name=="Riverside Falcons" and team.roster.count("user")==1 and school.offer.is_empty())
+		assert(career.league_started() and career.profile().position=="P1" and school.players.user.role=="P1")
+		assert(school.day==career.Season.date(career.Season.OPENING_YEAR,9,9))
+		var first: Dictionary=career.Season.user_match(school,school.day)
+		assert(first.type=="match" and first.tier==career.Season.HIGH_SCHOOL)
+		assert(career.upgrade_skill("Speed") and career.profile().position=="P1")
+		if won:
+			career.season_return=true
+			change_scene_to_file("res://scenes/story.tscn")
+			await scene_changed
+			assert(current_scene.screen=="LEAGUE")
+			career.play_season_match()
+			await scene_changed
+			assert(current_scene.season_match and current_scene.game.win_score==11)
+			assert(career.finish_season_match(true,Vector2i(2,0),.75,{"user":{"kills":4}})>0)
+			var played: Dictionary=career.season_world()
+			assert(played.results[first.id].played and played.cash==0 and played.players.user.role=="P1")
+	print("PASS high school enrollment after wins and losses, position and VP after reload, first fixture and live reward")
 	quit()

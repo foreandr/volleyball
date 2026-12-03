@@ -474,6 +474,7 @@ func show_league() -> void:
 	var world := CareerSession.season_world()
 	CareerSession.sync_season_profile(world)
 	var player: Dictionary = world.players.user
+	var team_tier := 0
 	if not world.offer.is_empty():
 		var offer: Dictionary = world.offer
 		var club: Dictionary = world.teams[offer.team]
@@ -485,9 +486,13 @@ func show_league() -> void:
 			if CareerSession.sign_season_offer(): show_league(),"check").grab_focus()
 	else:
 		var club: Dictionary=world.teams[world.user_team]
+		team_tier=club.tier
 		season_club_card(column,club)
 		season_text(column,"%s  ·  Season %d"%[CareerSession.Season.LeagueNames[club.tier],world.year-world.first_year+1])
-		season_text(column,"$%s salary  ·  $%s earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
+		if team_tier==CareerSession.Season.HIGH_SCHOOL:
+			season_text(column,"%s  ·  %d VP"%[player.role,CareerSession.balance()])
+		else:
+			season_text(column,"$%s salary  ·  $%s earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
 		var next := CareerSession.Season.next_match_day(world)
 		var draw := CareerSession.Season.next_playoff_draw(world)
 		var today := CareerSession.Season.user_match(world,world.day)
@@ -502,12 +507,13 @@ func show_league() -> void:
 		add_button("Sim today",simulate_to.bind(world.day),"clock")
 		if today.is_empty(): add_button("Practice  ·  VP earned" if world.practice.has(str(world.day)) else "Practice",
 			CareerSession.practice_season,"attacking")
+		if team_tier==CareerSession.Season.HIGH_SCHOOL: add_button("Player development",development,"growth")
 		var sponsor: Dictionary=world.brands.get(player.brand,{})
 		if not sponsor.is_empty(): season_text(column,"%s  ·  $%s sponsorship"%[sponsor.name,money(sponsor.annual)])
 		var result: Dictionary=world.get("last_match",{})
 		if not result.is_empty():
 			season_text(column,"%s vs. %s  ·  Grade %d  ·  +%d VP"%["Win" if result.won else "Loss",result.opponent,result.grade,result.vp])
-	add_button("League directory",show_competitions.bind(0),"team")
+	add_button("League directory",show_competitions.bind(team_tier),"team")
 	add_button("Honors & milestones",show_honors,"growth")
 	add_button("Back",show_athlete,"back")
 	show_calendar()
@@ -603,6 +609,7 @@ func show_competitions(tier: int) -> void:
 	clear_menu("LEAGUE DIRECTORY")
 	var world := CareerSession.season_world()
 	for i in CareerSession.Season.LeagueNames.size():
+		if not world.teams.has(CareerSession.Season.club_id(i,0)): continue
 		var tab := add_button(CareerSession.Season.LeagueNames[i],show_competitions.bind(i),"court")
 		if i==tier: tab.grab_focus()
 	add_button("Back",show_league,"back")

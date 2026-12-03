@@ -333,8 +333,8 @@ func build_hud() -> void:
 	rally_end_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	rally_end_menu.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	rally_end_menu.hide()
-	var return_title := "My Career" if season_match or StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")
-	for title in ([return_title] if season_match else ["Rematch",return_title]):
+	var return_title := "Season calendar" if season_match or StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")
+	for title in ([return_title] if season_match or StorySession.career_scrimmage else ["Rematch",return_title]):
 		var b:=Button.new()
 		b.text=title
 		rally_end_menu.add_child(b)
