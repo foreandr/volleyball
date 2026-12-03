@@ -6,7 +6,7 @@ const FPS := 20
 const CAPTURE_INTERVAL_MS := 1000/FPS
 const MENU_CAPTURE_INTERVAL_MS := 150
 const PRESSURE_CAPTURE_INTERVAL_MS := 100
-const CRITICAL_CAPTURE_INTERVAL_MS := 250
+const CAPTURE_RECOVERY_MS := 1500
 const CAPTURE_GAP_MS := 750
 const SCENE_CAPTURE_DELAY_MS := 750
 const SIZE := Vector2i(960,540)
@@ -278,7 +278,14 @@ var jobs:Array[Capture]=[]
 var fallback_read := false
 var next_request := 0
 var capture_pressure_until := 0
-var critical_capture_until := 0
+var capture_resume_at := 0
+
+func allow_video_readback(now: int, fps: int) -> bool:
+	if fps<50 or (capture_resume_at>0 and fps<=55):
+		capture_resume_at=now+CAPTURE_RECOVERY_MS
+	if capture_resume_at>now: return false
+	capture_resume_at=0
+	return true
 
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -324,10 +331,13 @@ func _process(_dt: float) -> void:
 	if now>=cleanup_at:
 		prune()
 		cleanup_at=now+30000
-	# A sustained slow frame window gives the renderer priority over new readbacks.
-	# store_frame keeps the AVI timeline at 20 FPS by filling missing samples.
-	if InteractionTrace.display_fps<=55: capture_pressure_until=now+1500
-	if InteractionTrace.display_fps<50: critical_capture_until=now+1500
+	# Keep video readbacks off the court's frame budget until rendering recovers.
+	# Editable match replays are recorded independently.
+	var fps := InteractionTrace.display_fps
+	if fps<=55: capture_pressure_until=now+CAPTURE_RECOVERY_MS
+	if not allow_video_readback(now,fps):
+		if live_write<0 and now-last_capture_at>CAPTURE_GAP_MS: queue_live_segment()
+		return
 	if now<next_request or jobs.size()>=4: return
 	if live_write>=0 and (live_frames.size()>=SEGMENT*FPS or now-last_capture_at>CAPTURE_GAP_MS): return
 	var frame:=Capture.new()
@@ -343,8 +353,7 @@ func _process(_dt: float) -> void:
 	var interval:=CAPTURE_INTERVAL_MS
 	var scene:=get_tree().current_scene
 	if scene and scene.scene_file_path=="res://scenes/main.tscn": interval=MENU_CAPTURE_INTERVAL_MS
-	if now<critical_capture_until: interval=CRITICAL_CAPTURE_INTERVAL_MS
-	elif now<capture_pressure_until: interval=maxi(interval,PRESSURE_CAPTURE_INTERVAL_MS)
+	if now<capture_pressure_until: interval=maxi(interval,PRESSURE_CAPTURE_INTERVAL_MS)
 	next_request=now+interval
 
 func store_frame(jpeg: PackedByteArray,now:int) -> void:
@@ -394,7 +403,7 @@ func show_incident_alert(jersey:Variant,reason:String) -> void:
 	net_alert_fade.tween_callback(net_alert_label.hide)
 
 func save_incident_clip(details:Dictionary) -> String:
-	if recent_frames.size()<2: return ""
+	if recent_frames.size()<2 or Time.get_ticks_msec()-last_capture_at>CAPTURE_GAP_MS: return ""
 	if DirAccess.make_dir_recursive_absolute(NET_ALERT_FOLDER)!=OK: return ""
 	var id:="%d-%d"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()]
 	var path:=NET_ALERT_FOLDER.path_join(id+".avi")

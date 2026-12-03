@@ -35,7 +35,9 @@ func _process(_delta: float) -> void:
 		fields["physics_ms"]=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.
 		fields["process_ms"]=Performance.get_monitor(Performance.TIME_PROCESS)*1000.
 		var recorder := get_node_or_null("/root/GameRecording")
-		if recorder: fields["capture_jobs"]=recorder.jobs.size()
+		if recorder:
+			fields["capture_jobs"]=recorder.jobs.size()
+			fields["capture_suspended"]=recorder.capture_resume_at>0
 		if scene and "phase" in scene: fields["phase"]=scene.get("phase")
 		record(["fps_recovered","fps_warning","fps_critical"][band],fields)
 		last_report_us=now

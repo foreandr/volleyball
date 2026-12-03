@@ -58,3 +58,4 @@ Every user-facing gameplay handoff includes an evidence checklist. Record the bu
 
 Windows audio QA checks stereo channel gains on the active game session and measures the default output during live contact and the paused preview. Include WindowsGameAudio.exe alongside packaged Windows builds. Rebuild the checked-in helper after editing its C# source with csc /target:winexe /out:tools\WindowsGameAudio.exe tools\WindowsGameAudio.cs.
 Review fps_warning and fps_critical in the playable session log at each gameplay handoff. Investigate repeated in-focus drops against the 60 FPS target; distinguish startup, transitions and concurrent test workloads.
+Bound headless Godot checks with `--quit-after` or a process timeout, and close the checks you started before live FPS verification. An assertion can leave a headless test running.
