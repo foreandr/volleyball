@@ -36,6 +36,7 @@ func _ready() -> void:
 	MenuPresentation.backdrop(self,false)
 	var show_skills := not has_ball_controls() and not CareerSession.outfitting
 	if show_skills: view_distance=4.15
+	if developing: view_distance=6.25
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+edge,24)
@@ -81,6 +82,7 @@ func _ready() -> void:
 	split.split_offset = 320
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if developing: split.size_flags_stretch_ratio=.70
 	workspace_row.add_child(split)
 	var tools := panel()
 	tools.name = "LeftPanel"
@@ -108,7 +110,7 @@ func _ready() -> void:
 	tool_scroll.add_child(controls)
 	var stage := panel()
 	stage.name = "RightPreview"
-	stage.custom_minimum_size.x = 270 if show_skills else 400
+	stage.custom_minimum_size.x = 160 if developing else (270 if show_skills else 400)
 	split.add_child(stage)
 	preview = SubViewportContainer.new()
 	preview.name = "CharacterPreview"
@@ -163,6 +165,7 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 	var skills := panel()
 	skills.name=caption+"Panel"
 	skills.custom_minimum_size.x=218 if developing else 254
+	if developing: skills.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	workspace_row.add_child(skills)
 	rating_panels.append(skills)
 	var inset := MarginContainer.new()
