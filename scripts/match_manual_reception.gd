@@ -184,6 +184,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose
 	g.animated[index]=true
+	mapper.lean_into_dig(motion,mapper.set_intercept,offset)
 	var follow_window := lerpf(.22,.12,smoothstep(30.,70.,mapper.feed_kmh))
 	if offset>follow_window: return true
 	var a:Vector3=g.path_point(previous)
@@ -243,6 +244,7 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	g.animated[0]=true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
+	if mapper.defensive_contact: mapper.lean_into_dig(motion,mapper.set_intercept,offset)
 	var cutoff:=Contact.joint(g.human,"Head").dot(axis)-.09+.20
 	if a.dot(axis)>cutoff or g.elapsed>contact_at+.25:
 		g.finish_mapped_receive_pose(self)

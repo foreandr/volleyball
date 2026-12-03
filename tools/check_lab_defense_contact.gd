@@ -37,6 +37,37 @@ func check() -> void:
 	mapper.defensive_contact=false
 	assert(mapper.segment_gap(actor,{"kind":"overhead"},start,start)==0.)
 
+	var receiver=game.cpu_reception
+	var overhead: Dictionary=receiver.boxes.filter(func(box): return mapper.clips[int(box.id)-1].kind=="overhead").front()
+	var home := actor.global_position
+	mapper.set_intercept=home+Vector3.UP*1.9+actor.global_basis.z.normalized()*.45
+	mapper.incoming_lead_seconds=.18
+	var motion: Dictionary=mapper.begin_mapped_motion(receiver.anchor,actor,home,home+actor.global_basis.z,overhead,0.)
+	receiver.motion=motion
+	mapper.sample_receiver(motion,motion.contact,true,mapper.legs)
+	var platform: Vector3=mapper.platform_center(motion)
+	var across := actor.global_basis.x.normalized()
+	var body := actor.global_transform
+	var target := platform+across*.28
+	mapper.lean_into_dig(motion,target,0.)
+	assert((mapper.platform_center(motion)-platform).dot(across)>.02)
+	assert(actor.global_transform.is_equal_approx(body))
+	var shapes_before_far: Array[Vector4]=mapper.defense_shapes(actor,motion)
+	mapper.lean_into_dig(motion,platform+across*.90,0.)
+	assert(mapper.defense_shapes(actor,motion)==shapes_before_far)
+	receiver.stop_pose()
+	for side in 2:
+		for wing: float in [-1.,1.]:
+			var roles: Vector3i=game.pin_coverage_roles(side,wing*3.6)
+			var cross: int=game.pin_cross_defender(side,roles.z,wing*3.6)
+			assert(cross!=roles.z and game.Formation.zone(game.lineup_role(cross),game.setter_zones[side]) in [1,5,6])
+			var base: Vector3=game.formation_home(cross,true)
+			var deep: Vector3=game.pin_cross_cover(base,wing*3.6,false)
+			assert(deep.z<base.z and wing*deep.x<=wing*base.x and deep.distance_to(base)<=.851)
+			var shallow: Vector3=game.pin_cross_cover(Vector3(-wing,.04,3.42),wing*3.6,true)
+			assert(shallow.z<=2.10 and wing*shallow.x<-1.)
+	print("PASS grounded dig reaches through the torso and both teams cover deep and short crosscourt on either pin")
+
 	game.replay.frames=[{"defense_shapes":limbs}] as Array[Dictionary]
 	game.replay.active=true
 	page.defense_hitbox_toggle.set_pressed_no_signal(true)

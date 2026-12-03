@@ -774,6 +774,27 @@ func platform_center(motion: Dictionary) -> Vector3:
 	var elbows := (Contact.joint(player,"lowerarm_l")+Contact.joint(player,"lowerarm_r"))*.5
 	return wrists.lerp(elbows,.3)
 
+func lean_into_dig(motion: Dictionary, target: Vector3, age: float) -> void:
+	if motion.kind in ["dive","wide_dive","pancake"]: return
+	var blend := smoothstep(-.16,-.045,age)*(1.-smoothstep(.06,.19,age))
+	if blend<=0.: return
+	var offset := target-platform_center(motion)
+	var flat := offset.slide(Vector3.UP)
+	var distance := flat.length()
+	if distance<.08 or distance>.48 or absf(offset.y)>.32: return
+	var weight := blend*smoothstep(.08,.28,distance)*(1.-smoothstep(.36,.48,distance))
+	var rig: Skeleton3D=player.skeleton
+	var aim := rig.global_basis.inverse()*flat
+	var axis := Vector3.UP.cross(aim).normalized()
+	var previous := {}
+	for joint in ["spine_01","spine_02"]:
+		var bone := rig.find_bone(joint)
+		var local_axis := (rig.get_bone_global_pose(bone).basis.inverse()*axis).normalized()
+		previous[bone]=rig.get_bone_pose_rotation(bone)
+		rig.set_bone_pose_rotation(bone,previous[bone]*Quaternion(local_axis,deg_to_rad(8.)*weight))
+	if target.distance_squared_to(platform_center(motion))>=offset.length_squared():
+		for bone in previous: rig.set_bone_pose_rotation(bone,previous[bone])
+
 func guide_overhead_hands(incoming: Vector3, next: Vector3, weight: float) -> void:
 	var center := HandPass.contact_center(player)
 	var nearest := Geometry3D.get_closest_point_to_segment(center,incoming,next)

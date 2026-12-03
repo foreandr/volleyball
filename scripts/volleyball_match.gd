@@ -5672,6 +5672,24 @@ static func pin_line_cover(home:Vector3,attack_x:float) -> Vector3:
 	home.z=maxf(-4.94,home.z-2.95)
 	return home
 
+func pin_cross_defender(side: int, line: int, attack_x: float) -> int:
+	var outward := signf(attack_x)
+	var cross := -1
+	for i in slots_for(side):
+		if i==line or Formation.zone(lineup_role(i),setter_zones[side]) not in [1,5,6]: continue
+		if cross<0 or outward*formation_home(i,true).x<outward*formation_home(cross,true).x: cross=i
+	return cross
+
+static func pin_cross_cover(home: Vector3, attack_x: float, short: bool) -> Vector3:
+	var diagonal := -signf(attack_x)
+	if short:
+		home.x=move_toward(home.x,diagonal*2.25,.90)
+		home.z=minf(home.z,2.10)
+		return home
+	var depth := minf(home.z,Net.NET_Z-CourtDimensions.HALF_LENGTH+.35)
+	var corner := Vector3(diagonal*(CourtDimensions.HALF_WIDTH-.35),home.y,depth)
+	return home.move_toward(corner,.85)
+
 func repeated_block_shift(blocker: int, attack: Vector3, read: Vector3) -> float:
 	var lane := lane_at_depth(attack,Vector3(read.x,.04,read.z),3.42)
 	var limit := lerpf(.48,1.02,volleyball_iq(blocker))
@@ -5730,6 +5748,7 @@ func forecast_pin(side: int, pass_area: int) -> Dictionary:
 func save_scouting_coverage(side: int, hitter: int, attack: Vector3, read: Vector3, roles: Vector3i, pin_x: float, primary: int, neighbor: int, predicted := false) -> void:
 	if scouting_coverage.get("flight",-1)==flight_number and scouting_coverage.get("primary",-2)==primary: return
 	var markers: Array[Dictionary]=[]
+	var cross := pin_cross_defender(side,roles.z,attack.x)
 	for i in slots_for(side):
 		var base := formation_home(i,true)
 		var target := base
@@ -5739,8 +5758,9 @@ func save_scouting_coverage(side: int, hitter: int, attack: Vector3, read: Vecto
 		elif i==roles.y and not predicted: target=Vector3(pin_x-signf(attack.x)*.68,.04,3.42)
 		elif not front:
 			if i==roles.z: target=pin_line_cover(target,attack.x)
+			elif i==cross: target=pin_cross_cover(target,attack.x,false)
 			target=shift_backcourt_cover(i,target,read,primary,roles.z,attack.x,neighbor)
-		elif not predicted: target.z=minf(target.z,2.10)
+		elif not predicted: target=pin_cross_cover(target,attack.x,true)
 		var label: String = "L" if active_identities.get(i,-1)==6 else Formation.SHORT[role]
 		markers.append({"base":base,"target":target,"label":label})
 	scouting_coverage={"flight":flight_number,"side":side,"hitter":scouting_id(hitter),"primary":primary,
@@ -5755,6 +5775,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var middle := roles.y
 	var line := roles.z
 	if pin<0 or middle<0 or line<0: return
+	var cross := pin_cross_defender(side,line,attack_x)
 	var far := -1
 	for i in slots_for(side):
 		if i!=pin and i!=middle and Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]:
@@ -5812,16 +5833,17 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			var back_row := Formation.zone(lineup_role(i),setter_zones[side]) in [1,5,6]
 			if i==line:
 				target=pin_line_cover(target,attack_x)
+			elif i==cross:
+				target=pin_cross_cover(target,attack_x,false)
 			elif not back_row:
-				# The far pin covers short balls while the double block closes.
-				target.z=minf(target.z,2.10)
+				target=pin_cross_cover(target,attack_x,true)
 			if back_row: target=shift_backcourt_cover(i,target,repeated,primary,line,attack_x,neighbor)
 			var facing:=GroundMovement.forward_sight(sight) if i==line else sight
 			if back_row:
 				# Open the stance to the incoming hitter during the retreat and hold the assignment.
 				var toward_hitter := (attack-players[i].position).slide(Vector3.UP).normalized()
 				facing=sight.slerp(toward_hitter,.70)
-			var retreating: bool = i==line and target.z<players[i].position.z-.08
+			var retreating: bool = (i==line or i==cross) and target.z<players[i].position.z-.08
 			var cover_speed := 4.8+.45*defense_read_strength(i,repeated.y) if back_row else 4.8
 			move_cpu(i,frame.to_global(target),delta,cover_speed,facing,false,false,12.5,false,0.,0.,0.,0.,retreating)
 
