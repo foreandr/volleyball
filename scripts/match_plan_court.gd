@@ -8,6 +8,8 @@ const KILL := Color("#ff7468")
 const SHIFT := Color("#77e8d5")
 const SERVE := Color("#c6aaff")
 const INK := Color("#e2edf4")
+const HIGH_DANGER := Color("#ff544f")
+const LOWER_DANGER := Color("#ffdc48")
 var sets: Array[Dictionary]=[]
 var kills: Array[Dictionary]=[]
 var positions: Array[Dictionary]=[]
@@ -18,7 +20,7 @@ var compact := false
 var front_row: Array[Dictionary]=[]
 
 func _ready() -> void:
-	custom_minimum_size.y=126 if compact else 245
+	custom_minimum_size.y=158 if compact else 245
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
@@ -31,17 +33,14 @@ func display_front_row(game: Node3D, side: int) -> void:
 		var role: int=game.lineup_role(index)
 		if Formation.zone(role,rotation) not in [2,3,4]: continue
 		var athlete := scouting_athlete(game,index,rotation)
-		var name_: String=athlete.name
-		var label := "#%d %s"%[athlete.jersey,name_.get_slice(" ",name_.get_slice_count(" ")-1)]
 		var route: String=game.attack_route_for(index,rotation)
 		var column := ["right","middle","left"].find(route)
 		if column<0:
-			setter={"label":label,"lane":"Setter","target":Vector3.INF}
+			setter={"targets":[]}
 			continue
 		var plan_route: int=[2,0,1][column]
-		var target := most_scored_target(game.scouting.rows(athlete.id,rotation),plan_route)
-		front_row[column]={"label":label,"lane":["Right side","Middle","Left side"][column],
-			"target":opponent_point(target) if target.is_finite() else Vector3.INF}
+		var targets := scoring_targets(game.scouting.rows(athlete.id,rotation),plan_route)
+		front_row[column]={"targets":targets}
 	if not setter.is_empty():
 		for i in front_row.size():
 			if not front_row[i].is_empty(): continue
@@ -61,50 +60,56 @@ static func scouting_athlete(game:Node3D,index:int,rotation:int) -> Dictionary:
 		return {"name":profile.name,"jersey":jersey,"id":id}
 	return {"name":actor.display_name,"jersey":actor.get_meta("school_jersey_number",index),"id":game.scouting_id(index)}
 
-static func most_scored_target(records:Dictionary,route:int) -> Vector3:
+static func scoring_targets(records:Dictionary,route:int) -> Array[Dictionary]:
 	var counts := PackedInt32Array()
 	var sums := PackedVector2Array()
 	counts.resize(10)
 	sums.resize(10)
+	var swings := 0
 	for key: Vector3i in records:
-		if key.y!=route or key.z<=0 or key.z>=counts.size(): continue
+		if key.y!=route: continue
 		var row: Array=records[key]
+		for outcome in Scouting.OUTCOMES.size(): swings+=int(row[outcome])
+		if key.z<=0 or key.z>=counts.size(): continue
 		counts[key.z]+=int(row[0])
 		sums[key.z]+=Vector2(row[5])
-	var best := 0
+	var ranked: Array[int]=[]
 	for zone in range(1,counts.size()):
-		if counts[zone]>counts[best]: best=zone
-	if best==0: return Vector3.INF
-	var average := sums[best]/float(counts[best])
-	return Vector3(average.x,0.,average.y)
+		if counts[zone]>0: ranked.append(zone)
+	ranked.sort_custom(func(a:int,b:int): return counts[a]>counts[b])
+	var targets: Array[Dictionary]=[]
+	for zone in ranked.slice(0,2):
+		if not targets.is_empty() and (counts[zone]<2 or 3*counts[zone]<counts[ranked[0]]): break
+		var average := sums[zone]/float(counts[zone])
+		targets.append({"point":opponent_point(Vector3(average.x,0.,average.y)),
+			"dangerous":counts[zone]>=3 and 5*counts[zone]>=swings})
+	return targets
 
 func draw_front_row() -> void:
-	var font := ThemeDB.fallback_font
-	var width := size.x/3.
+	var court := Rect2(Vector2(8.,7.),Vector2(size.x-16.,size.y-14.))
+	var front_depth := court.size.y*.22
+	var net_y := court.position.y+front_depth
+	var depth_pixels := court.end.y-net_y
+	draw_rect(court,Color("#143140"))
+	draw_rect(Rect2(court.position,Vector2(court.size.x,front_depth)),Color("#263947"))
 	for i in front_row.size():
 		var athlete := front_row[i]
 		if athlete.is_empty(): continue
-		var left := width*i
-		draw_string(font,Vector2(left,14.),athlete.label,HORIZONTAL_ALIGNMENT_CENTER,width,14,INK)
-		draw_string(font,Vector2(left,30.),athlete.lane,HORIZONTAL_ALIGNMENT_CENTER,width,12,SHIFT)
-		if athlete.lane=="Setter": continue
-		var court := Rect2(Vector2(left+8.,38.),Vector2(width-16.,63.))
-		draw_rect(court,Color("#143140"))
-		draw_rect(court,Color("#63808d"),false,1.)
-		draw_line(court.position,Vector2(court.end.x,court.position.y),INK,2.,true)
-		var target: Vector3=athlete.target
-		var summary := "No read yet"
-		if target.is_finite():
+		var start := Vector2(court.position.x+court.size.x*[.15,.5,.85][i],court.position.y+7.)
+		for lane: Dictionary in athlete.targets:
+			var target: Vector3=lane.point
 			var depth := clampf((Court.NET_Z-target.z)/Court.HALF_LENGTH,0.,1.)
 			var across := clampf(.5-target.x/Court.WIDTH,0.,1.)
-			var start := court.position+Vector2(court.size.x*[.14,.5,.86][i],1.)
-			var finish := court.position+Vector2(across,depth)*court.size
-			arrow(start,finish,KILL,false)
-			draw_circle(finish,4.,KILL,true,-1.,true)
-			var depth_label := "Short" if depth<1./3. else ("Deep" if depth>2./3. else "Midcourt")
-			var lane_label := "left" if across<1./3. else ("right" if across>2./3. else "center")
-			summary="%s %s"%[depth_label,lane_label]
-		draw_string(font,Vector2(left,120.),summary,HORIZONTAL_ALIGNMENT_CENTER,width,13,INK)
+			var finish := Vector2(court.position.x+across*court.size.x,net_y+depth*depth_pixels)
+			var spread := start.direction_to(finish).orthogonal()*lerpf(9.,22.,depth)
+			var a := (finish+spread).clamp(court.position, court.end)
+			var b := (finish-spread).clamp(court.position, court.end)
+			var color := HIGH_DANGER if lane.dangerous else LOWER_DANGER
+			draw_colored_polygon(PackedVector2Array([start,a,b]),Color(color,.34 if lane.dangerous else .19))
+			draw_polyline(PackedVector2Array([start,a,b,start]),Color(color,.92),1.4,true)
+		draw_circle(start,3.,INK,true,-1.,true)
+	draw_rect(court,Color("#829da9"),false,1.)
+	draw_line(Vector2(court.position.x,net_y),Vector2(court.end.x,net_y),Color(INK,.78),1.4,true)
 
 func display(game: Node3D, side: int, player: String, area: int, route_filter: int, rotation_filter := -1) -> void:
 	sets.clear()

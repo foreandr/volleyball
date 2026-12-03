@@ -49,6 +49,7 @@ func open_call(match_game:Node3D) -> void:
 		selection=game.announce_scrimmage_play()
 		receiving=signal_side==0
 		count.hide()
+		title.get_parent().visible=receiving
 		var court := RouteCourt if receiving else ScoutCourt
 		if not is_instance_valid(diagram) or diagram.get_script()!=court:
 			if is_instance_valid(diagram):
@@ -68,6 +69,7 @@ func open_call(match_game:Node3D) -> void:
 		return
 	remaining=2.5 if game.spectator else 5.
 	receiving=game.service_team==1
+	title.visible=receiving
 	selection=maxi(0,game.club_default_call(0)) if receiving else 0
 	title.text=("%s offense"%game.side_names[0] if game.spectator else "Your serve receive") if receiving else "Block defense  ·  Setter in %d"%game.setter_zones[1]
 	if is_instance_valid(diagram):
