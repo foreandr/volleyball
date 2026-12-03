@@ -285,6 +285,11 @@ func begin_set_jump(actor: Node3D, load: float, jump_height := 0.56) -> void:
 	standing_load_time = load
 	stride = 0.0
 
+func guide_set_jump(displacement: Vector3, contact_age: float) -> void:
+	if not active or not setting_jump or elapsed>load_duration(): return
+	approach_lunge=displacement.slide(Vector3.UP).limit_length(maxf(0.,contact_age)*3.4)
+	air_glide_duration=maxf(.12,contact_age)
+
 func release() -> void:
 	held = false
 

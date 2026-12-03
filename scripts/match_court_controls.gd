@@ -471,6 +471,42 @@ func aim_bump(stick:Vector2) -> void:
 		lane=0 if stick.x<-.32 else (2 if stick.x>.32 else 1)
 	elif bump_set and stick.length()<.25 and not is_finite(set_release): release_set()
 
+static func jump_set_assist_radius(skill: float) -> float:
+	return lerpf(.66,1.22,clampf(skill/100.,0.,1.))
+
+func start_manual_set_jump() -> void:
+	if bump_set or is_finite(set_met) or g.jump_set_started[0] or g.set_jumps[0].active: return
+	if not set_jump and not playbook_enabled(): return
+	var hand_ball: float=g.arrival(2.4)
+	var remaining: float=hand_ball-g.elapsed
+	if remaining>.406: return
+	var actor: Node3D=g.human
+	var frame: Node3D=g.frames[0]
+	var ball: Vector3=frame.to_local(g.path_point(hand_ball))
+	var facing := (aim_set()-actor.position).slide(Vector3.UP).normalized()
+	if lane==2: facing=-facing
+	if facing.is_zero_approx(): facing=actor.basis.z.normalized()
+	var pocket := actor.position+facing*.19
+	var offset := (ball-pocket).slide(Vector3.UP)
+	var radius := jump_set_assist_radius(actor.effective_rating("Hand setting"))
+	var guide: bool=remaining>=.19 and absf(ball.y-2.4)<.11 and ball.z<=g.Net.NET_Z-g.Net.RADIUS and offset.length()<=radius
+	if not set_jump:
+		if not guide or offset.length()<.49: return
+		var standing_at: float=g.arrival(actor.height_cm*.0108)
+		var standing: Vector3=frame.to_local(g.path_point(standing_at))
+		if (standing-pocket).slide(Vector3.UP).length()<.49: return
+		if is_finite(set_release) and set_release<hand_ball-Setting.set_window(actor,false)-.065: return
+		set_jump=true
+	g.jump_set_started[0]=true
+	var jump = g.set_jumps[0]
+	jump.front_limit=maxf(actor.position.z,g.Net.NET_Z-.60)
+	jump.begin_set_jump(actor,.07,.52)
+	if guide and offset.length()>.18:
+		var move := offset.move_toward(Vector3.ZERO,.14).limit_length(.93)
+		move.z=minf(move.z,jump.front_limit-actor.position.z)
+		jump.guide_set_jump(move,remaining-jump.load_duration())
+		g.trace.write("jump_set_assist",g.match_clock,{"ball":ball,"offset":offset,"glide":jump.approach_lunge,"radius":radius})
+
 
 func manual_set(previous:float) -> bool:
 	if free_ball: return can_send_free_ball() and g.can_play_forearms(0) and bump_step(previous)
@@ -480,10 +516,8 @@ func manual_set(previous:float) -> bool:
 	var actor=g.human
 	var point:Vector3=g.ball.global_position
 	var hands:=Hands.contact_center(actor)
+	start_manual_set_jump()
 	var offset:=set_offset()
-	if set_jump and not g.jump_set_started[0] and offset>=-.39:
-		g.jump_set_started[0]=true
-		g.set_jumps[0].begin_set_jump(actor,.07,.52)
 	g.animated[0]=true
 	if not bump_set:
 		var facing:Vector3=aim_set()-actor.position

@@ -80,6 +80,7 @@ func run() -> void:
 	game.receive_contact(0,off_net,Vector3.UP*6.,1)
 	assert(game.flight_kind=="set" and game.expected_hitter==middle and game.actual_tempo==2)
 	print("PASS Fast and 61, grounded/airborne middle, and a legal high out-of-system middle option")
+	check_jump_set_assist(game)
 	page.queue_free()
 	await process_frame
 	quit()
@@ -99,3 +100,38 @@ func stage_pass(game, origin: Vector3) -> void:
 	game.human.position=Vector3(origin.x,.04,origin.z)
 	game.launch(Vector3(origin.x,1.2,origin.z),Vector3.UP*6.9,"pass",1)
 	game.rally_setter=0
+
+func check_jump_set_assist(game) -> void:
+	assert(game.manual.jump_set_assist_radius(95.)>game.manual.jump_set_assist_radius(20.))
+	game.begin_point()
+	var meet := Vector3(-1.4,2.4,2.18)
+	stage_pass(game,meet)
+	game.human.position.z=3.16
+	var start: Vector3=game.human.position
+	game.manual.lane=0
+	var touched:=false
+	var launched:=false
+	for tick in 180:
+		var dt:=1./120.
+		var previous: float=game.elapsed
+		game.elapsed+=dt
+		game.advance_set_jumps(dt)
+		game.ball.global_position=game.path_point(game.elapsed)
+		assert(game.flight_kind=="pass")
+		launched=game.manual.manual_set(previous)
+		if launched: break
+		if is_finite(game.manual.set_met) and not touched:
+			assert(not is_finite(game.manual.set_release) and game.flight_kind=="pass")
+			assert(game.manual.set_jump and game.human.position.z<start.z-.25 and game.human.position.y>start.y+.20)
+			touched=true
+			game.manual.release_set()
+	assert(touched and launched and game.flight_kind=="set")
+
+	game.begin_point()
+	stage_pass(game,meet)
+	game.human.position.x=meet.x+2.0
+	game.manual.lane=0
+	game.elapsed=game.arrival(2.4)-.32
+	game.manual.start_manual_set_jump()
+	assert(not game.set_jumps[0].active)
+	print("PASS nearby off-position jump set moves into real hand contact, requires release, and ignores distant balls")
