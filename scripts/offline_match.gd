@@ -124,7 +124,10 @@ func _ready() -> void:
 	game.exhibition=true
 	game.spectator=StorySession.offline_controller==-1
 	if StorySession.career_scrimmage and not StorySession.offline_roster.is_empty():
-		if StorySession.offline_roster[0].get("position","")=="P1": game.opening_setter_zone=3
+		var chosen_role:=game.Formation.ROLES.find(StorySession.offline_roster[0].get("position",""))
+		if chosen_role>=0:
+			# Start in zone four so the next side-outs go through three and two.
+			game.opening_setter_zone=posmod(3-chosen_role,6)+1
 	if game.lab_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	if club_match:
