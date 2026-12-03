@@ -31,13 +31,46 @@ func run() -> void:
 	page.set_process(false)
 	var game=page.game
 	assert(page.warmup and page.warmup_skip.visible and game.rallies==0)
+	assert(game.is_human(0) and game.human.display_name=="Season Tester")
+	assert(page.warmup.available_reserves[0].size()==5 and page.warmup.available_reserves[1].size()==5)
+	var movement := InputEventKey.new()
+	movement.physical_keycode=KEY_D
+	movement.pressed=true
+	Input.parse_input_event(movement)
+	var start_spot: Vector3=game.human.position
+	page.warmup.move_between_contacts(.15)
+	assert(game.human.position.distance_to(start_spot)>.02)
+	assert(page.ground.dpad_movement_input()==Vector2.ZERO)
+	movement=movement.duplicate()
+	movement.pressed=false
+	Input.parse_input_event(movement)
 	var other_team_started := false
 	for rep: Vector2i in page.warmup.reps:
 		if rep.x==1: other_team_started=true
 		else: assert(not other_team_started)
-	for frame in 55: page.warmup.advance(1./60.)
-	assert(game.phase==game.Phase.LIVE and page.warmup.second.phase=="toss")
+	var accept := InputEventKey.new()
+	accept.physical_keycode=KEY_SPACE
+	accept.pressed=true
+	page._input(accept)
+	assert(page.warmup.user_claimed and game.manual.reception.held)
+	for frame in 107: page.warmup.advance(1./60.)
+	assert(game.phase==game.Phase.LIVE and game.warmup_receiver==0 and game.manual.reception.eligible(game))
+	assert(page.warmup.second.phase in ["toss","pass","set"])
 	assert(game.ball.visible and page.warmup.second.ball.visible)
+	var passed := false
+	for frame in 150:
+		page.warmup.advance(1./60.)
+		if game.flight_kind=="pass" and game.last_player==0:
+			passed=true
+			break
+	assert(passed,"The held warm-up pass must register against the moving coach toss.")
+	var set_back := false
+	for frame in 180:
+		page.warmup.advance(1./60.)
+		if game.flight_kind=="set" and game.expected_hitter==0:
+			set_back=true
+			break
+	assert(set_back,"The warm-up setter must set the career athlete after their pass.")
 	page.skip_warmup()
 	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
 	page.warmup.advance(4.)
@@ -52,6 +85,8 @@ func run() -> void:
 	page.update_bench_hold(.66)
 	Input.action_release("ui_accept")
 	assert(page.sim_to_sub)
+	page.update_bench_fade(.25)
+	assert(page.bench_fade.visible and is_equal_approx(page.bench_fade.modulate.a,1.))
 	assert(game.win_score==11 and game.sets_to_win==2)
 	game.rallies=4
 	var complete := false

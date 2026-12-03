@@ -77,7 +77,8 @@ func button(down:bool,g) -> void:
 	held=down
 
 func eligible(g) -> bool:
-	return g.phase==g.Phase.LIVE and g.receiving_team==0 and g.last_player!=0 and (g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
+	var warmup_toss: bool=g.warmup_control and g.warmup_receiver==0 and g.flight_kind=="free"
+	return g.phase==g.Phase.LIVE and g.receiving_team==0 and g.last_player!=0 and (warmup_toss or g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
 
 func meter(g,point:Vector3) -> Dictionary:
 	if not grade.is_empty(): return grade
@@ -89,6 +90,7 @@ func plan(g,previous:float,index:=0) -> void:
 	var home:=actor.global_position
 	home.y=.04
 	var source:Vector3=g.players[g.last_player].global_position
+	if g.warmup_control and g.flight_kind=="free": source=g.origin
 	if g.last_player==index: source=g.path_point(previous)
 	if not g.is_human(index):
 		# The CPU has already turned during its read. Pick the clip in that stance.

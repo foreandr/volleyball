@@ -168,6 +168,9 @@ var service_team := 0
 var opening_service_team := 0
 var warmup_hitter := -1
 var warmup_receiver := -1
+var warmup_setter := -1
+var warmup_route := ""
+var warmup_control := false
 var warmup_set_target := Vector3.INF
 var warmup_result := {}
 var rallies := 0
@@ -524,6 +527,8 @@ func setter_for_pass(passer: int) -> int:
 	return choose_setter(team(passer),passer)
 
 func choose_setter(side:int,passer:int) -> int:
+	if warmup_setter>=0 and team(warmup_setter)==side and warmup_setter!=passer:
+		return warmup_setter
 	if six_on_six() and lineup_roles.size()==2:
 		for slot in count_for(side):
 			var i:=first_on(side)+slot
@@ -534,20 +539,29 @@ func choose_setter(side:int,passer:int) -> int:
 
 # Team-local +X is the left pin. A back-row outside starts the pipe behind the attack line.
 func back_row_setter(index:int) -> bool:
+	if index==warmup_hitter: return false
 	return six_on_six() and lineup_role(index)==0 and setter_zones[team(index)] in [1,6,5]
 
 func excluded_from_attack(index:int) -> bool:
+	if index==warmup_hitter: return false
 	return back_row_setter(index) or (six_on_six() and active_identities.get(index,-1)==6)
 
 func is_back_row_opposite(index: int) -> bool:
+	if index==warmup_hitter: return false
 	return six_on_six() and lineup_role(index)==3 and Formation.zone(3,setter_zones[team(index)]) in [1,5,6]
 
 func attack_route_for(index:int,preview_rotation:=0) -> String:
+	if index==warmup_hitter and not warmup_route.is_empty(): return warmup_route
 	var side:=team(index)
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
 	return Formation.attack_route(lineup_role(index),rotation,side==service_team)
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
+	if index==warmup_hitter and not warmup_route.is_empty():
+		match warmup_route:
+			"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,.065,3.28)
+			"right": return Vector3(-CourtDimensions.HALF_WIDTH+.75,.065,3.20)
+			"middle": return Vector3(0.,.065,3.30)
 	if preview_rotation==0 and team(index)==0 and manual_play_routes():
 		return manual_play_lane(index,manual.forecast_set_origin())
 	return stock_attack_lane(index,preview_rotation)
@@ -566,6 +580,7 @@ func stock_attack_lane(index: int, preview_rotation := 0) -> Vector3:
 	return Vector3.INF
 
 func manual_play_routes() -> bool:
+	if warmup_control: return false
 	if not manual or not manual.playbook_enabled(): return false
 	if phase==Phase.READY: return service_team==1
 	return phase==Phase.LIVE and receiving_team==0 and (flight_kind in ["serve","free"] or (flight_kind=="pass" and rally_setter==0))
@@ -1156,6 +1171,7 @@ func human_can_set() -> bool:
 	return last_player > 0 and team(last_player) == 0 and (team_size == 2 or rally_setter == 0)
 
 func is_human(index: int) -> bool:
+	if warmup_control: return index==0 and not spectator
 	if index!=0 or spectator or career_waiting_for_sub: return false
 	return controlled_identity<0 or active_identities.get(0,-1)==controlled_identity
 
@@ -2265,7 +2281,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			attackers[side].spike_strength = drill_spike_pace
 		else: set_cpu_swing_power(hitter)
 		if exhibition and roster_active: size_attack_jump(attackers[side],hitter)
-		var from_back_row := six_on_six() and Formation.zone(lineup_role(hitter),setter_zones[side]) in [1,5,6]
+		var from_back_row := hitter!=warmup_hitter and six_on_six() and Formation.zone(lineup_role(hitter),setter_zones[side]) in [1,5,6]
 		attackers[side].jump.plant_limit = Net.NET_Z-3.18 if from_back_row else INF
 		attackers[side].cpu_c_attack=is_back_row_opposite(hitter) and not is_human(hitter)
 		attackers[side].timed_human=manual!=null and is_human(hitter)
@@ -6751,7 +6767,7 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 		pose_serve_receive_wait(delta)
 		return
 	controls.read_pace_input()
-	var stick:Vector2=controls.movement_input()
+	var stick:Vector2=controls.dpad_movement_input() if six_on_six() and service_team!=0 else controls.movement_input()
 	controls.move_player(stick,delta,false,players[server_index()].global_position,1.,.15,false,3.42)
 	if six_on_six():
 		var point:=Formation.from_court(human.position)

@@ -91,6 +91,9 @@ var bench_caption: Label
 var bench_action: Label
 var bench_glyph: TextureRect
 var bench_camera_blend := 0.
+var bench_fade: ColorRect
+var bench_fade_text: Label
+var bench_fade_amount := 0.
 
 func _ready() -> void:
 	var build_started:=Time.get_ticks_usec()
@@ -425,6 +428,20 @@ func build_bench_card() -> void:
 	sub_hold.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	stack.add_child(sub_hold)
 	bench_card.hide()
+	bench_fade=ColorRect.new()
+	add_child(bench_fade)
+	bench_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bench_fade.color=Color("09131f")
+	bench_fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bench_fade.z_index=95
+	bench_fade_text=Label.new()
+	bench_fade_text.text="Simulating to substitution…"
+	bench_fade_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	bench_fade_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	bench_fade_text.add_theme_font_size_override("font_size",27)
+	bench_fade.add_child(bench_fade_text)
+	bench_fade_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bench_fade.hide()
 
 func build_match_debug_controls() -> void:
 	var actions := HBoxContainer.new()
@@ -466,6 +483,10 @@ func take_timeout() -> void:
 
 func open_match_summary() -> void:
 	if bench_card: bench_card.hide()
+	if bench_fade:
+		bench_fade.hide()
+		bench_fade_amount=0.
+		sim_to_sub=false
 	game.save_pending_highlight()
 	match_summary=preload("res://scripts/match_summary.gd").new()
 	match_summary.name="MatchSummary"
@@ -681,7 +702,9 @@ func _process(delta:float) -> void:
 	if not game.replay.active: update_spectators(delta)
 	if fan_notice: fan_notice.visible=Time.get_ticks_msec()<fan_notice_until
 	if warmup:
-		if warmup.advance(delta): return
+		if warmup.advance(delta):
+			refresh_prompts()
+			return
 		warmup_fans=warmup.fans
 		warmup=null
 		banner.hide()
@@ -690,15 +713,24 @@ func _process(delta:float) -> void:
 		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		update_bench_hold(0.)
 	update_bench_hold(delta)
-	if sim_to_sub and not bench_exchange_live():
+	update_bench_fade(delta)
+	if sim_to_sub and bench_fade_amount>=1.:
 		# Give live contact detection its usual fixed steps during fast-forward.
 		for step in 5:
 			step_match_view(minf(delta,1./60.))
 			if game.is_human(0): sim_to_sub=false
-			if not sim_to_sub or bench_exchange_live() or game.phase==game.Phase.FINISHED or game.replay.active: break
+			if not sim_to_sub or game.phase==game.Phase.FINISHED or game.replay.active: break
 	else:
 		step_match_view(delta)
 	update_bench_view(delta)
+
+func update_bench_fade(delta: float) -> void:
+	if not bench_fade: return
+	bench_fade_amount=move_toward(bench_fade_amount,1. if sim_to_sub else 0.,delta*(4.6 if sim_to_sub else 2.8))
+	bench_fade.modulate.a=smoothstep(0.,1.,bench_fade_amount)
+	bench_fade.visible=bench_fade_amount>0.
+	if sim_to_sub and bench_fade_amount>=1. and game.phase==game.Phase.FINISHED:
+		sim_to_sub=false
 
 func step_match_view(delta: float) -> void:
 	if teammate_grade and not game.replay.active:
@@ -849,7 +881,7 @@ func update_bench_view(delta: float) -> void:
 	if not bench_card: return
 	var replays: bool=game.replay.active or cinematic_replay
 	var benched: bool=not game.is_human(0) and game.phase!=game.Phase.FINISHED
-	bench_card.visible=benched and not replays
+	bench_card.visible=benched and not replays and bench_fade_amount<1.
 	if replays: return
 	if benched:
 		var exchanging := bench_exchange_live()
@@ -858,6 +890,10 @@ func update_bench_view(delta: float) -> void:
 		bench_action.text=str(exchange_profile.name)+" is entering" if exchanging else (
 			"Simulating to substitution…" if sim_to_sub else Xbox.hint("Hold to sim to sub","Hold Enter to sim to sub"))
 	if not benched and bench_camera_blend<=0.: return
+	if not benched and bench_fade_amount>=.85:
+		bench_camera_blend=0.
+		apply_match_camera()
+		return
 	bench_camera_blend=move_toward(bench_camera_blend,1. if benched else 0.,delta*2.2)
 	var bench: Node3D=team_benches.teams[0].bench
 	var eye := bench.global_position+Vector3(-.60,1.10,-1.05)
@@ -1104,7 +1140,13 @@ func _input(event:InputEvent) -> void:
 			skip_warmup()
 			get_viewport().set_input_as_handled()
 			return
-		if warmup.coin_age>=0. or not warmup.tossed: return
+		if warmup.coin_age>=0.: return
+		if not warmup.tossed:
+			var pass_key: bool=(event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (
+				event is InputEventKey and event.physical_keycode in [KEY_SPACE,KEY_Q])
+			if pass_key and (not event.is_pressed() or warmup.claim_rep(false)) and game.manual.handle(event):
+				get_viewport().set_input_as_handled()
+			return
 	if cinematic_replay:
 		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
 		if event is InputEventJoypadButton and event.pressed:

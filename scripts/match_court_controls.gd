@@ -173,6 +173,10 @@ func axis(which:int) -> float:
 	return Input.get_joy_axis(pads[0],which) if pads.size() else 0.
 
 func context() -> String:
+	if g.warmup_control:
+		if g.warmup_receiver==0 and (g.phase==g.Phase.READY or g.flight_kind=="free"): return "receive"
+		if g.expected_hitter==0 or (g.warmup_hitter==0 and g.flight_kind=="pass" and g.possession_team==0): return "attack"
+		return ""
 	if g.phase==g.Phase.READY: return "serve" if g.is_human(g.server_index()) else "receive"
 	if g.phase!=g.Phase.LIVE: return ""
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
@@ -181,6 +185,7 @@ func context() -> String:
 	return "receive"
 
 func can_send_free_ball() -> bool:
+	if g.warmup_control: return false
 	if not g.six_on_six() or g.phase!=g.Phase.LIVE or not g.is_human(0): return false
 	if g.possession_team!=0 or g.receiving_team!=0 or g.last_player==0: return false
 	return context()=="set" or (g.flight_kind=="set" and g.touches==2)

@@ -14,6 +14,7 @@ var practice := false
 var section := "Camera"
 var panel_was_visible := false
 var tab_triggers := {}
+var match_confirmation: ConfirmationDialog
 
 func configure(host: Node, layer: Node = null) -> void:
 	game = host
@@ -67,8 +68,8 @@ func configure(host: Node, layer: Node = null) -> void:
 				play.grab_focus())
 		if game.has_method("frame_editor_blocker") or not game.has_method("frame_editor_attacker"):
 			bar(home,"Edit blocker frames" if game.has_method("frame_editor_blocker") else "Edit set frames",open_frame_editor)
-	bar(home,"Restart",restart)
-	var quit_button := bar(home,"Save and leave" if game.has_method("save_and_leave_drill") else "Quit",quit_gameplay)
+	bar(home,"Restart",confirm_match_action.bind("Restart",restart))
+	var quit_button := bar(home,"Save and leave" if game.has_method("save_and_leave_drill") else "Quit",confirm_match_action.bind("Quit",quit_gameplay))
 	primary.focus_neighbor_top=primary.get_path_to(quit_button)
 	quit_button.focus_neighbor_bottom=quit_button.get_path_to(primary)
 	options.custom_minimum_size.x = 400
@@ -250,6 +251,26 @@ func leave_for_frame_editor() -> void:
 	StorySession.frame_editor_origin=get_tree().current_scene.scene_file_path
 	hide()
 
+func confirm_match_action(action: String, perform: Callable) -> void:
+	if not game.has_method("leave_match") or not game.is_in_group("match_soundtrack_off"):
+		perform.call()
+		return
+	var dialog := ConfirmationDialog.new()
+	match_confirmation=dialog
+	dialog.title=action+" match?"
+	dialog.dialog_text="The current match will start over." if action=="Restart" else "Progress in this match will be lost."
+	dialog.ok_button_text=action
+	dialog.set_meta("destructive",true)
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		dialog.queue_free()
+		perform.call())
+	dialog.canceled.connect(func():
+		dialog.queue_free()
+		primary.grab_focus())
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()
+
 func restart() -> void:
 	hide()
 	if practice: game.reset_drill()
@@ -274,6 +295,7 @@ func quit_gameplay() -> void:
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(match_confirmation) and match_confirmation.visible: return
 	if event is InputEventJoypadMotion and event.axis in [Xbox.trigger(true),Xbox.trigger(false)]:
 		var trigger_key:=Vector2i(event.device,event.axis)
 		if event.axis_value<.3: tab_triggers.erase(trigger_key)

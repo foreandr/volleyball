@@ -23,6 +23,15 @@ var previous_report := true
 var previous_waiting := false
 var previous_spectator := false
 var starter_profile: Dictionary = {}
+var warmup_profile: Dictionary = {}
+var station := Vector3.ZERO
+var station_ring: MeshInstance3D
+var user_claimed := false
+var toss_delay := 0.
+var team_attempts := [0,0]
+var available_reserves := [[],[]]
+var yielding_actor: Node3D
+var yielding_target := Vector3.ZERO
 var fans := 0
 var captains: Array[Node3D] = []
 var captain_starts: Array[Vector3] = []
@@ -42,6 +51,18 @@ func start(view: Control, skip: bool) -> void:
 		begin_coin()
 		return
 	game.track_match_report=false
+	game.warmup_control=true
+	warmup_profile=CareerSession.Season.match_profile(CareerSession.season_world(),"user")
+	station_ring=MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius=.40
+	ring.outer_radius=.46
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color=Color("80e5cf")
+	ring.material=ink
+	station_ring.mesh=ring
+	game.frames[0].add_child(station_ring)
 	second_toss=Coach.new()
 	second=preload("res://scripts/career_warmup_lane.gd").new()
 	second.configure(view)
@@ -58,20 +79,24 @@ func start(view: Control, skip: bool) -> void:
 		coach.global_position=game.frames[side].to_global(Vector3(LANE_MARKS[side],.045,game.Net.NET_Z+1.6))
 		coaches.append(coach)
 	var user_role: int=game.lineup_role(0)
-	var home_routes: Array[int]=[1,2,3]
+	var home_routes: Array[int]=[1,2,3,4,5]
 	if user_role in [1,2,3,4,5] and not game.human_libero:
-		home_routes.erase(1 if user_role==4 else (2 if user_role==5 else user_role))
+		home_routes.erase(user_role)
 		home_routes.push_front(user_role)
 	for role in home_routes: reps.append(Vector2i(0,role))
-	if user_role in [1,2,3,4,5] and not game.human_libero:
-		reps.append(Vector2i(0,user_role))
-	for role in [1,2,3]: reps.append(Vector2i(1,role))
+	for role in [1,2,3,4,5]: reps.append(Vector2i(1,role))
+	for side in 2:
+		var club: Dictionary=StorySession.offline_clubs[1-side if StorySession.offline_controller==1 else side]
+		for player: Dictionary in club.reserves:
+			if not str(player.get("scouting_id","")).begins_with("career:"): available_reserves[side].append(player)
+		if side==0 and previous_waiting: available_reserves[side].append(starter_profile)
 	prepare_rep()
 
 func prepare_rep() -> void:
 	second.clear_rep()
+	yielding_actor=null
 	var rep: Vector2i=reps[attempt]
-	if rep.x==1: game.spectator=true
+	var user_position: Vector3=game.human.position
 	for zone in [1,6,5,4,3,2]:
 		if Routes.zone(rep.y,zone) in [2,3,4]:
 			game.setter_zones[rep.x]=zone
@@ -81,18 +106,32 @@ func prepare_rep() -> void:
 	game.serve.aim_ring.hide()
 	for side in 2:
 		stage_lines(side,side==rep.x)
+	if not game.spectator:
+		if game.human.attributes.get("scouting_id","")!=warmup_profile.scouting_id:
+			game.human.apply_profile(warmup_profile)
+		if attempt>0: game.human.position=user_position
 	var primary_left := rep.y in [1,4]
 	var center: Vector3=game.SETTER_BASE
 	center.x=LANE_MARKS[1] if primary_left else LANE_MARKS[0]
 	center.z=minf(game.Net.NET_Z-.85,center.z+.30)
 	game.warmup_set_target=center
 	var first: int=game.first_on(rep.x)
-	game.players[first+game.lineup_roles[rep.x].find(0)].position=center
+	game.warmup_setter=first+game.lineup_roles[rep.x].find(0)
+	if game.is_human(game.warmup_setter):
+		game.warmup_setter=first+game.lineup_roles[rep.x].find(5 if rep.y!=5 else 2)
+	game.players[game.warmup_setter].position=center
 	game.warmup_hitter=first+game.lineup_roles[rep.x].find(rep.y)
+	game.warmup_route="left" if primary_left else ("right" if rep.y==3 else "middle")
+	var alternate_role := (2 if attempt%2==0 else 3) if primary_left else 1
+	if game.is_human(game.warmup_hitter):
+		for index: int in game.slots_for(rep.x):
+			if index!=0 and index!=game.warmup_setter and game.lineup_role(index)!=alternate_role and game.active_identities.get(index,-1)!=6:
+				game.warmup_hitter=index
+				break
 	passer=game.warmup_hitter
 	if rep.y in [2,3,5]:
 		for index: int in game.slots_for(rep.x):
-			if game.active_identities.get(index,-1)==6:
+			if index!=game.warmup_setter and not game.is_human(index) and game.active_identities.get(index,-1)==6:
 				passer=index
 				break
 	var receiver: Node3D=game.players[passer]
@@ -100,19 +139,29 @@ func prepare_rep() -> void:
 	if lane.is_finite():
 		var hitter: Node3D=game.players[game.warmup_hitter]
 		hitter.position=Vector3(lane.x,game.PLAYER_GROUND_Y,lane.z-2.)
+	station=Vector3(lane.x,game.PLAYER_GROUND_Y,1.35)
+	station_ring.position=Vector3(station.x,.027,station.z)
+	station_ring.visible=rep.x==0 and not game.spectator
+	if attempt==0 and not game.spectator: game.human.position=station
 	if passer!=game.warmup_hitter: receiver.position=Vector3(center.x+1.4,game.PLAYER_GROUND_Y,1.5)
 	game.warmup_receiver=passer
 	game.warmup_result.clear()
 	age=0.
 	tossed=false
+	user_claimed=false
+	toss_delay=1.1 if rep.x==0 and not game.spectator else 0.
 	main_finished=false
 	second_finished=false
-	var alternate_role := (2 if attempt%2==0 else 3) if primary_left else 1
 	var alternate: Node3D=game.players[first+game.lineup_roles[rep.x].find(alternate_role)]
+	if game.is_human(first+game.lineup_roles[rep.x].find(alternate_role)) or alternate==game.players[game.warmup_setter]:
+		for index: int in game.slots_for(rep.x):
+			if index!=0 and index!=game.warmup_setter and index!=game.warmup_hitter and index!=passer:
+				alternate=game.players[index]
+				break
 	var alternate_passer := alternate
 	if primary_left:
 		for index: int in game.slots_for(rep.x):
-			if game.active_identities.get(index,-1)==6 and index!=game.warmup_hitter:
+			if game.active_identities.get(index,-1)==6 and not game.is_human(index) and index!=game.warmup_hitter and index!=game.warmup_setter:
 				alternate_passer=game.players[index]
 				break
 	var second_x: float=LANE_MARKS[0] if primary_left else LANE_MARKS[1]
@@ -123,11 +172,49 @@ func prepare_rep() -> void:
 		if reserve.get("position","")=="Setter":
 			reserve_setter=reserve
 			break
-	second.prepare(rep.x,alternate,alternate_passer,reserve_setter,second_x,alternate_role==2,second_pin)
+	var reserve_queue: Array=available_reserves[rep.x]
+	var queue_index: int=team_attempts[rep.x]
+	var reserve_hitter: Dictionary=reserve_queue[queue_index] if queue_index<reserve_queue.size() else {}
+	if reserve_hitter==reserve_setter:
+		reserve_setter=game.players[game.warmup_setter].base_attributes
+	second.prepare(rep.x,alternate,alternate_passer,reserve_setter,second_x,alternate_role==2,second_pin,reserve_hitter)
+	team_attempts[rep.x]+=1
 	place_coach(coaches[0],rep.x,center.x,receiver)
 	place_coach(coaches[1],rep.x,second_x,second.passer)
-	match_view.banner.text="Warm-up  ·  %s"%game.side_names[rep.x]
+	update_banner()
 	match_view.banner.show()
+
+func update_banner() -> void:
+	var side: int=reps[attempt].x
+	if side!=0 or not game.is_human(0):
+		match_view.banner.text="Warm-up  ·  %s"%game.side_names[side]
+	elif not tossed and not user_claimed:
+		match_view.banner.text=match_view.Xbox.hint("Warm-up  ·  Hold A to join","Warm-up  ·  Hold Space to join")
+	elif game.flight_kind=="pass" or game.flight_kind=="set":
+		match_view.banner.text=match_view.Xbox.hint("Hold X, Y or B to hit","Hold J, I or L to hit")
+	else:
+		match_view.banner.text=match_view.Xbox.hint("Hold A to pass","Hold Space to pass")
+
+func claim_rep(require_marker: bool) -> bool:
+	if tossed or reps[attempt].x!=0 or not game.is_human(0): return false
+	var position: Vector3=game.human.position
+	if require_marker and position.distance_to(station)>.82: return false
+	if absf(position.x)>5.2 or position.z< -4.: return false
+	if user_claimed: return true
+	yielding_actor=game.players[game.warmup_hitter]
+	yielding_target=game.frames[0].to_global(Vector3(station.x+signf(station.x)*.88,game.PLAYER_GROUND_Y,station.z-1.25))
+	game.warmup_hitter=0
+	game.warmup_receiver=0
+	passer=0
+	user_claimed=true
+	place_coach(coaches[0],0,game.warmup_set_target.x,game.human)
+	return true
+
+func move_between_contacts(delta: float) -> void:
+	if not game.is_human(0): return
+	var controls: RefCounted=match_view.ground
+	controls.read_pace_input()
+	controls.move_player(controls.movement_input(),delta,false,Vector3.INF,1.,0.,false,3.42)
 
 func place_coach(coach: Node3D, side: int, lane: float, receiver: Node3D) -> void:
 	coach.global_position=game.frames[side].to_global(Vector3(lane,.045,game.Net.NET_Z+1.6))
@@ -175,14 +262,22 @@ func advance(delta: float) -> bool:
 		game.begin_point()
 		return false
 	age+=delta
+	update_banner()
+	if not tossed or main_finished: move_between_contacts(delta)
+	if is_instance_valid(yielding_actor) and match_view.team_benches.walk_exchange(yielding_actor,yielding_target,delta):
+		yielding_actor=null
+	if not tossed and age>=toss_delay and not user_claimed: claim_rep(true)
 	if not second_finished: second_finished=not second.advance(delta,coaches[1],second_toss)
 	if not tossed:
 		var coach:=coaches[0]
-		var point := toss.toss(coach,clampf(age/TOSS_TIME,0.,1.))
+		var point := toss.toss(coach,clampf((age-toss_delay)/TOSS_TIME,0.,1.))
 		game.ball.global_position=point
 		game.ball.show()
-		if age<TOSS_TIME: return true
-		var target: Vector3=game.players[passer].global_position+Vector3.UP*1.12
+		if age<toss_delay+TOSS_TIME: return true
+		station_ring.hide()
+		var receiver: Vector3=game.players[passer].global_position
+		var platform_lead := (point-receiver).slide(Vector3.UP).normalized()*.38
+		var target := receiver+platform_lead+Vector3.UP*1.12
 		var rise := sqrt(2.*game.Flight.GRAVITY*maxf(.15,3.85-point.y))
 		var flight: float=(rise+sqrt(rise*rise+2.*game.Flight.GRAVITY*(point.y-target.y)))/game.Flight.GRAVITY
 		var motion := (target-point)/flight
@@ -222,6 +317,13 @@ func begin_coin() -> void:
 	game.spectator=previous_spectator
 	game.warmup_hitter=-1
 	game.warmup_receiver=-1
+	game.warmup_setter=-1
+	game.warmup_route=""
+	game.warmup_control=false
+	if game.controlled_identity in [2,5,6] and game.active_identities.has(0):
+		var identity: int=game.active_identities[0]
+		game.human.apply_profile(game.middle_profiles[0][identity])
+	if is_instance_valid(station_ring): station_ring.queue_free()
 	game.warmup_set_target=Vector3.INF
 	game.track_match_report=previous_report
 	game.opening_service_team=opening_side

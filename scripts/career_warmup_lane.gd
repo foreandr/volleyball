@@ -44,7 +44,7 @@ func configure(view: Control) -> void:
 	game.frames[0].add_child(ball)
 	ball.hide()
 
-func prepare(side: int, actor: Node3D, receiver: Node3D, setting_profile: Dictionary, setting_x: float, middle_: bool, lane_x: float) -> void:
+func prepare(side: int, actor: Node3D, receiver: Node3D, setting_profile: Dictionary, setting_x: float, middle_: bool, lane_x: float, hitter_profile: Dictionary={}) -> void:
 	clear_rep()
 	frame=game.frames[side]
 	for node: Node3D in [setter,hitter,swing,ball]:
@@ -56,7 +56,7 @@ func prepare(side: int, actor: Node3D, receiver: Node3D, setting_profile: Dictio
 		player.team_color=actor.team_color
 		player.shirt_fabric.set_shader_parameter("fabric",actor.team_color)
 	setter.apply_profile(setting_profile)
-	hitter.apply_profile(actor.base_attributes)
+	hitter.apply_profile(actor.base_attributes if hitter_profile.is_empty() else hitter_profile)
 	middle=middle_
 	setter.position=Vector3(setting_x,game.PLAYER_GROUND_Y,3.12)
 	setter.rotation.y=PI*.5

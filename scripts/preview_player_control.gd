@@ -226,6 +226,16 @@ func movement_input() -> Vector2:
 			if stick.length()>0.15: direction += stick*((stick.length()-0.15)/0.85)/stick.length()
 	return direction.limit_length()
 
+func dpad_movement_input() -> Vector2:
+	var pads := Input.get_connected_joypads()
+	var arrows := Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_DOWN)))
+	if not pads.is_empty():
+		var pad: int=pads[0]
+		arrows+=Vector2(float(Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_RIGHT))-float(Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_LEFT)),
+			float(Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_UP))-float(Input.is_joy_button_pressed(pad,JOY_BUTTON_DPAD_DOWN)))
+	return arrows.limit_length()
+
 func match_move_direction(stick:Vector2) -> Vector3:
 	var camera := page.get_viewport().get_camera_3d()
 	if not camera: return Vector3(-stick.x,0.,stick.y)
