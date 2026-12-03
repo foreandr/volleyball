@@ -467,6 +467,16 @@ func start_drill() -> void:
 		Engine.set_meta("approach_editor_opened",true)
 		edit_approach_frames.call_deferred(arm_lift,arm_swing,false,review,true)
 
+func build_hud() -> void:
+	super.build_hud()
+	if not allows_set_height_input(): return
+	var reminder := Label.new()
+	reminder.text="Set height    D-pad ↑ Raise    ↓ Lower"
+	reminder.add_theme_color_override("font_color",Color("a3ebe2"))
+	var column:=title.get_parent()
+	column.add_child(reminder)
+	column.move_child(reminder,title.get_index()+1)
+
 func camp_title() -> String:
 	return "ATTACKING   /   APPROACH AND SPIKE"
 
@@ -558,7 +568,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
-	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and not settings.visible and not get_tree().paused:
+	if allows_set_height_input() and event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and not settings.visible and not get_tree().paused:
 		if event.pressed:
 			var direction := 1 if event.button_index==JOY_BUTTON_DPAD_UP else -1
 			var next_height := clampi(height_preset()+direction,0,SET_HEIGHTS.size()-1)
@@ -1381,4 +1391,7 @@ func resolve_block_contact(previous: Vector3,block_jumps: Array, attack_directio
 	last_block_result.show()
 	trace("block_hand_contact",{"rep":rep,"blocker":role,"arm":limb,"segment":body_part,"stuff":stuff,
 		"surface":str(best.surface),"normal":str(best.normal),"block_age":block.age,"outgoing":str(drop_velocity)})
+	return true
+
+func allows_set_height_input() -> bool:
 	return true

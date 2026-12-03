@@ -632,3 +632,6 @@ func advance_spike(delta: float) -> void:
 	if deflected or not launched_attack or not drop_net_hit.is_empty(): return
 	if resolve_block_contact(previous,jumps):
 		deflected=true
+
+func allows_set_height_input() -> bool:
+	return not tutorial_pin

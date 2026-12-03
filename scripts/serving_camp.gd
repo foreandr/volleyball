@@ -1629,3 +1629,6 @@ func step_serve_wall(delta: float) -> void:
 			actor.stamina.spend(5,"Block")
 			wall_committed[i]=true
 			wall_jumps[i]=block
+
+func allows_set_height_input() -> bool:
+	return false
