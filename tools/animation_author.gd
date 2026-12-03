@@ -218,12 +218,17 @@ func limb(pose: Array, start: String, middle: String, end: String, target: Vecto
 	var from_axis := (old_end-origin).normalized()
 	var to_axis := (target-origin).normalized()
 	var axis: Vector3 = Quaternion.IDENTITY.slerp(Quaternion(from_axis,to_axis),blend)*from_axis
-	var maximum := minf(upper+lower-0.001,sqrt(maxf(0.00001,upper*upper+lower*lower-2*upper*lower*cos(deg_to_rad(extension_limit)))))
+	# At full weight the law-of-cosines round trip returns the target distance.
+	var maximum := upper+lower-0.001
+	if extension_limit != 180.0:
+		maximum = minf(maximum,sqrt(maxf(0.00001,upper*upper+lower*lower-2*upper*lower*cos(deg_to_rad(extension_limit)))))
 	var target_distance := clampf(origin.distance_to(target),absf(upper-lower)+0.001,maximum)
-	var start_angle := acos(clampf((upper*upper+lower*lower-origin.distance_squared_to(old_end))/(2.0*upper*lower),-1,1))
-	var target_angle := acos(clampf((upper*upper+lower*lower-target_distance*target_distance)/(2.0*upper*lower),-1,1))
-	var elbow_angle := lerpf(start_angle,target_angle,blend)
-	var distance := sqrt(maxf(0.00001,upper*upper+lower*lower-2.0*upper*lower*cos(elbow_angle)))
+	var distance := maxf(sqrt(0.00001),target_distance)
+	if blend != 1.0:
+		var start_angle := acos(clampf((upper*upper+lower*lower-origin.distance_squared_to(old_end))/(2.0*upper*lower),-1,1))
+		var target_angle := acos(clampf((upper*upper+lower*lower-target_distance*target_distance)/(2.0*upper*lower),-1,1))
+		var elbow_angle := lerpf(start_angle,target_angle,blend)
+		distance = sqrt(maxf(0.00001,upper*upper+lower*lower-2.0*upper*lower*cos(elbow_angle)))
 	var along := (upper*upper+distance*distance-lower*lower)/(2.0*distance)
 	var bend := (pole-axis*axis.dot(pole)).normalized()
 	var elbow := origin+axis*along+bend*sqrt(maxf(0,upper*upper-along*along))

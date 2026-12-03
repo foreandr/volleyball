@@ -49,7 +49,8 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 	phase = fposmod(phase+delta*float(recipe.cadence)*step_rate,1.0)
 	var rig: Skeleton3D = actor.skeleton
 	for bone in chain: pose[bone]=Transform3D(Basis(rig.get_bone_pose_rotation(bone)),rig.get_bone_pose_position(bone))
-	if grounded_shuffle:
+	var blend := smoothstep(0.,1.,weight) if grounded_shuffle else 1.0
+	if blend < 1.0:
 		for i in touched.size(): original_pose[i] = pose[touched[i]]
 	var parent_inverse: Basis = author.world_pose(pose,pelvis_parent).basis.inverse()
 	pose[pelvis].origin += parent_inverse*Vector3(0,(-float(recipe.crouch)+float(recipe.bob)*cos(phase*TAU*2))*weight,0)
@@ -95,11 +96,12 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 		var swing := clampf((offset-0.5)*2.0,0.0,1.0)
 		var pitch := deg_to_rad(12.0)*sin(swing*TAU)*travel.z*weight
 		author.set_world_basis(pose,"foot_"+side,Basis(Vector3.RIGHT,pitch)*ready_foot.basis)
-	var blend := smoothstep(0.,1.,weight) if grounded_shuffle else 1.0
 	for i in touched.size():
 		var bone := touched[i]
-		if grounded_shuffle:
+		if blend < 1.0:
 			pose[bone]=original_pose[i].interpolate_with(pose[bone],blend)
-		rig.set_bone_pose_position(bone,pose[bone].origin)
-		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
+		if bone == pelvis:
+			rig.set_bone_pose_position(bone,pose[bone].origin)
+		else:
+			rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
