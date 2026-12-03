@@ -10,7 +10,6 @@ func run() -> void:
 	await process_frame
 	var game=page.game
 	game.lab_incidents=false
-	game.dig_incidents=false
 	game.scouting.open(test_path+".cfg")
 	var failures := check_adaptive_floor_defense(page)
 	var hitter: int=game.feed_hitter

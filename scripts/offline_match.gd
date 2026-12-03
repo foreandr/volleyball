@@ -114,8 +114,7 @@ func _ready() -> void:
 	game.spectator=StorySession.offline_controller==-1
 	if StorySession.career_scrimmage and not StorySession.offline_roster.is_empty():
 		if StorySession.offline_roster[0].get("position","")=="P1": game.opening_setter_zone=3
-	game.dig_incidents=game.lab_incidents or not game.spectator
-	if game.dig_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
+	if game.lab_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	if club_match:
 		for side in 2: game.side_names[side]=StorySession.offline_clubs[1-side if away else side].name
@@ -713,9 +712,6 @@ func _notification(what:int) -> void:
 func handle_incident(details:Dictionary) -> void:
 	if DisplayServer.get_name()=="headless" and incident_directory==INCIDENT_DIRECTORY: return
 	if details.type in ["hit_net","under_net"] and not game.lab_incidents: return
-	if details.type=="missed_perfect_dig":
-		queue_replay_incident(details,game.replay.recent_through_now(game))
-		return
 	if not game.replay.active: toggle_match_replay()
 	replay_notice=details.reason
 	replay_notice_until=Time.get_ticks_msec()+4500

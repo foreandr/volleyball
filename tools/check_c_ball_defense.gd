@@ -12,7 +12,6 @@ func check() -> void:
 	await process_frame
 	var game=page.game
 	game.lab_incidents=false
-	game.dig_incidents=false
 	check_c_ball(page,2,Vector3(-4.15,.04,-1.12),0.,4.89,
 		Vector3(-.01103,2.067273,1.007328),Vector3(-3.086381,7.443925,.594977),Vector3(-4.143083,.065,1.803885),false)
 	# Lab replay at 15:28:13.7. Use the recorded set flight and #504's contact stats.

@@ -11,7 +11,6 @@ func run() -> void:
 	page.set_process(false)
 	var g=page.game
 	g.lab_incidents=false
-	g.dig_incidents=false
 	g.instructions.clear()
 	var misses := 0
 	for i in 15:

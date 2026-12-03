@@ -1738,12 +1738,10 @@ var set_miss_alert_flight := -1
 var set_attack_hitter := -1
 var incident_count := 0
 var lab_incidents := false
-var dig_incidents := false
 var soft_middle_flight := false
 var defense_heading := {}
 var defense_heading_flight := -1
 var defense_turn_reported := false
-var near_dig := {}
 var external_point_reset := false
 
 func report_net_attack(reason:String) -> void:
@@ -1780,11 +1778,6 @@ func report_missed_set(hitter:int,reason:String) -> void:
 		"contact_eta":driver.pin_arrival,"hitter_position":Trace.json_value(players[hitter].position)
 	})
 
-func track_dig_near_miss(player:int,offset:float,gap:float,perfect:bool) -> void:
-	if not dig_incidents or not perfect or gap>.15 or not is_finite(gap): return
-	if near_dig.is_empty() or gap<float(near_dig.gap):
-		near_dig={"player":player,"offset_ms":roundi(offset*1000.),"gap":gap}
-
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
 	if reason in ["Out","Outside the antenna"] and flight_kind=="spike" and last_player>=0 and not last_was_block:
@@ -1810,8 +1803,15 @@ func award(side: int, reason: String) -> void:
 		if set_attack_hitter>=0 and is_finite(attackers[team(set_attack_hitter)].swing_drive_started):
 			scout_missed_attack(set_attack_hitter,attackers[team(set_attack_hitter)])
 		report_missed_set(set_attack_hitter,"Set landed without an attack touch")
-	if reason=="Ball down" and dig_incidents and defensive_ball() and side!=receiving_team and not near_dig.is_empty():
-		report_incident("missed_perfect_dig","Close dig missed on perfect timing",near_dig.player,bounce_origin,"perfect_dig_miss_alert",near_dig)
+	if flight_kind=="set" and manual and set_attack_hitter==0 and is_human(0):
+		var error: float=manual.spike_error
+		var driver:=attackers[0]
+		var diagnosis:="No release"
+		if is_finite(error):
+			diagnosis="Missed contact" if manual.attack_release_valid() else ("Released early" if error<0. else "Released late")
+		trace.write("human_attack_miss",match_clock,{"reason":diagnosis,"release_ms":error*1000.,
+			"nearest_palm_m":driver.nearest_swing_palm,"swept_contact_found":driver.swept_contact_found},true)
+		ContactTiming.display("Attack · "+diagnosis,Color("ff998a"))
 	finish_cpu_dig_pose()
 	finish_cpu_dig_pose(backup_reception)
 	if manual and side!=0 and manual.reception.eligible(self) and is_finite(manual.reception.closest_receive_gap):
@@ -1963,7 +1963,6 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		and from>=0 and expected_hitter==from and from==front_middle(team(from))
 		and motion.length()<preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED
 	)
-	near_dig.clear()
 	if manual: manual.flight_changed(kind)
 	if six_on_six() and kind=="serve":
 		var setting_side:=1-team(from)

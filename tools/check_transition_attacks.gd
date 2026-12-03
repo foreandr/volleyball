@@ -941,7 +941,6 @@ func check_long_zone_four_outlet(page: Control) -> int:
 func check_grounded_middle_cross_body(page: Control) -> int:
 	var g = page.game
 	g.lab_incidents=false
-	g.dig_incidents=false
 	seed(509)
 	g.start_attack_plan(3,1,{"middle":1},false)
 	var hitter: int = g.feed_hitter

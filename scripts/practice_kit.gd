@@ -291,6 +291,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 		var scalp := make_scalp_mount(rig)
 		for side in ["l","r"]:
 			tape_hand(rig,side,1+variant%3)
+		apply_team_middle_tape(actor)
 		actor.set_meta("kit_scalp",scalp)
 		style_hair(actor,scalp,variant)
 		preload("res://scripts/player_kit_choices.gd").apply(actor)
@@ -426,15 +427,23 @@ static func number_texture(number: int) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 # Separate wraps follow their own finger bones, leaving the joints free.
-static func tape_hand(rig: Skeleton3D,side: String,count: int) -> void:
+static func apply_team_middle_tape(actor: Node3D) -> void:
+	if actor.has_meta("middle_tape_added") or actor.attributes.get("position","") not in ["M1","M2"]: return
+	var count := 1+int(actor.get_meta("kit_variant",0))%3
+	for side in ["l","r"]:
+		tape_hand(actor.skeleton,side,3,count)
+	actor.set_meta("middle_tape_added",true)
+
+static func tape_hand(rig: Skeleton3D,side: String,count: int,first:=0) -> void:
 	var cloth := ShaderMaterial.new()
 	cloth.shader=preload("res://assets/gym/athletic_tape.gdshader")
-	for i in count:
+	for i in range(first,count):
 		var digit: String=["index","middle","ring"][i]
 		var bone := digit+"_01_"+side
 		var joint := rig.get_bone_rest(rig.find_bone(digit+"_02_"+side)).origin
 		var radius := clampf(joint.length()*.37,.0115,.0165)
-		tape_band(rig,bone,joint*.52,joint.normalized(),radius,radius,joint.length()*.60,cloth)
+		var band := tape_band(rig,bone,joint*.52,joint.normalized(),radius,radius,joint.length()*.60,cloth)
+		if first>0: band.add_to_group("middle_default_tape")
 
 static func apply_hand_tape(actor: Node3D) -> void:
 	var rig: Skeleton3D=actor.skeleton

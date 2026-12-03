@@ -17,7 +17,6 @@ func run() -> void:
 	var game=page.game
 	game.instructions.clear()
 	game.lab_incidents=false
-	game.dig_incidents=false
 	game.trace.close(0.)
 	game.set_peaks.clear()
 	var totals := {}

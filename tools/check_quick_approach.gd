@@ -129,7 +129,6 @@ func check_middle_ground_facing(page: Node) -> void:
 func check_crossing_quick(page: Node) -> void:
 	var game=page.game
 	game.lab_incidents=false
-	game.dig_incidents=false
 	seed(1822)
 	game.start_attack_plan(3,1,{"middle":0},true)
 	var hitter: int=game.front_middle(1)

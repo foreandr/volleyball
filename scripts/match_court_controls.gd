@@ -47,6 +47,7 @@ var modifiers:Array[int]=[]
 var lane:=-1
 var requested_tempo:=2
 var attack_lane:=-1
+var spike_hold:=preload("res://scripts/spike_hold.gd").new()
 var spike_error:=INF
 var aim:=Vector3.ZERO
 var set_release:=INF
@@ -81,6 +82,7 @@ func clear_input() -> void:
 	block_buffer=-1.
 	lane=-1
 	attack_lane=-1
+	spike_hold.clear()
 	bump_set=false
 	free_ball=false
 	set_jump=false
@@ -201,16 +203,25 @@ func handle(event:InputEvent) -> bool:
 	elif mode=="attack":
 		var driver=g.attackers[0]
 		if down:
-			attack_lane=index
+			spike_hold.press(index,attack_offset())
+			select_attack_lane(index)
 			spike_error=INF
-			aim=Vector3([3.75,0.,-3.75][index],.065,8.5)
+			if feedback_text.begins_with("Attack release"): feedback_until=0.
 			if g.expected_hitter==0: driver.queue_jump(Vector2.ZERO)
-		elif attack_lane==index:
+		elif index in spike_hold.buttons:
+			spike_hold.release(index,attack_offset())
+			if not spike_hold.buttons.is_empty():
+				if attack_lane==index: select_attack_lane(spike_hold.buttons.back())
+				return true
 			if g.expected_hitter==0:
 				spike_error=attack_offset()
 				driver.release_approach_jump()
-				report("Attack release",spike_error,attack_meter(spike_error,true))
-			else: attack_lane=-1
+				var meter := attack_meter(spike_error,true)
+				meter.value=attack_meter(spike_hold.meter_error(spike_error),true).value
+				report("Attack release",spike_error,meter)
+			else:
+				attack_lane=-1
+				spike_hold.clear()
 	return true
 
 func report(label:String,error:float,state:Dictionary) -> void:
@@ -284,6 +295,10 @@ func release_set() -> void:
 func attack_offset() -> float:
 	return g.elapsed-g.attackers[0].pin_arrival+Attack.RELEASE_LEAD+Attack.GRADE_ADVANCE
 
+func select_attack_lane(index:int) -> void:
+	attack_lane=index
+	aim=Vector3([3.75,0.,-3.75][index],.065,8.5)
+
 func attack_release_valid() -> bool:
 	return spike_error>=Attack.EARLY_LIMIT and spike_error<=Attack.LATE_LIMIT
 
@@ -306,7 +321,11 @@ func timing() -> Dictionary:
 		return result
 	if load_block.charging: return window_meter(load_block.seconds/load_block.FULL_LOAD-.65,-.65,.35,.11,false)
 	if free_ball or (context()=="set" and lane>=0): return setting_meter(set_offset(),is_finite(set_release))
-	if g.expected_hitter==0 and attack_lane>=0: return attack_meter(attack_offset(),is_finite(spike_error))
+	if g.expected_hitter==0 and attack_lane>=0:
+		var offset := attack_offset()
+		var state := attack_meter(spike_error if is_finite(spike_error) else offset,is_finite(spike_error))
+		state.value=attack_meter(spike_hold.meter_error(offset),false).value
+		return state
 	return {}
 
 func release_feedback() -> void:
@@ -330,6 +349,7 @@ func flight_changed(kind:String) -> void:
 	if kind!="set":
 		attack_lane=-1
 		spike_error=INF
+		spike_hold.clear()
 
 # A player can hold a target while moving into a set or approach.
 # Preserve its release owner when the previous touch changes the rally role.
@@ -344,8 +364,8 @@ func claim_held_target() -> void:
 			lane=index
 			set_jump=JOY_BUTTON_LEFT_SHOULDER in modifiers
 		else:
-			attack_lane=index
-			aim=Vector3([3.75,0.,-3.75][index],.065,8.5)
+			spike_hold.press(index,attack_offset())
+			select_attack_lane(index)
 
 func attack_step(dt:float) -> void:
 	var driver=g.attackers[0]

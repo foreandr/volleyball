@@ -229,6 +229,7 @@ func refresh_kit() -> void:
 	if has_meta("underlayer_material"): get_meta("underlayer_material").set_shader_parameter("skin_tint",tint)
 	if has_meta("kit_scalp"):
 		preload("res://scripts/practice_kit.gd").style_hair(self,get_meta("kit_scalp"),get_meta("kit_variant",0))
+		preload("res://scripts/practice_kit.gd").apply_team_middle_tape(self)
 		preload("res://scripts/player_kit_choices.gd").apply(self)
 		preload("res://scripts/practice_kit.gd").apply_hand_tape(self)
 	if beard_material:

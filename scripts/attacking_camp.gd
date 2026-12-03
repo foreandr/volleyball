@@ -79,6 +79,7 @@ var tip_shot := false
 var held_bumpers: Array[int] = []
 var roll_shot := false
 var manual_shot := -1
+var spike_hold:=preload("res://scripts/spike_hold.gd").new()
 var release_at := INF
 var release_grade := INF
 var approach_delay := 0.
@@ -109,8 +110,7 @@ func attack_meter_position(error: float) -> float:
 
 func attack_meter_error() -> float:
 	if is_finite(contact_grade): return contact_grade
-	var error := release_grade if is_finite(release_grade) else button_timing_error()
-	return error+GRADE_ADVANCE
+	return spike_hold.meter_error(button_timing_error()+GRADE_ADVANCE)
 
 func attack_contact_height() -> float:
 	# Match the open palm in the authored spike pose at jump apex.
@@ -161,6 +161,7 @@ func show_attack_timing(error: float, cleared := false) -> void:
 	show_player_timing(hitter,"Perfect" if clean else ("Early" if error<0. else "Late"),color)
 
 func clear_attack_input() -> void:
+	spike_hold.clear()
 	manual_route=Vector3.ZERO
 	roll_shot=false
 	tip_shot=false
@@ -597,17 +598,26 @@ func _input(event: InputEvent) -> void:
 
 func attack_button(index: int, pressed: bool) -> void:
 	if pressed:
+		spike_hold.press(index,button_timing_error()+GRADE_ADVANCE)
 		if manual_shot!=index: aim_center=Vector2.INF
 		manual_shot=index
 		select_attack_touch()
 		release_at=INF
 		release_grade=INF
-	elif manual_shot==index:
+	elif index in spike_hold.buttons:
+		spike_hold.release(index,button_timing_error()+GRADE_ADVANCE)
+		if not spike_hold.buttons.is_empty():
+			if manual_shot==index:
+				manual_shot=spike_hold.buttons.back()
+				aim_center=Vector2.INF
+				select_attack_touch()
+			return
 		release_grade=button_timing_error()
 		release_at=clock
-		show_attack_timing(attack_meter_error())
+		var grade := release_grade+GRADE_ADVANCE
+		show_attack_timing(grade)
 		trace("attack_release",{"shot":index,"meter_error_ms":roundi(attack_meter_error()*1000.),"button_ms":roundi(release_grade*1000.),"approach_delay_ms":roundi(approach_delay*1000.),"approach":approach_started})
-		if not approach_started and (phase!="set" or attack_meter_error()<EARLY_LIMIT or attack_meter_error()>LATE_LIMIT): manual_shot=-1
+		if not approach_started and (phase!="set" or grade<EARLY_LIMIT or grade>LATE_LIMIT): manual_shot=-1
 
 func cpu_pad_button(index: int, pressed: bool) -> void:
 	send_cpu_button(SHOT_BUTTONS[index],pressed)

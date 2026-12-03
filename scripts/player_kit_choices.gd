@@ -11,6 +11,7 @@ static func pick(actor: Node3D, field: String) -> int:
 static func apply(actor: Node3D) -> void:
 	var v: int=actor.get_meta("kit_variant",0)
 	var rig: Skeleton3D=actor.skeleton
+	var middle: bool=actor.attributes.get("position","") in ["M1","M2"]
 	for side in ["l","r"]:
 
 		var sole: Node3D=rig.get_meta("sole_"+side)
@@ -37,13 +38,14 @@ static func apply(actor: Node3D) -> void:
 		var palette := ["eceee9","192e48","f2eee6","b64136","35414b","f1cc60","416864","405da1","ded8d0"]
 		shoe.set_shader_parameter("tint",Color(palette[v%9] if tint==0 else COLORS[tint-1]))
 		var tape: String=actor.attributes["Finger tape"]
+		var hand_key:="Left hand" if side=="l" else "Right hand"
+		var hand: String=actor.attributes[hand_key]
 		for item in rig.get_children():
 			if item.is_in_group("finger_tape_"+side):
-				item.visible=(v%5!=4 and side==("l" if v%2==0 else "r")) if tape=="Team" else (tape=="Both" or tape==("Left" if side=="l" else "Right"))
-		var hand_key:="Left hand" if side=="l" else "Right hand"
-		if actor.attributes[hand_key]!="Team":
-			for item in rig.get_children():
-				if item.is_in_group("finger_tape_"+side): item.visible=actor.attributes[hand_key]=="Tape"
+				var team_tape: bool = middle or (v%5!=4 and side==("l" if v%2==0 else "r"))
+				var enabled: bool = team_tape if tape=="Team" else (tape=="Both" or tape==("Left" if side=="l" else "Right"))
+				if hand!="Team": enabled=hand=="Tape"
+				item.visible=enabled and (not item.is_in_group("middle_default_tape") or (middle and hand=="Team" and tape=="Team"))
 	if actor.leg_skin:
 		for region in ["ankle","calf","quad"]:
 			actor.leg_skin.set_shader_parameter(region+"_options",Vector2i(pick(actor,"Left "+region),pick(actor,"Right "+region)))

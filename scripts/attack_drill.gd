@@ -110,6 +110,8 @@ var swing_drive_duration := 0.15
 const StrikePalm = preload("res://scripts/spike_palm_contact.gd")
 var previous_hand_sample := {}
 var strike_sample := {}
+var nearest_swing_palm := INF
+var swept_contact_found := false
 var previous_palm := Vector3.INF
 var swing_hand_speed := 0.0
 var swing_impact_speed := 0.0
@@ -295,6 +297,8 @@ func reset_feed() -> void:
 	previous_palm = Vector3.INF
 	previous_hand_sample.clear()
 	strike_sample.clear()
+	nearest_swing_palm=INF
+	swept_contact_found=false
 	swing_net_hit.clear()
 	show_attack_net({},0.0)
 	swing_finish_pose.clear()
@@ -1035,6 +1039,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			var after := ball.position-palm
 			var fraction := hand_contact_fraction(before,after)
 			var palm_gap := Geometry3D.get_closest_point_to_segment(Vector3.ZERO,before,after).length()
+			nearest_swing_palm=minf(nearest_swing_palm,palm_gap)
 			# Give the real palm a chance to meet the ball before accepting an assisted hit.
 			var leaving_reach := after.dot(after-before) >= 0.0 or drive+delta > swing_drive_duration+0.12
 			if tracked:
@@ -1048,6 +1053,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			elif uses_assisted_approach() and fraction < 0.0 and leaving_reach:
 				fraction = hand_contact_fraction(before,after,spike_assist_radius())
 			if fraction >= 0.0:
+				swept_contact_found=true
 				previous_hand_sample=hand
 				var contact_error:=lerpf(previous,time,fraction)-pin_arrival
 				ball_contact_offset=contact_error

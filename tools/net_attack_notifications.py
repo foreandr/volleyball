@@ -12,7 +12,6 @@ MESSAGES = {
     "under_net": "Hey, a ball went under the net.",
     "soft_middle_wide": "Hey, a soft middle attack landed wide.",
     "defender_180": "Hey, a defender turned around on first touch.",
-    "missed_perfect_dig": "Hey, a close dig missed on perfect timing.",
     "missed_set_attack": "Hey, a set went unplayed by its intended hitter.",
 }
 
@@ -35,6 +34,8 @@ def main():
 
     for manifest in sorted(args.directory.glob("*.json")):
         details = json.loads(manifest.read_text(encoding="utf-8"))
+        if details.get("type") == "missed_perfect_dig":
+            continue
         clip = details.get("clip")
         if clip and not Path(clip).is_file():
             if time.time() - manifest.stat().st_mtime < 30:

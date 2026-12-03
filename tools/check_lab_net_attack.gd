@@ -13,6 +13,7 @@ func check() -> void:
 	page.set_process(false)
 	await process_frame
 	var game = page.game
+	await check_dig_miss(page,directory)
 	assert(game.start_attack_plan(3,1,{"left":2},true))
 	page.running = true
 	game.phase = game.Phase.LIVE
@@ -43,17 +44,19 @@ func check() -> void:
 	page.toggle_match_replay()
 	assert(not game.replay.active)
 	check_montage_save(page,false)
-	game.tick_match(tick,page.ground)
+	for step in 4:
+		game.tick_match(tick,page.ground)
+		if game.match_clock>frozen: break
 	assert(game.match_clock>frozen)
 	await process_frame
-	assert(not game.replay.active and DirAccess.get_files_at(directory).size()==2)
+	assert(not game.replay.active and DirAccess.get_files_at(directory).size()==2,
+		"Replay active: %s, saved files: %s"%[game.replay.active,DirAccess.get_files_at(directory)])
 	for entry in entries: DirAccess.remove_absolute(directory.path_join(entry))
 	DirAccess.remove_absolute(directory)
 	print("PASS net attack paused on impact frame, archived editable replay, resumed once")
 	await check_incident(page,directory,"under_net")
 	await check_incident(page,directory,"soft_middle_wide")
 	await check_incident(page,directory,"defender_180")
-	await check_incident(page,directory,"missed_perfect_dig")
 	await check_incident(page,directory,"missed_set_attack")
 	check_floor_spin(page)
 	quit()
@@ -72,6 +75,7 @@ func check_incident(page, directory:String, kind:String) -> void:
 			game.launch(Vector3(1.3,3.0,3.3),Vector3(5.5,0,10),"spike",hitter)
 		"defender_180":
 			game.launch(Vector3(0,3.4,3.1),Vector3(0,0,8),"spike",0)
+			for step in 4: game.tick_match(1./120.,page.ground)
 			var defender:int=game.first_on(1)
 			game.cpu_choice=defender
 			game.players[defender].rotation.y=PI
@@ -81,25 +85,14 @@ func check_incident(page, directory:String, kind:String) -> void:
 		"missed_set_attack":
 			var setter:int=game.first_on(0)+game.lineup_roles[0].find(0)
 			game.launch(Vector3(0,2.5,2),Vector3.UP*2.,"set",setter,0.,hitter,Vector3(1,3.2,3))
+			for step in 4: game.tick_match(1./120.,page.ground)
 			var driver:Node3D=game.attackers[0]
 			driver.swing_drive_started=driver.clock-driver.swing_drive_duration-.13
-		"missed_perfect_dig":
-			game.launch(Vector3(2.8,3.4,3.1),Vector3(0,0,5),"spike",0)
-			game.track_dig_near_miss(game.first_on(1),0.,.18,true)
-			game.track_dig_near_miss(game.first_on(1),.12,.02,false)
-			assert(game.near_dig.is_empty())
-			game.track_dig_near_miss(game.first_on(1),.012,.09,true)
-			game.begin_ball_bounce()
-			game.award(0,"Ball down")
-	var pauses := kind!="missed_perfect_dig"
-	var before: float=game.match_clock
 	for step in 130:
 		game.tick_match(1./120.,page.ground)
 		await process_frame
-		if game.replay.active or not pauses: break
-	assert(game.replay.active==pauses and not game.replay.playing,kind)
-	if not pauses:
-		assert(not paused and game.match_clock>before,kind)
+		if game.replay.active: break
+	assert(game.replay.active and not game.replay.playing,kind)
 	for task in game.highlight_writes: WorkerThreadPool.wait_for_task_completion(task)
 	game.highlight_writes.clear()
 	var files := DirAccess.get_files_at(directory)
@@ -111,8 +104,20 @@ func check_incident(page, directory:String, kind:String) -> void:
 			assert(details.frame_count>=2 and FileAccess.file_exists(details.replay),kind)
 	for entry in files: DirAccess.remove_absolute(directory.path_join(entry))
 	DirAccess.remove_absolute(directory)
-	if pauses: page.toggle_match_replay()
-	print("PASS incident ",kind," auto replay: ",pauses)
+	page.toggle_match_replay()
+	print("PASS incident ",kind," opens automatic replay")
+
+func check_dig_miss(page: Node, directory:String) -> void:
+	var game = page.game
+	assert(game.start_attack_plan(3,1,{"middle":1},true))
+	game.phase=game.Phase.LIVE
+	game.launch(Vector3(2.8,3.4,3.1),Vector3(0,0,5),"spike",0)
+	game.begin_ball_bounce()
+	game.award(0,"Ball down")
+	await process_frame
+	assert(not game.replay.active and not paused)
+	assert(not DirAccess.dir_exists_absolute(directory) or DirAccess.get_files_at(directory).is_empty())
+	print("PASS untouched attack ends with no dig replay alert")
 
 func check_montage_save(page: Node, reviewing: bool) -> void:
 	var game=page.game
@@ -131,7 +136,6 @@ func check_floor_spin(page: Node) -> void:
 	var game=page.game
 	assert(game.start_attack_plan(3,1,{"left":2},true))
 	game.lab_incidents=false
-	game.dig_incidents=false
 	game.phase=game.Phase.LIVE
 	game.launch(Vector3(0.,2.,6.),Vector3(0.,-5.,6.),"spike",0,4.)
 	var before: float=game.ball_spin.length()
