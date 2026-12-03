@@ -31,6 +31,13 @@ func run() -> void:
 	page.set_process(false)
 	var game=page.game
 	assert(page.warmup and page.warmup_skip.visible and game.rallies==0)
+	var other_team_started := false
+	for rep: Vector2i in page.warmup.reps:
+		if rep.x==1: other_team_started=true
+		else: assert(not other_team_started)
+	for frame in 55: page.warmup.advance(1./60.)
+	assert(game.phase==game.Phase.LIVE and page.warmup.second.phase=="toss")
+	assert(game.ball.visible and page.warmup.second.ball.visible)
 	page.skip_warmup()
 	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
 	page.warmup.advance(4.)
@@ -38,6 +45,13 @@ func run() -> void:
 	page.warmup_fans=2
 	assert(game.score==[0,0])
 	assert(page.season_match and game.career_waiting_for_sub and not game.is_human(0))
+	page.update_bench_view(.6)
+	assert(page.bench_card.visible and is_equal_approx(page.bench_camera_blend,1.))
+	assert(page.camera.global_position.x>5. and not page.camera.transform.is_equal_approx(page.match_camera_transform()))
+	Input.action_press("ui_accept")
+	page.update_bench_hold(.66)
+	Input.action_release("ui_accept")
+	assert(page.sim_to_sub)
 	assert(game.win_score==11 and game.sets_to_win==2)
 	game.rallies=4
 	var complete := false
@@ -47,6 +61,9 @@ func run() -> void:
 			break
 	assert(complete and game.is_human(0) and game.players[0].display_name=="Season Tester",
 		"Exchange done %s, controller %s, athlete %s"%[complete,game.is_human(0),game.players[0].display_name])
+	assert(not page.sim_to_sub)
+	page.update_bench_view(.6)
+	assert(not page.bench_card.visible and page.camera.transform.is_equal_approx(page.match_camera_transform()))
 	assert(game.career_player_id(0)=="user")
 	game.career_count(0,"kills")
 	game.career_count(0,"line")

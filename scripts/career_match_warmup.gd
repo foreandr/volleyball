@@ -8,6 +8,8 @@ const LANE_MARKS := [-1.4,1.0]
 var match_view
 var game
 var toss := Coach.new()
+var second_toss: RefCounted
+var second: RefCounted
 var coaches: Array[Node3D] = []
 var reps: Array[Vector2i] = []
 var attempt := 0
@@ -19,23 +21,30 @@ var coin: MeshInstance3D
 var opening_side := 0
 var previous_report := true
 var previous_waiting := false
+var previous_spectator := false
 var starter_profile: Dictionary = {}
 var fans := 0
 var captains: Array[Node3D] = []
 var captain_starts: Array[Vector3] = []
 var captain_targets: Array[Vector3] = []
+var main_finished := false
+var second_finished := false
 
 func start(view: Control, skip: bool) -> void:
 	match_view=view
 	game=view.game
 	previous_report=game.track_match_report
 	previous_waiting=game.career_waiting_for_sub
+	previous_spectator=game.spectator
 	var rng := CareerSession.Season.random_for(str(CareerSession.season_fixture.get("id","scrimmage")).hash()+CareerSession.athlete_id.hash())
 	opening_side=rng.randi_range(0,1)
 	if skip:
 		begin_coin()
 		return
 	game.track_match_report=false
+	second_toss=Coach.new()
+	second=preload("res://scripts/career_warmup_lane.gd").new()
+	second.configure(view)
 	# Reserves also take warm-up swings. Restore their starter before the toss.
 	if previous_waiting:
 		starter_profile=game.human.base_attributes.duplicate(true)
@@ -53,15 +62,16 @@ func start(view: Control, skip: bool) -> void:
 	if user_role in [1,2,3,4,5] and not game.human_libero:
 		home_routes.erase(1 if user_role==4 else (2 if user_role==5 else user_role))
 		home_routes.push_front(user_role)
-	for i in 3:
-		reps.append(Vector2i(0,home_routes[i]))
-		reps.append(Vector2i(1,[1,2,3][i]))
+	for role in home_routes: reps.append(Vector2i(0,role))
 	if user_role in [1,2,3,4,5] and not game.human_libero:
 		reps.append(Vector2i(0,user_role))
+	for role in [1,2,3]: reps.append(Vector2i(1,role))
 	prepare_rep()
 
 func prepare_rep() -> void:
+	second.clear_rep()
 	var rep: Vector2i=reps[attempt]
+	if rep.x==1: game.spectator=true
 	for zone in [1,6,5,4,3,2]:
 		if Routes.zone(rep.y,zone) in [2,3,4]:
 			game.setter_zones[rep.x]=zone
@@ -70,12 +80,14 @@ func prepare_rep() -> void:
 	game.serve.ball.hide()
 	game.serve.aim_ring.hide()
 	for side in 2:
-		stage_lines(side)
+		stage_lines(side,side==rep.x)
+	var primary_left := rep.y in [1,4]
 	var center: Vector3=game.SETTER_BASE
-	center.x=LANE_MARKS[rep.x]
+	center.x=LANE_MARKS[1] if primary_left else LANE_MARKS[0]
 	center.z=minf(game.Net.NET_Z-.85,center.z+.30)
 	game.warmup_set_target=center
 	var first: int=game.first_on(rep.x)
+	game.players[first+game.lineup_roles[rep.x].find(0)].position=center
 	game.warmup_hitter=first+game.lineup_roles[rep.x].find(rep.y)
 	passer=game.warmup_hitter
 	if rep.y in [2,3,5]:
@@ -93,16 +105,42 @@ func prepare_rep() -> void:
 	game.warmup_result.clear()
 	age=0.
 	tossed=false
-	var coach:=coaches[rep.x]
-	coach.rotation.y=atan2(receiver.global_position.x-coach.global_position.x,receiver.global_position.z-coach.global_position.z)
-	coach.animator.pause()
-	match_view.banner.text="Warm-up  ·  %s"%game.players[game.warmup_hitter].display_name
+	main_finished=false
+	second_finished=false
+	var alternate_role := (2 if attempt%2==0 else 3) if primary_left else 1
+	var alternate: Node3D=game.players[first+game.lineup_roles[rep.x].find(alternate_role)]
+	var alternate_passer := alternate
+	if primary_left:
+		for index: int in game.slots_for(rep.x):
+			if game.active_identities.get(index,-1)==6 and index!=game.warmup_hitter:
+				alternate_passer=game.players[index]
+				break
+	var second_x: float=LANE_MARKS[0] if primary_left else LANE_MARKS[1]
+	var second_pin := -.48 if alternate_role==2 else (-3.65 if alternate_role==3 else 3.65)
+	var club: Dictionary=StorySession.offline_clubs[1-rep.x if StorySession.offline_controller==1 else rep.x]
+	var reserve_setter: Dictionary=club.reserves[0]
+	for reserve: Dictionary in club.reserves:
+		if reserve.get("position","")=="Setter":
+			reserve_setter=reserve
+			break
+	second.prepare(rep.x,alternate,alternate_passer,reserve_setter,second_x,alternate_role==2,second_pin)
+	place_coach(coaches[0],rep.x,center.x,receiver)
+	place_coach(coaches[1],rep.x,second_x,second.passer)
+	match_view.banner.text="Warm-up  ·  %s"%game.side_names[rep.x]
 	match_view.banner.show()
 
-func stage_lines(side: int) -> void:
+func place_coach(coach: Node3D, side: int, lane: float, receiver: Node3D) -> void:
+	coach.global_position=game.frames[side].to_global(Vector3(lane,.045,game.Net.NET_Z+1.6))
+	coach.rotation.y=atan2(receiver.global_position.x-coach.global_position.x,receiver.global_position.z-coach.global_position.z)
+	coach.animator.pause()
+
+func stage_lines(side: int, attacking: bool) -> void:
 	for index: int in game.slots_for(side):
 		var role: int=game.lineup_role(index)
 		var actor: Node3D=game.players[index]
+		if not attacking:
+			actor.position=Vector3(-3.0+role*1.15,game.PLAYER_GROUND_Y,-5.75)
+			continue
 		var spot := Vector2.ZERO
 		if game.active_identities.get(index,-1)==6:
 			spot=Vector2(LANE_MARKS[side]+1.4,1.5)
@@ -137,8 +175,9 @@ func advance(delta: float) -> bool:
 		game.begin_point()
 		return false
 	age+=delta
+	if not second_finished: second_finished=not second.advance(delta,coaches[1],second_toss)
 	if not tossed:
-		var coach:=coaches[reps[attempt].x]
+		var coach:=coaches[0]
 		var point := toss.toss(coach,clampf(age/TOSS_TIME,0.,1.))
 		game.ball.global_position=point
 		game.ball.show()
@@ -152,18 +191,16 @@ func advance(delta: float) -> bool:
 		game.launch(point,motion,"free",game.first_on(1-reps[attempt].x))
 		tossed=true
 		return true
-	game.tick_match(delta,match_view.ground)
-	if game.phase==game.Phase.DEAD and game.dead_age>=.8:
+	if not main_finished: game.tick_match(delta,match_view.ground)
+	if not main_finished and game.phase==game.Phase.DEAD and game.dead_age>=.8:
+		main_finished=true
 		var result: Dictionary=game.warmup_result
 		if result.get("highlight","")=="Bounce":
 			match_view.warmup_cheer()
 			if int(result.hitter)==0 and game.career_player_id(0)=="user":
 				fans+=2
 				match_view.show_fan_gain(2)
-		attempt+=1
-		if attempt>=reps.size(): begin_coin()
-		else: prepare_rep()
-	elif age>=12.:
+	if (main_finished and second_finished) or age>=10.:
 		attempt+=1
 		if attempt>=reps.size(): begin_coin()
 		else: prepare_rep()
@@ -174,11 +211,15 @@ func begin_coin() -> void:
 	for coach in coaches: coach.queue_free()
 	coaches.clear()
 	toss.dispose()
+	if second:
+		second.close()
+		second_toss.dispose()
 	if previous_waiting and not starter_profile.is_empty():
 		game.human.apply_profile(starter_profile)
 		if game.controlled_identity in [2,5,6]:
 			game.middle_profiles[0][game.controlled_identity]=starter_profile
 	game.career_waiting_for_sub=previous_waiting
+	game.spectator=previous_spectator
 	game.warmup_hitter=-1
 	game.warmup_receiver=-1
 	game.warmup_set_target=Vector3.INF
@@ -218,4 +259,8 @@ func begin_coin() -> void:
 	coin_age=0.
 
 func close() -> void:
-	if coin_age<0.: toss.dispose()
+	if coin_age<0.:
+		toss.dispose()
+		if second:
+			second.close()
+			second_toss.dispose()

@@ -86,6 +86,11 @@ var warmup_fans := 0
 var sub_hold: ProgressBar
 var sub_hold_time := 0.
 var sim_to_sub := false
+var bench_card: PanelContainer
+var bench_caption: Label
+var bench_action: Label
+var bench_glyph: TextureRect
+var bench_camera_blend := 0.
 
 func _ready() -> void:
 	var build_started:=Time.get_ticks_usec()
@@ -204,6 +209,12 @@ func _ready() -> void:
 		add_child(setter_playbook)
 	if season_match and game.six_on_six():
 		warmup=preload("res://scripts/career_match_warmup.gd").new()
+		banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		banner.offset_left=-480
+		banner.offset_right=-24
+		banner.offset_top=56
+		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		status.hide()
 		warmup_skip=Button.new()
 		warmup_skip.text=Xbox.hint("Skip warm-up","Skip warm-up  ·  K")
 		if not Xbox.keyboard_prompts():
@@ -244,15 +255,19 @@ func set_match_camera(key:String,value:float,save:bool) -> void:
 		StorySession.save_options()
 
 func apply_match_camera() -> void:
+	camera.transform=match_camera_transform()
+	camera.fov=camera_settings["Field of view"]
+
+func match_camera_transform() -> Transform3D:
 	var focus:=Vector3(0,.90,.40)
 	var yaw:=deg_to_rad(camera_settings["Camera orbit"])
 	var pitch:=deg_to_rad(camera_settings.Elevation)
 	var radius:float=camera_settings.Distance
-	camera.position=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))*radius
-	camera.look_at(focus)
-	camera.rotate_y(-deg_to_rad(camera_settings["Horizontal pan"]))
-	camera.rotate_object_local(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
-	camera.fov=camera_settings["Field of view"]
+	var eye:=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))*radius
+	var transform:=Transform3D(Basis.IDENTITY,eye).looking_at(focus)
+	transform.basis=transform.basis.rotated(Vector3.UP,-deg_to_rad(camera_settings["Horizontal pan"]))
+	transform.basis*=Basis(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
+	return transform
 
 func restore_live_camera() -> void:
 	if camera_changed_in_replay:
@@ -325,14 +340,9 @@ func build_hud() -> void:
 	if season_match:
 		teammate_grade=MenuPresentation.section_label(box,"")
 		teammate_grade.add_theme_font_size_override("font_size",14)
-		sub_hold=ProgressBar.new()
-		sub_hold.show_percentage=false
-		sub_hold.max_value=.65
-		sub_hold.custom_minimum_size.y=8
-		sub_hold.hide()
-		box.add_child(sub_hold)
 		fan_notice=MenuPresentation.section_label(box,"")
 		fan_notice.hide()
+		build_bench_card()
 	var rail:=PanelContainer.new()
 	add_child(rail)
 	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -381,6 +391,41 @@ func build_hud() -> void:
 func show_match_debug_controls() -> bool:
 	return game.external_point_reset
 
+func build_bench_card() -> void:
+	bench_card=PanelContainer.new()
+	bench_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	bench_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1c2aef"),Color("68d7bd"),3))
+	add_child(bench_card)
+	bench_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	bench_card.offset_left=-240
+	bench_card.offset_right=240
+	bench_card.offset_top=-128
+	bench_card.offset_bottom=-42
+	var stack := VBoxContainer.new()
+	bench_card.add_child(stack)
+	bench_caption=MenuPresentation.section_label(stack,"On the bench")
+	bench_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var prompt := HBoxContainer.new()
+	prompt.alignment=BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(prompt)
+	bench_glyph=TextureRect.new()
+	bench_glyph.texture=Xbox.glyph(JOY_BUTTON_A)
+	bench_glyph.custom_minimum_size=Vector2(29,29)
+	bench_glyph.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	bench_glyph.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bench_glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	prompt.add_child(bench_glyph)
+	bench_action=Label.new()
+	bench_action.add_theme_font_size_override("font_size",24)
+	prompt.add_child(bench_action)
+	sub_hold=ProgressBar.new()
+	sub_hold.show_percentage=false
+	sub_hold.max_value=.65
+	sub_hold.custom_minimum_size.y=8
+	sub_hold.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stack.add_child(sub_hold)
+	bench_card.hide()
+
 func build_match_debug_controls() -> void:
 	var actions := HBoxContainer.new()
 	add_child(actions)
@@ -420,6 +465,7 @@ func take_timeout() -> void:
 	for athlete in game.players: athlete.stamina.recover(30.)
 
 func open_match_summary() -> void:
+	if bench_card: bench_card.hide()
 	game.save_pending_highlight()
 	match_summary=preload("res://scripts/match_summary.gd").new()
 	match_summary.name="MatchSummary"
@@ -639,28 +685,32 @@ func _process(delta:float) -> void:
 		warmup_fans=warmup.fans
 		warmup=null
 		banner.hide()
+		banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		banner.offset_top=65
+		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		update_bench_hold(0.)
 	update_bench_hold(delta)
-	if sim_to_sub:
+	if sim_to_sub and not bench_exchange_live():
 		# Give live contact detection its usual fixed steps during fast-forward.
 		for step in 5:
 			step_match_view(minf(delta,1./60.))
-			if not sim_to_sub or game.phase==game.Phase.FINISHED or game.replay.active: break
+			if game.is_human(0): sim_to_sub=false
+			if not sim_to_sub or bench_exchange_live() or game.phase==game.Phase.FINISHED or game.replay.active: break
 	else:
 		step_match_view(delta)
+	update_bench_view(delta)
 
 func step_match_view(delta: float) -> void:
 	if teammate_grade and not game.replay.active:
 		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
-		if game.career_waiting_for_sub:
-			teammate_grade.text="Simulating to substitution…" if sim_to_sub else Xbox.hint("Bench  ·  Hold A to sim to sub","Bench  ·  Hold Enter to sim to sub")
-		elif not game.is_human(0):
-			teammate_grade.text="Bench  ·  Libero rotation"
+		if not game.is_human(0):
+			var bench := "Bench" if game.career_waiting_for_sub else "Bench · Libero rotation"
+			teammate_grade.text=bench
 		elif teammate_grade.text.begins_with("Bench") or teammate_grade.text.begins_with("Simulating"):
 			teammate_grade.text="You're on court  ·  Grade %d"%grade
 		elif not teammate_grade.text.begins_with("You're on court") or game.phase==game.Phase.LIVE:
 			teammate_grade.text="Teammate grade  %d"%grade
-	if teammate_grade: teammate_grade.visible=not game.replay.active
+	if teammate_grade: teammate_grade.visible=not game.replay.active and game.is_human(0)
 	var appropriate_rotation: bool = game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity
 	if game.career_waiting_for_sub and appropriate_rotation and not game.replay.active and game.phase==game.Phase.READY and game.rallies>=4 and team_benches:
 		if step_career_substitution(delta): return
@@ -780,14 +830,45 @@ func show_fan_gain(amount: int) -> void:
 
 func update_bench_hold(delta: float) -> void:
 	if not sub_hold: return
-	if not game.career_waiting_for_sub or game.phase==game.Phase.FINISHED or game.replay.active:
+	if game.is_human(0) or game.phase==game.Phase.FINISHED or game.replay.active:
 		sim_to_sub=false
 		sub_hold_time=0.
 	else:
-		sub_hold_time=minf(sub_hold.max_value,sub_hold_time+delta) if Input.is_action_pressed("ui_accept") else 0.
+		var confirm_held := Input.is_action_pressed("ui_accept")
+		for pad in Input.get_connected_joypads():
+			confirm_held=confirm_held or Input.is_joy_button_pressed(pad,Xbox.physical(JOY_BUTTON_A))
+		sub_hold_time=minf(sub_hold.max_value,sub_hold_time+delta) if confirm_held else 0.
 		sim_to_sub=sim_to_sub or sub_hold_time>=sub_hold.max_value
 	sub_hold.value=sub_hold_time
-	sub_hold.visible=sub_hold_time>0. and not sim_to_sub
+	sub_hold.visible=not sim_to_sub and not bench_exchange_live()
+
+func bench_exchange_live() -> bool:
+	return exchange_started and game.career_waiting_for_sub
+
+func update_bench_view(delta: float) -> void:
+	if not bench_card: return
+	var replays: bool=game.replay.active or cinematic_replay
+	var benched: bool=not game.is_human(0) and game.phase!=game.Phase.FINISHED
+	bench_card.visible=benched and not replays
+	if replays: return
+	if benched:
+		var exchanging := bench_exchange_live()
+		bench_caption.text="Substitution" if exchanging else "On the bench"
+		bench_glyph.visible=not Xbox.keyboard_prompts() and not sim_to_sub and not exchanging
+		bench_action.text=str(exchange_profile.name)+" is entering" if exchanging else (
+			"Simulating to substitution…" if sim_to_sub else Xbox.hint("Hold to sim to sub","Hold Enter to sim to sub"))
+	if not benched and bench_camera_blend<=0.: return
+	bench_camera_blend=move_toward(bench_camera_blend,1. if benched else 0.,delta*2.2)
+	var bench: Node3D=team_benches.teams[0].bench
+	var eye := bench.global_position+Vector3(-.60,1.10,-1.05)
+	var aim := Vector3(-.35,1.42,3.56)
+	if bench_exchange_live():
+		var entrance: Vector3=team_benches.teams[0].entry
+		aim=aim.lerp(entrance+Vector3.UP*1.30,.40)
+	var view:=Transform3D(Basis.IDENTITY,eye).looking_at(aim)
+	var amount:=smoothstep(0.,1.,bench_camera_blend)
+	camera.transform=match_camera_transform().interpolate_with(view,amount)
+	camera.fov=lerpf(camera_settings["Field of view"],73.,amount)
 
 func react_to_point() -> void:
 	crowd_rally=game.rallies
