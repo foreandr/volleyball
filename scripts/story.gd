@@ -206,7 +206,7 @@ func show_athlete() -> void:
 			var career_hits:=int(world.players.user.career.get("practice_targets",0))
 			var heading:=MenuPresentation.section_label(daily,"Hitting practice · −%d stamina"%(current_stamina-roundi(maximum*maxi(25,condition-20)*.01)))
 			daily.move_child(heading,0)
-			next_activity.text="Play practice · up to %d VP"%CareerSession.practice_payout(9,9,0,career_hits)
+			next_activity.text="Play practice"
 			var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
 			var sim:=add_button("Sim practice · Play once to unlock",Callable(),"forward",daily)
 			sim.disabled=best.is_empty()
