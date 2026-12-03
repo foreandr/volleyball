@@ -163,13 +163,13 @@ func show_practice_grade(attempts:int) -> void:
 	var vp:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)
 	var possible:=CareerSession.practice_payout(9,9,credited_hits,career_hits)
 	var grade:=CareerSession.practice_grade(makes,attempts,special_hits) if attempts else "—"
-	practice_score.text="Teammate grade  %s    ·    %d / %d VP\n%s"%[grade,vp,possible,score_note]
+	practice_score.text="Teammate grade  %s    ·    %d / %d FP\n%s"%[grade,vp,possible,score_note]
 
 func reset_feed() -> void:
 	if closing: return
 	if CareerSession.season_practice and live_feed:
 		graded_attempts+=1
-		if not rep_hit: score_note="Missed target · +0 VP"
+		if not rep_hit: score_note="Missed target · +0 FP"
 		rep_hit=false
 		show_practice_grade(graded_attempts)
 		live_feed=false
@@ -442,7 +442,7 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 		var quality:=not roll_shot and not tip_shot and absf(release_grade+GRADE_ADVANCE)<=.035 and point.distance_to(Vector3(zone_center().x,point.y,zone_center().z))<=.50
 		if quality: special_hits+=1
 		var gain:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)-CareerSession.practice_payout(makes-1,9,credited_hits,career_hits)
-		score_note=("%s · +%d VP"%["Precision drive" if quality else "Target hit",gain])
+		score_note=("%s · +%d FP"%["Precision drive" if quality else "Target hit",gain])
 		show_practice_grade(graded_attempts+1)
 		return
 	if makes==9:

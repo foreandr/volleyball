@@ -386,7 +386,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			if postseason: pay=roundi(pay*(.5 if team_id==winner else .25))
 			player.cash=int(player.get("cash",0))+pay
 			if id=="user":
-				earned+=vp
+				earned+=vp+pay
 				world.cash+=pay
 				world.last_match={"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
 					"grade":roundi(grade*100.),"vp":vp,"pay":pay,"played":not live.is_empty(),"day":world.day}

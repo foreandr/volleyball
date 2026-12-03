@@ -137,9 +137,7 @@ func show_athlete() -> void:
 			people.draw_circle(Vector2(x,y),3.,ink,true,-1.,true)
 			people.draw_circle(Vector2(x,y+8.),5.,ink,true,-1.,true))
 	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
-	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
-	var cash:=int(CareerSession.season_world().get("cash",0)) if CareerSession.league_started() else 0
-	season_text(balances,"$"+money(cash)).autowrap_mode=TextServer.AUTOWRAP_OFF
+	MenuPresentation.vp_amount(balances,"%s FP"%money(CareerSession.balance()),16)
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
 	var pro := CareerSession.league_started()
 	var activity := str(next_event[0])
@@ -181,7 +179,7 @@ func show_athlete() -> void:
 			sim.disabled=not CareerSession.off_day_available(world)
 			if today is Dictionary and used:
 				var last:Dictionary=today.hitting_lesson
-				season_text(column,"Drill final · %s · %d/%d targets · %d / %d VP"%[CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.hits,last.attempts,last.get("vp",0),last.get("possible_vp",15)])
+				season_text(column,"Drill final · %s · %d/%d targets · %d / %d FP"%[CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.hits,last.attempts,last.get("vp",0),last.get("possible_vp",15)])
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
@@ -547,7 +545,7 @@ func show_league() -> void:
 		season_club_card(column,club)
 		MenuPresentation.section_label(column,"%s  ·  %s"%["Recruitment" if world.user_team.is_empty() else "Contract offer",CareerSession.Season.LeagueNames[club.tier]])
 		var take_home := roundi(offer.contract.annual*(1.-float(offer.contract.commission)))
-		season_text(column,"$%s / year  ·  $%s after agent commission"%[money(offer.contract.annual),money(take_home)])
+		season_text(column,"%s FP / year  ·  %s FP after agent commission"%[money(offer.contract.annual),money(take_home)])
 		add_button("Sign for %d seasons"%offer.contract.years,func():
 			if CareerSession.sign_season_offer(): show_league(),"check").grab_focus()
 	else:
@@ -558,9 +556,9 @@ func show_league() -> void:
 		if team_tier==CareerSession.Season.HIGH_SCHOOL:
 			season_vp(column,player.role,str(CareerSession.balance()))
 		else:
-			season_text(column,"$%s salary  ·  $%s earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
+			season_text(column,"%s FP salary  ·  %s FP earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
 		var sponsor: Dictionary=world.brands.get(player.brand,{})
-		if not sponsor.is_empty(): season_text(column,"%s  ·  $%s sponsorship"%[sponsor.name,money(sponsor.annual)])
+		if not sponsor.is_empty(): season_text(column,"%s  ·  %s FP sponsorship"%[sponsor.name,money(sponsor.annual)])
 		var result: Dictionary=world.get("last_match",{})
 		if not result.is_empty():
 			season_vp(column,"%s vs. %s  ·  Grade %d"%["Win" if result.won else "Loss",result.opponent,result.grade],"%+d"%result.vp)
@@ -722,7 +720,7 @@ func show_season_player(team: String, id: String) -> void:
 	var player: Dictionary=world.players[id]
 	clear_menu("LEAGUE PLAYER",player.profile.name)
 	season_text(column,"%s  ·  %s  ·  Age %d"%[player.role,player.profile.get("country",""),player.age])
-	season_text(column,"$%s / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
+	season_text(column,"%s FP / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
 	season_text(column,"Agent  ·  "+world.agents[player.agent].name)
 	var sponsor: Dictionary=world.brands.get(player.brand,{})
 	if not sponsor.is_empty(): season_text(column,sponsor.name)

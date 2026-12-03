@@ -586,6 +586,10 @@ func save_finished_match() -> bool:
 	if season_match:
 		var fans_before: int=CareerSession.season_world().players.user.fame
 		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total,warmup_fans)
+		var pay:=int(CareerSession.season_world().get("last_match",{}).get("pay",0))
+		if pay>0 and earned_vp>0:
+			vp_breakdown.rows.append({"label":"Contract and sponsorship","change":pay})
+			vp_breakdown.total+=pay
 		result_saved=CareerSession.season_fixture.is_empty()
 		if result_saved: match_fan_gain=int(CareerSession.season_world().players.user.fame)-fans_before
 	else:
