@@ -318,12 +318,15 @@ func rest_activity() -> bool:
 	world.practice[str(world.day)]={"rest":{"gain":world.readiness-before}}
 	return save_season(world)
 
+const MEDIA_VP := 5
+const MEDIA_FANS := 3
+
 func media_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
-	world.practice[str(world.day)]={"media":{"fans":3}}
-	world.players.user.fame+=3
-	return save_season(world)
+	world.practice[str(world.day)]={"media":{"fans":MEDIA_FANS,"vp":MEDIA_VP}}
+	world.players.user.fame+=MEDIA_FANS
+	return save_season(world,MEDIA_VP)
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return
@@ -364,7 +367,10 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	if simulated and not old.is_empty(): return false
 	if simulated: special=int(best.get("special",0))
 	var score:={"hits":hits,"attempts":attempts,"special":special,"grade":practice_grade(hits,attempts,special)}
-	if best.is_empty() or hits*int(best.attempts)>int(best.hits)*attempts or (hits*int(best.attempts)==int(best.hits)*attempts and special>int(best.get("special",0))):
+	var grades:=["F","D","C","B","A","S","SS","SSS"]
+	var old_rank:=-1 if best.is_empty() else grades.find(practice_grade(best.hits,best.attempts,int(best.get("special",0))))
+	var rank:=grades.find(score.grade)
+	if rank>old_rank or (rank==old_rank and (hits*int(best.attempts)>int(best.hits)*attempts or (hits*int(best.attempts)==int(best.hits)*attempts and special>int(best.get("special",0))))):
 		records[drill]=score.duplicate()
 	var previous_hits:=int(old.get("credited_hits",0))
 	var practice_possible_vp:=practice_payout(attempts,attempts,previous_hits,int(world.players.user.career.get("practice_targets",0)))

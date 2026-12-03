@@ -197,28 +197,33 @@ func show_athlete() -> void:
 	var next_activity:=add_button(activity,action,icon,daily)
 	next_activity.name="NextActivity"
 	if pro and activity=="Practice":
-		var available:=CareerSession.off_day_available(CareerSession.season_world())
-		next_activity.disabled=not available
-		next_activity.text="Practice · Hitting · −%d stamina"%(current_stamina-roundi(maximum*maxi(25,condition-20)*.01)) if available else "Off-day activity complete"
-		if available:
-			add_button("Rest · +%d stamina"%(roundi(maximum*(condition+CareerSession.rest_gain(CareerSession.season_world()))*.01)-current_stamina),func():
-				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
-			add_button("Media interview · +3 fans",func():
-				if CareerSession.media_activity(): show_athlete(),"mic",daily)
-		elif CareerSession.season_world().practice.get(str(CareerSession.season_world().day),{}) is Dictionary and CareerSession.season_world().practice[str(CareerSession.season_world().day)].has("media"):
-			season_text(daily,"Media interview · +3 fans")
-	if pro and activity=="Practice":
 		var world:=CareerSession.season_world()
-		var record_:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
-		if not record_.is_empty():
-			var today=world.practice.get(str(world.day),{})
-			var used:bool=today is bool or today.has("hitting_lesson")
-			var sim:=add_button("Sim hitting · %s (%d/%d)"%[CareerSession.practice_grade(record_.hits,record_.attempts,int(record_.get("special",0))),record_.hits,record_.attempts],func():
-				if CareerSession.finish_practice_score("hitting_lesson",record_.hits,record_.attempts,true): show_athlete(),"play",daily)
-			sim.disabled=not CareerSession.off_day_available(world)
-			if today is Dictionary and used:
-				var last:Dictionary=today.hitting_lesson
-				season_text(daily,"Drill final · %s · %d/%d targets · %d / %d VP"%[CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.hits,last.attempts,last.get("vp",0),last.get("possible_vp",15)])
+		var available:=CareerSession.off_day_available(world)
+		var today=world.practice.get(str(world.day),{})
+		next_activity.disabled=not available
+		next_activity.text="Off-day activity complete"
+		if available:
+			var career_hits:=int(world.players.user.career.get("practice_targets",0))
+			var heading:=MenuPresentation.section_label(daily,"Hitting practice · −%d stamina"%(current_stamina-roundi(maximum*maxi(25,condition-20)*.01)))
+			daily.move_child(heading,0)
+			next_activity.text="Play practice · up to %d VP"%CareerSession.practice_payout(9,9,0,career_hits)
+			var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
+			var sim:=add_button("Sim practice · Play once to unlock",Callable(),"forward",daily)
+			sim.disabled=best.is_empty()
+			if not best.is_empty():
+				var grade:=CareerSession.practice_grade(best.hits,best.attempts,int(best.get("special",0)))
+				sim.text="Sim practice · Best grade %s · +%d VP"%[grade,CareerSession.practice_payout(best.hits,best.attempts,0,career_hits)]
+				sim.pressed.connect(func():
+					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete())
+			add_button("Rest · +%d stamina"%(roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina),func():
+				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
+			add_button("Media interview · +%d fans · +%d VP"%[CareerSession.MEDIA_FANS,CareerSession.MEDIA_VP],func():
+				if CareerSession.media_activity(): show_athlete(),"mic",daily)
+		elif today is Dictionary and today.has("media"):
+			season_text(daily,"Media interview · +%d fans · +%d VP"%[today.media.fans,today.media.get("vp",0)])
+		elif today is Dictionary and today.has("hitting_lesson"):
+			var last:Dictionary=today.hitting_lesson
+			season_text(daily,"%s · Grade %s · +%d VP"%["Simulated practice" if last.get("simulated",false) else "Practice",CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.get("vp",0)])
 	for activity_button in daily.get_children():
 		if activity_button is Button:
 			activity_button.custom_minimum_size.y=42
