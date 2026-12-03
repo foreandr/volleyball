@@ -196,8 +196,8 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 		for item in [["scroll","253b48"],["grabber","68b9b2"],["grabber_highlight","91e2d4"],["grabber_pressed","d5fff4"]]:
 			var style := StyleBoxFlat.new()
 			style.bg_color=Color(item[1])
-			style.set_content_margin(SIDE_LEFT,9.)
-			style.set_content_margin(SIDE_RIGHT,9.)
+			style.set_content_margin(SIDE_LEFT,4.5)
+			style.set_content_margin(SIDE_RIGHT,4.5)
 			bar.add_theme_stylebox_override(item[0],style)
 	var skill_list:=Skills.new()
 	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
