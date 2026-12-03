@@ -38,6 +38,26 @@ func drill_result(made:bool) -> void:
 	drill_feedback.stream=DRILL_SUCCESS if made else DRILL_MISS
 	drill_feedback.play()
 
+func drill_indicator(made:bool) -> void:
+	var scene:=get_tree().current_scene
+	if not scene: return
+	var layer_node:=CanvasLayer.new()
+	layer_node.layer=79
+	scene.add_child(layer_node)
+	var indicator:=Label.new()
+	layer_node.add_child(indicator)
+	indicator.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	indicator.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	indicator.offset_left=24.
+	indicator.text="✓  Made" if made else "×  Miss"
+	indicator.modulate=Color("90edc0") if made else Color("ffac9c")
+	indicator.add_theme_constant_override("outline_size",5)
+	var tween:=indicator.create_tween()
+	tween.tween_property(indicator,"position:y",indicator.position.y-18.,.45)
+	tween.tween_interval(.35)
+	tween.tween_property(indicator,"modulate:a",0.,.25)
+	tween.tween_callback(layer_node.queue_free)
+
 func fit_speed_line() -> void:
 	var font:=speed_caption.get_theme_font("font")
 	var width:=font.get_string_size(speed_caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x

@@ -47,10 +47,11 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			incoming=actor(club.kit,false)
 			incoming.set_meta("bench_role","Next substitution")
 		teams.append({"coach":assistant,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
-			"entry":entry,"color":club.kit,"moving":false})
+			"entry":entry,"color":club.kit,"moving":false,"reserves":[]})
 		var reserves:Array=club.get("reserves",[])
 		for i in reserves.size():
 			var standby:=actor(club.kit,false)
+			teams[side].reserves.append(standby)
 			standby.set_meta("bench_role","Warm-up")
 			if i==0: teams[side]["reserve"]=standby
 			standby.apply_profile(reserves[i])
@@ -167,3 +168,33 @@ func walk_exchange(person: Node3D, target: Vector3, delta: float) -> bool:
 	person.play_ground_gait(3.8)
 	person.animator.advance(delta)
 	return false
+
+var huddle_origins := {}
+
+func gather(side:int, center:Vector3, delta:float) -> void:
+	var row:=teams[side]
+	var members:Array=[row.coach]
+	if row.player: members.append(row.player)
+	members.append_array(row.reserves)
+	for i in members.size():
+		var person:Node3D=members[i]
+		if not huddle_origins.has(person):
+			huddle_origins[person]=person.transform
+			person.play_action("base/Idle",.16)
+		var angle:=lerpf(-1.5,1.5,float(i-1)/maxf(1.,members.size()-2))
+		var target:=center if i==0 else center+Vector3(-cos(angle)*2.55,0.,sin(angle)*2.55)
+		target.y=.045
+		if walk_exchange(person,target,delta):
+			var facing:=Vector3.LEFT if i==0 else center-person.global_position
+			person.rotation.y=rotate_toward(person.rotation.y,atan2(facing.x,facing.z),delta*6.)
+			person.animator.advance(delta)
+
+func dismiss_huddle() -> void:
+	for row in teams:
+		for person in [row.coach,row.player]+row.reserves:
+			if not huddle_origins.has(person): continue
+			person.transform=huddle_origins[person]
+			if person==row.coach or (person==row.player and not row.moving):
+				sit(person,row.bench,row.bench.position.z+1.10 if person==row.coach else row.target.z)
+			else: person.play_action("base/Idle",.12)
+	huddle_origins.clear()

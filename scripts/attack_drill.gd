@@ -1029,7 +1029,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			var contact_target := approach_point.lerp(ball.position,smoothstep(0.0,0.50,extension))
 			pose_bow_draw(delta,load,contact_target,extension,follow,draw_progress,arm_lift)
 		var tracked := keeps_strike_palm_presented()
-		var hand := StrikePalm.sample(setter.skeleton,self) if tracked else {}
+		var hand := StrikePalm.sample(setter.skeleton,self,track_palm_edges()) if tracked else {}
 		var palm:Vector3 = hand.points[StrikePalm.PALM] if tracked else right_palm()
 		if airborne and drive > 0.0 and drive <= swing_drive_duration+0.12 and previous_palm.is_finite():
 			swing_impact_speed = palm.distance_to(previous_palm)/maxf(delta,0.001)
@@ -1043,9 +1043,13 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			# Give the real palm a chance to meet the ball before accepting an assisted hit.
 			var leaving_reach := after.dot(after-before) >= 0.0 or drive+delta > swing_drive_duration+0.12
 			if tracked:
-				var candidate:=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001))
+				var solid_drive:=use_solid_drive_pad()
+				var candidate:=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001),false,-1.,solid_drive)
 				strike_sample=candidate
-				if not accepts_swing_contact(candidate):
+				if track_palm_edges() and candidate.get("part",-1) in [StrikePalm.WRIST,StrikePalm.FINGERTIP]:
+					var palm_hit:=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001),true)
+					if not palm_hit.is_empty() and accepts_swing_contact(palm_hit): strike_sample=palm_hit
+				if not accepts_swing_contact(strike_sample):
 					strike_sample=StrikePalm.sweep(previous_hand_sample,hand,previous_ball,ball.position,maxf(delta,.0001),true)
 					if not accepts_swing_contact(strike_sample): strike_sample={}
 					if strike_sample.is_empty() and leaving_reach and accepts_last_fingertip(candidate): strike_sample=candidate
@@ -1069,6 +1073,12 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 		if uses_assisted_approach() and not is_finite(approach_pressed_at):
 			result = "Set went untouched"
 		miss(result)
+
+func use_solid_drive_pad() -> bool:
+	return false
+
+func track_palm_edges() -> bool:
+	return false
 
 func accepts_last_fingertip(_contact: Dictionary) -> bool:
 	return false

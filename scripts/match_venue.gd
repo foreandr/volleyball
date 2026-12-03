@@ -3,7 +3,7 @@ extends "res://scripts/preview_court.gd"
 const CLUB_SEATS := 96
 const NEAR_SPECTATORS := 10
 const OUTDOOR_SKY_ENERGY := 1.35
-const NAMES := ["Falcons Gym", "Grass Park", "City Stadium"]
+const NAMES := ["Falcons Gym", "Grass Park", "City Stadium", "Beach Court", "Indoor Sand Hall"]
 const Gym = preload("res://scripts/tryout_gym.gd")
 const FAN_TEXTURES = [
 	preload("res://assets/menu/match/fan0.png"),
@@ -15,6 +15,9 @@ const WOMEN_FAN_TEXTURES = [
 	preload("res://assets/menu/match/woman_fan1.png"),
 	preload("res://assets/menu/match/woman_fan2.png")
 ]
+var venue_seed:=0
+var accent:=Color("418eaf")
+var covered_sand:=false
 var sand:=false
 var stadium := false
 
@@ -32,14 +35,18 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 			world.tree_exiting.connect(func() -> void:
 				viewport.scaling_3d_mode = original_mode
 				viewport.scaling_3d_scale = original_scale
-				viewport.msaa_3d = original_aa)
+				StorySession.apply_render_quality(viewport,original_scale,original_aa))
 		court = Gym.new()
 		if arena.has("club"):
 			court.club_name=arena.club
 			court.club_color=arena.color
+			court.club_mark=preload("res://scripts/club_emblem.gd").texture(str(arena.get("mark",arena.club)),arena.color)
 	else:
 		court = new()
-		court.sand=venue==3
+		court.covered_sand=venue==4
+		court.sand=venue in [3,4]
+		court.accent=arena.get("color",Color("418eaf"))
+		court.venue_seed=str(arena.get("name",NAMES[venue])).hash()
 		court.stadium = venue == 2
 		if not court.stadium: court.floorboard_count=1
 		add_preview_lighting(world)
@@ -120,9 +127,34 @@ func build_enclosure() -> void:
 			tape.albedo_color = Color("22597a")
 		get_node("Runoff").material_override=surface
 		get_node("Floorboard0").material_override=surface
-	var seat := material("385770") if stadium else material("80654c")
+	var seat:=material(accent.lightened(.32).to_html(false)) if stadium else material("c49a72")
+	var trim:=material(accent.to_html(false))
+	var span:=30.+venue_seed%5
+	var bays:=4+venue_seed%3
 	for side in [-1,1]:
-		for row in (8 if stadium else 3):
+		if covered_sand:
+			box("Sand hall side wall",Vector3(.24,12.,38.),Vector3(side*17.,6.,4.),material("d4c6aa"))
+			for bay in bays:
+				var z:=4.+span*(float(bay)/(bays-1)-.5)
+				box("Glulam portal",Vector3(.4,12.,.52),Vector3(side*16.5,6.,z),seat)
+				var beam:=box("Pitched roof beam",Vector3(17.,.5,.52),Vector3(side*8.25,12.7,z),seat)
+				beam.rotation.z=-side*.14
+			var roof:=box("Sand hall roof",Vector3(17.5,.24,39.),Vector3(side*8.5,13.15,4.),material("e1ded4"))
+			roof.rotation.z=-side*.14
+			box("Sand hall gable",Vector3(34.,12.,.24),Vector3(0,6.,4.+side*19.),material("bdb4a6"))
+		elif sand or stadium:
+			var height:=7.4 if stadium else 3.5
+			var x:=18.4 if stadium else 14.2
+			for bay in bays:
+				box("Canopy column",Vector3(.15,height,.15),Vector3(side*x,height*.5,4.+span*(float(bay)/(bays-1)-.5)),seat)
+			var canopy:=box("Grandstand canopy",Vector3(4.6,.12,span),Vector3(side*(x-1.4),height,4.),trim)
+			canopy.rotation.z=side*.10
+		else:
+			for bay in bays:
+				box("Park timber post",Vector3(.16,1.2,.16),Vector3(side*15.,.6,4.+span*(float(bay)/(bays-1)-.5)),seat)
+			box("Park perimeter rail",Vector3(.12,.18,span),Vector3(side*15.,1.,4.),seat)
+	for side in [-1,1]:
+		for row in (8+venue_seed%3 if stadium else 3):
 			var x: float = side*(11.8+row*.78)
 			var top := .49+row*.39
 			box("Terrace",Vector3(.74,top,32),Vector3(x,top*.5,4),seat)

@@ -61,7 +61,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION}
+		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"pro_agents_only":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -89,7 +89,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var user := profile.duplicate(true)
 	if user.get("position","Unassigned") not in Roles: user.position="P1"
 	world.players.user={"profile":user,"age":int(user.get("age",17)),"role":user.position,"career":{},"season":{},"vp":0,
-		"games":0,"fame":0,"form":50.,"agent":"0","brand":"","gear":[],"contract":{}}
+		"games":0,"fame":0,"form":50.,"agent":"","brand":"","gear":[],"contract":{}}
 	offer(world)
 	build_schedule(world)
 	return world
@@ -112,6 +112,7 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 	user.profile=profile
 	user.role=role
 	user.team=team
+	user.agent=""
 	user.contract=contract_for(world,user,HIGH_SCHOOL,0)
 	world.teams[team].roster.append("user")
 	balance_roster(world,team)
@@ -147,7 +148,7 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	seed_perks(profile,group,level,rng)
 	var fame := rng.randi_range(3,18) if school else rng.randi_range(3,45)+tier*35
 	var player := {"profile":profile,"age":age,"role":role,"team":team_id,"career":{},"season":{},"vp":0,"games":0,"fame":fame,
-		"form":50.,"agent":str(rng.randi_range(0,world.agents.size()-1)),"brand":"","gear":[],"contract":{}}
+		"form":50.,"agent":"" if school else str(rng.randi_range(0,world.agents.size()-1)),"brand":"","gear":[],"contract":{}}
 	player.contract=contract_for(world,player,tier,rng.randi_range(1,3))
 	update_sponsor(world,player,rng)
 	world.players[id]=player
@@ -213,7 +214,7 @@ static func club_id(tier: int, index: int) -> String:
 
 static func contract_for(world: Dictionary, player: Dictionary, tier: int, years: int) -> Dictionary:
 	if tier==HIGH_SCHOOL: return {"annual":0,"years":years,"commission":0.}
-	var agent: Dictionary = world.agents[player.agent]
+	var agent: Dictionary = world.agents.get(player.agent,world.agents["0"])
 	var value := float(Salaries[tier])*(.62+quality(player)*.005+float(player.fame)*.001+float(agent.negotiation)*.002)
 	return {"annual":roundi(value),"years":years,"commission":agent.commission}
 
@@ -232,6 +233,7 @@ static func sign(world: Dictionary) -> bool:
 	if world.teams.has(previous): world.teams[previous].roster.erase("user")
 	world.user_team=world.offer.team
 	player.team=world.user_team
+	if world.teams[player.team].tier!=HIGH_SCHOOL and player.agent=="": player.agent="0"
 	player.contract=world.offer.contract
 	world.teams[world.user_team].roster.append("user")
 	balance_roster(world,world.user_team)
@@ -322,6 +324,8 @@ static func next_playoff_draw(world: Dictionary) -> int:
 			if event.id==id: return day
 	return 0
 
+const DAILY_RECOVERY := 5
+
 static func readiness(world:Dictionary) -> int:
 	return clampi(int(world.get("readiness",100)),25,100)
 
@@ -335,7 +339,7 @@ static func advance(world: Dictionary, until: int) -> int:
 			var rng := random_for(world.seed+world.year*8191+str(event.id).hash())
 			if event.type in ["match","playoff"]: awarded+=match_result(world,event,rng)
 			else: special(world,event,rng)
-		world.readiness=mini(100,readiness(world)+5)
+		world.readiness=mini(100,readiness(world)+DAILY_RECOVERY)
 		world.day=day+Day
 	return awarded
 
@@ -452,9 +456,16 @@ static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
 	world.honors.push_front(result)
 
 static func teammate_grade(stats: Dictionary) -> float:
-	var positive := 2*int(stats.get("kills",0))+2*int(stats.get("blocks",0))+2*int(stats.get("aces",0))+int(stats.get("digs",0))+int(stats.get("perfect_pass",0))+int(stats.get("assists",0))
+	var kills := int(stats.get("kills",0))
+	var block_outs := clampi(int(stats.get("wipe",0)),0,kills)
+	var positive := 2*(kills-block_outs)+block_outs+2*int(stats.get("blocks",0))+2*int(stats.get("aces",0))+int(stats.get("digs",0))+int(stats.get("perfect_pass",0))+int(stats.get("assists",0))
 	var mistakes := 3*int(stats.get("errors",0))+2*int(stats.get("missed_assignments",0))+int(stats.get("excess_calls",0))
-	return clampf(.60+.022*(positive-mistakes),.05,1.)
+	var routine:=.35*int(stats.get("serves_in",0))+.5*int(stats.get("attacks_in",0))
+	var setup:=float(stats.get("pass_assists",0))
+	var execution:=.75*int(stats.get("in_system_pass",0))+.5*int(stats.get("block_touch",0))+.5*int(stats.get("slowdown",0))+int(stats.get("triple_close",0))
+	var shot_selection:=.5*(int(stats.get("tip_kill",0))+int(stats.get("roll_kill",0))+int(stats.get("second_kill",0)))
+	var losses:=int(stats.get("nearby_drops",0))+int(stats.get("beaten_block",0))+2*int(stats.get("aced_against",0))+int(stats.get("shank",0))
+	return clampf(.60+.022*(positive+routine+setup+execution+shot_selection-mistakes-losses),.05,1.)
 
 static func performance(player: Dictionary, started: bool, rng: RandomNumberGenerator) -> Dictionary:
 	var skill := quality(player)/100.

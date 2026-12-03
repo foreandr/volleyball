@@ -39,7 +39,7 @@ func configure(launch: Callable, exit_page: Callable) -> void:
 		athletes=saved.get("athletes",[])
 		lineups=saved.get("lineups",[[],[]])
 		sizes=saved.get("sizes",[2,2])
-		venue=clampi(saved.get("venue",0),0,2)
+		venue=clampi(saved.get("venue",0),0,Venue.NAMES.size()-1)
 		attendance=saved.get("crowd",16)
 		points=saved.get("points",21)
 		controller=clampi(saved.get("controller",0),-1,1)
@@ -420,15 +420,18 @@ func pick_ball(key:String) -> void:
 	persist()
 	render(brand)
 
+func venue_art(index:int) -> String:
+	return "res://assets/menu/match/venue%d.jpg"%index
+
 func venue_board() -> void:
 	MenuPresentation.section_label(self,"Venue")
 	var grid:=strip(self)
 	for i in Venue.NAMES.size():
-		picture_card(grid,Venue.NAMES[i],"res://assets/menu/match/venue%d.jpg"%i,venue==i,pick_venue.bind(i),"Venue%d"%i)
+		picture_card(grid,Venue.NAMES[i],venue_art(i),venue==i,pick_venue.bind(i),"Venue%d"%i)
 	stepper(self,"Spectators",str(attendance),change_crowd,"Crowd")
 
 func pick_venue(i:int) -> void:
-	previous_art=load("res://assets/menu/match/venue%d.jpg"%venue)
+	previous_art=load(venue_art(venue))
 	venue=i
 	persist()
 	render("Venue%d"%i)

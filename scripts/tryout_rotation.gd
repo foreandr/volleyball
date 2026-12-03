@@ -1021,8 +1021,7 @@ func huddle_walk(actor: Node3D, goal: Vector3, dt: float) -> void:
 		if ahead > 0 and ahead < minf(1.6,dir.length()) and (offset - dir.normalized()*ahead).length() < 0.8: blocked = true
 	for cart in bins + [basket]: occupied.append(cart.position)
 	var waypoint := goal
-	var capsule: CapsuleShape3D = game.contacts.capsule
-	capsule.height = maxf(0.68,actor.height_cm*0.01)
+	var capsule: CapsuleShape3D = game.contacts.capsule_for_height(maxf(0.68,actor.height_cm*0.01))
 	var origin := actor.position + Vector3.UP*(capsule.height*0.5+0.025)
 	var obstacle: Dictionary = game.contacts.sweep(game.world,capsule,origin,dir.limit_length(2.0),Contact.GYM|Contact.EQUIPMENT|256|CART_WALL)
 	if routes.paths.has(actor) or blocked or not obstacle.is_empty():

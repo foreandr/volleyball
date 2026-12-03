@@ -5,6 +5,46 @@ const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const ReplayControls=preload("res://scripts/replay_controls.gd")
 var live_camera:=Transform3D.IDENTITY
 var live_fov:=55.
+var montage_view:SubViewport
+var montage_camera:Camera3D
+var montage_frames:Array[Image]=[]
+var montage_rally:=-1
+var montage_next_sample:=0
+var montage_read_pending:=false
+
+func sample_montage_camera() -> void:
+	if DisplayServer.get_name()=="headless" or not season_match or warmup or not GameRecording.capture_available: return
+	if game.replay.active or game.phase not in [game.Phase.LIVE,game.Phase.DEAD] or not game.is_human(0): return
+	var now:=Time.get_ticks_msec()
+	if now<montage_next_sample or montage_read_pending: return
+	if game.phase==game.Phase.DEAD and game.dead_age>1.: return
+	if not montage_view:
+		montage_view=SubViewport.new()
+		montage_view.size=Vector2i(640,360)
+		montage_view.world_3d=camera.get_world_3d()
+		montage_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		add_child(montage_view)
+		montage_camera=Camera3D.new()
+		montage_view.add_child(montage_camera)
+		montage_camera.fov=49.
+	if game.phase==game.Phase.LIVE and montage_rally!=game.rallies:
+		montage_rally=game.rallies
+		montage_frames.clear()
+	var athlete:Vector3=game.human.global_position+Vector3.UP*1.45
+	var focus:=athlete.lerp(game.ball.global_position,.32)
+	var eye:=athlete+Vector3(6.8 if athlete.x>=0. else -6.8,1.25,-3.3)
+	montage_camera.global_position=eye
+	montage_camera.look_at(focus)
+	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	montage_next_sample=now+100
+	montage_read_pending=true
+	await RenderingServer.frame_post_draw
+	var frame:=montage_view.get_texture().get_image()
+	if frame and not frame.is_empty():
+		montage_frames.append(frame)
+		if montage_frames.size()>40: montage_frames.pop_front()
+	montage_read_pending=false
+
 var camera_changed_in_replay:=false
 var timeline:=HSlider.new()
 const Xbox = preload("res://scripts/xbox_controls.gd")
@@ -77,12 +117,22 @@ var season_match := false
 var exchange_started:=false
 var exchange_profile: Dictionary = {}
 var teammate_grade: Label
+var grade_reason:Label
+var grade_card:PanelContainer
+var grade_progress:ProgressBar
+var displayed_grade:=-1.
+const GRADE_STEPS:=["F","D−","D","D+","C−","C","C+","B−","B","B+","A−","A","A+"]
+const GRADE_CUTOFFS:=[0.,30.,35.,40.,45.,50.,55.,60.,65.,70.,75.,85.,95.,100.]
 var warmup: RefCounted
+var warmup_skip_hold:=0.
+var require_join_release:=false
+var warmup_progress:ProgressBar
+var running_sim:=false
 var warmup_skip: Button
-var warmup_join: Button
 var fan_notice: Label
 var fan_notice_until := 0
 var match_fan_gain := 0
+var warmup_bounce_award:=""
 var warmup_fans := 0
 var sub_hold: ProgressBar
 var sub_hold_time := 0.
@@ -109,7 +159,7 @@ func _ready() -> void:
 	pause_menu=MenuPresentation.attach_pause(self)
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
 	add_child(world)
-	var where:=clampi(config.get("venue",0),0,2)
+	var where:=clampi(config.get("venue",0),0,Venue.NAMES.size()-1)
 	var crowd:=clampi(config.get("crowd",16),0,96)
 	var club_match := not game.external_point_reset and not StorySession.career_scrimmage and StorySession.offline_clubs.size()==2
 	var home_arena := {}
@@ -118,6 +168,7 @@ func _ready() -> void:
 		home_arena=home.arena.duplicate()
 		home_arena["club"]=home.name
 		home_arena["color"]=home.kit
+		home_arena["mark"]=home.get("mark",home.name)
 		where=home.arena.venue
 		club_merch_id=home.get("id","")
 		club_attendance=mini(home.arena.capacity,home.fans)
@@ -177,6 +228,9 @@ func _ready() -> void:
 	world.add_child(game)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)
+	opening_rotation_pending=season_match and game.six_on_six() and not game.career_waiting_for_sub and not game.spectator
+	if opening_rotation_pending:
+		next_rotation=posmod(3-game.lineup_role(0),6)+1
 	MenuPresentation.court_load_stage(85,"Preparing match")
 	var roster_ready:=Time.get_ticks_usec()
 	game.replay.speed=.25
@@ -191,14 +245,6 @@ func _ready() -> void:
 		world.add_child(team_benches)
 		team_benches.configure(court,game,StorySession.offline_clubs)
 	if club_match:
-		var home:Dictionary=StorySession.offline_clubs[0]
-		var venue_name:=Label.new()
-		venue_name.text="%s  ·  %d / %d seats"%[home.arena.name,club_attendance,club_seat_capacity]
-		venue_name.add_theme_color_override("font_shadow_color",Color.BLACK)
-		venue_name.add_theme_constant_override("shadow_offset_x",2)
-		venue_name.add_theme_constant_override("shadow_offset_y",2)
-		venue_name.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		status.get_parent().add_child(venue_name)
 		if crowd>0:
 			crowd_clap=AudioStreamPlayer.new()
 			crowd_clap.stream=preload("res://assets/audio/bleacher_clap.wav")
@@ -213,7 +259,7 @@ func _ready() -> void:
 	if full_match and game.manual:
 		setter_playbook=preload("res://scripts/setter_playbook_card.gd").new()
 		add_child(setter_playbook)
-	if season_match and game.six_on_six():
+	if StorySession.CAREER_MATCH_WARMUP_ENABLED and season_match and game.six_on_six():
 		warmup=preload("res://scripts/career_match_warmup.gd").new()
 		banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		banner.offset_left=-480
@@ -222,28 +268,23 @@ func _ready() -> void:
 		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		status.hide()
 		warmup_skip=Button.new()
-		warmup_skip.text=Xbox.hint("LS  ·  Skip warm-up","Skip warm-up  ·  K")
+		warmup_skip.text="Hold A to start match"
 		warmup_skip.focus_mode=Control.FOCUS_NONE
 		warmup_skip.custom_minimum_size=Vector2(200,44)
 		add_child(warmup_skip)
-		warmup_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		warmup_skip.offset_left=-230
-		warmup_skip.offset_right=-22
+		warmup_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		warmup_skip.offset_left=22
+		warmup_skip.offset_right=310
 		warmup_skip.offset_top=-113
 		warmup_skip.offset_bottom=-69
+		warmup_progress=ProgressBar.new()
+		warmup_skip.add_child(warmup_progress)
+		warmup_progress.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		warmup_progress.offset_top=-5
+		warmup_progress.show_percentage=false
+		warmup_progress.max_value=2.
+		warmup_progress.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		warmup_skip.pressed.connect(skip_warmup)
-		warmup_join=Button.new()
-		warmup_join.focus_mode=Control.FOCUS_NONE
-		warmup_join.custom_minimum_size=Vector2(250,48)
-		warmup_join.add_theme_font_size_override("font_size",19)
-		add_child(warmup_join)
-		warmup_join.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		warmup_join.offset_left=-280
-		warmup_join.offset_right=-22
-		warmup_join.offset_top=-170
-		warmup_join.offset_bottom=-122
-		warmup_join.pressed.connect(func(): if warmup: warmup.request_toss())
-		warmup_join.hide()
 		warmup.start(self,bool(StorySession.match_preference("skip_warmup",false)))
 	refresh_prompts()
 	if DisplayServer.get_name()!="headless":
@@ -357,8 +398,25 @@ func build_hud() -> void:
 	box.add_child(status)
 	status.add_theme_font_size_override("font_size",15)
 	if season_match:
-		teammate_grade=MenuPresentation.section_label(box,"")
-		teammate_grade.add_theme_font_size_override("font_size",14)
+		grade_card=PanelContainer.new()
+		add_child(grade_card)
+		grade_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		grade_card.offset_left=-206
+		grade_card.offset_right=-18
+		grade_card.offset_top=46
+		grade_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112433ed"),Color("5fb9ad"),2))
+		var grade_stack:=VBoxContainer.new()
+		grade_card.add_child(grade_stack)
+		teammate_grade=MenuPresentation.section_label(grade_stack,"")
+		grade_progress=ProgressBar.new()
+		grade_progress.custom_minimum_size=Vector2(142,9)
+		grade_progress.max_value=1.
+		grade_progress.step=.001
+		grade_progress.show_percentage=false
+		grade_stack.add_child(grade_progress)
+		grade_reason=MenuPresentation.section_label(grade_stack,"")
+		grade_reason.hide()
+		grade_card.hide()
 		fan_notice=MenuPresentation.section_label(box,"")
 		fan_notice.hide()
 		build_bench_card()
@@ -415,9 +473,9 @@ func build_bench_card() -> void:
 	bench_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bench_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1c2aef"),Color("68d7bd"),3))
 	add_child(bench_card)
-	bench_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	bench_card.offset_left=-240
-	bench_card.offset_right=240
+	bench_card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	bench_card.offset_left=22
+	bench_card.offset_right=350
 	bench_card.offset_top=-128
 	bench_card.offset_bottom=-42
 	var stack := VBoxContainer.new()
@@ -491,7 +549,13 @@ var point_labels: Array[Label]=[]
 var set_labels: Array[Label]=[]
 var timeout_labels: Array[Label]=[]
 var score_rally := -1
+var opening_rotation_pending := false
 var next_rotation := 1
+
+func rotation_caption() -> String:
+	var zone:int=game.Formation.zone(game.lineup_role(0),next_rotation)
+	return "Starting rotation   ·   D-pad ◀  S%d  ▶   ·   You: %s, zone %d   ·   Hold A to start set"%[next_rotation,"front row" if zone in [2,3,4] else "back row",zone]
+
 var break_age := 0.
 var break_hold := 0.
 var break_camera := Transform3D.IDENTITY
@@ -521,18 +585,29 @@ func build_score_rows(box: VBoxContainer) -> void:
 		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		point_labels[side].add_theme_font_size_override("font_size",26)
 
+var shown_points:=Vector2i(-1,-1)
+var shown_sets:=Vector2i(-1,-1)
+var shown_timeouts:=Vector2i(-1,-1)
+var shown_timeout_visibility:=false
+
 func update_score_rows() -> void:
 	if score_rows.is_empty(): return
 	var replaying: bool=game.replay.active and not game.replay.frames.is_empty()
 	var frame: Dictionary=game.replay.frames[game.replay.index] if replaying else {}
 	var points: Vector2i=frame.get("point_score",Vector2i(game.score[0],game.score[1]))
 	var sets: Vector2i=frame.get("sets_score",game.sets_won)
-	for side in 2:
-		point_labels[side].text=str(points[side])
-		set_labels[side].text="%d SET"%sets[side]
-		var counts: Vector2i=frame.get("timeout_counts",game.match_report.current.timeouts)
-		timeout_labels[side].visible=not replaying or frame.has("timeout_counts")
-		timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
+	var counts: Vector2i=frame.get("timeout_counts",game.match_report.current.timeouts)
+	var show_counts:=not replaying or frame.has("timeout_counts")
+	if points!=shown_points or sets!=shown_sets or counts!=shown_timeouts or show_counts!=shown_timeout_visibility:
+		for side in 2:
+			point_labels[side].text=str(points[side])
+			set_labels[side].text="%d SET"%sets[side]
+			timeout_labels[side].visible=show_counts
+			timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
+		shown_points=points
+		shown_sets=sets
+		shown_timeouts=counts
+		shown_timeout_visibility=show_counts
 	if score_rally!=game.rallies:
 		score_rally=game.rallies
 		if game.rallies>0 and not replaying:
@@ -544,14 +619,19 @@ var timeouts_left: int:
 	get: return 2-game.match_report.current.timeouts.x
 
 func can_take_timeout() -> bool:
-	return not game.between_sets and authorized and timeouts_left>0 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
+	return timeout_formation.is_empty() and not game.between_sets and authorized and timeouts_left>0 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
+
+var timeout_formation:Array[Transform3D]=[]
 
 func take_timeout() -> void:
 	if not can_take_timeout(): return
 	game.match_report.timeout(0)
-	for athlete in game.players: athlete.stamina.recover(30.)
+	for athlete in game.players:
+		athlete.stamina.recover(30.)
+		if team_benches: timeout_formation.append(athlete.transform)
 
 func open_match_summary() -> void:
+	if grade_card: grade_card.hide()
 	if bench_card: bench_card.hide()
 	if bench_fade:
 		bench_fade.hide()
@@ -582,6 +662,10 @@ func save_finished_match() -> bool:
 	var stats: Dictionary=game.career_stat_lines.get("user",{})
 	var grade: float=CareerSession.Season.teammate_grade(stats)
 	vp_breakdown=preload("res://scripts/match_vp.gd").breakdown(stats,grade,match_fans,game.match_report.sets.size(),won)
+	if season_match and not warmup_bounce_award.is_empty():
+		var bonus:=preload("res://scripts/career_match_warmup.gd").BOUNCE_REWARD
+		vp_breakdown.rows.append({"label":"Warm-up · "+warmup_bounce_award,"change":bonus})
+		vp_breakdown.total+=bonus
 	summary.vp=vp_breakdown
 	if season_match:
 		var fans_before: int=CareerSession.season_world().players.user.fame
@@ -783,25 +867,58 @@ func _process(delta:float) -> void:
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(match_summary) and match_summary.visible: return
+	if not timeout_formation.is_empty():
+		run_set_break(delta)
+		return
+	sample_montage_camera()
+	InteractionTrace.begin_work()
 	if not game.replay.active: update_spectators(delta)
+	InteractionTrace.end_work("crowd_animation")
+	InteractionTrace.begin_work()
 	update_score_rows()
+	InteractionTrace.end_work("scoreboard_ui")
 	if fan_notice: fan_notice.visible=Time.get_ticks_msec()<fan_notice_until
 	if warmup:
 		if game.replay.active:
 			step_match_view(delta)
 			return
+		var held:=join_button_held()
+		warmup_skip_hold=warmup_skip_hold+delta if held and can_skip_warmup() else 0.
+		warmup_progress.value=warmup_skip_hold
+		if warmup_skip_hold>=2.: skip_warmup()
 		if warmup.advance(delta):
 			status.hide()
-			update_warmup_button()
 			refresh_prompts()
 			return
+		warmup_bounce_award=warmup.bounce_award
 		warmup_fans=warmup.fans
 		warmup=null
+		require_join_release=held
 		banner.hide()
 		banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		banner.offset_top=65
 		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		update_bench_hold(0.)
+	if opening_rotation_pending:
+		banner.text=rotation_caption()
+		banner.show()
+		break_hold=break_hold+delta if join_button_held() else 0.
+		if break_hold<.55: return
+		game.opening_setter_zone=next_rotation
+		game.setter_zones[0]=next_rotation
+		game.begin_point()
+		break_hold=0.
+		opening_rotation_pending=false
+		banner.hide()
+		return
+	if running_sim:
+		for point in 8:
+			if game.phase==game.Phase.FINISHED: break
+			game.simulate_bench_point()
+		if game.phase==game.Phase.FINISHED:
+			running_sim=false
+			open_match_summary()
+		return
 	update_bench_hold(delta)
 	update_bench_fade(delta)
 	if sim_to_sub and bench_fade_amount>=1.:
@@ -833,7 +950,7 @@ func run_set_break(delta:float) -> bool:
 	for side in 2:
 		var bench: Vector3=team_benches.teams[side].bench.global_position
 		var coach:=bench+Vector3(-.6,-.42,1.1)
-		if break_age>4.: team_benches.teams[side].coach.animator.advance(delta)
+		if break_age>4.: team_benches.gather(side,coach,delta)
 		for index in game.slots_for(side):
 			var actor:Node3D=game.players[index]
 			var slot:int=index-game.first_on(side)
@@ -854,10 +971,22 @@ func run_set_break(delta:float) -> bool:
 		camera.global_position=camera.global_position.lerp(bench+Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
 		camera.look_at(bench+Vector3(-.45,1.,0.))
 	banner.text="Set break   ·   ◀  S%d  ▶   ·   Hold A to continue"%next_rotation
+	var timeout:=not timeout_formation.is_empty()
+	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
+	if choosing: banner.text=rotation_caption()
+	if timeout: banner.text="Team timeout   ·   Hold A to resume"
 	banner.show()
-	if break_hold<.55 and break_age<15.: return true
-	game.opening_setter_zone=next_rotation
-	game.begin_point()
+	if break_hold<.55 and (choosing or break_age<(30. if timeout else 15.)): return true
+	team_benches.dismiss_huddle()
+	if timeout:
+		for i in game.players.size():
+			game.players[i].transform=timeout_formation[i]
+			game.players[i].reset_ready_idle()
+		timeout_formation.clear()
+		banner.hide()
+	else:
+		game.opening_setter_zone=next_rotation
+		game.begin_point()
 	camera.global_transform=break_camera
 	break_age=0.
 	break_hold=0.
@@ -874,16 +1003,20 @@ func update_bench_fade(delta: float) -> void:
 func step_match_view(delta: float) -> void:
 	if game.between_sets and not game.replay.active and not sim_to_sub and team_benches:
 		if run_set_break(delta): return
-	if teammate_grade and not game.replay.active:
-		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
-		if not game.is_human(0):
-			var bench := "Bench" if game.career_waiting_for_sub else "Bench · Libero rotation"
-			teammate_grade.text=bench
-		elif teammate_grade.text.begins_with("Bench") or teammate_grade.text.begins_with("Simulating"):
-			teammate_grade.text="You're on court  ·  Grade %d"%grade
-		elif not teammate_grade.text.begins_with("You're on court") or game.phase==game.Phase.LIVE:
-			teammate_grade.text="Teammate grade  %d"%grade
-	if teammate_grade: teammate_grade.visible=not game.replay.active and game.is_human(0)
+	if grade_card:
+		grade_card.visible=not game.replay.active and game.is_human(0) and game.phase!=game.Phase.FINISHED
+		if grade_card.visible:
+			grade_reason.visible=game.match_clock<game.grade_notice_until
+			grade_reason.text=game.grade_notice
+			grade_reason.modulate=Color("ff998a") if game.grade_notice.begins_with("−") else Color("83e1af")
+			var actual:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
+			displayed_grade=actual if displayed_grade<0. else move_toward(displayed_grade,actual,delta*15.)
+			var rank:=0
+			while rank+1<GRADE_STEPS.size() and displayed_grade>=GRADE_CUTOFFS[rank+1]: rank+=1
+			var letter:String=GRADE_STEPS[rank]
+			teammate_grade.text="Teammate grade   "+letter
+			teammate_grade.modulate=MenuPresentation.grade_color(letter.left(1)) if rank>0 else Color("dddddd")
+			grade_progress.value=inverse_lerp(GRADE_CUTOFFS[rank],GRADE_CUTOFFS[rank+1],displayed_grade)
 	var appropriate_rotation: bool = game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity
 	if game.career_waiting_for_sub and appropriate_rotation and not game.replay.active and game.phase==game.Phase.READY and game.rallies>=4 and team_benches:
 		if step_career_substitution(delta): return
@@ -933,7 +1066,7 @@ func step_match_view(delta: float) -> void:
 		whistle.step_whistle(ref,delta)
 		if not authorized and whistle.play_count>whistles_before:
 			authorized=true
-			banner.text="Your serve" if game.is_human(game.server_index()) else str(game.side_names[game.service_team])+" to serve"
+			banner.hide()
 	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		elif game.six_on_six(): game.pose_serve_receive_wait(delta)
@@ -985,28 +1118,25 @@ func update_spectators(delta:float) -> void:
 
 func set_warmup_skip_visible(value: bool) -> void:
 	warmup_skip.visible=value
-	if not value: warmup_join.hide()
-
-func update_warmup_button() -> void:
-	var available: bool=warmup and warmup.coin_age<0. and warmup.reps[warmup.attempt].x==0 and not game.spectator
-	warmup_join.visible=available and not game.replay.active
-	if not available: return
-	var passing: bool=warmup.user_claimed and not warmup.main_finished and (not warmup.tossed or game.flight_kind=="free")
-	warmup_join.icon=null if Xbox.keyboard_prompts() else Xbox.glyph(JOY_BUTTON_A)
-	warmup_join.add_theme_constant_override("icon_max_width",24)
-	warmup_join.text=Xbox.hint("Your toss · Hold to pass","Your toss · Hold Space to pass") if passing else (
-		"Toss queued" if warmup.toss_requested else Xbox.hint("Request next toss","Request next toss · Space"))
 
 func can_skip_warmup() -> bool:
-	return warmup!=null and warmup.coin_age<0. and not game.replay.active
+	return warmup!=null and not warmup.finished and not game.replay.active
 
 func warmup_pass_held() -> bool:
 	if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_Q): return true
 	var pads := Input.get_connected_joypads()
 	return not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A))
 
+func can_sim_to_end() -> bool:
+	return not warmup and not game.external_point_reset and not game.replay.active and game.phase!=game.Phase.FINISHED
+
+func sim_to_end() -> void:
+	if can_sim_to_end():
+		sim_to_sub=false
+		running_sim=true
+
 func skip_warmup() -> void:
-	if warmup: warmup.begin_coin()
+	if warmup: warmup.finish_warmup()
 
 func warmup_cheer() -> void:
 	Venue.react_crowd(crowd_court,true)
@@ -1020,15 +1150,20 @@ func show_fan_gain(amount: int) -> void:
 	fan_notice.show()
 	fan_notice_until=Time.get_ticks_msec()+3200
 
+func join_button_held() -> bool:
+	for pad in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(pad,Xbox.physical(JOY_BUTTON_A)): return true
+	return Input.is_action_pressed("ui_accept")
+
 func update_bench_hold(delta: float) -> void:
 	if not sub_hold: return
 	if game.is_human(0) or game.phase==game.Phase.FINISHED or game.replay.active:
 		sim_to_sub=false
 		sub_hold_time=0.
 	else:
-		var confirm_held := Input.is_action_pressed("ui_accept")
-		for pad in Input.get_connected_joypads():
-			confirm_held=confirm_held or Input.is_joy_button_pressed(pad,Xbox.physical(JOY_BUTTON_A))
+		var confirm_held:=join_button_held()
+		if not confirm_held: require_join_release=false
+		confirm_held=confirm_held and not require_join_release
 		sub_hold_time=minf(sub_hold.max_value,sub_hold_time+delta) if confirm_held else 0.
 		sim_to_sub=sim_to_sub or sub_hold_time>=sub_hold.max_value
 	sub_hold.value=sub_hold_time
@@ -1048,7 +1183,7 @@ func update_bench_view(delta: float) -> void:
 		bench_caption.text="Substitution" if exchanging else "On the bench"
 		bench_glyph.visible=not Xbox.keyboard_prompts() and not sim_to_sub and not exchanging
 		bench_action.text=str(exchange_profile.name)+" is entering" if exchanging else (
-			"Simulating to substitution…" if sim_to_sub else Xbox.hint("Hold to sim to sub","Hold Enter to sim to sub"))
+			"Simulating to substitution…" if sim_to_sub else Xbox.hint("Hold to join match","Hold Enter to join match"))
 	if not benched and bench_camera_blend<=0.: return
 	if not benched and bench_fade_amount>=.85:
 		bench_camera_blend=0.
@@ -1285,7 +1420,6 @@ func toggle_match_replay() -> void:
 	timeline.visible=game.replay.active
 	if warmup:
 		warmup_skip.visible=can_skip_warmup()
-		update_warmup_button()
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
@@ -1297,13 +1431,15 @@ func _input(event:InputEvent) -> void:
 		pause_menu.show()
 		get_viewport().set_input_as_handled()
 		return
-	if break_age>0. and not get_tree().paused and event.is_pressed() and not event.is_echo():
+	var choosing_opening:=opening_rotation_pending and not warmup
+	if (choosing_opening or (break_age>0. and timeout_formation.is_empty())) and not get_tree().paused and event.is_pressed() and not event.is_echo():
 		var left:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_LEFT or event is InputEventKey and event.keycode==KEY_LEFT
 		var right:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_RIGHT or event is InputEventKey and event.keycode==KEY_RIGHT
 		if left or right:
 			next_rotation=posmod(next_rotation-1+(1 if right else -1),6)+1
 			get_viewport().set_input_as_handled()
 			return
+	if choosing_opening and not get_tree().paused: return
 	if warmup and not get_tree().paused:
 		var presses_replay: bool=(event is InputEventKey and event.physical_keycode==KEY_R) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)
 		if presses_replay and event.is_pressed() and not event.is_echo():
@@ -1316,16 +1452,11 @@ func _input(event:InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not game.replay.active:
-			if warmup.coin_age>=0.: return
+			if warmup.finished: return
 			var pass_key: bool=(event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (
 				event is InputEventKey and event.physical_keycode in [KEY_SPACE,KEY_Q])
-			var requested: bool=pass_key and event.is_pressed() and not event.is_echo() and warmup.request_toss()
-			if requested and warmup.user_claimed and not warmup.tossed: game.manual.handle(event)
-			if requested:
-				get_viewport().set_input_as_handled()
-				return
 			if not warmup.tossed:
-				if pass_key and not event.is_pressed() and warmup.user_claimed: game.manual.handle(event)
+				if pass_key and warmup.user_claimed: game.manual.handle(event)
 				return
 	if cinematic_replay:
 		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]

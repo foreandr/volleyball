@@ -14,13 +14,13 @@ func _ready() -> void:
 	notice.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	notice.add_theme_constant_override("outline_size",5)
 
-func show_arc(view:Camera3D,start:Vector3,end:Vector3,seconds:float,index:int) -> void:
+func show_arc(view:Camera3D,start:Vector3,end:Vector3,seconds:float,index:int,caption:="",gravity:=9.81) -> void:
 	camera=view
 	points.clear()
 	for i in 41:
 		var t:=i/40.
-		points.append(start.lerp(end,t)+Vector3.UP*4.905*seconds*seconds*t*(1.-t))
-	notice.text="Set height %d   ·   %.2f s"%[index,seconds]
+		points.append(start.lerp(end,t)+Vector3.UP*.5*gravity*seconds*seconds*t*(1.-t))
+	notice.text="%s   ·   %.2f s"%[caption if not caption.is_empty() else "Set height %d"%index,seconds]
 	if fade: fade.kill()
 	modulate.a=1.
 	show()

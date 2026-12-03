@@ -120,7 +120,8 @@ func measured_joint_constraints() -> void:
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
-		var q := rig.get_bone_pose_rotation(joints[j]).normalized()
+		var original := rig.get_bone_pose_rotation(joints[j])
+		var q := original.normalized()
 		var span := neutral[j].angle_to(q)
 		if span>excursion[j]: q=neutral[j].slerp(q,excursion[j]/span)
 		var change := previous[j].angle_to(q)
@@ -128,7 +129,7 @@ func measured_joint_constraints() -> void:
 		if spike_arm and push_arm[j] and rig.get_bone_name(joints[j]).ends_with("_r"):
 			rate=deg_to_rad(1800.)
 		if change>rate*dt: q=previous[j].slerp(q,rate*dt/change)
-		rig.set_bone_pose_rotation(joints[j],q)
+		if q!=original: rig.set_bone_pose_rotation(joints[j],q)
 		previous[j]=q
 
 	if rig.get_meta("fixed_setting_hands",false):

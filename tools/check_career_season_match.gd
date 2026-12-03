@@ -38,6 +38,7 @@ func run() -> void:
 	movement.physical_keycode=KEY_D
 	movement.pressed=true
 	Input.parse_input_event(movement)
+	Input.flush_buffered_events()
 	var start_spot: Vector3=game.human.position
 	page.warmup.move_between_contacts(.15)
 	assert(game.human.position.distance_to(start_spot)>.02)
@@ -45,6 +46,7 @@ func run() -> void:
 	movement=movement.duplicate()
 	movement.pressed=false
 	Input.parse_input_event(movement)
+	Input.flush_buffered_events()
 	var other_team_started := false
 	for rep: Vector2i in page.warmup.reps:
 		if rep.x==1: other_team_started=true
@@ -52,6 +54,12 @@ func run() -> void:
 	var accept := InputEventKey.new()
 	accept.physical_keycode=KEY_SPACE
 	accept.pressed=true
+	assert(page.warmup.attempt==0)
+	game.human.position=page.warmup.station+Vector3(-2.,0.,0.)
+	for frame in 700: page.warmup.advance(1./60.)
+	assert(not page.warmup.tossed)
+	game.human.position=page.warmup.station
+	page.warmup.advance(1./60.)
 	page._input(accept)
 	assert(page.warmup.user_claimed and game.manual.reception.held)
 	for frame in 430:
@@ -93,23 +101,19 @@ func run() -> void:
 	view.pressed=true
 	page._input(view)
 	assert(not game.replay.active and page.warmup.second.ball.global_transform.is_equal_approx(prop_transform))
-	game.human.position=Vector3(-4.5,.04,-1.)
-	var requested := false
-	for frame in 1100:
-		page.warmup.advance(1./60.)
-		if page.warmup.attempt==1 and page.warmup.tossed and not requested:
-			page.update_warmup_button()
-			assert(page.warmup_join.visible)
-			page.warmup_join.pressed.emit()
-			assert(page.warmup.toss_requested)
-			requested=true
-		if requested and page.warmup.attempt==2 and page.warmup.tossed: break
-	assert(requested and page.warmup.attempt==2 and game.warmup_receiver==0)
+	game.flight_kind="spike"
+	game.last_player=0
+	game.human.position=page.warmup.station
+	for frame in 900: page.warmup.advance(1./60.)
+	assert(page.warmup.attempt==0 and page.warmup.leaving_lane)
+	game.human.position=page.warmup.station+Vector3.FORWARD*2.
+	page.warmup.advance(1./60.)
+	assert(page.warmup.attempt==1 and not page.warmup.user_claimed)
 	var skip:=InputEventJoypadButton.new()
 	skip.button_index=JOY_BUTTON_LEFT_STICK
 	skip.pressed=true
 	page._input(skip)
-	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
+	assert(page.warmup.finished and game.service_team==page.warmup.opening_side)
 	for i in 4:
 		if not page.warmup.advance(4.): break
 	page.warmup=null
@@ -236,7 +240,7 @@ func run() -> void:
 			career.play_season_match()
 			await scene_changed
 			assert(current_scene.season_match and current_scene.game.win_score==11)
-			assert(not current_scene.warmup_skip.visible and current_scene.warmup.coin_age>=0.)
+			assert(not current_scene.warmup_skip.visible and current_scene.warmup.finished)
 			while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 			current_scene.warmup.advance(4.)
 			current_scene.warmup=null

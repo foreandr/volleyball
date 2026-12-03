@@ -12,6 +12,11 @@ var day_heading: Label
 var day_agenda: VBoxContainer
 var agenda_scroll: ScrollContainer
 var calendar_month: Dictionary
+var sim_match_button: Button
+var sim_hold_pad := -1
+var sim_hold_time := 0.
+const SIM_HOLD_SECONDS := .7
+const Controls = preload("res://scripts/xbox_controls.gd")
 var selected_date: int
 var day_buttons: Dictionary
 const DAY_SECONDS := 86400
@@ -51,6 +56,9 @@ func _ready() -> void:
 	else: show_home()
 
 func clear_menu(title: String, heading_text:="") -> void:
+	sim_hold_pad=-1
+	sim_hold_time=0.
+	sim_match_button=null
 	screen = title
 	if is_instance_valid(calendar):
 		remove_child(calendar)
@@ -66,8 +74,9 @@ func add_button(text:String, action:Callable, symbol:="", host:Container=null) -
 	if not text.is_empty(): result.name=text.replace(" ","")
 	result.text=text
 	result.alignment=HORIZONTAL_ALIGNMENT_LEFT
-	result.add_theme_font_size_override("font_size",20)
-	result.custom_minimum_size.y=52
+	var compact:=screen==ATHLETE and (host==null or host==column or column.is_ancestor_of(host))
+	result.add_theme_font_size_override("font_size",19 if compact else 20)
+	result.custom_minimum_size.y=46 if compact else 52
 	if action.is_valid(): result.pressed.connect(action)
 	if not symbol.is_empty(): MenuPresentation.ActionIcons.apply(result,symbol)
 	(host if host else column).add_child(result)
@@ -106,9 +115,11 @@ func show_athlete() -> void:
 	if not CareerSession.has_athlete():
 		show_home()
 		return
+	CareerSession.advance_completed_off_day()
 	CareerSession.athlete_menu=true
 	var saved:=CareerSession.profile()
 	clear_menu(ATHLETE,str(saved.name))
+	column.add_theme_constant_override("separation",4)
 	MenuPresentation.highlights.set_career(CareerSession.athlete_id)
 	var plate:=PanelContainer.new()
 	column.add_child(plate)
@@ -119,43 +130,61 @@ func show_athlete() -> void:
 	portrait.texture=SchoolHeadshots.request(saved)
 	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	portrait.custom_minimum_size=Vector2(104,104)
+	portrait.custom_minimum_size=Vector2(96,96)
 	row.add_child(portrait)
 	var facts:=VBoxContainer.new()
 	facts.alignment=BoxContainer.ALIGNMENT_CENTER
 	row.add_child(facts)
-	MenuPresentation.section_label(facts,str(saved.hometown))
+	facts.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var edit_name:=add_button("",rename_current_athlete,"edit",row)
+	edit_name.custom_minimum_size=Vector2(38,38)
+	edit_name.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	edit_name.tooltip_text="Edit name"
+	edit_name.accessibility_name="Edit athlete name"
+	var city:=HBoxContainer.new()
+	facts.add_child(city)
+	var flag:=TextureRect.new()
+	flag.texture=MenuPresentation.country_flag(str(saved.get("country","")))
+	flag.visible=flag.texture!=null
+	flag.custom_minimum_size=Vector2(22,16)
+	flag.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	flag.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	city.add_child(flag)
+	MenuPresentation.section_label(city,str(saved.hometown))
+	var career_world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
+	var club:Dictionary=career_world.get("teams",{}).get(career_world.get("user_team",""),{})
+	season_text(facts,str(club.get("name","Unaffiliated")))
 	var details:=Label.new()
 	var age: int = CareerSession.season_world().players.user.age if CareerSession.league_started() else saved.age
-	details.text="Age %d  ·  #%d"%[age,int(saved.get("jersey_number",7))]
+	var stats:=preload("res://scripts/player_profile.gd")
+	var athlete:=stats.clean(saved)
+	var rules:=stats.build_rules(athlete)
+	var total:=0
+	for skill:String in stats.RATINGS: total+=stats.effective_skill(athlete,skill,rules)
+	details.text="Age %d  ·  #%d  ·  %d OVR"%[age,int(saved.get("jersey_number",7)),roundi(float(total)/stats.RATINGS.size())]
+	details.tooltip_text="Overall · Average attribute and volleyball skill rating"
 	facts.add_child(details)
 	var balances:=HBoxContainer.new()
 	balances.add_theme_constant_override("separation",10)
 	facts.add_child(balances)
-	var people:=Control.new()
-	people.custom_minimum_size=Vector2(24,24)
-	balances.add_child(people)
-	people.draw.connect(func():
-		for x:float in [6.,18.,12.]:
-			var y:=8. if x==12. else 6.
-			var ink:=Color("9ce2d4") if x==12. else Color("579c9a")
-			people.draw_circle(Vector2(x,y),3.,ink,true,-1.,true)
-			people.draw_circle(Vector2(x,y+8.),5.,ink,true,-1.,true))
-	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
-	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
+	resource_amount(balances,"fans",money(CareerSession.fans()))
+	resource_amount(balances,"vp",money(CareerSession.balance()))
 	var condition:=CareerSession.Season.readiness(CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}))
 	var build_profile:=preload("res://scripts/player_profile.gd").clean(saved)
 	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build_profile,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build_profile))
 	var maximum:=roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating))
 	var current_stamina:=roundi(maximum*condition*.01)
 	var stamina_label:=Label.new()
-	var state:="Full" if condition==100 else "%d missing"%(maximum-current_stamina)
-	stamina_label.text="Stamina  %d / %d  ·  %s"%[current_stamina,maximum,state]
+	stamina_label.text="%d / %d"%[current_stamina,maximum]
 	stamina_label.add_theme_font_size_override("font_size",15)
-	facts.add_child(stamina_label)
+	var stamina_row:=HBoxContainer.new()
+	facts.add_child(stamina_row)
+	resource_icon(stamina_row,"stamina")
+	stamina_row.add_child(stamina_label)
 	var stamina_bar:=ProgressBar.new()
-	stamina_bar.custom_minimum_size=Vector2(180,9)
+	stamina_bar.custom_minimum_size=Vector2(32,9)
 	stamina_bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	stamina_bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stamina_bar.show_percentage=false
 	stamina_bar.value=condition
 	var track:=StyleBoxFlat.new()
@@ -166,7 +195,7 @@ func show_athlete() -> void:
 	var fill:=StyleBoxFlat.new()
 	fill.bg_color=Color("57d6ba")
 	stamina_bar.add_theme_stylebox_override("fill",fill)
-	facts.add_child(stamina_bar)
+	stamina_row.add_child(stamina_bar)
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
 	var pro := CareerSession.league_started()
 	var activity := str(next_event[0])
@@ -184,16 +213,10 @@ func show_athlete() -> void:
 			icon="play"
 		else:
 			activity="Practice"
-			action=CareerSession.practice_season
+			action=off_day_choice.bind("Practice",maxi(25,condition-20),maximum,CareerSession.practice_season)
 			icon="attacking"
-	MenuPresentation.section_label(column,"Today")
-	var inset:=MarginContainer.new()
-	inset.add_theme_constant_override("margin_left",18)
-	inset.add_theme_constant_override("margin_bottom",8)
-	column.add_child(inset)
-	var daily:=VBoxContainer.new()
-	daily.add_theme_constant_override("separation",3)
-	inset.add_child(daily)
+	var date:=Time.get_date_dict_from_unix_time(current_day())
+	var daily:=activity_dropdown(column,"Today · %s, %s %d"%[WEEKDAYS[date.weekday],MONTHS[date.month-1],date.day])
 	var next_activity:=add_button(activity,action,icon,daily)
 	next_activity.name="NextActivity"
 	if pro and activity=="Practice":
@@ -204,35 +227,49 @@ func show_athlete() -> void:
 		next_activity.text="Off-day activity complete"
 		if available:
 			var career_hits:=int(world.players.user.career.get("practice_targets",0))
-			var heading:=MenuPresentation.section_label(daily,"Hitting practice · −%d stamina"%(current_stamina-roundi(maximum*maxi(25,condition-20)*.01)))
-			daily.move_child(heading,0)
-			next_activity.text="Play practice"
+			var practice:=activity_dropdown(daily,"Hitting practice",{"stamina":roundi(maximum*maxi(25,condition-20)*.01)-current_stamina})
+			next_activity.reparent(practice,false)
+			next_activity.text="Play"
 			var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
-			var sim:=add_button("Sim practice · Play once to unlock",Callable(),"forward",daily)
+			var sim:=add_button("Sim · Play once to unlock",Callable(),"forward",practice)
 			sim.disabled=best.is_empty()
 			if not best.is_empty():
 				var grade:=CareerSession.practice_grade(best.hits,best.attempts,int(best.get("special",0)))
-				sim.text="Sim practice · Best grade %s · +%d VP"%[grade,CareerSession.practice_payout(best.hits,best.attempts,0,career_hits)]
-				sim.pressed.connect(func():
-					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete())
-			add_button("Rest · +%d stamina"%(roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina),func():
+				sim.text="Sim · Best grade"
+				activity_amounts(sim,{"grade":grade,"vp":CareerSession.practice_payout(best.hits,best.attempts,0,career_hits)})
+				var simulate:=func():
+					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete()
+				sim.pressed.connect(off_day_choice.bind("Sim practice",maxi(25,condition-20),maximum,simulate))
+			var media:=activity_dropdown(daily,"Media")
+			var after_media:=CareerSession.media_readiness(world,maximum)
+			var do_interview:=func():
+				if CareerSession.media_activity(): show_athlete()
+			var interview:=add_button("Interview",off_day_choice.bind("Interview",after_media,maximum,do_interview),"mic",media)
+			activity_amounts(interview,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":CareerSession.MEDIA_FANS,"vp":CareerSession.MEDIA_VP})
+			var rest:=add_button("Rest",func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
-			add_button("Media interview · +%d fans · +%d VP"%[CareerSession.MEDIA_FANS,CareerSession.MEDIA_VP],func():
-				if CareerSession.media_activity(): show_athlete(),"mic",daily)
+			activity_amounts(rest,{"stamina":roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina})
 		elif today is Dictionary and today.has("media"):
-			season_text(daily,"Media interview · +%d fans · +%d VP"%[today.media.fans,today.media.get("vp",0)])
+			season_text(daily,"Media interview · +%d fans · +%d "%[today.media.fans,today.media.get("vp",0)])
 		elif today is Dictionary and today.has("hitting_lesson"):
 			var last:Dictionary=today.hitting_lesson
-			season_text(daily,"%s · Grade %s · +%d VP"%["Simulated practice" if last.get("simulated",false) else "Practice",CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.get("vp",0)])
+			season_text(daily,"%s · Grade %s · +%d "%["Simulated practice" if last.get("simulated",false) else "Practice",CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.get("vp",0)])
 	for activity_button in daily.get_children():
 		if activity_button is Button:
-			activity_button.custom_minimum_size.y=42
+			activity_button.custom_minimum_size.y=43
 			activity_button.add_theme_stylebox_override("normal",MenuPresentation.box(Color("102331"),Color("345163"),2))
 	var wardrobe:=add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
+	MenuPresentation.prepare_development()
 	add_button("Player development",development,"growth")
-	var league:=add_button("League",show_league,"court")
+	var directories:=HBoxContainer.new()
+	column.add_child(directories)
+	var team_button:=add_button("Team",show_season_club.bind(career_world.get("user_team",""),true),"team",directories)
+	team_button.disabled=club.is_empty()
+	team_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var league:=add_button("League",show_league,"court",directories)
+	league.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	league.disabled=not CareerSession.league_available()
 	if league.disabled: league.tooltip_text="Available after joining a league"
 	league.add_theme_stylebox_override("disabled",MenuPresentation.box(Color("0a111c"),Color("1c2b38"),2))
@@ -241,6 +278,61 @@ func show_athlete() -> void:
 	add_button("Back",show_home,"back")
 	show_calendar()
 	(wardrobe if next_activity.disabled else next_activity).grab_focus()
+
+func resource_icon(host:Container,key:String) -> void:
+	var icon:=TextureRect.new()
+	icon.texture=MenuPresentation.ActionIcons.texture(key)
+	icon.custom_minimum_size=Vector2(20,20)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	host.add_child(icon)
+
+func resource_amount(host:Container,key:String,amount:String) -> void:
+	var pair:=HBoxContainer.new()
+	pair.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	host.add_child(pair)
+	resource_icon(pair,key)
+	var label:=Label.new()
+	label.text=amount
+	label.add_theme_font_size_override("font_size",16)
+	pair.add_child(label)
+
+func activity_amounts(button:Button,amounts:Dictionary) -> void:
+	if amounts.is_empty(): return
+	var row:=HBoxContainer.new()
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_right=-12
+	row.alignment=BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation",12)
+	var descriptions:=PackedStringArray()
+	for key:String in amounts:
+		if key=="grade":
+			row.add_child(MenuPresentation.grade_badge(amounts[key],32))
+			descriptions.append("Best grade "+str(amounts[key]))
+			continue
+		var value:="%+d"%int(amounts[key])
+		resource_amount(row,key,value)
+		descriptions.append("%s %s"%[value,key])
+	button.tooltip_text=", ".join(descriptions)
+
+func activity_dropdown(host:VBoxContainer,caption:String,amounts:Dictionary={}) -> VBoxContainer:
+	var toggle:=add_button("▾  "+caption,Callable(),"",host)
+	activity_amounts(toggle,amounts)
+	toggle.toggle_mode=true
+	toggle.button_pressed=true
+	var inset:=MarginContainer.new()
+	inset.add_theme_constant_override("margin_left",18)
+	host.add_child(inset)
+	var items:=VBoxContainer.new()
+	items.add_theme_constant_override("separation",3)
+	inset.add_child(items)
+	toggle.toggled.connect(func(open:bool):
+		inset.visible=open
+		toggle.text=("▾  " if open else "▸  ")+caption)
+	return items
 
 func show_calendar() -> void:
 	calendar=PanelContainer.new()
@@ -297,6 +389,13 @@ func show_calendar() -> void:
 	day_agenda.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	agenda_scroll.add_child(day_agenda)
 
+	if CareerSession.league_started():
+		var world:=CareerSession.season_world()
+		var sim:=add_button("Sim to match   ·   Hold Y",func():
+			if CareerSession.sim_to_match(): show_athlete(),"forward",content)
+		sim.disabled=not CareerSession.off_day_available(world) or (CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0)
+		sim.tooltip_text="Rest each day until your next match"
+		sim_match_button=sim
 	selected_date=current_day()
 	set_calendar_month(selected_date)
 	render_month()
@@ -435,7 +534,30 @@ func development() -> void:
 	CareerSession.developing=true
 	MenuPresentation.load_scene("res://scenes/create.tscn")
 
+func can_hold_sim() -> bool:
+	return is_instance_valid(sim_match_button) and sim_match_button.is_visible_in_tree() and not sim_match_button.disabled and not is_instance_valid(MenuPresentation.loading_screen) and get_viewport().gui_get_focus_owner() is not LineEdit and get_window().get_exclusive_child()==null
+
+func _process(delta:float) -> void:
+	if sim_hold_pad<0: return
+	if not can_hold_sim() or not Input.is_joy_button_pressed(sim_hold_pad,Controls.physical(JOY_BUTTON_Y)):
+		sim_hold_pad=-1
+		sim_hold_time=0.
+		if is_instance_valid(sim_match_button): sim_match_button.text="Sim to match   ·   Hold Y"
+		return
+	sim_hold_time+=delta
+	if sim_hold_time>=SIM_HOLD_SECONDS:
+		sim_hold_pad=-1
+		sim_hold_time=0.
+		sim_match_button.pressed.emit()
+	else:
+		sim_match_button.text="Sim to match   ·   %d%%"%int(100.*sim_hold_time/SIM_HOLD_SECONDS)
+
 func _input(event:InputEvent) -> void:
+	if event is InputEventJoypadButton and event.button_index==Controls.physical(JOY_BUTTON_Y) and event.pressed and can_hold_sim():
+		sim_hold_pad=event.device
+		sim_hold_time=0.
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") and not is_instance_valid(MenuPresentation.loading_screen):
 		get_viewport().set_input_as_handled()
 		match screen:
@@ -479,6 +601,55 @@ func style_delete(button:Button) -> void:
 		style.bg_color=fills[i]
 		style.border_color=Color("ea8590")
 		button.add_theme_stylebox_override(state,style)
+
+func off_day_choice(activity:String,after_activity:int,maximum:int,proceed:Callable) -> void:
+	var world:=CareerSession.season_world()
+	var tomorrow:=mini(100,after_activity+CareerSession.Season.DAILY_RECOVERY)
+	if tomorrow==100 or CareerSession.Season.user_match(world,world.day+DAY_SECONDS).is_empty():
+		proceed.call()
+		return
+	var notice:=ConfirmationDialog.new()
+	notice.title="Match tomorrow"
+	notice.dialog_text="%s today leaves you at %d / %d stamina for the match. Rest today to recover."%[activity,roundi(maximum*tomorrow*.01),maximum]
+	notice.ok_button_text=activity+" anyway"
+	notice.cancel_button_text="Back to activities"
+	add_child(notice)
+	notice.confirmed.connect(func():
+		notice.queue_free()
+		proceed.call())
+	notice.canceled.connect(notice.queue_free)
+	notice.popup_centered()
+	notice.get_cancel_button().grab_focus()
+
+func rename_current_athlete() -> void:
+	var saved:=CareerSession.profile()
+	var dialog:=ConfirmationDialog.new()
+	dialog.title="Edit athlete name"
+	dialog.ok_button_text="Save name"
+	var fields:=VBoxContainer.new()
+	dialog.add_child(fields)
+	var inputs:Array[LineEdit]=[]
+	for key in ["first_name","last_name"]:
+		var label:=Label.new()
+		label.text=str(key).capitalize()
+		fields.add_child(label)
+		var input:=LineEdit.new()
+		input.max_length=32
+		input.text=str(saved.get(key,""))
+		input.custom_minimum_size.x=280
+		fields.add_child(input)
+		inputs.append(input)
+	var validate:=func(_text:String):
+		dialog.get_ok_button().disabled=inputs[0].text.strip_edges().is_empty() or inputs[1].text.strip_edges().is_empty()
+	for input in inputs: input.text_changed.connect(validate)
+	validate.call("")
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		if CareerSession.rename_athlete(inputs[0].text,inputs[1].text): show_athlete()
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+	inputs[0].grab_focus()
 
 func confirm_delete(id:String,athlete_name:String) -> void:
 	var dialog:=ConfirmationDialog.new()
@@ -593,7 +764,7 @@ func show_league() -> void:
 		season_club_card(column,club)
 		MenuPresentation.section_label(column,"%s  ·  %s"%["Recruitment" if world.user_team.is_empty() else "Contract offer",CareerSession.Season.LeagueNames[club.tier]])
 		var take_home := roundi(offer.contract.annual*(1.-float(offer.contract.commission)))
-		season_text(column,"%s VP / year  ·  %s VP after agent commission"%[money(offer.contract.annual),money(take_home)])
+		season_text(column,"%s  / year  ·  %s  after agent commission"%[money(offer.contract.annual),money(take_home)])
 		add_button("Sign for %d seasons"%offer.contract.years,func():
 			if CareerSession.sign_season_offer(): show_league(),"check").grab_focus()
 	else:
@@ -604,9 +775,9 @@ func show_league() -> void:
 		if team_tier==CareerSession.Season.HIGH_SCHOOL:
 			season_vp(column,player.role,str(CareerSession.balance()))
 		else:
-			season_text(column,"%s VP salary  ·  %s VP earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
+			season_text(column,"%s  salary  ·  %s  earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
 		var sponsor: Dictionary=world.brands.get(player.brand,{})
-		if not sponsor.is_empty(): season_text(column,"%s  ·  %s VP sponsorship"%[sponsor.name,money(sponsor.annual)])
+		if not sponsor.is_empty(): season_text(column,"%s  ·  %s  sponsorship"%[sponsor.name,money(sponsor.annual)])
 		var result: Dictionary=world.get("last_match",{})
 		if not result.is_empty():
 			season_vp(column,"%s vs. %s  ·  Grade %d"%["Win" if result.won else "Loss",result.opponent,result.grade],"%+d"%result.vp)
@@ -659,13 +830,13 @@ func render_season_agenda() -> void:
 		var versus := HBoxContainer.new()
 		versus.add_theme_constant_override("separation",14)
 		day_agenda.add_child(versus)
-		var home := season_club_card(versus,world.teams[event.home],true)
+		var home := season_club_card(versus,world.teams[event.home],true,"HOME")
 		home.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		var divider := Label.new()
 		divider.text="VS"
 		divider.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		versus.add_child(divider)
-		var away := season_club_card(versus,world.teams[event.away],true)
+		var away := season_club_card(versus,world.teams[event.away],true,"AWAY")
 		away.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		if event.type=="playoff": season_text(day_agenda,["Quarterfinal","Semifinal","Final"][event.round])
 		var result: Dictionary=world.results.get(event.id,{})
@@ -678,9 +849,12 @@ func render_season_agenda() -> void:
 	elif today and season_events_on(world,selected_date).is_empty() and world.offer.is_empty():
 		season_text(day_agenda,"Training day")
 
-func season_club_card(host: Container, club: Dictionary, centered := false) -> BoxContainer:
+func season_club_card(host: Container, club: Dictionary, centered := false,venue_label:="" ) -> BoxContainer:
 	var card: BoxContainer=VBoxContainer.new() if centered else HBoxContainer.new()
 	host.add_child(card)
+	if not venue_label.is_empty():
+		var venue:=MenuPresentation.section_label(card,venue_label)
+		venue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var badge := TextureRect.new()
 	badge.texture=preload("res://scripts/club_emblem.gd").texture(club.mark,club.kit)
 	badge.custom_minimum_size=Vector2(48,48)
@@ -749,31 +923,34 @@ func show_competitions(tier: int) -> void:
 		var team: Dictionary=world.teams[id]
 		add_button("%s   %d–%d"%[team.name,team.wins,team.losses],show_season_club.bind(id),"team",pane)
 
-func show_season_club(id: String) -> void:
+func show_season_club(id: String,from_hub:=false) -> void:
 	clear_menu("CLUB")
 	var world := CareerSession.season_world()
 	var team: Dictionary=world.teams[id]
 	season_club_card(column,team)
+	if id==world.user_team and world.agents.has(world.players.user.agent):
+		var agent:Dictionary=world.agents.get(world.players.user.agent,{})
+		season_text(column,"Your agent · "+str(agent.get("name","Unrepresented")))
 	season_text(column,team.arena.name+"  ·  "+str(team.arena.capacity)+" seats")
 	season_text(column,team.training_gym)
 	for role in team.staff: season_text(column,"%s  ·  %s"%[role,team.staff[role].name])
-	add_button("Back",show_competitions.bind(team.tier),"back").grab_focus()
+	add_button("Back",show_athlete if from_hub else show_competitions.bind(team.tier),"back").grab_focus()
 	var pane := league_pane("Roster")
 	for member: String in team.roster:
 		var player: Dictionary=world.players[member]
-		add_button("%s  ·  %s"%[player.profile.name,player.role],show_season_player.bind(id,member),"jersey",pane)
+		add_button("%s  ·  %s"%[player.profile.name,player.role],show_season_player.bind(id,member,from_hub),"jersey",pane)
 
-func show_season_player(team: String, id: String) -> void:
+func show_season_player(team: String, id: String,from_hub:=false) -> void:
 	var world := CareerSession.season_world()
 	var player: Dictionary=world.players[id]
 	clear_menu("LEAGUE PLAYER",player.profile.name)
 	season_text(column,"%s  ·  %s  ·  Age %d"%[player.role,player.profile.get("country",""),player.age])
-	season_text(column,"%s VP / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
-	season_text(column,"Agent  ·  "+world.agents[player.agent].name)
+	season_text(column,"%s  / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
+	if world.agents.has(player.agent): season_text(column,"Agent  ·  "+world.agents[player.agent].name)
 	var sponsor: Dictionary=world.brands.get(player.brand,{})
 	if not sponsor.is_empty(): season_text(column,sponsor.name)
 	season_text(column,"Fans  ·  %s"%money(player.fame))
-	add_button("Back",show_season_club.bind(team),"back").grab_focus()
+	add_button("Back",show_season_club.bind(team,from_hub),"back").grab_focus()
 	var pane := league_pane("Season  /  Career")
 	for stat in CareerSession.Season.Accolades:
 		if not player.career.has(stat): continue

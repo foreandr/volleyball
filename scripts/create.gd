@@ -1,7 +1,7 @@
 extends Control
 const Profile = preload("res://scripts/player_profile.gd")
 const Skills = preload("res://scripts/create_skills.gd")
-var profile: Dictionary = Profile.load_profile()
+var profile: Dictionary
 var first_name_field: LineEdit
 var skill_lists: Array[Skills]=[]
 var skill_budgets: Array[Label]=[]
@@ -125,7 +125,8 @@ func _ready() -> void:
 	viewport.size = Vector2i(880,600)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	preview.add_child(viewport)
-	build_preview(viewport)
+	if developing: build_development_preview(viewport)
+	else: build_preview(viewport)
 	if not has_ball_controls():
 		play_toggle=button("Pause",func(): pause_preview(not preview_paused))
 		preview.add_child(play_toggle)
@@ -347,7 +348,7 @@ func build_traits(controls: VBoxContainer) -> void:
 
 func pause_preview(paused:bool) -> void:
 	preview_paused=paused
-	preview_player.animator.speed_scale=0. if paused else 1.
+	if preview_player: preview_player.animator.speed_scale=0. if paused else 1.
 	if play_toggle: play_toggle.text="Play" if paused else "Pause"
 
 func open_grooming() -> void:
@@ -498,14 +499,7 @@ func add_country(host:VBoxContainer) -> void:
 	var choose:=button(countries.get(profile.country,"Choose country"),func(): pick_country())
 	host.add_child(choose)
 	if countries.has(profile.country):
-		var archive:=ZIPReader.new()
-		if archive.open("res://assets/countries/flags.zip")==OK:
-			var img:=Image.new()
-			var svg:=archive.read_file(profile.country+".svg").get_string_from_utf8()
-			if img.load_svg_from_string(svg,.125)==OK:
-				img.resize(36,27,Image.INTERPOLATE_LANCZOS)
-				choose.icon=ImageTexture.create_from_image(img)
-			archive.close()
+		choose.icon=MenuPresentation.country_flag(profile.country)
 
 func pick_country() -> void:
 	var dialog:=ConfirmationDialog.new()
@@ -671,6 +665,14 @@ func show_save_error() -> void:
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 
+func build_development_preview(viewport:SubViewport) -> void:
+	# Present the editable ratings before constructing the animated player.
+	await get_tree().process_frame
+	await MenuPresentation.painted()
+	if not viewport.is_inside_tree(): return
+	build_preview(viewport)
+	if preview_paused: pause_preview(true)
+
 func build_preview(viewport: SubViewport) -> void:
 	var world := Node3D.new()
 	viewport.add_child(world)
@@ -809,6 +811,7 @@ func reset_view() -> void:
 	update_camera()
 
 func update_camera() -> void:
+	if not preview_camera: return
 	preview_camera.position = view_focus+Vector3(sin(orbit_yaw)*cos(orbit_pitch),sin(orbit_pitch),cos(orbit_yaw)*cos(orbit_pitch))*view_distance
 	preview_camera.look_at(view_focus)
 

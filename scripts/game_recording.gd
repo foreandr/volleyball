@@ -404,20 +404,32 @@ func show_incident_alert(jersey:Variant,reason:String) -> void:
 
 func capture_personal_highlight(id:String,scene:Node,action:String) -> void:
 	if id.is_empty() or not capture_available: return
+	if not scene or not scene.has_method("sample_montage_camera"): return
+	var rally:int=scene.montage_rally
+	var frames:Array[Image]=scene.montage_frames.duplicate()
+	var last:Image=frames.back() if not frames.is_empty() else null
 	await get_tree().create_timer(.65).timeout
-	if not is_instance_valid(scene) or get_tree().current_scene!=scene: return
-	var count:=mini(recent_frames.size(),FPS*4)
-	if count<FPS or Time.get_ticks_msec()-last_capture_at>CAPTURE_GAP_MS: return
+	if is_instance_valid(scene) and get_tree().current_scene==scene and scene.montage_rally==rally:
+		var tail:Array[Image]=scene.montage_frames
+		var at:=tail.find(last) if last else -1
+		if at>=0 or not last: frames.append_array(tail.slice(at+1))
+	if frames.size()<5: return
 	var tool:=MenuPresentation.highlights.converter()
 	if tool.is_empty(): return
 	var folder:=MenuPresentation.highlights.athlete_folder(id)
 	if DirAccess.make_dir_recursive_absolute(folder)!=OK: return
-	var path:=folder.path_join("%d-%d-%s"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id(),action])
-	var frames:Array[PackedByteArray]=[]
-	for i in range(recent_frames.size()-count,recent_frames.size()):
-		var source:=(next_recent_frame+i)%NET_ALERT_FRAMES if recent_frames.size()==NET_ALERT_FRAMES else i
-		frames.append(recent_frames[source])
-	alert_jobs.append(WorkerThreadPool.add_task(encode_personal.bind(get_script(),ProjectSettings.globalize_path(path),frames,tool)))
+	var path:=folder.path_join("cinematic-%d-%d-%s"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id(),action])
+	alert_jobs.append(WorkerThreadPool.add_task(encode_courtside.bind(get_script(),ProjectSettings.globalize_path(path),frames,tool)))
+
+static func encode_courtside(writer:Script,path:String,frames:Array[Image],tool:String) -> void:
+	var encoded:Array[PackedByteArray]=[]
+	for frame in frames:
+		var scaled:=Image.create_from_data(frame.get_width(),frame.get_height(),false,frame.get_format(),frame.get_data())
+		scaled.resize(SIZE.x,SIZE.y,Image.INTERPOLATE_BILINEAR)
+		var jpeg:=scaled.save_jpg_to_buffer(.82)
+		encoded.append(jpeg)
+		encoded.append(jpeg)
+	encode_personal(writer,path,encoded,tool)
 
 static func encode_personal(writer:Script,path:String,frames:Array[PackedByteArray],tool:String) -> void:
 	if not write_avi(writer,path+".avi",frames): return

@@ -117,6 +117,9 @@ func run() -> void:
 	game.launch(court.to_global(Vector3(-1.4,1.2,3.10)),Vector3.UP*7.,"pass",passer)
 	var defense := 1-attack_side
 	for i in game.slots_for(defense): game.players[i].position=game.formation_home(i,true)
+	# Exercise a successful scouting read independently of the seeded IQ error roll.
+	var forecast_pin_index:int=game.pin_coverage_roles(defense,game.frames[defense].to_local(court.to_global(lane)).x).x
+	game.players[forecast_pin_index].attributes["Volleyball IQ"]=100
 	for step in 55: game.position_defense(1./60.)
 	var plan: Dictionary=game.scouting_coverage
 	if not plan.get("predicted",false) or plan.get("hitter","")!=identity or plan.get("primary",-1)<0:
@@ -165,7 +168,7 @@ func run() -> void:
 			game.cpu_reception.mapper.player=actor
 			game.cpu_reception.motion={"contact":20}
 			game.recoveries.erase(defender)
-			game.finish_cpu_dig_pose()
+			game.finish_mapped_receive_pose()
 			var saved: Transform3D=game.recoveries[defender].pose[arm]
 			var prior: Quaternion=limiter.previous[limiter.joints.find(arm)]
 			if saved.basis.get_rotation_quaternion().angle_to(overhead)>.01 or prior.angle_to(overhead)>.01 or not game.cpu_reception.motion.is_empty(): failures+=1

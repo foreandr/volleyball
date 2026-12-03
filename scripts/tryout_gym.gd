@@ -1,6 +1,7 @@
 extends "res://scripts/preview_court.gd"
 
 var club_name := "F A L C O N S"
+var club_mark:Texture2D
 var club_color := Color("8b2035")
 
 const Contacts = preload("res://scripts/gym_physics.gd")
@@ -50,7 +51,9 @@ func _ready() -> void:
 	var maple := ShaderMaterial.new()
 	maple.shader = preload("res://assets/gym/maple.gdshader")
 	maple.set_shader_parameter("court_half_size",Vector2(CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_LENGTH))
-	maple.set_shader_parameter("crest",preload("res://assets/gym/falcon.svg"))
+	var emblem:=club_mark if club_mark else preload("res://assets/gym/falcon.svg")
+	maple.set_shader_parameter("crest",emblem)
+	maple.set_shader_parameter("perimeter",club_color)
 	get_node("Runoff").material_override = maple
 	get_node("Floorboard0").material_override = maple
 	var block := ShaderMaterial.new()
@@ -61,7 +64,12 @@ func _ready() -> void:
 	var paint := material("a12b40" if venue_key==0 else club_color.to_html(false))
 	var wood := ShaderMaterial.new()
 	wood.shader=preload("res://assets/gym/bleacher_wood.gdshader")
-	var steel := material("535951")
+	var summit:=club_name.to_lower().contains("summit")
+	var gallery_style:=2 if summit else (0 if club_name.to_lower().contains("falcon") else venue_key%4)
+	maple.set_shader_parameter("sport_surface",gallery_style==2)
+	var timber_tones := ["d8a870","b88756","e0c297","c6966c"]
+	wood.set_shader_parameter("timber",Color(timber_tones[gallery_style]))
+	var steel := material("779099" if summit else "666e70")
 	var white := material("e7dfc9")
 	box("North wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,19.8),block)
 	box("South wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,-16-rear_extension),block)
@@ -94,6 +102,10 @@ func _ready() -> void:
 			if dir==1: label.rotation.y = PI
 			add_child(label)
 	for z in [-13,-8,-3,2,7,12,17]:
+		if gallery_style==2:
+			for side in [-1,1]:
+				var rib:=box("Laminated haunch",Vector3(8.8,.58,.4),Vector3(side*12.25,9.7,z),wood)
+				rib.rotation.z=-side*.36
 		box("Roof steel",Vector3(32.6,0.2,0.18),Vector3(0,11.55,z),steel)
 		box("Truss lower chord",Vector3(32.4,.09,.10),Vector3(0,10.91,z),steel)
 		for bay in 10:
@@ -105,7 +117,23 @@ func _ready() -> void:
 			box("Fluorescent bank",Vector3(2.8,0.1,0.32),Vector3(x,11.38,z),material("fff3cc"))
 
 
-	var padding := material("822737")
+	var padding := material(club_color.lightened(.13).to_html(false))
+	for end in [-1,1]:
+		var face:=19.32 if end==1 else -15.62-rear_extension
+		for wing in [-1,1]:
+			match gallery_style:
+				1:
+					box("Gallery balcony",Vector3(7,.32,1.2),Vector3(wing*10,4.6,face-end*.6),wood)
+					box("Gallery balustrade",Vector3(7,.84,.14),Vector3(wing*10,5.16,face-end*1.12),paint)
+				2:
+					for bay in 5:
+						var fin:=box("Folded acoustic panel",Vector3(.85,4.8,.22),Vector3(wing*(6.4+bay*1.6),5.6,face-end*.2),wood)
+						fin.rotation.z=wing*.21
+				3:
+					for bay in 3:
+						box("Viewing suite glass",Vector3(2.4,1.75,.16),Vector3(wing*(7.+bay*2.7),5.7,face),material("7295a0"))
+					box("Suite fascia",Vector3(8.4,.55,.5),Vector3(wing*9.7,4.55,face),paint)
+
 	for i in 12:
 		box("Wall pad",Vector3(0.88,1.95,0.16),Vector3((i-5.5)*0.92,1.0,19.43),padding)
 	box("Scoreboard",Vector3(3.8,1.45,0.18),Vector3(0,3.85,19.41),material("35262a"))
@@ -131,8 +159,8 @@ func _ready() -> void:
 	brace_transforms.clear()
 	for side in [-1,1]:
 		var crest := Sprite3D.new()
-		crest.texture = preload("res://assets/gym/falcon.svg")
-		crest.pixel_size = .0065
+		crest.texture = emblem
+		crest.pixel_size = 3.1/maxi(1,emblem.get_width())
 		crest.position = Vector3(side*16.02,4.35,2.1)
 		crest.rotation.y = -side*PI*.5
 		crest.shaded = true

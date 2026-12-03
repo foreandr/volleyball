@@ -1,4 +1,6 @@
 shader_type spatial;
+uniform bool sport_surface=false;
+uniform vec4 perimeter : source_color = vec4(.59,.16,.22,1.);
 uniform sampler2D crest : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform vec2 court_half_size = vec2(5.,9.);
 varying vec3 court;
@@ -29,6 +31,12 @@ void fragment(){
 	float edge=min(min(q.x,1.-q.x)*.095,min(q.y,1.-q.y)*1.68);
 	float joint=1.-smoothstep(0.,max(.0015,fwidth(edge)),edge);
 	ALBEDO=maple*(1.-0.11*joint);
+	if(sport_surface){
+		vec2 tile_edge=abs(fract(p*2.)-.5);
+		float seam=smoothstep(.47,.50,max(tile_edge.x,tile_edge.y))*(1.-smoothstep(.01,.06,max(fwidth(p.x),fwidth(p.y))));
+		vec2 edge_dist=abs(p-vec2(0.,4.))-court_half_size;
+		ALBEDO=(max(edge_dist.x,edge_dist.y)<0.?mix(perimeter.rgb,vec3(.54,.48,.51),.64):mix(perimeter.rgb,vec3(.20,.23,.26),.66))*(1.-.08*seam);
+	}
 	// Screen-printed school crest and perimeter paint sit beneath the varnish.
 	vec2 mark_uv=vec2(.5-p.x/3.6,.5+(p.y-6.25)/3.6);
 	if(all(greaterThanEqual(mark_uv,vec2(0.))) && all(lessThanEqual(mark_uv,vec2(1.)))){
@@ -38,7 +46,7 @@ void fragment(){
 	vec2 bounds=abs(p-vec2(0.,4.))-court_half_size;
 	float outer=max(bounds.x,bounds.y);
 	float band=smoothstep(.04,.06,outer)*(1.-smoothstep(.43,.45,outer));
-	ALBEDO=mix(ALBEDO,vec3(.31,.022,.040)*(1.+grain*.1),band);
+	ALBEDO=mix(ALBEDO,perimeter.rgb*(1.+grain*.1),band);
 	float scuff=noise2(p*vec2(8.,85.))*noise2(p*1.8);
 	// Dust collects along the bleacher bases; pivoting shoes leave broken rubber arcs.
 	float dust=smoothstep(5.6,8.0,abs(p.x))*smoothstep(.26,.73,noise2(p*1.7))*(.45+.55*noise2(p*42.));

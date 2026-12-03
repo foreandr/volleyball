@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dp1s4kktwnyxk"
+path="res://.godot/imported/vp-glyph.fnt-9fecc1365f8f30c02147167b9f762b44.fontdata"
+
+[deps]
+
+source_file="res://assets/menu/vp-glyph.fnt"
+dest_files=["res://.godot/imported/vp-glyph.fnt-9fecc1365f8f30c02147167b9f762b44.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

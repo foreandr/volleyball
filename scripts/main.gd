@@ -4,7 +4,7 @@ const Xbox = preload("res://scripts/xbox_controls.gd")
 const EditorHub = preload("res://scripts/editor_hub.gd")
 const LeagueBrowser = preload("res://scripts/league_browser.gd")
 const Setup = preload("res://scripts/exhibition_setup.gd")
-const SETTINGS := ["Sound","Video","Controls"]
+const SETTINGS := ["Sound","Graphics","Controls"]
 var column := VBoxContainer.new()
 var route := "Home"
 var tab_index := 0
@@ -177,71 +177,10 @@ func show_settings() -> void:
 	add_menu_button(column,"Back","Back",show_home)
 
 func video_settings() -> void:
-	var mode:=CheckButton.new()
-	mode.text="Fullscreen"
-	mode.button_pressed=get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
-	sound_panel.add_child(mode)
-	var sizes:=video_choices("Window resolution",["Maximized"],0)
-	var available: Array[Vector2i]=[Vector2i.ZERO]
-	var screen:=DisplayServer.window_get_current_screen()
-	var usable:=DisplayServer.screen_get_usable_rect(screen).size
-	for dimensions:Vector2i in StorySession.WINDOW_SIZES:
-		if dimensions.x>usable.x or dimensions.y>usable.y-44: continue
-		available.append(dimensions)
-		sizes.add_item("%d × %d"%[dimensions.x,dimensions.y])
-	sizes.select(maxi(0,available.find(StorySession.game_options.get_value("video","window_size",Vector2i.ZERO))))
-	sizes.disabled=mode.button_pressed
-	sizes.item_selected.connect(func(index:int):
-		option("video","window_size",available[index])
-		StorySession.apply_video_options())
-	mode.toggled.connect(func(on:bool):
-		option("video","fullscreen",on)
-		sizes.disabled=on
-		StorySession.apply_video_options())
-	var render:=video_choices("3D render resolution",["Automatic","80%","100% · Native","125% · Supersampled"],
-		StorySession.RENDER_SCALES.find(StorySession.game_options.get_value("video","render_scale",0.)))
-	render.item_selected.connect(func(index:int):
-		option("video","render_scale",StorySession.RENDER_SCALES[index])
-		StorySession.apply_render_quality(get_window()))
-	var aliasing:=video_choices("Anti-aliasing",["Automatic","Off","MSAA 2×","MSAA 4×"],
-		StorySession.ANTIALIASING.find(StorySession.game_options.get_value("video","msaa",-1)))
-	aliasing.item_selected.connect(func(index:int):
-		option("video","msaa",StorySession.ANTIALIASING[index])
-		StorySession.apply_render_quality(get_window()))
-	var sync:=CheckButton.new()
-	sync.text="Vertical sync"
-	sync.button_pressed=DisplayServer.window_get_vsync_mode()!=DisplayServer.VSYNC_DISABLED
-	sound_panel.add_child(sync)
-	sync.toggled.connect(func(on:bool):
-		option("video","vsync",on)
-		StorySession.apply_video_options())
-	display_toggle("Show time","show_time")
-	display_toggle("Show FPS","show_fps")
+	preload("res://scripts/graphics_options.gd").build(sound_panel)
 	ContactTiming.speed_options(sound_panel)
 	MenuPresentation.replay_frequency_option(sound_panel)
 	MenuPresentation.warmup_option(sound_panel)
-
-func display_toggle(caption:String,key:String) -> void:
-	var toggle:=CheckButton.new()
-	toggle.text=caption
-	toggle.button_pressed=StorySession.game_options.get_value("video",key,true)
-	toggle.toggled.connect(func(on:bool):
-		option("video",key,on)
-		GameRecording.apply_display_options())
-	sound_panel.add_child(toggle)
-
-func video_choices(caption:String,names:Array,index:int) -> OptionButton:
-	var row:=HBoxContainer.new()
-	sound_panel.add_child(row)
-	var label:=Label.new()
-	label.text=caption
-	label.custom_minimum_size.x=206
-	row.add_child(label)
-	var choices:=OptionButton.new()
-	for title:String in names: choices.add_item(title)
-	choices.select(maxi(0,index))
-	row.add_child(choices)
-	return choices
 
 func option(group:String,key:String,value:Variant) -> void:
 	StorySession.game_options.set_value(group,key,value)

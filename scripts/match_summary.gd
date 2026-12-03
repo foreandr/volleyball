@@ -94,8 +94,25 @@ func reveal_drill(score:Dictionary) -> void:
 		add_child(unused)
 		unused.hide()
 	label(layout,"FINAL  /  PRACTICE",16).modulate=Color("93eadd")
-	label(layout,"Hitting   ·   Teammate grade %s"%score.grade,34)
-	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d VP possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
+	var grade_card:=PanelContainer.new()
+	grade_card.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	grade_card.custom_minimum_size.x=250
+	grade_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("1c3541"),Color("ffc970"),4))
+	layout.add_child(grade_card)
+	var stack:=VBoxContainer.new()
+	grade_card.add_child(stack)
+	var caption:=label(stack,"FINAL PRACTICE GRADE",17)
+	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(MenuPresentation.grade_badge(score.grade,108))
+	grade_card.modulate.a=0.
+	await get_tree().process_frame
+	grade_card.pivot_offset=grade_card.size*.5
+	grade_card.scale=Vector2.ONE*.70
+	var reveal:=grade_card.create_tween().set_parallel(true)
+	reveal.tween_property(grade_card,"modulate:a",1.,.14)
+	reveal.tween_property(grade_card,"scale",Vector2.ONE,.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await reveal.finished
+	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d  possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
 	layout.add_child(body)
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	layout.add_child(save_status)

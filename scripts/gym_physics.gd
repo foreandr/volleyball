@@ -6,13 +6,12 @@ const GYM := 16
 const GYM_WALL := 2048
 const EQUIPMENT := 32
 const BALL_RADIUS := .105
-var capsule := CapsuleShape3D.new()
+var sweep_query := PhysicsShapeQueryParameters3D.new()
+var travel_capsules := {}
 var camera_shape := SphereShape3D.new()
 var ball_shape := SphereShape3D.new()
 
 func _init() -> void:
-	capsule.height = 1.72
-	capsule.radius = .28
 	camera_shape.radius = .14
 	ball_shape.radius = BALL_RADIUS
 
@@ -27,7 +26,7 @@ static func solid(node: Node3D,shape: Shape3D,layer: int) -> void:
 
 func sweep(world: Node3D,shape: Shape3D,start: Vector3,motion: Vector3,mask: int, excluded: Array[RID]=[]) -> Dictionary:
 	if motion.length_squared()<.0000001: return {}
-	var query := PhysicsShapeQueryParameters3D.new()
+	var query := sweep_query
 	query.exclude = excluded
 	query.shape = shape
 	query.transform.origin = start
@@ -42,8 +41,20 @@ func sweep(world: Node3D,shape: Shape3D,start: Vector3,motion: Vector3,mask: int
 	var surface := space.get_rest_info(query)
 	return {"collider_id":surface.get("collider_id",0),"rid":surface.get("rid",RID()),"fraction":fractions[0],"normal":surface.get("normal",-motion.normalized())}
 
+func capsule_for_height(height:float) -> CapsuleShape3D:
+	var capsule_height:=maxf(.65,height)
+	var capsule:CapsuleShape3D=travel_capsules.get(capsule_height)
+	if not capsule:
+		capsule=CapsuleShape3D.new()
+		capsule.radius=.28
+		capsule.height=capsule_height
+		if travel_capsules.size()>=32: travel_capsules.clear()
+		travel_capsules[capsule_height]=capsule
+	return capsule
+
 func travel(world: Node3D,start: Vector3,motion: Vector3,height: float, excluded: Array[RID]=[]) -> Vector3:
-	capsule.height = maxf(.65,height)
+	if motion.length_squared()<.0000001: return start+motion
+	var capsule:=capsule_for_height(height)
 	var pos := start
 	var remaining := motion
 	for i in 3:

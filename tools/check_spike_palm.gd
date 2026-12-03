@@ -31,6 +31,26 @@ func run() -> void:
 				if not Palm.sweep(one,two,center+Vector3.RIGHT*.13,center+Vector3.RIGHT*.13,dt).is_empty(): failures+=1
 			print("CONTACT CHECK ",hz," Hz side ",side," drive ",good," brush ",brush)
 			if not good or not brush: failures+=1
+	# A passing ball can overlap the knuckle-side palm at a 13.3 cm center gap.
+	for side:float in [-1.,1.]:
+		var before:=sample_hand(-.18*side,side)
+		var after:=sample_hand(.18*side,side)
+		for hand in [before,after]:
+			hand.points.append(hand.points[0]+Vector3.RIGHT*.034)
+			hand.points.append(hand.points[0]+Vector3.LEFT*.034)
+		for gap:float in [-.133,.133,.18]:
+			var center:=Vector3(gap,2.,0.)
+			var touch:=Palm.sweep(before,after,center,center,1./30.,true)
+			if (absf(gap)<.14) != (not touch.is_empty() and touch.part==Palm.PALM): failures+=1
+	for hz:int in [30,60,120]:
+		for height in [-.08,0.,.11]:
+			var target:=Vector3(.20,2.+height,0.)
+			var from:=sample_hand(-3./hz,1.)
+			var to:=sample_hand(3./hz,1.)
+			var drive:=Palm.sweep(from,to,target,target,1./hz,false,-1.,true)
+			if drive.is_empty() or not Palm.outgoing(drive,Vector3.BACK*24.).is_equal_approx(Vector3.BACK*24.): failures+=1
+			var wide:=target+Vector3.RIGHT*.15
+			if not Palm.sweep(from,to,wide,wide,1./hz,false,-1.,true).is_empty(): failures+=1
 	var held:={"normal":Vector3.BACK,"outward":Vector3.BACK,"hand_velocity":Vector3.ZERO,
 		"incoming":Vector3.DOWN*4.,"reach":Vector3(.1,.7,.25),"part":Palm.PALM}
 	if Palm.outgoing(held,Vector3.BACK*30.).length()>=9.: failures+=1

@@ -65,7 +65,7 @@ func next_clip() -> void:
 		var files:=DirAccess.get_files_at(career_folder)
 		var choices:Array[String]=[]
 		for file in files:
-			if file.ends_with(".ogv") and not file.begins_with("."): choices.append(file)
+			if file.ends_with(".ogv") and file.begins_with("cinematic-"): choices.append(file)
 		if choices.size()>1: choices.erase(last_personal)
 		if not choices.is_empty():
 			last_personal=choices.pick_random()

@@ -12,7 +12,7 @@ var lineup_camera:Camera3D
 
 func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false) -> Texture2D:
 	var profile := Profile.clean(values)
-	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + ("-lineup-v3" if full_length else "-build-v2") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
+	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
 	if textures.has(key): return textures[key]
 	var path := DIRECTORY.path_join(key + ".png")
 	var texture := ImageTexture.new()
@@ -39,7 +39,7 @@ func render_queue() -> void:
 		var studio := SubViewport.new()
 		studio.world_3d = World3D.new()
 		studio.size = Vector2i(256,256)
-		studio.transparent_bg = false
+		studio.transparent_bg = true
 		add_child(studio)
 		var environment := Environment.new()
 		environment.background_mode = Environment.BG_COLOR
@@ -68,15 +68,40 @@ func render_queue() -> void:
 		var light := DirectionalLight3D.new()
 		studio.add_child(light)
 		light.rotation_degrees = Vector3(-22,18,0)
-		studio.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await RenderingServer.frame_post_draw
-		var image := studio.get_texture().get_image()
+		studio.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var image:Image
+		for frame in 45:
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			if frame<2: continue
+			image=studio.get_texture().get_image()
+			if headshot_ready(image): break
+		if not headshot_ready(image):
+			studio.queue_free()
+			if not job.get("retried",false):
+				job.retried=true
+				jobs.append(job)
+			continue
+		var backdrop:=Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
+		backdrop.fill(Color("556978"))
+		image.convert(Image.FORMAT_RGBA8)
+		backdrop.blend_rect(image,Rect2i(0,0,256,256),Vector2i.ZERO)
+		image=backdrop
 		job.texture.set_image(image)
 		if image.save_png(job.path) != OK: push_error("Could not save school headshot.")
 		studio.queue_free()
 		await get_tree().process_frame
 	busy = false
 
+
+func headshot_ready(image:Image) -> bool:
+	if image==null or image.is_empty(): return false
+	for y in [100,180,224]:
+		var filled:=0
+		for x in range(64,192,4):
+			if image.get_pixel(x,y).a>.5: filled+=1
+		if filled<9: return false
+	return true
 
 func render_lineup(job:Dictionary) -> void:
 	if not lineup_studio:

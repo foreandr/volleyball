@@ -15,4 +15,7 @@ $runtime = Join-Path $runtimeDir 'VolleyballPractice.exe'
 if (!(Test-Path -LiteralPath $runtime) -or (Get-FileHash -LiteralPath $runtime).Hash -ne (Get-FileHash -LiteralPath $enginePath).Hash) {
     Copy-Item -LiteralPath $enginePath -Destination $runtime -Force
 }
-Start-Process -FilePath $runtime -ArgumentList $gameArgs -WorkingDirectory $PSScriptRoot
+$gameProcess = Start-Process -PassThru -FilePath $runtime -ArgumentList $gameArgs -WorkingDirectory $PSScriptRoot
+
+$profiler = Join-Path $PSScriptRoot 'tools/profile_machine.ps1'
+Start-Process pwsh.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-File',('"'+$profiler+'"'),'-GameProcessId',$gameProcess.Id)

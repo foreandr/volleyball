@@ -17,11 +17,17 @@ var saved_evidence := {}
 var pending_ball_sounds: Array[Dictionary] = []
 var suspended_modifiers: Array[SkeletonModifier3D] = []
 
+func capture_bones(rig:Skeleton3D) -> Array[Transform3D]:
+	var bones:Array[Transform3D]=[]
+	bones.resize(rig.get_bone_count())
+	for i in bones.size():
+		bones[i]=rig.get_bone_pose(i)
+	return bones
+
 func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 	var actors := []
 	for actor in match_.players:
-		var bones: Array[Transform3D] = []
-		for bone in actor.skeleton.get_bone_count(): bones.append(actor.skeleton.get_bone_pose(bone))
+		var bones:=capture_bones(actor.skeleton)
 		if rendered_pose:
 			# Use the displayed pose throughout the rally, including body measurements.
 			for modifier in actor.skeleton.get_children():
@@ -47,7 +53,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		for node: Node3D in match_.replay_extras:
 			var pose: Array[Transform3D] = []
 			if node.visible and "base_attributes" in node:
-				for bone in node.skeleton.get_bone_count(): pose.append(node.skeleton.get_bone_pose(bone))
+				pose=capture_bones(node.skeleton)
 			var prop := {"root":node.global_transform,"visible":node.visible,"bones":pose}
 			if node.visible and "base_attributes" in node and not node.has_meta("warmup_team"):
 				prop.profile=node.base_attributes

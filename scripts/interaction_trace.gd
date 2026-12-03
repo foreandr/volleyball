@@ -18,7 +18,7 @@ func _process(_delta: float) -> void:
 	var elapsed := now-previous_frame_us
 	previous_frame_us=now
 	if elapsed<=0: return
-	profile_frame(now)
+	profile_frame(now,elapsed)
 	frames+=1
 	window_us+=elapsed
 	worst_us=maxi(worst_us,elapsed)
@@ -91,10 +91,15 @@ func record(kind: String, fields: Dictionary) -> void:
 	var row := {"seq":sequence,"ms":Time.get_ticks_msec(),"kind":kind,"scene":scene.scene_file_path if scene else ""}
 	row.merge(fields)
 	file.store_line(JSON.stringify(row))
-	file.flush()
+	if kind in ["session","scene","fps_critical","fps_warning","fps_recovered"]: file.flush()
 
 # Exclusive main-thread times. Subtract nested instrumented calls from the parent.
 var starts: Array[int]=[]
+var children_us: Array[int]=[]
+var frame_work:={}
+var worst_frame_work:={}
+var bucket_worst_us:=0
+var frame_times:=PackedFloat64Array()
 var work_us := {}
 var buckets: Array[Dictionary]=[]
 var bucket_start := 0
@@ -105,13 +110,21 @@ var last_write := 0
 
 func begin_work() -> void:
 	starts.append(Time.get_ticks_usec())
+	children_us.append(0)
 
 func end_work(label: String) -> void:
 	var used := Time.get_ticks_usec()-int(starts.pop_back())
-	work_us[label]=int(work_us.get(label,0))+used
-	if not starts.is_empty(): starts[-1]+=used
+	var exclusive:=used-int(children_us.pop_back())
+	work_us[label]=int(work_us.get(label,0))+exclusive
+	frame_work[label]=int(frame_work.get(label,0))+exclusive
+	if not starts.is_empty(): children_us[-1]+=used
 
-func profile_frame(now: int) -> void:
+func profile_frame(now: int,elapsed:int) -> void:
+	frame_times.append(elapsed*.001)
+	if elapsed>bucket_worst_us:
+		bucket_worst_us=elapsed
+		worst_frame_work=frame_work
+	frame_work={}
 	if bucket_start==0: bucket_start=now
 	bucket_frames+=1
 	var rid:=get_viewport().get_viewport_rid()
@@ -119,11 +132,18 @@ func profile_frame(now: int) -> void:
 	render_sum+=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	if now-bucket_start<1000000: return
 	var scene:=get_tree().current_scene
-	var record_ := {"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
+	frame_times.sort()
+	var record_ := {"unix_ms":roundi(Time.get_unix_time_from_system()*1000.),"pid":OS.get_process_id(),
+		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
+		"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"primitives":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),"focused":get_window().has_focus(),"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
 		"elapsed_ms":(now-bucket_start)*.001,"exclusive_script_us":work_us,"gpu_ms_sum":gpu_sum,"render_cpu_ms_sum":render_sum,
 		"engine_static_bytes":OS.get_static_memory_usage(),"video_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
 		"texture_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
 		"buffer_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)}
+	frame_times.clear()
+	bucket_worst_us=0
+	worst_frame_work={}
 	buckets.append(record_)
 	while not buckets.is_empty() and now-int(buckets[0].t)>300000000: buckets.pop_front()
 	bucket_start=now

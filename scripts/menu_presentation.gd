@@ -7,7 +7,12 @@ const DEFAULT_MENU_CLICKS := 25.
 const MENU_PLAYLIST := [
 	{"title":"Acid House","artist":"Rare Audio","stream":preload("res://assets/menu/acid-house.mp3"),"end":176.37,"gain":-1.6,"bpm":128.,"beat_in":.12},
 	{"title":"Cyberacid","artist":"Infraction","stream":preload("res://assets/menu/cyberacid.ogg"),"end":335.73,"gain":-8.1,"bpm":128.,"beat_in":.105},
-	{"title":"4 Am","artist":"Infraction","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
+	{"title":"4 AM","artist":"Infraction","stream":preload("res://assets/menu/four-am.ogg"),"end":189.23,"gain":-9.2,"bpm":135.,"beat_in":.015},
+	{"title":"Acid House Mix","artist":"VSA","stream":preload("res://assets/menu/vsa-acid-house.mp3"),"end":0.,"gain":-1.3,"bpm":126.,"beat_in":.065},
+	{"title":"EDM Party","artist":"","stream":preload("res://assets/menu/edm-party.mp3"),"end":0.,"gain":-4.,"bpm":118.,"beat_in":0.245},
+	{"title":"Hard Techno","artist":"","stream":preload("res://assets/menu/hard-techno.mp3"),"end":0.,"gain":-4.,"bpm":160.,"beat_in":0.335},
+	{"title":"Seeping Acid","artist":"","stream":preload("res://assets/menu/seeping-acid.mp3"),"end":0.,"gain":-4.,"bpm":130.,"beat_in":0.030},
+	{"title":"Acid","artist":"Infraction","stream":preload("res://assets/menu/sport-acid.mp3"),"end":0.,"gain":-4.,"bpm":130.,"beat_in":0.205},
 ]
 const CROSSFADE_BEATS := 4.
 const PRACTICE_MUSIC_LEVEL := .60
@@ -124,8 +129,8 @@ func watch_control(node: Node) -> void:
 	if node is BaseButton:
 		if node.get_class()=="Button" and not node.icon and not node.flat:
 			ActionIcons.apply(node)
-		node.mouse_entered.connect(menu_click.bind(node))
-		node.button_down.connect(menu_click.bind(node))
+		if not node.mouse_entered.is_connected(menu_click.bind(node)): node.mouse_entered.connect(menu_click.bind(node))
+		if not node.button_down.is_connected(menu_click.bind(node)): node.button_down.connect(menu_click.bind(node))
 
 func dialog_visibility(dialog: AcceptDialog) -> void:
 	if dialog.visible:
@@ -170,8 +175,8 @@ func stat_help(control: Control,heading_control: Control,title: String,descripti
 	var refresh:=func():
 		var copy:String=description.call() if description is Callable else str(description)
 		body.text=title+"\n"+copy
-	refresh.call()
-	if control is Range: control.value_changed.connect(func(_v): refresh.call_deferred())
+	if control is Range: control.value_changed.connect(func(_v):
+		if card.visible: refresh.call_deferred())
 	card.add_child(body)
 	var show_help := func():
 		refresh.call()
@@ -306,21 +311,23 @@ func announce_track(index:int) -> void:
 	song_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(song_card)
 	song_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	song_card.offset_left=-286
+	song_card.offset_left=-212
 	song_card.offset_right=-20
 	song_card.offset_top=18
 	song_card.add_theme_stylebox_override("panel",box(Color("112635ef"),Color("6fdccb"),3))
 	var lines:=VBoxContainer.new()
 	song_card.add_child(lines)
 	for key in ["title","artist"]:
+		if str(MENU_PLAYLIST[index][key]).is_empty(): continue
 		var line:=Label.new()
+		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.text=MENU_PLAYLIST[index][key]
-		line.add_theme_font_size_override("font_size",20 if key=="title" else 15)
+		line.add_theme_font_size_override("font_size",17 if key=="title" else 14)
 		lines.add_child(line)
 	song_card.modulate.a=0.
 	song_fade=create_tween()
 	song_fade.tween_property(song_card,"modulate:a",1.,.35)
-	song_fade.tween_interval(3.)
+	song_fade.tween_interval(2.)
 	song_fade.tween_property(song_card,"modulate:a",0.,.65)
 	song_fade.tween_callback(song_card.queue_free)
 
@@ -439,6 +446,7 @@ func replay_frequency() -> int:
 	return clampi(int(StorySession.game_options.get_value("match","replay_frequency",2)),0,REPLAY_FREQUENCIES.size()-1)
 
 func warmup_option(host: Container) -> void:
+	if not StorySession.CAREER_MATCH_WARMUP_ENABLED: return
 	var skip := CheckButton.new()
 	skip.text="Skip career match warm-up"
 	skip.button_pressed=bool(StorySession.match_preference("skip_warmup",false))
@@ -558,7 +566,7 @@ func backdrop(parent: Control, hero: bool) -> void:
 		cover.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		parent.add_child(cover)
-		attach_highlights(parent)
+		if parent!=loading_screen: attach_highlights(parent)
 		var shade := ColorRect.new()
 		shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -703,6 +711,57 @@ func box(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
 	style.content_margin_bottom = 5
 	return style
 
+var country_flags:Dictionary={}
+
+func country_flag(code:String) -> Texture2D:
+	code=code.to_upper()
+	if not country_flags.has(code):
+		var archive:=ZIPReader.new()
+		if archive.open("res://assets/countries/flags.zip")!=OK: return null
+		var path:=code+".svg"
+		if archive.file_exists(path):
+			var img:=Image.new()
+			if img.load_svg_from_string(archive.read_file(path).get_string_from_utf8(),.125)==OK:
+				img.resize(36,27,Image.INTERPOLATE_LANCZOS)
+				country_flags[code]=ImageTexture.create_from_image(img)
+		archive.close()
+	return country_flags.get(code)
+
+func grade_color(grade:String) -> Color:
+	match grade:
+		"S","SS","SSS": return Color("ce96ff")
+		"A": return Color("ffbc49")
+		"B": return Color("80dfae")
+		"C": return Color("f3ec70")
+		"D": return Color("ff888c")
+		"F": return Color.BLACK
+	return Color.WHITE
+
+func grade_badge(grade:String,diameter:int) -> PanelContainer:
+	var badge:=PanelContainer.new()
+	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	badge.custom_minimum_size=Vector2.ONE*diameter
+	badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	var ring:=StyleBoxFlat.new()
+	var ink:=grade_color(grade)
+	ring.bg_color=Color("d3dce1") if grade=="F" else Color("10202c")
+	ring.border_color=ink
+	ring.set_border_width_all(maxi(2,roundi(diameter*.045)))
+	ring.set_corner_radius_all(diameter)
+	# Center the visible capitals inside the ring, accounting for the font bearings.
+	ring.content_margin_left=ring.border_width_left+diameter*.06
+	ring.content_margin_top=ring.border_width_top+diameter*.08
+	badge.add_theme_stylebox_override("panel",ring)
+	var letter:=Label.new()
+	letter.text=grade
+	letter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	letter.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	letter.add_theme_font_size_override("font_size",roundi(diameter*(.42 if grade.length()>1 else .60)))
+	letter.add_theme_color_override("font_color",ink)
+	badge.add_child(letter)
+	return badge
+
 func vp_amount(host: Container, amount: String, font_size: int) -> Label:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",5 if font_size < 24 else 10)
@@ -760,10 +819,12 @@ func rating_bar(host: Control,slider: Range,value := 0,ceiling: Range = null) ->
 func build_theme() -> void:
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Bahnschrift","Segoe UI","sans-serif"])
+	font.fallbacks=[preload("res://assets/menu/vp-glyph.fnt")]
 	skin.default_font = font
 	skin.default_font_size = 17
 	var headline := SystemFont.new()
 	headline.font_names=PackedStringArray(["Bahnschrift SemiCondensed","Bahnschrift","Segoe UI"])
+	headline.fallbacks=font.fallbacks
 	headline.font_weight=700
 	skin.set_font("font","Button",headline)
 	skin.set_stylebox("panel","PanelContainer",box(Color("10202cf5"),Color("43606d"),2))
@@ -848,7 +909,6 @@ func next_fact() -> String:
 
 var loading_screen: ColorRect
 var loading_detail: Label
-var loading_progress: ProgressBar
 var fact_started_ms := 0
 var dismiss_fact := false
 
@@ -858,7 +918,7 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	var court_frame: Texture2D
 	if hold_court: court_frame = capture_court_frame()
 	loading_screen = ColorRect.new()
-	loading_screen.modulate.a = 1. if hold_court else 0.
+	loading_screen.modulate.a = 1.
 	loading_screen.color = Color("112433")
 	loading_screen.process_mode = Node.PROCESS_MODE_ALWAYS
 	overlay.add_child(loading_screen)
@@ -886,16 +946,21 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	title.text = destination
 	title.add_theme_font_size_override("font_size",48)
 	column.add_child(title)
+	var status_row:=HBoxContainer.new()
+	status_row.add_theme_constant_override("separation",10)
+	column.add_child(status_row)
+	var wheel:=ColorRect.new()
+	wheel.custom_minimum_size=Vector2(32,32)
+	wheel.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	wheel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://scripts/loading_wheel.gdshader")
+	wheel.material=material
+	status_row.add_child(wheel)
 	loading_detail = Label.new()
 	loading_detail.text = "Loading…"
 	loading_detail.add_theme_color_override("font_color",Color("73e1d2"))
-	column.add_child(loading_detail)
-	loading_progress=ProgressBar.new()
-	loading_progress.show_percentage=false
-	loading_progress.indeterminate=false
-	loading_progress.value=0.
-	loading_progress.custom_minimum_size=Vector2(240,10)
-	column.add_child(loading_progress)
+	status_row.add_child(loading_detail)
 	if hold_court: return
 	var fact := Label.new()
 	fact.text = next_fact()
@@ -913,11 +978,9 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	center.resized.connect(fit)
 	fit.call()
 
-func court_load_stage(value: float, caption: String) -> void:
-	if not is_instance_valid(loading_screen) or not is_instance_valid(loading_progress): return
+func court_load_stage(_value: float, caption: String) -> void:
+	if not is_instance_valid(loading_screen): return
 	loading_detail.text = caption
-	loading_progress.indeterminate = false
-	loading_progress.value = value
 	if DisplayServer.get_name() != "headless": RenderingServer.force_draw(false)
 
 func capture_court_frame() -> Texture2D:
@@ -965,15 +1028,7 @@ func painted() -> void:
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 
-func fade_loading(alpha: float, seconds: float) -> void:
-	var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
-	fade.tween_property(loading_screen,"modulate:a",alpha,seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await fade.finished
-
-func close_loading(read_fact := true,fade_seconds := .20) -> void:
-	while read_fact and not dismiss_fact and Time.get_ticks_msec() - fact_started_ms < 300:
-		await get_tree().process_frame
-	await fade_loading(0.,fade_seconds)
+func close_loading() -> void:
 	loading_screen.hide()
 	loading_screen.queue_free()
 	loading_screen = null
@@ -981,11 +1036,17 @@ func close_loading(read_fact := true,fade_seconds := .20) -> void:
 func load_stage(destination: String, build: Callable) -> void:
 	if is_instance_valid(loading_screen): return
 	show_loading(destination)
-	await fade_loading(1.,.18)
 	await painted()
 	if build.is_valid(): build.call()
 	await painted()
 	close_loading()
+
+const DEVELOPMENT_SCENE:="res://scenes/create.tscn"
+var development_requested:=false
+
+func prepare_development() -> void:
+	if not development_requested:
+		development_requested=ResourceLoader.load_threaded_request(DEVELOPMENT_SCENE,"PackedScene")==OK
 
 func load_scene(path: String) -> void:
 	if is_instance_valid(loading_screen): return
@@ -1003,31 +1064,26 @@ func load_scene(path: String) -> void:
 	var from:=current.scene_file_path.get_file().get_basename() if current else ""
 	var hold_court:=from in chapters and (key in chapters or key=="offline_match")
 	show_loading(names.get(key,key.capitalize()),hold_court)
-	var error := ResourceLoader.load_threaded_request(path,"PackedScene")
-	if not hold_court: await fade_loading(1.,.18)
+	var error:=OK
+	if path==DEVELOPMENT_SCENE and development_requested:
+		development_requested=false
+	else:
+		error=ResourceLoader.load_threaded_request(path,"PackedScene")
 	await painted()
 	if error == OK:
-		var progress := []
-		var status := ResourceLoader.load_threaded_get_status(path,progress)
+		var status := ResourceLoader.load_threaded_get_status(path)
 		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			if progress.size():
-				loading_progress.indeterminate=false
-				loading_progress.value=progress[0]*35.
 			await get_tree().process_frame
-			status = ResourceLoader.load_threaded_get_status(path,progress)
+			status = ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			loading_progress.value=35.
 			loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
-			await painted()
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed
-				loading_progress.value=100.
 				loading_detail.text="Ready"
-				await painted()
 		else: error = ERR_CANT_OPEN
 	if error != OK:
 		push_error("Could not open "+path+": "+error_string(error))
 		loading_detail.text = "Could not open this destination"
 		if not hold_court: await get_tree().create_timer(1.5).timeout
-	close_loading(not hold_court and key not in ["offline_match","career_setting_lesson","career_hitting_lesson","career_blocking_lesson"],.09 if hold_court else .20)
+	close_loading()

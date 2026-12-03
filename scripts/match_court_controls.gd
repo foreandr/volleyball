@@ -57,6 +57,8 @@ var owners:={}
 var modifiers:Array[int]=[]
 var lane:=-1
 var requested_tempo:=2
+var height_requested:=false
+var set_previews:Array[Control]=[]
 var attack_lane:=-1
 var spike_hold:=preload("res://scripts/spike_hold.gd").new()
 var spike_error:=INF
@@ -99,6 +101,7 @@ func clear_input() -> void:
 	set_jump=false
 
 func new_point() -> void:
+	height_requested=false
 	net_block_stance.reset()
 	block_call=BlockCall.AUTO
 	call_until=-INF
@@ -143,8 +146,47 @@ func handle_play_input(event: InputEvent) -> bool:
 			KEY_DOWN: button=JOY_BUTTON_DPAD_DOWN
 	var choice := Playbook.Buttons.find(button)
 	if choice<0: return false
-	if event.is_pressed(): select_play(choice)
+	if event.is_pressed():
+		select_play(choice)
+		if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+			var origin:=forecast_set_origin()
+			for i in Playbook.Routes.size():
+				var hitter:int=g.manual_play_hitter(Playbook.Routes[i])
+				if hitter<0: continue
+				var plan:Dictionary=g.manual_play_trajectory(hitter,origin)
+				preview_set(i,origin,plan.pin,plan.time,plan.tempo,Playbook.Names[choice])
+
 	return true
+
+func preview_set(slot:int,start:Vector3,end:Vector3,seconds:float,tempo:int,caption:String) -> void:
+	var camera:=get_viewport().get_camera_3d()
+	if not camera or not start.is_finite() or not end.is_finite() or seconds<=0.: return
+	while set_previews.size()<=slot:
+		var arc:=preload("res://scripts/attack_height_preview.gd").new()
+		add_child(arc)
+		arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		set_previews.append(arc)
+	set_previews[slot].show_arc(camera,g.frames[0].to_global(start),g.frames[0].to_global(end),seconds,tempo,caption,Flight.GRAVITY)
+	set_previews[slot].notice.visible=slot==0
+
+func preview_incoming_set() -> void:
+	if not g.six_on_six(): return
+	var pin:Vector3=g.attack_lane_for(0)
+	if not pin.is_finite(): return
+	var route:String="Back-row C" if g.is_back_row_opposite(0) else g.attack_route_for(0).capitalize()
+	var start:Vector3=Playbook.DefaultOrigin
+	if g.flight_kind=="pass" and g.possession_team==0:
+		start=g.frames[0].to_local(g.path_point(clampf(g.arrival(2.5),g.elapsed,g.flight_end())))
+	if g.flight_kind=="set" and g.expected_hitter==0:
+		var driver=g.attackers[0]
+		var seconds:float=driver.pin_arrival
+		preview_set(0,driver.pass_origin,driver.flight_point(driver.pass_origin,driver.pass_motion,seconds),seconds,g.actual_tempo,route+" · Incoming set")
+		return
+	var reach:float=g.manual_play_trajectory(0,start).pin.y
+	var apex:float=g.six_set_apex(start.y,reach,requested_tempo)
+	pin.y=reach
+	var duration:float=g.Attack.set_flight_time(start.y,apex,reach)
+	preview_set(0,start,pin,duration,requested_tempo,"%s · Requested height %d"%[route,requested_tempo])
 
 func forecast_set_origin() -> Vector3:
 	if g.phase==g.Phase.LIVE and g.flight_kind=="pass" and g.rally_setter==0 and g.receiving_team==0:
@@ -212,6 +254,11 @@ func handle(event:InputEvent) -> bool:
 	if down and button==JOY_BUTTON_A and can_send_free_ball(): mode="free"
 	if down: owners[button]=mode
 	else: owners.erase(button)
+	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN] and (g.phase==g.Phase.READY or g.phase==g.Phase.LIVE):
+		requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
+		height_requested=true
+		preview_incoming_set()
+		return true
 	if g.phase==g.Phase.LIVE and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
 		if mode=="attack" and down:
 			if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
@@ -415,7 +462,7 @@ func release_feedback() -> void:
 		state.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":true})
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
-func flight_changed(kind:String,from:int) -> void:
+func flight_changed(kind:String,from:int,hitter:int=-1) -> void:
 	reception.closest_receive_gap=INF
 	reception.miss_offset=INF
 	reception.miss_grade=""
@@ -430,7 +477,7 @@ func flight_changed(kind:String,from:int) -> void:
 	lane=-1
 	bump_set=false
 	free_ball=false
-	if kind!="set":
+	if kind!="set" or hitter!=0:
 		attack_lane=-1
 		spike_error=INF
 		spike_hold.clear()

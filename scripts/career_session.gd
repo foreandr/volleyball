@@ -231,6 +231,27 @@ func persist() -> bool:
 func profile() -> Dictionary:
 	return data.get_value("athletes",athlete_id,{})
 
+func rename_athlete(first:String,last:String) -> bool:
+	first=first.strip_edges()
+	last=last.strip_edges()
+	if not has_athlete() or first.is_empty() or last.is_empty(): return false
+	var old:=profile()
+	var updated:=old.duplicate(true)
+	updated.first_name=first
+	updated.last_name=last
+	updated.name=Profile.full_name(first,last)
+	var before:Dictionary=data.get_value("seasons",athlete_id,{})
+	data.set_value("athletes",athlete_id,updated)
+	if not before.is_empty():
+		var world:=before.duplicate(true)
+		world.players.user.name=updated.name
+		sync_season_profile(world)
+		data.set_value("seasons",athlete_id,world)
+	if persist(): return true
+	data.set_value("athletes",athlete_id,old)
+	if not before.is_empty(): data.set_value("seasons",athlete_id,before)
+	return false
+
 func league_available() -> bool:
 	return league_started()
 
@@ -245,9 +266,13 @@ func season_world() -> Dictionary:
 	if world.is_empty() and has_athlete():
 		world=Season.create(athlete_id.hash(),profile(),Season.OPENING_YEAR)
 		save_season(world)
-	elif not world.is_empty() and int(world.get("roster_version",0))<Season.ROSTER_VERSION:
+	elif not world.is_empty() and (int(world.get("roster_version",0))<Season.ROSTER_VERSION or not world.get("pro_agents_only",false)):
 		world=world.duplicate(true)
-		Season.upgrade_rosters(world)
+		if int(world.get("roster_version",0))<Season.ROSTER_VERSION: Season.upgrade_rosters(world)
+		for player:Dictionary in world.players.values():
+			var tier:int=world.teams.get(player.get("team",""),{}).get("tier",-1)
+			if tier in [-1,Season.HIGH_SCHOOL]: player.agent=""
+		world.pro_agents_only=true
 		save_season(world)
 	return world
 
@@ -313,20 +338,53 @@ func rest_gain(world:Dictionary) -> int:
 func rest_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
+	apply_rest(world)
+	return finish_off_day(world)
+
+func finish_off_day(world:Dictionary, reward:=0) -> bool:
+	sync_season_profile(world)
+	return save_season(world,reward+Season.advance(world,world.day))
+
+func advance_completed_off_day() -> void:
+	if not league_started(): return
+	var world:=season_world()
+	if world.practice.has(str(world.day)) and world.offer.is_empty() and Season.user_match(world,world.day).is_empty():
+		finish_off_day(world.duplicate(true))
+
+func sim_to_match() -> bool:
+	var world:=season_world().duplicate(true)
+	if not off_day_available(world): return false
+	var target:=Season.next_match_day(world)
+	if target==0: target=Season.next_playoff_draw(world)
+	if target==0: return false
+	sync_season_profile(world)
+	var reward:=0
+	while world.day<=target and off_day_available(world):
+		apply_rest(world)
+		reward+=Season.advance(world,world.day)
+		if world.day>target: target=Season.next_match_day(world)
+	return save_season(world,reward)
+
+func apply_rest(world:Dictionary) -> void:
 	var before:=Season.readiness(world)
 	world.readiness=before+rest_gain(world)
 	world.practice[str(world.day)]={"rest":{"gain":world.readiness-before}}
-	return save_season(world)
 
 const MEDIA_VP := 5
 const MEDIA_FANS := 3
 
+func media_readiness(world:Dictionary,maximum:int) -> int:
+	return maxi(25,Season.readiness(world)-roundi(1000./maxi(1,maximum)))
+
 func media_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
+	var build:=preload("res://scripts/player_profile.gd").clean(profile())
+	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build))
+	world.readiness=media_readiness(world,roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating)))
 	world.practice[str(world.day)]={"media":{"fans":MEDIA_FANS,"vp":MEDIA_VP}}
 	world.players.user.fame+=MEDIA_FANS
-	return save_season(world,MEDIA_VP)
+	return finish_off_day(world,MEDIA_VP)
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return
@@ -384,7 +442,7 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp
 	score["possible_vp"]=practice_possible_vp
-	if not save_season(world,vp): return false
+	if not finish_off_day(world,vp): return false
 	pending_practice_result=score.duplicate(true)
 	return true
 

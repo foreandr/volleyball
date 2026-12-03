@@ -1,4 +1,5 @@
 extends Node
+const CAREER_MATCH_WARMUP_ENABLED := false
 signal game_mute_changed(muted: bool)
 const Profile = preload("res://scripts/player_profile.gd")
 var save_directory := "user://stories"
@@ -231,6 +232,7 @@ func apply_render_quality(viewport:Viewport, default_scale:=1., default_msaa:=Vi
 	if scale==0.: scale=default_scale
 	viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if scale<1. and RenderingServer.get_current_rendering_method()=="forward_plus" else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
+	viewport.mesh_lod_threshold=float(game_options.get_value("video","lod_threshold",1.))
 	var aa:=int(game_options.get_value("video","msaa",-1))
 	viewport.msaa_3d=aa if aa in ANTIALIASING and aa>=0 else default_msaa
 

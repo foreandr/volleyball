@@ -142,9 +142,31 @@ func camp_title() -> String:
 var special_hits:=0
 var rep_hit:=false
 var score_note:="Awaiting first ball"
+var last_live_grade:=""
 var practice_score:Label
 var credited_hits:=0
 var career_hits:=0
+
+func jump_rep() -> bool:
+	# The coach feeds a reachable pass to the automatic setter in hitting practice.
+	return false if automatic_setter() else super.jump_rep()
+
+func show_rep_drop(made:bool) -> void:
+	var camera:=get_viewport().get_camera_3d()
+	if not camera or camera.is_position_behind(hitter.global_position): return
+	var tag:=Label.new()
+	title.get_parent().get_parent().add_child(tag)
+	tag.top_level=true
+	tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tag.text=("✓  " if made else "×  ")+score_note
+	tag.modulate=Color("90edc0") if made else Color("ffac9c")
+	tag.add_theme_constant_override("outline_size",5)
+	tag.global_position=camera.unproject_position(hitter.global_position+Vector3.UP*2.2)-Vector2(tag.get_minimum_size().x*.5,0.)
+	var tween:=tag.create_tween()
+	tween.tween_property(tag,"position:y",tag.position.y-22.,.6)
+	tween.tween_interval(.4)
+	tween.tween_property(tag,"modulate:a",0.,.35)
+	tween.tween_callback(tag.queue_free)
 
 func build_hud() -> void:
 	super.build_hud()
@@ -163,13 +185,37 @@ func show_practice_grade(attempts:int) -> void:
 	var vp:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)
 	var possible:=CareerSession.practice_payout(9,9,credited_hits,career_hits)
 	var grade:=CareerSession.practice_grade(makes,attempts,special_hits) if attempts else "—"
-	practice_score.text="Teammate grade  %s    ·    %d / %d VP\n%s"%[grade,vp,possible,score_note]
+	if attempts>0 and grade!=last_live_grade:
+		last_live_grade=grade
+		var pop:=VBoxContainer.new()
+		var layer:=CanvasLayer.new()
+		add_child(layer)
+		layer.layer=9
+		layer.add_child(pop)
+		pop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var caption:=Label.new()
+		caption.text="Practice grade"
+		caption.add_theme_constant_override("outline_size",6)
+		pop.add_child(caption)
+		pop.add_child(MenuPresentation.grade_badge(grade,60))
+		pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		pop.position.x-=32
+		pop.pivot_offset=pop.size*.5
+		pop.scale=Vector2.ONE*.75
+		var pulse:=pop.create_tween()
+		pulse.tween_property(pop,"scale",Vector2.ONE,.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pulse.tween_interval(.85)
+		pulse.tween_property(pop,"modulate:a",0.,.20)
+		pulse.tween_callback(layer.queue_free)
+	practice_score.text="Current practice grade  %s    ·    %d / %d \n%s"%[grade,vp,possible,score_note]
 
 func reset_feed() -> void:
 	if closing: return
 	if CareerSession.season_practice and live_feed:
 		graded_attempts+=1
-		if not rep_hit: score_note="Missed target · +0 VP"
+		if not rep_hit:
+			score_note="Missed target · +0 "
+			show_rep_drop(false)
 		rep_hit=false
 		show_practice_grade(graded_attempts)
 		live_feed=false
@@ -442,7 +488,8 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 		var quality:=not roll_shot and not tip_shot and absf(release_grade+GRADE_ADVANCE)<=.035 and point.distance_to(Vector3(zone_center().x,point.y,zone_center().z))<=.50
 		if quality: special_hits+=1
 		var gain:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)-CareerSession.practice_payout(makes-1,9,credited_hits,career_hits)
-		score_note=("%s · +%d VP"%["Precision drive" if quality else "Target hit",gain])
+		score_note=("%s · +%d "%["Precision drive" if quality else "Target hit",gain])
+		show_rep_drop(true)
 		show_practice_grade(graded_attempts+1)
 		return
 	if makes==9:

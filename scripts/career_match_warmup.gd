@@ -17,8 +17,7 @@ var attempt := 0
 var age := 0.
 var tossed := false
 var passer := -1
-var coin_age := -1.
-var coin: MeshInstance3D
+var finished := false
 var opening_side := 0
 var previous_report := true
 var previous_waiting := false
@@ -33,15 +32,28 @@ var team_attempts := [0,0]
 var available_reserves := [[],[]]
 var yielding_actor: Node3D
 var yielding_target := Vector3.ZERO
-var toss_requested := true
+const USER_TURN := 0
+var user_struck:=false
+var leaving_lane := false
+var floor_label: Label3D
 var line_targets := {}
 var coach_targets := {}
 var coach_receivers := {}
 var next_idle_capture := 0.
-var official_marks := {}
-var coin_returning := false
 var turn_side := -1
+const BOUNCE_REWARD:=5
+var team_bests:Dictionary={}
+var player_bests:Dictionary={}
+var bounce_award:=""
 var fans := 0
+
+func rank_bounce(speed:float,depth:float,rise:float,user:bool) -> void:
+	if turn_side!=0: return
+	var marks:={"Hardest bounce":speed,"Sharpest bounce":-depth,"Highest bounce":rise}
+	for category in marks:
+		team_bests[category]=maxf(team_bests.get(category,-INF),marks[category])
+		if user: player_bests[category]=maxf(player_bests.get(category,-INF),marks[category])
+
 var main_finished := false
 var second_finished := false
 
@@ -54,7 +66,7 @@ func start(view: Control, skip: bool) -> void:
 	var rng := CareerSession.Season.random_for(str(CareerSession.season_fixture.get("id","scrimmage")).hash()+CareerSession.athlete_id.hash())
 	opening_side=rng.randi_range(0,1)
 	if skip:
-		begin_coin()
+		finish_warmup()
 		return
 	game.track_match_report=false
 	game.warmup_control=true
@@ -69,9 +81,16 @@ func start(view: Control, skip: bool) -> void:
 	ring.material=ink
 	station_ring.mesh=ring
 	game.frames[0].add_child(station_ring)
+	floor_label=Label3D.new()
+	floor_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	floor_label.pixel_size=.004
+	floor_label.position.y=.52
+	floor_label.outline_size=8
+	station_ring.add_child(floor_label)
 	second_toss=Coach.new()
 	second=preload("res://scripts/career_warmup_lane.gd").new()
 	second.configure(view)
+	second.ranked_bounce.connect(rank_bounce.bind(false))
 	# Reserves also take warm-up swings. Restore their starter before the toss.
 	if previous_waiting:
 		starter_profile=game.human.base_attributes.duplicate(true)
@@ -96,7 +115,7 @@ func start(view: Control, skip: bool) -> void:
 	var home_routes: Array[int]=[1,2,3,4,5]
 	if user_role in [1,2,3,4,5] and not game.human_libero:
 		home_routes.erase(user_role)
-		home_routes.push_front(user_role)
+		home_routes.insert(USER_TURN,user_role)
 	for role in home_routes: reps.append(Vector2i(0,role))
 	for role in [1,2,3,4,5]: reps.append(Vector2i(1,role))
 	for side in 2:
@@ -113,6 +132,11 @@ func prepare_rep() -> void:
 	var before: Array[Vector3]=[]
 	for actor: Node3D in game.players: before.append(actor.global_position)
 	if turn_side!=rep.x:
+		if turn_side==0:
+			for category in player_bests:
+				if player_bests[category]>=team_bests[category]:
+					bounce_award=category
+					break
 		for coach in coaches: coach.hide()
 		coaches.assign(team_coaches[rep.x])
 		for i in coaches.size():
@@ -164,7 +188,10 @@ func prepare_rep() -> void:
 		hitter.position=Vector3(lane.x,game.PLAYER_GROUND_Y,lane.z-2.)
 	station=Vector3(lane.x,game.PLAYER_GROUND_Y,1.35)
 	station_ring.position=Vector3(station.x,.027,station.z)
-	station_ring.visible=rep.x==0 and not game.spectator
+	station_ring.visible=attempt==USER_TURN and game.is_human(0)
+	floor_label.text="YOUR TURN"
+	leaving_lane=false
+	user_struck=false
 	if attempt==0 and not game.spectator: game.human.position=station
 	if passer!=game.warmup_hitter: receiver.position=Vector3(center.x+1.4,game.PLAYER_GROUND_Y,1.5)
 	game.warmup_receiver=passer
@@ -210,39 +237,24 @@ func prepare_rep() -> void:
 			if game.is_human(i) or not game.players[i].visible: continue
 			line_targets[game.players[i]]=game.players[i].global_position
 			game.players[i].global_position=before[i]
-	# Read the next request before starting the toss animation.
-	if rep.x==0 and toss_requested: claim_rep(false)
 	update_banner()
 	match_view.banner.show()
 
 func update_banner() -> void:
-	var side: int=reps[attempt].x
-	if side!=0 or not game.is_human(0):
-		match_view.banner.text="Warm-up  ·  %s"%game.side_names[side]
-	elif not tossed and not user_claimed:
-		var request: String = "Your toss is queued" if toss_requested else match_view.Xbox.hint("Press A for the next toss","Press Space for the next toss")
-		match_view.banner.text="Warm-up  ·  "+request
-	elif game.flight_kind=="pass" or game.flight_kind=="set":
-		match_view.banner.text=match_view.Xbox.hint("Hold X, Y or B to hit","Hold J, I or L to hit")
+	if turn_side!=0 or not game.is_human(0):
+		match_view.banner.text="Warm-up · "+game.side_names[turn_side]
+	elif attempt<USER_TURN:
+		match_view.banner.text="Hitting line · %d ahead of you"%(USER_TURN-attempt)
+	elif leaving_lane:
+		match_view.banner.text="Clear the hitting lane · Step back to the ring"
+	elif attempt==USER_TURN and not user_claimed:
+		match_view.banner.text="Your turn · Step into the floor ring"
+	elif user_claimed:
+		match_view.banner.text=match_view.Xbox.hint("Hold A to pass","Hold Space to pass") if not tossed or game.flight_kind=="free" else match_view.Xbox.hint("Hold X, Y or B to hit","Hold J, I or L to hit")
 	else:
-		match_view.banner.text="Warm-up  ·  "+game.side_names[side]
+		match_view.banner.text="Warm-up · Teammates hitting"
 
-func request_toss() -> bool:
-	if coin_age>=0. or reps[attempt].x!=0 or not game.is_human(0): return false
-	if user_claimed and tossed and game.phase==game.Phase.LIVE and game.flight_kind!="spike": return false
-	if not tossed and claim_rep(false): return true
-	toss_requested=true
-	if attempt+1>=reps.size() or reps[attempt+1].x!=0:
-		reps.insert(attempt+1,reps[attempt])
-	update_banner()
-	return true
-
-func claim_rep(require_marker: bool) -> bool:
-	if tossed or reps[attempt].x!=0 or not game.is_human(0): return false
-	var position: Vector3=game.human.position
-	if require_marker and position.distance_to(station)>.82: return false
-	if absf(position.x)>5.2 or position.z< -4.: return false
-	if user_claimed: return true
+func claim_rep() -> void:
 	yielding_actor=game.players[game.warmup_hitter]
 	line_targets.erase(yielding_actor)
 	yielding_target=game.frames[0].to_global(Vector3(station.x+signf(station.x)*.88,game.PLAYER_GROUND_Y,station.z-1.25))
@@ -250,20 +262,13 @@ func claim_rep(require_marker: bool) -> bool:
 	game.warmup_receiver=0
 	passer=0
 	user_claimed=true
-	toss_requested=false
 	place_coach(coaches[0],0,game.warmup_set_target.x,game.human)
-	return true
 
 func move_between_contacts(delta: float) -> void:
 	if not game.is_human(0): return
 	var controls: RefCounted=match_view.ground
 	controls.read_pace_input()
 	var input: Vector2=controls.movement_input()
-	if input.is_zero_approx() and toss_requested and not tossed and turn_side==0 and (
-			absf(game.human.position.x)>5.2 or game.human.position.z< -4.):
-		var target: Vector3=game.frames[0].to_global(station)
-		match_view.team_benches.walk_exchange(game.human,target,delta)
-		return
 	controls.move_player(input,delta,false,Vector3.INF,1.,0.,false,3.42)
 
 func place_coach(coach: Node3D, side: int, lane: float, receiver: Node3D) -> void:
@@ -315,44 +320,20 @@ func stage_lines(side: int, attacking: bool) -> void:
 		actor.position=Vector3(spot.x,game.PLAYER_GROUND_Y,spot.y)
 
 func advance(delta: float) -> bool:
-	if coin_age>=0.:
-		record_between_touches(delta)
-		if coin_age==0. and walk_to_marks(delta): return true
-		coin_age+=delta
-		var toss_age:=clampf(coin_age-.18,0.,.88)
-		coin.visible=coin_age>=.18 and not coin_returning
-		coin.position.y=1.22+sin(PI*toss_age/.88)*.92
-		coin.rotation.x=10.*toss_age
-		if coin_age>=1.06:
-			var call: String="Heads" if opening_side==0 else "Tails"
-			match_view.banner.text="%s  ·  %s serves first"%[call,game.side_names[opening_side]]
-		if coin_age<2.2: return true
-		if not coin_returning:
-			coin_returning=true
-			line_targets=official_marks
-		if walk_to_marks(delta): return true
-		coin.queue_free()
-		game.replay_extras.clear()
-		for pair in team_coaches:
-			for coach in pair: coach.queue_free()
-		if second: second.close()
-		if is_instance_valid(station_ring): station_ring.queue_free()
-		game.begin_point()
-		game.replay.reset()
-		return false
+	if finished: return false
 	update_banner()
 	if not tossed or main_finished: move_between_contacts(delta)
 	if not tossed and walk_to_marks(delta):
 		record_between_touches(delta)
 		return true
-	age+=delta
-	if not tossed and toss_requested and not user_claimed and turn_side==0:
-		if not claim_rep(false) and age<6.:
+	if attempt==USER_TURN and game.is_human(0) and not user_claimed:
+		if (game.human.position-station).slide(Vector3.UP).length()>.65:
 			record_between_touches(delta)
 			return true
+		claim_rep()
+	age+=delta
 	if is_instance_valid(yielding_actor) and match_view.team_benches.walk_exchange(yielding_actor,yielding_target,delta):
 		yielding_actor=null
-	if not tossed and age>=toss_delay and not user_claimed: claim_rep(true)
 	if not second_finished: second_finished=not second.advance(delta,coaches[1],second_toss)
 	if not tossed:
 		var coach:=coaches[0]
@@ -383,21 +364,33 @@ func advance(delta: float) -> bool:
 		main_finished=true
 		var result: Dictionary=game.warmup_result
 		if result.get("highlight","")=="Bounce":
+			rank_bounce(result.speed,result.depth,result.rise,user_claimed and int(result.hitter)==0)
 			match_view.warmup_cheer()
 			if int(result.hitter)==0 and game.career_player_id(0)=="user":
 				fans+=2
 				match_view.show_fan_gain(2)
+	if user_claimed and game.flight_kind=="spike" and game.last_player==0: user_struck=true
+	if user_struck and not leaving_lane:
+		leaving_lane=true
+		station_ring.position=Vector3(station.x,.027,station.z-1.8)
+		floor_label.text="BACK OF LINE"
+		station_ring.show()
+	if user_claimed and age>=10.: main_finished=true
 	if (main_finished and second_finished) or age>=10.:
+		if leaving_lane and game.human.position.z>station.z-1.3: return true
+		if user_claimed and not user_struck:
+			team_attempts[0]-=1
+			prepare_rep()
+			return true
 		attempt+=1
-		if attempt>=reps.size(): begin_coin()
+		if attempt>=reps.size(): finish_warmup()
 		else: prepare_rep()
 	return true
 
-func begin_coin() -> void:
-	if coin_age>=0.: return
+func finish_warmup() -> void:
+	if finished: return
+	finished=true
 	var warmup_frames: Array[Dictionary]=game.replay.recent_through_now(game)
-	var previous_positions: Array[Vector3]=[]
-	for actor: Node3D in game.players: previous_positions.append(actor.global_position)
 	for coach in coaches: coach.hide()
 	coach_targets.clear()
 	toss.dispose()
@@ -425,43 +418,18 @@ func begin_coin() -> void:
 	game.opening_service_team=opening_side
 	game.reset_match()
 	game.replay.previous=warmup_frames
-	line_targets.clear()
-	for i in game.players.size():
-		var actor: Node3D=game.players[i]
-		line_targets[actor]=actor.global_position
-		if not team_coaches.is_empty(): actor.global_position=previous_positions[i]
 	for player in game.players: player.stamina.restore_full()
 	for reserves in game.middle_stamina:
 		for stamina in reserves.values(): stamina.restore_full()
-	game.ball.hide()
-	game.serve.ball.hide()
-	game.serve.aim_ring.hide()
-	official_marks=line_targets.duplicate()
-	for side in 2:
-		var captain: Node3D=game.players[game.first_on(side)+game.lineup_roles[side].find(0)]
-		var target: Vector3=game.frames[side].to_global(Vector3(0.,game.PLAYER_GROUND_Y,game.Net.NET_Z-.72))
-		line_targets[captain]=target
-	var mesh := CylinderMesh.new()
-	mesh.top_radius=.075
-	mesh.bottom_radius=.075
-	mesh.height=.016
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color=Color("e8b653")
-	gold.metallic=.55
-	mesh.material=gold
-	coin=MeshInstance3D.new()
-	coin.mesh=mesh
-	match_view.world.add_child(coin)
-	game.replay_extras.append(coin)
-	coin.position=Vector3(0.,1.6,game.Net.NET_Z)
-	coin.hide()
-	match_view.banner.text="Coin toss"
-	match_view.banner.show()
+	game.replay_extras.clear()
+	for pair in team_coaches:
+		for coach in pair: coach.queue_free()
+	if second: second.close()
+	if is_instance_valid(station_ring): station_ring.queue_free()
 	match_view.set_warmup_skip_visible(false)
-	coin_age=0.
 
 func close() -> void:
-	if coin_age<0.:
+	if not finished:
 		toss.dispose()
 		if second:
 			second.close()

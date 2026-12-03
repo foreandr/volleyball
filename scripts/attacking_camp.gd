@@ -8,6 +8,8 @@ var camp_swing := preload("res://scripts/camp_spike_pose.gd").new()
 var swing_time := -1.
 var spike_pike_scale := 1.0
 var closest_spike_gap := INF
+var closest_offset:=Vector3.ZERO
+var approach_peak_offset:=0.
 var contact_swing_time := 0.
 var cross_court := false
 var review_setup := {}
@@ -880,6 +882,7 @@ func start_approach(steps := 3, cadence := 1.,destination := Vector3.INF) -> voi
 	var to_ball := (destination-hitter.position).slide(Vector3.UP)
 	if not to_ball.is_zero_approx(): attack_jump.lead_heading=to_ball.normalized()
 	attack_jump.release()
+	approach_peak_offset=attack_jump.load_duration()+attack_jump.flight_duration(effective_attack_height(),true)*.5-(attack_reference_time()-elapsed)
 	if cpu_hitter and allow_cpu_soft_attack() and not tip_shot and not roll_shot:
 		var contact := destination
 		contact.y=minf(contact.y,attack_contact_height())
@@ -970,18 +973,19 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 		var driven:=not (serve_toss or tip_shot or roll_shot)
 		var contact:Dictionary={}
 		if driven:
-			var hand:=StrikePalm.sample(hitter.skeleton,ball.get_parent_node_3d())
+			var hand:=StrikePalm.sample(hitter.skeleton,ball.get_parent_node_3d(),true)
 			if not previous_strike_hand.is_empty():
 				var clean_palm := tracks_driven_palm()
-				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001),clean_palm,.12 if clean_palm else -1.)
+				contact=StrikePalm.sweep(previous_strike_hand,hand,previous,ball.position,maxf(delta,.0001),clean_palm and cpu_hitter,.12 if clean_palm and cpu_hitter else -1.,not cpu_hitter)
 			previous_strike_hand=hand
 			if not contact.is_empty(): nearest=previous.lerp(ball.position,contact.fraction)
 		var contact_open := swing_can_contact()
-		if contact_open:
-			closest_spike_gap=minf(closest_spike_gap,nearest.distance_to(palm))
+		if contact_open and nearest.distance_to(palm)<closest_spike_gap:
+			closest_offset=nearest-palm
+			closest_spike_gap=closest_offset.length()
 		var at_set_target := has_meta("sampling_attack") or (ball.position-endpoint).slide(Vector3.UP).length()<=.25
 		var touched:=not contact.is_empty() if driven else nearest.distance_to(palm)<=Contact.BALL_RADIUS+PALM_CONTACT_MARGIN
-		if at_set_target and contact_open and touched:
+		if contact_open and touched and (at_set_target or (driven and not cpu_hitter)):
 			if not is_finite(first_palm_at): first_palm_at=clock
 			var grade := release_grade+GRADE_ADVANCE
 			var valid_release := manual_shot>=0 and is_finite(release_at)
@@ -1096,16 +1100,17 @@ func miss_attack() -> bool:
 	trace("spike_miss",{"cpu_hitter":cpu_hitter,"stamina":hitter.stamina.value,"set_height_percent":set_arc_percent,"planned_contact":str(planned_contact),"closest_palm_gap_m":closest_spike_gap if is_finite(closest_spike_gap) else -1.,"ball":str(ball.position),"palm":str(Contact.palm(hitter,"r"))})
 	var timing:=release_grade+GRADE_ADVANCE
 	var reason:="No release"
-	if is_finite(timing):
-		var sign_word:="early" if timing<0. else "late"
-		reason="%s / %s %d ms"%["Out of reach" if timing>=EARLY_LIMIT and timing<=LATE_LIMIT else "Release",sign_word,roundi(absf(timing)*1000.)]
-	ContactTiming.display("Attack   Missed / "+reason,Color("ff998a"))
-	feedback="Missed spike"
-	if not cpu_hitter:
-		if is_finite(release_grade) and (release_grade+GRADE_ADVANCE<EARLY_LIMIT or release_grade+GRADE_ADVANCE>LATE_LIMIT):
-			feedback+="   /   Released too early" if release_grade+GRADE_ADVANCE<EARLY_LIMIT else "   /   Released too late"
-		elif is_finite(release_grade) and closest_spike_gap>ATTACK_CONTACT_RADIUS: feedback+="   /   Out of reach"
-		elif not is_finite(release_grade): feedback+="   /   No release"
+	if not approach_started: reason="Start your approach"
+	elif is_finite(closest_spike_gap) and closest_offset.slide(Vector3.UP).length()>maxf(.32,absf(closest_offset.y)):
+		reason="Approach spacing · hand %.2f m wide of ball"%closest_offset.slide(Vector3.UP).length()
+	elif absf(approach_peak_offset)>.12 and closest_spike_gap>ATTACK_CONTACT_RADIUS:
+		reason="Approach %s · %d ms"%["late" if approach_peak_offset>0. else "early",roundi(absf(approach_peak_offset)*1000.)]
+	elif is_finite(timing):
+		if timing<EARLY_LIMIT or timing>LATE_LIMIT: reason="Release %s · %d ms"%["early" if timing<0. else "late",roundi(absf(timing)*1000.)]
+		elif is_finite(closest_spike_gap) and closest_offset.y>.18: reason="Ball above swing · %.2f m"%closest_offset.y
+		else: reason="Missed hand contact"
+	ContactTiming.display("Attack · "+reason,Color("ff998a"))
+	feedback="Missed spike · "+reason
 	message.text=feedback
 	success=false
 	drop_velocity=(endpoint-source-Vector3.UP*4.*set_arc_height)/flight_time

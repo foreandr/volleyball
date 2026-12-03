@@ -4,6 +4,8 @@ const Swing := preload("res://scripts/match_attack.gd")
 const HandPose := preload("res://scripts/hand_setting_pose.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 
+signal ranked_bounce(speed:float,depth:float,rise:float)
+
 var game
 var frame: Node3D
 var setter: Node3D
@@ -143,6 +145,9 @@ func step(delta: float, coach: Node3D, toss: RefCounted) -> bool:
 		if net_contact.is_empty():
 			game.play_floor_impact(velocity.length())
 			var bounce := velocity.slide(Vector3.UP)*.27+Vector3.UP*clampf(-velocity.y*.58,2.0,7.3)
+			var depth:float=ball.position.z-game.Net.NET_Z
+			if absf(ball.position.x)<=4.5 and depth>=0. and depth<=3.5 and velocity.length()>=18. and bounce.y>=3.8:
+				ranked_bounce.emit(velocity.length(),depth,bounce.y)
 			origin=ball.position
 			velocity=bounce
 			spin_rate*=.55

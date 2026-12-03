@@ -14,10 +14,12 @@ var serves := {}
 var dirty := false
 var revision := 0
 var coverage_cache := {}
+var wipe_cache := {}
 
 func open(file: String) -> void:
 	path=file
 	coverage_cache.clear()
+	wipe_cache.clear()
 	var data:=ConfigFile.new()
 	if not path.is_empty() and data.load(path)==OK:
 		players=data.get_value("scouting","players",{})
@@ -42,6 +44,7 @@ func import_previous(file: String) -> void:
 		if not serves.has(athlete) or old_serves[athlete][2]>serves[athlete][2]:
 			serves[athlete]=old_serves[athlete]
 	coverage_cache.clear()
+	wipe_cache.clear()
 	imports.append(file)
 	dirty=true
 
@@ -81,6 +84,7 @@ func record(player: String, pass_area: int, attack_route: int, landing: Vector3,
 		var by_rotation: Dictionary=rotations.get_or_add(rotation,{})
 		add_result(by_rotation.get_or_add(player,{}),key,landing,result)
 	coverage_cache.erase(player)
+	if result==1: wipe_cache.erase(player)
 	dirty=true
 	revision+=1
 
@@ -189,11 +193,16 @@ static func route_coverage_read(sheet: Dictionary, attack_route: int) -> Vector3
 	return Vector3(landing.x,confidence,landing.y)
 
 func wipes(player: String, pass_area: int, attack_route: int, rotation := 0) -> int:
+	var cached:Dictionary=wipe_cache.get_or_add(player,{})
+	var key:=Vector3i(pass_area,attack_route,rotation)
+	if cached.has(key): return cached[key]
+	var sheet:=rows(player,rotation)
 	var total := 0
 	for zone in range(10):
-		var row: Array=rows(player,rotation).get(Vector3i(pass_area,attack_route,zone),[])
+		var row: Array=sheet.get(Vector3i(pass_area,attack_route,zone),[])
 		if not row.is_empty(): total+=row[1]
-	return mini(total,4)
+	cached[key]=mini(total,4)
+	return cached[key]
 
 func record_serve(server: String, point: Vector3, missed: bool) -> void:
 	if not missed and not serves.has(server): return

@@ -545,6 +545,8 @@ func play_drill_result(made:bool) -> void:
 	if drill_result_played or replay_inspector.active or has_meta("live_sampler") or has_meta("sampling_attack"): return
 	drill_result_played=true
 	ContactTiming.drill_result(made)
+	if not CareerSession.season_practice:
+		ContactTiming.drill_indicator(made)
 
 func reset_feed() -> void:
 	drill_result_played=false
@@ -2137,7 +2139,7 @@ func change_feed_phase(next: String) -> void:
 func _exit_tree() -> void:
 	get_viewport().scaling_3d_mode=original_scaling_mode
 	get_viewport().scaling_3d_scale=original_render_scale
-	get_viewport().msaa_3d=original_msaa
+	StorySession.apply_render_quality(get_viewport(),original_render_scale,original_msaa)
 	if slow_motion: Engine.time_scale=previous_time_scale
 	coach_motion.dispose()
 

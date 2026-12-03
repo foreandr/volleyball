@@ -33,6 +33,7 @@ var intended_release_speed := 0.
 var fast_pin_set := false
 var cpu_pin_attack := false
 var cpu_pipe_attack := false
+var human_pipe_attack := false
 var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
@@ -363,10 +364,15 @@ func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if middle_zero or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
+	if human_pipe_attack or middle_zero or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 func approach_jump_height() -> float:
+	if human_pipe_attack and pin_arrival>0.:
+		var contact:=flight_point(pass_origin,pass_motion,pin_arrival)
+		var rise:=maxf(.12,contact.y-approach_hand_height())
+		var scale:=jump.COURT_VERTICAL_SCALE*maxf(.01,approach_jump_effectiveness())
+		return minf(super.approach_jump_height(),rise/scale)
 	return super.approach_jump_height()*(.91 if cpu_c_attack else (.97 if cpu_long_left_outlet() else 1.))
 
 func cpu_long_left_outlet() -> bool:
@@ -428,21 +434,26 @@ func approach_heading_yaw() -> float:
 	var inward := -signf(rally_set_target.x)
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
+func use_solid_drive_pad() -> bool:
+	return timed_human and rally_shot=="spike"
+
+func track_palm_edges() -> bool:
+	return timed_human
+
 func accepts_swing_contact(contact:Dictionary) -> bool:
-	if contact.is_empty() or not personalized_contact: return true
+	if contact.is_empty() or contact.get("solid_player_drive",false) or not personalized_contact: return true
 	var relative: Vector3=contact.hand_velocity-contact.incoming
 	var surface: Vector3=contact.outward
 	if not cpu_middle_attack and not cpu_pipe_attack and relative.dot(surface)<.18:
 		# A pad already tracking the set at the same speed has no closing impact.
 		return false
+	# A real impact during a player swing must register even on a weak brush.
+	# The outgoing velocity already accounts for palm alignment and transfer.
+	if timed_human: return true
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
 	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
 	var weak_palm := not cpu_middle_attack and StrikePalm.transfer(contact,intended,true)<.26
-	if timed_human and absf(rally_set_target.x)>2.5 and rally_shot=="spike" and (contact.part!=StrikePalm.PALM or weak_palm):
-		# A pin feed can reach the wrist while the palm is still driving.
-		var palm_gap: float=point.distance_to(contact.pads[StrikePalm.PALM])
-		if clock-stage_start<pin_arrival+.075 and palm_gap<.29: return false
 	if (contact.part!=StrikePalm.PALM or weak_palm) and clock-stage_start<pin_arrival+.028:
 		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])

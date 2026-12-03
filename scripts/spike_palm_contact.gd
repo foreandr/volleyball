@@ -1,13 +1,14 @@
 extends RefCounted
 
 const BALL_RADIUS := preload("res://scripts/gym_physics.gd").BALL_RADIUS
+const PLAYER_DRIVE_PAD_RADIUS := .16
 const PALM := 0
 const FINGERTIP := 1
 const WRIST := 2
 const PAD_RADII := [.020,.010,.022]
 
 # Samples live in the attack driver's court space, including on a mirrored rig.
-static func sample(rig:Skeleton3D, court:Node3D) -> Dictionary:
+static func sample(rig:Skeleton3D, court:Node3D, include_palm_edges:=false) -> Dictionary:
 	var wrist:=rig.get_bone_global_pose(rig.find_bone("hand_r")).origin
 	var knuckle:=rig.get_bone_global_pose(rig.find_bone("middle_01_r")).origin
 	var index:=rig.get_bone_global_pose(rig.find_bone("index_01_r")).origin
@@ -15,7 +16,11 @@ static func sample(rig:Skeleton3D, court:Node3D) -> Dictionary:
 	var tip:=rig.get_bone_global_pose(rig.find_bone("middle_03_r")).origin
 	var normal:=(knuckle-wrist).cross(pinky-index).normalized()
 	var transform:=court.global_transform.affine_inverse()*rig.global_transform
-	return {"points":[transform*(wrist.lerp(knuckle,.64)+normal*.014), transform*tip, transform*wrist],
+	var points:=[transform*(wrist.lerp(knuckle,.64)+normal*.014),transform*tip,transform*wrist]
+	if include_palm_edges:
+		points.append(transform*(wrist.lerp(index,.77)+normal*.014))
+		points.append(transform*(wrist.lerp(pinky,.77)+normal*.014))
+	return {"points":points,
 		"normal":(transform.basis*normal).normalized(),
 		"shoulder":transform*rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin}
 
@@ -31,15 +36,18 @@ static func crossing(a:Vector3,b:Vector3,radius:float) -> float:
 	var t:=(-along-sqrt(disc))/length_sq
 	return t if t<=1. else INF
 
-static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_after:Vector3,delta:float,palm_only:=false,minimum_palm_face := -1.) -> Dictionary:
+static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_after:Vector3,delta:float,palm_only:=false,minimum_palm_face := -1., player_drive:=false) -> Dictionary:
 	var first:=INF
 	var part:=-1
-	for i in (1 if palm_only else PAD_RADII.size()):
-		var radius := BALL_RADIUS+float(PAD_RADII[i])
+	var pad_index:=-1
+	for i in mini(before.points.size(),after.points.size()):
+		var kind:=i if i<3 else PALM
+		if palm_only and kind!=PALM: continue
+		var radius := BALL_RADIUS+(PLAYER_DRIVE_PAD_RADIUS if player_drive else float(PAD_RADII[kind]))
 		var start := ball_before-Vector3(before.points[i])
 		var finish := ball_after-Vector3(after.points[i])
 		var t:=crossing(start,finish,radius)
-		if i==PALM and is_finite(t) and minimum_palm_face>=0.:
+		if kind==PALM and is_finite(t) and minimum_palm_face>=0.:
 			# Aiming to drive the ball requires overlap on the front of the pad.
 			# A side overlap can occur earlier within the same physics step.
 			var entry := t
@@ -53,10 +61,11 @@ static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_af
 					break
 		if t<first:
 			first=t
-			part=i
+			part=kind
+			pad_index=i
 	if part<0: return {}
-	var a:Vector3=before.points[part]
-	var b:Vector3=after.points[part]
+	var a:Vector3=before.points[pad_index]
+	var b:Vector3=after.points[pad_index]
 	var ball:=ball_before.lerp(ball_after,first)
 	var outward:=a.lerp(b,first).direction_to(ball)
 	var normal:=Vector3(before.normal).lerp(after.normal,first).normalized()
@@ -64,10 +73,11 @@ static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_af
 	var pads: Array[Vector3] = []
 	for i in PAD_RADII.size():
 		pads.append(Vector3(before.points[i]).lerp(after.points[i],first))
-	return {"point":ball,"reach":ball-shoulder,"fraction":first,"part":part,"outward":outward,"normal":normal,"pads":pads,
+	return {"solid_player_drive":player_drive,"point":ball,"reach":ball-shoulder,"fraction":first,"part":PALM if player_drive else part,"outward":outward,"normal":normal,"pads":pads,
 		"hand_velocity":(b-a)/delta,"incoming":(ball_after-ball_before)/delta}
 
 static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> float:
+	if contact.get("solid_player_drive",false): return 1.
 	if contact.part!=PALM: return 0.
 	var normal:Vector3=contact.normal
 	var velocity:Vector3=contact.hand_velocity
