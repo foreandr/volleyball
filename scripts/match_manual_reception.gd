@@ -158,7 +158,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var read_at:float=g.defense_read_time(index)
 	if g.elapsed<=read_at: return false
 	previous=maxf(previous,read_at)
-	if not motion.is_empty() and mapper.player!=actor: g.finish_cpu_dig_pose(self)
+	if not motion.is_empty() and mapper.player!=actor: g.finish_mapped_receive_pose(self)
 	if motion.is_empty():
 		if g.elapsed<next_check or g.cpu_dig_attempts.get(index,-1)==g.flight_number: return false
 		next_check=g.elapsed+.035
@@ -245,7 +245,7 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	var b:Vector3=g.ball.global_position
 	var cutoff:=Contact.joint(g.human,"Head").dot(axis)-.09+.20
 	if a.dot(axis)>cutoff or g.elapsed>contact_at+.25:
-		stop_pose()
+		g.finish_mapped_receive_pose(self)
 		next_check=g.flight_end()
 		return false
 	var advance:=(b-a).dot(axis)

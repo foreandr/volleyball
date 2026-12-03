@@ -334,11 +334,14 @@ func release_feedback() -> void:
 		state.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":true})
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
-func flight_changed(kind:String) -> void:
+func flight_changed(kind:String,from:int) -> void:
 	reception.closest_receive_gap=INF
 	reception.miss_offset=INF
 	reception.miss_grade=""
-	reception.stop_pose()
+	if from==0 and g.recoveries.has(0) and reception.owns_pose(g.human):
+		g.finish_mapped_receive_pose(reception)
+	else:
+		reception.stop_pose()
 	set_met=INF
 	bump_touch=-INF
 	set_release=INF

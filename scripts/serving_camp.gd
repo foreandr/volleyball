@@ -18,7 +18,7 @@ var serves := []
 var serve_contact_offsets: Array[Vector3]=[]
 var passers: Array[Node3D]=[]
 const JUMP_SERVE_VERTICAL := 57.*.0254
-const JUMP_TOSS_APEX := [6.4,5.1]
+const SPIN_TOSS_APEX := 6.4
 const SERVE_EARLY := -.26
 const SERVE_LATE := .075
 const SERVE_PERFECT := .055
@@ -564,6 +564,10 @@ func serve_meter_error() -> float:
 func shot_landing(_origin: Vector3) -> Vector3:
 	return destination
 
+static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3) -> float:
+	var highest := maxf(source.y,endpoint.y)
+	return maxf(SPIN_TOSS_APEX,highest+.1) if style==0 else highest+TECHNIQUES[1].TOSS_CLEARANCE
+
 func self_set_step(motion, previous_time: float,delta: float) -> bool:
 	var release: float=motion.toss_release_time()
 	if serve_clock<release:
@@ -577,7 +581,7 @@ func self_set_step(motion, previous_time: float,delta: float) -> bool:
 		endpoint=hitter.position+hitter.basis.z.normalized()*2.15
 		endpoint.y=attack_contact_height()
 		active_set=endpoint
-		var apex := maxf(JUMP_TOSS_APEX[toss_style],maxf(source.y,endpoint.y)+.1)
+		var apex := jump_toss_apex(toss_style,source,endpoint)
 		flight_time=sqrt(2.*(apex-source.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 		set_arc_height=9.81*flight_time*flight_time/8.
 		manual_shot=1

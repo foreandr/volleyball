@@ -1811,8 +1811,8 @@ func award(side: int, reason: String) -> void:
 			"nearest_palm_m":driver.nearest_swing_palm,"swept_contact_found":driver.swept_contact_found},true)
 		if exhibition or six_on_six(): record_action_timing(0,"Attack",{"grade":diagnosis,"missed":true})
 		else: ContactTiming.display("Attack · "+diagnosis,Color("ff998a"))
-	finish_cpu_dig_pose()
-	finish_cpu_dig_pose(backup_reception)
+	finish_mapped_receive_pose()
+	finish_mapped_receive_pose(backup_reception)
 	if manual and side!=0 and manual.reception.eligible(self) and is_finite(manual.reception.closest_receive_gap):
 		var action := "Dig" if defensive_ball() else "Reception"
 		var gap: float=manual.reception.closest_receive_gap
@@ -1885,7 +1885,7 @@ func award(side: int, reason: String) -> void:
 		info.text = winner+"  |  "+reason
 
 func reset_receives() -> void:
-	if not backup_reception.motion.is_empty(): finish_cpu_dig_pose(backup_reception)
+	if not backup_reception.motion.is_empty(): finish_mapped_receive_pose(backup_reception)
 	backup_digger=-1
 	backup_read_at=0.
 	backup_contact_at=INF
@@ -1933,7 +1933,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attacking_31_side=side if flight_kind=="set" and expected_hitter==from and from==front_middle(side) and middle_31[side] else -1
 	elif not (last_was_block and kind in ["free","block"]):
 		attacking_31_side=-1
-	finish_cpu_dig_pose()
+	finish_mapped_receive_pose()
 	# A deflection changes the ball's flight immediately, even during a player's slide.
 	for index in players.size():
 		var save: RefCounted = platforms[index].low_save
@@ -1967,7 +1967,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		and from>=0 and expected_hitter==from and from==front_middle(team(from))
 		and motion.length()<preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED
 	)
-	if manual: manual.flight_changed(kind)
+	if manual: manual.flight_changed(kind,from)
 	if six_on_six() and kind=="serve":
 		var setting_side:=1-team(from)
 		clear_service_signal(setting_side)
@@ -3323,7 +3323,7 @@ func owns_action(index: int, allow_serve_move := false) -> bool:
 	var driver := attackers[team(index)]
 	return driver.enabled and driver.setter == actor and (driver.jump.active or driver.stage == driver.Stage.HIT)
 
-func finish_cpu_dig_pose(receiver: Node3D = null) -> void:
+func finish_mapped_receive_pose(receiver: Node3D = null) -> void:
 	if receiver==null: receiver=cpu_reception
 	if receiver.motion.is_empty():
 		receiver.stop_pose()
@@ -4206,7 +4206,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	var assigned_second:=six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
 	if not assigned_second and is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
 	if not cpu_reception.motion.is_empty() and (index<0 or not cpu_reception.owns_pose(players[index])):
-		finish_cpu_dig_pose()
+		finish_mapped_receive_pose()
 	if index < 0 or blocks.has(index) or cannot_cover_own_attack(index): return
 	if yield_to_manual_receiver(index,cpu_reception,delta): return
 	var is_dig := defensive_ball()
@@ -5305,7 +5305,7 @@ func step_backup_digger(delta: float, previous: float) -> void:
 	var primary := cpu_choice
 	if manual and receiving_team==0 and not manual.reception.motion.is_empty(): primary=0
 	if backup_digger==primary:
-		finish_cpu_dig_pose(backup_reception)
+		finish_mapped_receive_pose(backup_reception)
 		backup_digger=-1
 	if backup_digger<0 and elapsed>=backup_read_at:
 		backup_read_at=elapsed+.09
@@ -6555,7 +6555,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	advance_set_jumps(delta)
 	advance_recoveries(delta)
 	if measure_step_costs: measure_started=measure_live_slice(0,measure_started)
-	if manual and recoveries.has(0) and controls.movement_input().length()>.12 and not platforms[0].low_save.active:
+	if manual and recoveries.has(0) and not recoveries[0].get("mapped_mirror",false) and controls.movement_input().length()>.12 and not platforms[0].low_save.active:
 		end_recovery(0)
 	var human_before:=human.position
 	var diving: bool = platforms[0].low_save.active and not platforms[0].low_save.finished(elapsed)
