@@ -857,8 +857,9 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	column.add_child(loading_detail)
 	loading_progress=ProgressBar.new()
 	loading_progress.show_percentage=false
-	loading_progress.indeterminate=true
-	loading_progress.custom_minimum_size.y=5
+	loading_progress.indeterminate=false
+	loading_progress.value=0.
+	loading_progress.custom_minimum_size=Vector2(240,10)
 	column.add_child(loading_progress)
 	if hold_court: return
 	var fact := Label.new()
@@ -980,11 +981,14 @@ func load_scene(path: String) -> void:
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(path,progress)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			loading_progress.value=35.
 			loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
 			await painted()
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed
+				loading_progress.value=100.
+				loading_detail.text="Ready"
 				await painted()
 		else: error = ERR_CANT_OPEN
 	if error != OK:

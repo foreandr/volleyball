@@ -24,21 +24,7 @@ func build(data, names: Array, sets_won: Vector2i) -> void:
 	report=data
 	teams=names
 	selected_player=report.mvp()
-	var shade := ColorRect.new()
-	shade.color=Color("091420")
-	add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.offset_left=52
-	panel.offset_right=-52
-	panel.offset_top=64
-	panel.offset_bottom=-55
-	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("10212ff5"),Color("71d4c5"),3))
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation",10)
-	panel.add_child(layout)
+	var layout:=summary_layout()
 	var title := label(layout,"FINAL  /  MATCH SUMMARY",16)
 	title.add_theme_color_override("font_color",Color("93eadd"))
 	var scores:=HBoxContainer.new()
@@ -83,6 +69,36 @@ func build(data, names: Array, sets_won: Vector2i) -> void:
 	save_progress.indeterminate=true
 	save_progress.hide()
 	show_stats(-1)
+
+func summary_layout() -> VBoxContainer:
+	var shade := ColorRect.new()
+	shade.color=Color("091420")
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left=52
+	panel.offset_right=-52
+	panel.offset_top=64
+	panel.offset_bottom=-55
+	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("10212ff5"),Color("71d4c5"),3))
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation",10)
+	panel.add_child(layout)
+	return layout
+
+func reveal_drill(score:Dictionary) -> void:
+	var layout:=summary_layout()
+	label(layout,"FINAL  /  PRACTICE",16).modulate=Color("93eadd")
+	label(layout,"Hitting   ·   Teammate grade %s"%score.grade,34)
+	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d VP possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
+	layout.add_child(body)
+	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	layout.add_child(save_status)
+	var base:=roundi(15.*int(score.hits)/int(score.attempts))
+	var rows:=[{"label":"Target hits · %d/%d"%[score.hits,score.attempts],"change":base}]
+	await reveal_vp({"rows":rows,"total":base},score.vp,"continue")
 
 func show_stats(set_index: int) -> void:
 	selected_set=set_index

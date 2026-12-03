@@ -88,6 +88,17 @@ func show_home() -> void:
 	add_button("Back",open_menu,"back")
 
 func show_athlete() -> void:
+	if not CareerSession.pending_practice_result.is_empty():
+		var result:=CareerSession.pending_practice_result
+		CareerSession.pending_practice_result={}
+		var overlay:=CanvasLayer.new()
+		overlay.layer=100
+		add_child(overlay)
+		var summary:=preload("res://scripts/match_summary.gd").new()
+		overlay.add_child(summary)
+		summary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		await summary.reveal_drill(result)
+		overlay.queue_free()
 	if not CareerSession.has_athlete():
 		show_home()
 		return

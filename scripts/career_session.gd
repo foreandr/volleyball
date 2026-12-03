@@ -337,6 +337,8 @@ static func practice_payout(hits:int, attempts:int, credited:int, career_hits:in
 			vp+=roundi(2.+sqrt(milestone)*3.)
 	return vp
 
+var pending_practice_result:Dictionary={}
+
 func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,special:=0) -> bool:
 	var world := season_world().duplicate(true)
 	if not off_day_available(world) or attempts<=0 or hits<0 or hits>attempts: return false
@@ -363,7 +365,9 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp
 	score["possible_vp"]=practice_possible_vp
-	return save_season(world,vp)
+	if not save_season(world,vp): return false
+	pending_practice_result=score.duplicate(true)
+	return true
 
 func play_season_match() -> void:
 	var world := season_world().duplicate(true)
