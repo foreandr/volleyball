@@ -11,6 +11,7 @@ var toss := Coach.new()
 var second_toss: RefCounted
 var second: RefCounted
 var coaches: Array[Node3D] = []
+var team_coaches: Array[Array] = []
 var reps: Array[Vector2i] = []
 var attempt := 0
 var age := 0.
@@ -32,10 +33,15 @@ var team_attempts := [0,0]
 var available_reserves := [[],[]]
 var yielding_actor: Node3D
 var yielding_target := Vector3.ZERO
+var toss_requested := true
+var line_targets := {}
+var coach_targets := {}
+var coach_receivers := {}
+var next_idle_capture := 0.
+var official_marks := {}
+var coin_returning := false
+var turn_side := -1
 var fans := 0
-var captains: Array[Node3D] = []
-var captain_starts: Array[Vector3] = []
-var captain_targets: Array[Vector3] = []
 var main_finished := false
 var second_finished := false
 
@@ -74,10 +80,18 @@ func start(view: Control, skip: bool) -> void:
 			game.middle_profiles[0][game.controlled_identity]=view.exchange_profile
 		game.career_waiting_for_sub=false
 	for side in 2:
-		var coach: Node3D = view.team_benches.actor(view.game.players[game.first_on(side)].team_color,true)
-		coach.set_meta("bench_role","Warm-up coach")
-		coach.global_position=game.frames[side].to_global(Vector3(LANE_MARKS[side],.045,game.Net.NET_Z+1.6))
-		coaches.append(coach)
+		var club: Dictionary=StorySession.offline_clubs[1-side if StorySession.offline_controller==1 else side]
+		var pair := []
+		for staff_role in ["Head coach","Assistant coach"]:
+			var coach: Node3D=view.team_benches.actor(club.kit,true)
+			coach.display_name=club.staff[staff_role].name
+			coach.set_meta("bench_role",staff_role)
+			coach.set_meta("warmup_team",side)
+			coach.hide()
+			pair.append(coach)
+			game.replay_extras.append(coach)
+		team_coaches.append(pair)
+	game.replay_extras.append_array([second.setter,second.hitter,second.ball,station_ring])
 	var user_role: int=game.lineup_role(0)
 	var home_routes: Array[int]=[1,2,3,4,5]
 	if user_role in [1,2,3,4,5] and not game.human_libero:
@@ -96,6 +110,15 @@ func prepare_rep() -> void:
 	second.clear_rep()
 	yielding_actor=null
 	var rep: Vector2i=reps[attempt]
+	var before: Array[Vector3]=[]
+	for actor: Node3D in game.players: before.append(actor.global_position)
+	if turn_side!=rep.x:
+		for coach in coaches: coach.hide()
+		coaches.assign(team_coaches[rep.x])
+		for i in coaches.size():
+			coaches[i].global_position=game.frames[rep.x].to_global(Vector3(5.8+i*.81,.045,game.Net.NET_Z+2.55))
+			coaches[i].show()
+		turn_side=rep.x
 	var user_position: Vector3=game.human.position
 	for zone in [1,6,5,4,3,2]:
 		if Routes.zone(rep.y,zone) in [2,3,4]:
@@ -181,6 +204,14 @@ func prepare_rep() -> void:
 	team_attempts[rep.x]+=1
 	place_coach(coaches[0],rep.x,center.x,receiver)
 	place_coach(coaches[1],rep.x,second_x,second.passer)
+	line_targets.clear()
+	if attempt>0:
+		for i in game.players.size():
+			if game.is_human(i) or not game.players[i].visible: continue
+			line_targets[game.players[i]]=game.players[i].global_position
+			game.players[i].global_position=before[i]
+	# Read the next request before starting the toss animation.
+	if rep.x==0 and toss_requested: claim_rep(false)
 	update_banner()
 	match_view.banner.show()
 
@@ -189,11 +220,22 @@ func update_banner() -> void:
 	if side!=0 or not game.is_human(0):
 		match_view.banner.text="Warm-up  ·  %s"%game.side_names[side]
 	elif not tossed and not user_claimed:
-		match_view.banner.text=match_view.Xbox.hint("Warm-up  ·  Hold A to join","Warm-up  ·  Hold Space to join")
+		var request: String = "Your toss is queued" if toss_requested else match_view.Xbox.hint("Press A for the next toss","Press Space for the next toss")
+		match_view.banner.text="Warm-up  ·  "+request
 	elif game.flight_kind=="pass" or game.flight_kind=="set":
 		match_view.banner.text=match_view.Xbox.hint("Hold X, Y or B to hit","Hold J, I or L to hit")
 	else:
-		match_view.banner.text=match_view.Xbox.hint("Hold A to pass","Hold Space to pass")
+		match_view.banner.text="Warm-up  ·  "+game.side_names[side]
+
+func request_toss() -> bool:
+	if coin_age>=0. or reps[attempt].x!=0 or not game.is_human(0): return false
+	if user_claimed and tossed and game.phase==game.Phase.LIVE and game.flight_kind!="spike": return false
+	if not tossed and claim_rep(false): return true
+	toss_requested=true
+	if attempt+1>=reps.size() or reps[attempt+1].x!=0:
+		reps.insert(attempt+1,reps[attempt])
+	update_banner()
+	return true
 
 func claim_rep(require_marker: bool) -> bool:
 	if tossed or reps[attempt].x!=0 or not game.is_human(0): return false
@@ -202,11 +244,13 @@ func claim_rep(require_marker: bool) -> bool:
 	if absf(position.x)>5.2 or position.z< -4.: return false
 	if user_claimed: return true
 	yielding_actor=game.players[game.warmup_hitter]
+	line_targets.erase(yielding_actor)
 	yielding_target=game.frames[0].to_global(Vector3(station.x+signf(station.x)*.88,game.PLAYER_GROUND_Y,station.z-1.25))
 	game.warmup_hitter=0
 	game.warmup_receiver=0
 	passer=0
 	user_claimed=true
+	toss_requested=false
 	place_coach(coaches[0],0,game.warmup_set_target.x,game.human)
 	return true
 
@@ -214,12 +258,41 @@ func move_between_contacts(delta: float) -> void:
 	if not game.is_human(0): return
 	var controls: RefCounted=match_view.ground
 	controls.read_pace_input()
-	controls.move_player(controls.movement_input(),delta,false,Vector3.INF,1.,0.,false,3.42)
+	var input: Vector2=controls.movement_input()
+	if input.is_zero_approx() and toss_requested and not tossed and turn_side==0 and (
+			absf(game.human.position.x)>5.2 or game.human.position.z< -4.):
+		var target: Vector3=game.frames[0].to_global(station)
+		match_view.team_benches.walk_exchange(game.human,target,delta)
+		return
+	controls.move_player(input,delta,false,Vector3.INF,1.,0.,false,3.42)
 
 func place_coach(coach: Node3D, side: int, lane: float, receiver: Node3D) -> void:
-	coach.global_position=game.frames[side].to_global(Vector3(lane,.045,game.Net.NET_Z+1.6))
-	coach.rotation.y=atan2(receiver.global_position.x-coach.global_position.x,receiver.global_position.z-coach.global_position.z)
+	coach_targets[coach]=game.frames[side].to_global(Vector3(lane,.045,game.Net.NET_Z+1.6))
+	coach_receivers[coach]=receiver
 	coach.animator.pause()
+
+func walk_to_marks(delta: float) -> bool:
+	for marks in [line_targets,coach_targets]:
+		for actor: Node3D in marks.keys():
+			var target: Vector3=marks[actor]
+			if actor.global_position.distance_to(target)<=delta*3.8+.045:
+				actor.global_position=target
+				actor.reset_ready_idle()
+				if actor in coaches:
+					var receiver: Node3D=coach_receivers[actor]
+					var facing: Vector3=receiver.global_position-actor.global_position
+					actor.rotation.y=atan2(facing.x,facing.z)
+					actor.animator.pause()
+				marks.erase(actor)
+			else:
+				match_view.team_benches.walk_exchange(actor,target,delta)
+	return not line_targets.is_empty() or not coach_targets.is_empty()
+
+func record_between_touches(delta: float) -> void:
+	game.match_clock+=delta
+	if game.match_clock>=next_idle_capture:
+		game.replay.record(game)
+		next_idle_capture=game.match_clock+1./30.
 
 func stage_lines(side: int, attacking: bool) -> void:
 	for index: int in game.slots_for(side):
@@ -243,27 +316,40 @@ func stage_lines(side: int, attacking: bool) -> void:
 
 func advance(delta: float) -> bool:
 	if coin_age>=0.:
-		var before := coin_age
+		record_between_touches(delta)
+		if coin_age==0. and walk_to_marks(delta): return true
 		coin_age+=delta
-		for i in captains.size():
-			var progress:=smoothstep(0.,1.1,coin_age)
-			captains[i].global_position=captain_starts[i].lerp(captain_targets[i],progress)
-			if before<1.1 and coin_age>=1.1: captains[i].reset_ready_idle()
-			if coin_age<1.1: captains[i].animator.advance(delta)
-		var toss_age:=clampf(coin_age-1.1,0.,.88)
-		coin.visible=coin_age>=1.1
+		var toss_age:=clampf(coin_age-.18,0.,.88)
+		coin.visible=coin_age>=.18 and not coin_returning
 		coin.position.y=1.22+sin(PI*toss_age/.88)*.92
 		coin.rotation.x=10.*toss_age
-		if coin_age>=1.98:
+		if coin_age>=1.06:
 			var call: String="Heads" if opening_side==0 else "Tails"
 			match_view.banner.text="%s  ·  %s serves first"%[call,game.side_names[opening_side]]
-		if coin_age<3.15: return true
+		if coin_age<2.2: return true
+		if not coin_returning:
+			coin_returning=true
+			line_targets=official_marks
+		if walk_to_marks(delta): return true
 		coin.queue_free()
+		game.replay_extras.clear()
+		for pair in team_coaches:
+			for coach in pair: coach.queue_free()
+		if second: second.close()
+		if is_instance_valid(station_ring): station_ring.queue_free()
 		game.begin_point()
+		game.replay.reset()
 		return false
-	age+=delta
 	update_banner()
 	if not tossed or main_finished: move_between_contacts(delta)
+	if not tossed and walk_to_marks(delta):
+		record_between_touches(delta)
+		return true
+	age+=delta
+	if not tossed and toss_requested and not user_claimed and turn_side==0:
+		if not claim_rep(false) and age<6.:
+			record_between_touches(delta)
+			return true
 	if is_instance_valid(yielding_actor) and match_view.team_benches.walk_exchange(yielding_actor,yielding_target,delta):
 		yielding_actor=null
 	if not tossed and age>=toss_delay and not user_claimed: claim_rep(true)
@@ -273,7 +359,9 @@ func advance(delta: float) -> bool:
 		var point := toss.toss(coach,clampf((age-toss_delay)/TOSS_TIME,0.,1.))
 		game.ball.global_position=point
 		game.ball.show()
-		if age<toss_delay+TOSS_TIME: return true
+		if age<toss_delay+TOSS_TIME:
+			record_between_touches(delta)
+			return true
 		station_ring.hide()
 		var receiver: Vector3=game.players[passer].global_position
 		var platform_lead := (point-receiver).slide(Vector3.UP).normalized()*.38
@@ -284,9 +372,13 @@ func advance(delta: float) -> bool:
 		motion.y=rise
 		game.phase=game.Phase.LIVE
 		game.launch(point,motion,"free",game.first_on(1-reps[attempt].x))
+		if user_claimed and match_view.warmup_pass_held():
+			game.manual.reception.button(true,game)
+			game.manual.owners[JOY_BUTTON_A]="receive"
 		tossed=true
 		return true
 	if not main_finished: game.tick_match(delta,match_view.ground)
+	else: record_between_touches(delta)
 	if not main_finished and game.phase==game.Phase.DEAD and game.dead_age>=.8:
 		main_finished=true
 		var result: Dictionary=game.warmup_result
@@ -303,11 +395,15 @@ func advance(delta: float) -> bool:
 
 func begin_coin() -> void:
 	if coin_age>=0.: return
-	for coach in coaches: coach.queue_free()
-	coaches.clear()
+	var warmup_frames: Array[Dictionary]=game.replay.recent_through_now(game)
+	var previous_positions: Array[Vector3]=[]
+	for actor: Node3D in game.players: previous_positions.append(actor.global_position)
+	for coach in coaches: coach.hide()
+	coach_targets.clear()
 	toss.dispose()
 	if second:
-		second.close()
+		second.clear_rep()
+		for node: Node3D in [second.hitter,second.setter,second.ball]: node.hide()
 		second_toss.dispose()
 	if previous_waiting and not starter_profile.is_empty():
 		game.human.apply_profile(starter_profile)
@@ -323,25 +419,28 @@ func begin_coin() -> void:
 	if game.controlled_identity in [2,5,6] and game.active_identities.has(0):
 		var identity: int=game.active_identities[0]
 		game.human.apply_profile(game.middle_profiles[0][identity])
-	if is_instance_valid(station_ring): station_ring.queue_free()
+	if is_instance_valid(station_ring): station_ring.hide()
 	game.warmup_set_target=Vector3.INF
 	game.track_match_report=previous_report
 	game.opening_service_team=opening_side
 	game.reset_match()
+	game.replay.previous=warmup_frames
+	line_targets.clear()
+	for i in game.players.size():
+		var actor: Node3D=game.players[i]
+		line_targets[actor]=actor.global_position
+		if not team_coaches.is_empty(): actor.global_position=previous_positions[i]
 	for player in game.players: player.stamina.restore_full()
 	for reserves in game.middle_stamina:
 		for stamina in reserves.values(): stamina.restore_full()
 	game.ball.hide()
 	game.serve.ball.hide()
 	game.serve.aim_ring.hide()
+	official_marks=line_targets.duplicate()
 	for side in 2:
 		var captain: Node3D=game.players[game.first_on(side)+game.lineup_roles[side].find(0)]
-		captains.append(captain)
-		captain_starts.append(captain.global_position)
 		var target: Vector3=game.frames[side].to_global(Vector3(0.,game.PLAYER_GROUND_Y,game.Net.NET_Z-.72))
-		captain_targets.append(target)
-		captain.rotation.y=atan2(target.x-captain.global_position.x,target.z-captain.global_position.z)
-		captain.play_action("base/Walk",.16)
+		line_targets[captain]=target
 	var mesh := CylinderMesh.new()
 	mesh.top_radius=.075
 	mesh.bottom_radius=.075
@@ -353,6 +452,7 @@ func begin_coin() -> void:
 	coin=MeshInstance3D.new()
 	coin.mesh=mesh
 	match_view.world.add_child(coin)
+	game.replay_extras.append(coin)
 	coin.position=Vector3(0.,1.6,game.Net.NET_Z)
 	coin.hide()
 	match_view.banner.text="Coin toss"

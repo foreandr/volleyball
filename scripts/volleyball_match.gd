@@ -173,6 +173,7 @@ var warmup_route := ""
 var warmup_control := false
 var warmup_set_target := Vector3.INF
 var warmup_result := {}
+var replay_extras: Array[Node3D] = []
 var rallies := 0
 var ready_age := 0.0
 var dead_age := 0.0

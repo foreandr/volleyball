@@ -41,6 +41,12 @@ func configure(host: Node, layer: Node = null) -> void:
 		bar(home,"Replay",func():
 			hide()
 			game.toggle_match_replay())
+		if game.has_method("can_skip_warmup"):
+			var skip_warmup := bar(home,"Skip warm-up",func():
+				hide()
+				game.skip_warmup())
+			skip_warmup.hide()
+			visibility_changed.connect(func(): skip_warmup.visible=visible and game.can_skip_warmup())
 	elif practice and game.has_method("toggle_practice_replay"):
 		bar(home,"Replay",func():
 			hide()

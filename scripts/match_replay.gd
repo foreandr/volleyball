@@ -29,7 +29,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 					modifier.replay_bones=bones
 					break
 		var inertia:Vector3=actor.cloth_offset
-		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,
+		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,"visible":actor.visible,
 			"cloth":Vector4(inertia.x,inertia.y,inertia.z,actor.jersey_speed)})
 	var shown: Node3D = match_.ball if match_.ball.visible else match_.serve.ball
 	var keys := []
@@ -37,11 +37,24 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		var key: Label3D = match_.key_labels[i]
 		var animation_label: Label3D = match_.animation_labels[i]
 		keys.append([key.text,key.visible,animation_label.text,animation_label.visible])
-	return {"meter":match_.manual.timing() if match_.manual else {},"action_stamina":match_.action_stamina_state(),
+	var sample := {"meter":match_.manual.timing() if match_.manual else {},"action_stamina":match_.action_stamina_state(),
 		"stamina_name":match_.stamina_name,"attack_block_stamina":match_.attack_block_stamina_state(),"scouting_coverage":match_.scouting_coverage,
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+	if not match_.replay_extras.is_empty():
+		var props := []
+		for node: Node3D in match_.replay_extras:
+			var pose: Array[Transform3D] = []
+			if node.visible and "base_attributes" in node:
+				for bone in node.skeleton.get_bone_count(): pose.append(node.skeleton.get_bone_pose(bone))
+			var prop := {"root":node.global_transform,"visible":node.visible,"bones":pose}
+			if node.visible and "base_attributes" in node and not node.has_meta("warmup_team"):
+				prop.profile=node.base_attributes
+				prop.kit=node.team_color
+			props.append(prop)
+		sample.props=props
+	return sample
 
 func record(match_: Node3D) -> void:
 	var sample := capture(match_,true)
@@ -90,7 +103,8 @@ func toggle(match_: Node3D, current_finished: bool, rep_frames: Array[Dictionary
 	frames = rep_frames if not rep_frames.is_empty() else (current if (current_finished or previous.is_empty()) and not current.is_empty() else previous)
 	if frames.size() < 2: return
 	restore = capture(match_)
-	for actor in match_.players:
+	for actor in match_.players + match_.replay_extras:
+		if not "base_attributes" in actor: continue
 		for modifier in actor.skeleton.get_children():
 			if modifier is SkeletonModifier3D and modifier.active:
 				suspended_modifiers.append(modifier)
@@ -180,6 +194,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		var actor: Node3D = match_.players[i]
 		var a: Dictionary = first.actors[i]
 		var b: Dictionary = second.actors[i]
+		if a.has("visible"): actor.visible=a.visible
 		var cloth:Vector4=a.get("cloth",Vector4(0.,0.,0.,-1.))
 		actor.replay_cloth=cloth.lerp(b.get("cloth",cloth),blend) if active else Vector4(0.,0.,0.,-1.)
 		var mirrored:bool=a.get("mirrored",actor.mirror_animation)
@@ -198,6 +213,26 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		animation_label.text = first.keys[i][2] if first.keys[i].size() > 2 else ""
 		animation_label.visible = first.keys[i].size() > 3 and first.keys[i][3]
 		animation_label.global_position = key.global_position+Vector3.UP*0.32
+	var props: Array=first.get("props",[])
+	var following: Array=second.get("props",props)
+	for i in match_.replay_extras.size():
+		var node: Node3D=match_.replay_extras[i]
+		if i>=props.size():
+			node.hide()
+			continue
+		var a: Dictionary=props[i]
+		var b: Dictionary=following[i] if i<following.size() else a
+		node.visible=a.visible
+		if a.has("profile") and (a.profile!=node.base_attributes or a.kit!=node.team_color):
+			node.team_color=a.kit
+			node.apply_profile(a.profile)
+			node.shirt_fabric.set_shader_parameter("fabric",a.kit)
+		node.global_transform=interpolate_actor_root(a.root,b.root,blend)
+		if node.visible and "base_attributes" in node:
+			for bone in a.bones.size():
+				var pose: Transform3D=a.bones[bone]
+				if bone<b.bones.size(): pose=pose.interpolate_with(b.bones[bone],blend)
+				node.skeleton.set_bone_pose(bone,pose)
 	match_.ball.global_transform = first.ball.interpolate_with(second.ball,blend)
 	match_.ball.global_position += ball_offset
 	match_.ball.visible = first.visible

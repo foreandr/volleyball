@@ -29,6 +29,7 @@ func run() -> void:
 	var page = current_scene
 	assert(page.scene_file_path=="res://scenes/offline_match.tscn")
 	page.set_process(false)
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	var game=page.game
 	assert(page.warmup and page.warmup_skip.visible and game.rallies==0)
 	assert(game.is_human(0) and game.human.display_name=="Season Tester")
@@ -53,7 +54,9 @@ func run() -> void:
 	accept.pressed=true
 	page._input(accept)
 	assert(page.warmup.user_claimed and game.manual.reception.held)
-	for frame in 107: page.warmup.advance(1./60.)
+	for frame in 430:
+		page.warmup.advance(1./60.)
+		if page.warmup.tossed: break
 	assert(game.phase==game.Phase.LIVE and game.warmup_receiver==0 and game.manual.reception.eligible(game))
 	assert(page.warmup.second.phase in ["toss","pass","set"])
 	assert(game.ball.visible and page.warmup.second.ball.visible)
@@ -71,9 +74,41 @@ func run() -> void:
 			set_back=true
 			break
 	assert(set_back,"The warm-up setter must set the career athlete after their pass.")
+	assert(page.warmup.coaches.all(func(coach): return coach.get_meta("warmup_team")==0))
+	assert(page.warmup.team_coaches[1].all(func(coach): return not coach.visible and coach.get_meta("warmup_team")==1))
+	var age: float=page.warmup.age
+	var prop_transform: Transform3D=page.warmup.second.ball.global_transform
+	page.pause_menu.show()
+	for child in page.pause_menu.home.get_children():
+		if child is Button and child.text=="Replay":
+			child.pressed.emit()
+			break
+	assert(game.replay.active and page.timeline.visible and game.replay.restore.props.size()==8)
+	game.replay.seek(game,0.)
+	game.replay.playing=true
+	page._process(1./60.)
+	assert(is_equal_approx(page.warmup.age,age) and game.replay.clock>0.)
+	var view := InputEventJoypadButton.new()
+	view.button_index=JOY_BUTTON_BACK
+	view.pressed=true
+	page._input(view)
+	assert(not game.replay.active and page.warmup.second.ball.global_transform.is_equal_approx(prop_transform))
+	game.human.position=Vector3(-4.5,.04,-1.)
+	var requested := false
+	for frame in 1100:
+		page.warmup.advance(1./60.)
+		if page.warmup.attempt==1 and page.warmup.tossed and not requested:
+			page.update_warmup_button()
+			assert(page.warmup_join.visible)
+			page.warmup_join.pressed.emit()
+			assert(page.warmup.toss_requested)
+			requested=true
+		if requested and page.warmup.attempt==2 and page.warmup.tossed: break
+	assert(requested and page.warmup.attempt==2 and game.warmup_receiver==0)
 	page.skip_warmup()
 	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
-	page.warmup.advance(4.)
+	for i in 4:
+		if not page.warmup.advance(4.): break
 	page.warmup=null
 	page.warmup_fans=2
 	assert(game.score==[0,0])

@@ -58,7 +58,7 @@ static func receive_meter(g, index: int, technique: int, offset: float, released
 
 static func active(g) -> Dictionary:
 	var views := {}
-	if g.phase==g.Phase.READY and is_instance_valid(g.serve):
+	if g.phase==g.Phase.READY and not g.warmup_control and is_instance_valid(g.serve):
 		var index: int=g.server_index()
 		var state: Dictionary=g.manual.timing() if g.manual and g.is_human(index) else {}
 		if state.is_empty() and g.serve_pending:

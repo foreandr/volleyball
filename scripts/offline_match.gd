@@ -79,6 +79,7 @@ var exchange_profile: Dictionary = {}
 var teammate_grade: Label
 var warmup: RefCounted
 var warmup_skip: Button
+var warmup_join: Button
 var fan_notice: Label
 var fan_notice_until := 0
 var match_fan_gain := 0
@@ -220,9 +221,6 @@ func _ready() -> void:
 		status.hide()
 		warmup_skip=Button.new()
 		warmup_skip.text=Xbox.hint("Skip warm-up","Skip warm-up  ·  K")
-		if not Xbox.keyboard_prompts():
-			warmup_skip.icon=Xbox.glyph("View")
-			warmup_skip.add_theme_constant_override("icon_max_width",24)
 		warmup_skip.focus_mode=Control.FOCUS_NONE
 		warmup_skip.custom_minimum_size=Vector2(200,44)
 		add_child(warmup_skip)
@@ -232,6 +230,18 @@ func _ready() -> void:
 		warmup_skip.offset_top=-113
 		warmup_skip.offset_bottom=-69
 		warmup_skip.pressed.connect(skip_warmup)
+		warmup_join=Button.new()
+		warmup_join.focus_mode=Control.FOCUS_NONE
+		warmup_join.custom_minimum_size=Vector2(250,48)
+		warmup_join.add_theme_font_size_override("font_size",19)
+		add_child(warmup_join)
+		warmup_join.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		warmup_join.offset_left=-280
+		warmup_join.offset_right=-22
+		warmup_join.offset_top=-170
+		warmup_join.offset_bottom=-122
+		warmup_join.pressed.connect(func(): if warmup: warmup.request_toss())
+		warmup_join.hide()
 		warmup.start(self,bool(StorySession.match_preference("skip_warmup",false)))
 	refresh_prompts()
 	if DisplayServer.get_name()!="headless":
@@ -702,7 +712,12 @@ func _process(delta:float) -> void:
 	if not game.replay.active: update_spectators(delta)
 	if fan_notice: fan_notice.visible=Time.get_ticks_msec()<fan_notice_until
 	if warmup:
+		if game.replay.active:
+			step_match_view(delta)
+			return
 		if warmup.advance(delta):
+			status.hide()
+			update_warmup_button()
 			refresh_prompts()
 			return
 		warmup_fans=warmup.fans
@@ -844,6 +859,25 @@ func update_spectators(delta:float) -> void:
 
 func set_warmup_skip_visible(value: bool) -> void:
 	warmup_skip.visible=value
+	if not value: warmup_join.hide()
+
+func update_warmup_button() -> void:
+	var available: bool=warmup and warmup.coin_age<0. and warmup.reps[warmup.attempt].x==0 and not game.spectator
+	warmup_join.visible=available and not game.replay.active
+	if not available: return
+	var passing: bool=warmup.user_claimed and not warmup.main_finished and (not warmup.tossed or game.flight_kind=="free")
+	warmup_join.icon=null if Xbox.keyboard_prompts() else Xbox.glyph(JOY_BUTTON_A)
+	warmup_join.add_theme_constant_override("icon_max_width",24)
+	warmup_join.text=Xbox.hint("Your toss · Hold to pass","Your toss · Hold Space to pass") if passing else (
+		"Toss queued" if warmup.toss_requested else Xbox.hint("Request next toss","Request next toss · Space"))
+
+func can_skip_warmup() -> bool:
+	return warmup!=null and warmup.coin_age<0. and not game.replay.active
+
+func warmup_pass_held() -> bool:
+	if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_Q): return true
+	var pads := Input.get_connected_joypads()
+	return not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A))
 
 func skip_warmup() -> void:
 	if warmup: warmup.begin_coin()
@@ -1123,6 +1157,9 @@ func toggle_match_replay() -> void:
 	game.replay.freeze_here(game)
 	if game.replay.active: get_viewport().gui_release_focus()
 	timeline.visible=game.replay.active
+	if warmup:
+		warmup_skip.visible=can_skip_warmup()
+		update_warmup_button()
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
@@ -1135,18 +1172,28 @@ func _input(event:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if warmup and not get_tree().paused:
-		var pressed_skip: bool = (event is InputEventKey and event.physical_keycode==KEY_K) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)
-		if pressed_skip and event.is_pressed() and not event.is_echo() and warmup.coin_age<0.:
+		var presses_replay: bool=(event is InputEventKey and event.physical_keycode==KEY_R) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)
+		if presses_replay and event.is_pressed() and not event.is_echo():
+			toggle_match_replay()
+			get_viewport().set_input_as_handled()
+			return
+		var pressed_skip: bool=event is InputEventKey and event.physical_keycode==KEY_K
+		if pressed_skip and event.is_pressed() and not event.is_echo() and can_skip_warmup():
 			skip_warmup()
 			get_viewport().set_input_as_handled()
 			return
-		if warmup.coin_age>=0.: return
-		if not warmup.tossed:
+		if not game.replay.active:
+			if warmup.coin_age>=0.: return
 			var pass_key: bool=(event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (
 				event is InputEventKey and event.physical_keycode in [KEY_SPACE,KEY_Q])
-			if pass_key and (not event.is_pressed() or warmup.claim_rep(false)) and game.manual.handle(event):
+			var requested: bool=pass_key and event.is_pressed() and not event.is_echo() and warmup.request_toss()
+			if requested and warmup.user_claimed and not warmup.tossed: game.manual.handle(event)
+			if requested:
 				get_viewport().set_input_as_handled()
-			return
+				return
+			if not warmup.tossed:
+				if pass_key and not event.is_pressed() and warmup.user_claimed: game.manual.handle(event)
+				return
 	if cinematic_replay:
 		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
 		if event is InputEventJoypadButton and event.pressed:
