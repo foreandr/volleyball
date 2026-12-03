@@ -65,9 +65,16 @@ var last_prompt := ""
 var banner := Label.new()
 var rally_end_menu := HBoxContainer.new()
 var game_plan: PanelContainer
+var season_match := false
+var exchange_started:=false
+var exchange_profile: Dictionary = {}
+var teammate_grade: Label
 
 func _ready() -> void:
 	var build_started:=Time.get_ticks_usec()
+	season_match=not CareerSession.season_fixture.is_empty()
+	exchange_profile=CareerSession.season_substitute.duplicate(true) if season_match else {}
+	game.career_waiting_for_sub=not exchange_profile.is_empty()
 	add_to_group("gameplay_pause")
 	if StorySession.career_scrimmage or game.external_point_reset:
 		add_to_group("practice_soundtrack")
@@ -270,6 +277,9 @@ func build_hud() -> void:
 		box.add_child(game.sets_label)
 	box.add_child(status)
 	status.add_theme_font_size_override("font_size",15)
+	if season_match:
+		teammate_grade=MenuPresentation.section_label(box,"")
+		teammate_grade.add_theme_font_size_override("font_size",14)
 	var rail:=PanelContainer.new()
 	add_child(rail)
 	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -318,7 +328,8 @@ func build_hud() -> void:
 	rally_end_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	rally_end_menu.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	rally_end_menu.hide()
-	for title in ["Rematch","My Career" if StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")]:
+	var return_title := "My Career" if season_match or StorySession.career_scrimmage else ("Quick Play" if not club_merch_id.is_empty() else "Match setup")
+	for title in ([return_title] if season_match else ["Rematch",return_title]):
 		var b:=Button.new()
 		b.text=title
 		rally_end_menu.add_child(b)
@@ -366,9 +377,16 @@ func take_timeout() -> void:
 	for athlete in game.players: athlete.stamina.recover(30.)
 
 func leave_match() -> void:
+	if season_match:
+		CareerSession.season_fixture.clear()
+		CareerSession.season_substitute.clear()
+		CareerSession.season_return=true
+		MenuPresentation.load_scene("res://scenes/story.tscn")
+		return
 	if StorySession.career_scrimmage:
 		CareerSession.tournament=""
 		StorySession.career_scrimmage=false
+		CareerSession.season_return=CareerSession.league_started()
 		MenuPresentation.load_scene("res://scenes/story.tscn")
 		return
 	MenuPresentation.return_page="Quick Play" if not club_merch_id.is_empty() else "Match setup"
@@ -512,6 +530,13 @@ func finish_greeting() -> void:
 
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if teammate_grade and not game.replay.active:
+		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
+		teammate_grade.text="Bench" if game.career_waiting_for_sub else "Teammate grade  %d"%grade
+	if teammate_grade: teammate_grade.visible=not game.replay.active
+	var appropriate_rotation: bool = game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity
+	if game.career_waiting_for_sub and appropriate_rotation and not game.replay.active and game.phase==game.Phase.READY and game.rallies>=4 and team_benches:
+		if step_career_substitution(delta): return
 	if team_benches and game.phase==game.Phase.READY and benches_for_rally!=game.rallies:
 		benches_for_rally=game.rallies
 		team_benches.update_lineup()
@@ -767,6 +792,26 @@ func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_
 	var task_id := WorkerThreadPool.add_task(
 		game.review.store_incident.bind(record,incident_directory),false,"Save incident replay")
 	game.highlight_writes.append(task_id)
+
+func step_career_substitution(delta: float) -> bool:
+	if not exchange_started:
+		exchange_started=true
+		banner.text="Substitution  ·  "+str(exchange_profile.name)
+		banner.show()
+		whistle.signal_drill(ref,SERVE_WHISTLE_SPEED)
+		team_benches.start_exchange(game.players[0],exchange_profile)
+	whistle.step_whistle(ref,delta)
+	if whistle.signal_time>=0 and whistle.signal_time<.75: return true
+	if not team_benches.step_exchange(delta): return true
+	game.career_waiting_for_sub=false
+	if game.controlled_identity in [2,5,6]:
+		game.middle_profiles[0][game.controlled_identity]=exchange_profile
+		game.middle_stamina[0][game.controlled_identity]=game.players[0].stamina
+	game.update_indicator_participants()
+	if game.server_index()==0: game.prepare_serve(game.serve_style)
+	authorized=false
+	signaled_rally=-1
+	return false
 
 func toggle_match_replay() -> void:
 	if game.replay.active:

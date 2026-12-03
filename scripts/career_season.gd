@@ -1,0 +1,615 @@
+extends RefCounted
+## Persistent career competition. All random decisions use the saved career seed
+## and the event identity so a date produces the same results after reopening.
+
+const Profile = preload("res://scripts/player_profile.gd")
+const Day := 86400
+const LeagueNames := ["Challenger League","National League","Premier League"]
+const Months := [3,6,8]
+const TeamCounts := [18,22,26]
+const Salaries := [24000,78000,230000]
+const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
+const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
+const Ratings := {
+	"Setter":["Hand setting","Forearm setting","Volleyball IQ"],
+	"Outside":["Arm swing","Spike placement","Forearm reception"],
+	"Middle":["Blocking","Block jump","Attack jump"],
+	"Opposite":["Arm swing","Spike placement","Attack jump"],
+	"Libero":["Forearm defense","Forearm reception","Reflexes"],
+}
+const Clubs := ["Alder","Harbour","Lantern","Riverside","Brighton","Humber","Timberline","Oakridge","Bayview","Windsor","Summit","Seabrook","Sundale","Eastgate","Cedar","Kingston","Northshore","Briar","Lakeside","Ashford","Newport","Westfield","Pinecrest","Glendale","Redstone","Highland"]
+const Mascots := ["Falcons","Foundry","Breakers","Kestrels","Pilots","Rooks","Orcas","Wolves","Railers","Foxes","Owls","Pines","Herons","Arrows","Flares","Comets","Crows","Foxhounds","Swifts","Giants","Forge","Storm","Stags","Ravens","Terns","Royals"]
+const First := ["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol","Milo","Tariq","Lena","Evan","Hugo","Leon","Nico","Amir","Rafael","Tomas","Jin","Theo","Dani","Jamal","Andre","Ilya","Lian","Mika","Omar","Ravi"]
+const Last := ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera","Hayes","Bennett","Cooper","Foster","Nguyen","Santos","Torres","Kobayashi","Roy","Patel","Green","Grant","Wright","Miller","Taylor","Sato","Rossi","Gomes","Reed","Baker"]
+const Nations := ["CA","US","BR","JP","IT","FR","PL","DE","NL","AR","TR","KR","CN","SI","BE","CU"]
+const Staff := ["Owner","General manager","Head coach","Assistant coach","Trainer","Medical lead"]
+const Contests := ["Bounce-off","Target setting","Spin receive","Short court"]
+const Milestones := [1,10,25,50,100,250,500,1000]
+const Accolades := {
+	"kills":"Kills","line":"Line kills","cross":"Crosscourt kills","seam":"Kills into six",
+	"bounce":"Bounces","wipe":"Block-outs","middle_kill":"Middle kills","pipe_kill":"Pipe kills",
+	"blocks":"Point blocks","block_touch":"Block touches","slowdown":"Block slowdowns","triple":"Triple point blocks",
+	"aces":"Aces","spin_ace":"Spin aces","float_ace":"Float aces","serves_in":"Serves in","perfect_spin":"Perfect spin serves",
+	"passes":"Passes","perfect_pass":"Perfect passes","perfect_hands":"Perfect hand passes",
+	"perfect_spin_receive":"Perfect fast-spin receptions","digs":"Digs","perfect_dig":"Perfect digs",
+	"sets":"Sets","assists":"Assists","wins":"Match wins","great_grade":"Excellent teammate grades",
+	"played":"Played matches","simmed":"Simulated matches","starts":"Starts","beach_wins":"Beach wins",
+	"mvp":"MVP awards","all_star":"All-star selections","worlds":"World titles",
+	"practice_targets":"Practice targets",
+}
+
+static func date(year: int, month: int, day: int = 1) -> int:
+	return Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":day})
+
+static func random_for(value: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed=value
+	return rng
+
+static func person(rng: RandomNumberGenerator) -> String:
+	return "%s %s"%[First[rng.randi_range(0,First.size()-1)],Last[rng.randi_range(0,Last.size()-1)]]
+
+static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictionary:
+	var rng := random_for(seed_)
+	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
+		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
+		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{}}
+	world.nations=Nations.duplicate()
+	var nationality := str(profile.get("country","CA"))
+	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
+	for i in 72:
+		world.agents[str(i)]={"name":person(rng),"commission":rng.randf_range(.04,.115),"negotiation":rng.randi_range(40,99)}
+	for i in 60:
+		var family: String = ["Court","Air","Motion","Sand","Peak"][i/12]
+		var title := "%s %s"%[Clubs[i%12],family]
+		world.brands[str(i)]={"name":title,"mark":"B"+str(i),"color":Color.from_hsv(float(i)*.6180339-floorf(float(i)*.6180339),.54,.92),
+			"annual":1400+i*850,"minimum":8+i*8,"kit":{"Shoe color":Profile.KIT_CHOICES["Shoe color"][i%Profile.KIT_CHOICES["Shoe color"].size()],"Jersey length":["Standard","Short","Long"][i%3]}}
+	for tier in LeagueNames.size():
+		for i in TeamCounts[tier]:
+			var id := club_id(tier,i)
+			var title: String = "%s %s"%[Clubs[i],Mascots[(i+tier*7)%Mascots.size()]]
+			var color := Color.from_hsv(float(i)/TeamCounts[tier],.68,.74)
+			var capacity: int = [720,1680,4800][tier]+120*(i%8)
+			var staff := {}
+			for role in Staff:
+				staff[role]={"name":person(rng),"skill":rng.randi_range(42+14*tier,68+15*tier),"salary":Salaries[tier]/2+rng.randi_range(500,9000)}
+			world.teams[id]={"name":title,"mark":"C"+str(tier)+str(i),
+				"tier":tier,"kit":color,"fans":roundi(capacity*.62),"market_value":capacity*Salaries[tier]/12,
+				"payroll_budget":Salaries[tier]*(16+i%4),"arena":{"name":title+" Arena","venue":0,"capacity":capacity},
+				"training_gym":title+" Training Centre","staff":staff,"roster":[],"wins":0,"losses":0}
+			for slot in 14: add_player(world,id,slot,rng)
+	var user := profile.duplicate(true)
+	if user.get("position","Unassigned") not in Roles: user.position="P1"
+	world.players.user={"profile":user,"age":int(user.get("age",17)),"role":user.position,"career":{},"season":{},"vp":0,
+		"games":0,"fame":0,"form":50.,"agent":"0","brand":"","gear":[],"contract":{}}
+	offer(world)
+	build_schedule(world)
+	return world
+
+static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator) -> void:
+	var team: Dictionary = world.teams[team_id]
+	var tier: int = team.tier
+	var role: String = Roles[slot%Roles.size()]
+	var group: String = RoleGroups[role]
+	var nation: String = world.nations[(int(team_id.get_slice("-",1))+slot*3+int(world.year))%world.nations.size()]
+	var age := rng.randi_range(19,34) if world.year==world.first_year else rng.randi_range(19,22)
+	var height := rng.randf_range(174.,184.) if group=="Libero" else rng.randf_range(189.,204.) if group=="Middle" else rng.randf_range(180.,198.)
+	var id := "%s-%d-%d"%[team_id,world.year,slot]
+	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
+		"vertical_in":rng.randf_range(23.+tier*2.,36.+tier*3.),"handedness":"Left" if rng.randf()<.14 else "Right",
+		"jersey_number":slot+1,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
+	for key in Profile.RATINGS:
+		profile[key]=clampi(35+17*tier+rng.randi_range(-10,13)+(8 if key in Ratings[group] else 0),20,98)
+	var fame := rng.randi_range(3,45)+tier*35
+	var player := {"profile":profile,"age":age,"role":role,"team":team_id,"career":{},"season":{},"vp":0,"games":0,"fame":fame,
+		"form":50.,"agent":str(rng.randi_range(0,world.agents.size()-1)),"brand":"","gear":[],"contract":{}}
+	player.contract=contract_for(world,player,tier,rng.randi_range(1,3))
+	update_sponsor(world,player,rng)
+	world.players[id]=player
+	team.roster.append(id)
+
+static func club_id(tier: int, index: int) -> String:
+	return "%d-%d"%[tier,index]
+
+static func contract_for(world: Dictionary, player: Dictionary, tier: int, years: int) -> Dictionary:
+	var agent: Dictionary = world.agents[player.agent]
+	var value := float(Salaries[tier])*(.62+quality(player)*.005+float(player.fame)*.001+float(agent.negotiation)*.002)
+	return {"annual":roundi(value),"years":years,"commission":agent.commission}
+
+static func offer(world: Dictionary, preferred_tier := -1) -> void:
+	var player: Dictionary = world.players.user
+	var rating := quality(player)
+	var tier := preferred_tier if preferred_tier>=0 else (2 if rating>=80. else 1 if rating>=64. else 0)
+	var rng := random_for(world.seed+world.year*701+tier)
+	var id := club_id(tier,rng.randi_range(0,TeamCounts[tier]-1))
+	world.offer={"team":id,"contract":contract_for(world,player,tier,2)}
+
+static func sign(world: Dictionary) -> bool:
+	if world.offer.is_empty(): return false
+	var player: Dictionary = world.players.user
+	if world.teams.has(world.user_team): world.teams[world.user_team].roster.erase("user")
+	world.user_team=world.offer.team
+	player.team=world.user_team
+	player.contract=world.offer.contract
+	world.teams[world.user_team].roster.append("user")
+	world.offer={}
+	return true
+
+static func add_event(world: Dictionary, at: int, event: Dictionary) -> void:
+	world.schedule.get_or_add(at,[]).append(event)
+
+static func build_schedule(world: Dictionary) -> void:
+	world.schedule={}
+	world.results={}
+	world.playoffs={}
+	var year: int = world.year
+	var start := date(year,9)
+	for tier in LeagueNames.size():
+		var clubs: Array[String]=[]
+		for i in TeamCounts[tier]: clubs.append(club_id(tier,i))
+		var end_month: int = 9+Months[tier]
+		var end := date(year+(end_month-1)/12,posmod(end_month-1,12)+1)
+		var regular_days := float(end-start)/Day-9.
+		var rounds := (clubs.size()-1)*2
+		for round_ in rounds:
+			var at := start+Day*(1+floori(regular_days*round_/rounds))
+			for i in clubs.size()/2:
+				var a: String=clubs[i]
+				var b: String=clubs[clubs.size()-1-i]
+				var reverse := (round_+i)%2==1
+				add_event(world,at,{"id":"%d-%d-%d"%[tier,round_,i],"type":"match","tier":tier,"home":b if reverse else a,"away":a if reverse else b})
+			clubs.insert(1,clubs.pop_back())
+		add_event(world,start+Day*floori(float(end-start)/Day*.52),{"id":"all-star-%d"%tier,"type":"all_star","tier":tier})
+		add_event(world,end-8*Day,{"id":"playoff-seed-%d"%tier,"type":"playoff_seed","tier":tier})
+	if (year-world.first_year+1)%4==0:
+		add_event(world,date(year+1,5,10),{"id":"qualifiers","type":"qualifiers"})
+		add_event(world,date(year+1,5,24),{"id":"worlds","type":"worlds"})
+	for i in 9:
+		add_event(world,date(year+1,6,9)+i*7*Day,{"id":"beach-%d"%i,"type":"beach","round":i})
+
+static func quality(player: Dictionary) -> float:
+	var profile: Dictionary = player.profile
+	var keys: Array = Ratings[RoleGroups[player.role]]
+	return (float(profile.get(keys[0],40))+float(profile.get(keys[1],40))+float(profile.get(keys[2],40)))/3.
+
+static func lineup(world: Dictionary, team_id: String) -> Array[String]:
+	var roster: Array = world.teams[team_id].roster
+	var result: Array[String]=[]
+	for role in Roles:
+		var candidates := roster.filter(func(id): return world.players[id].role==role)
+		candidates.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
+		if not candidates.is_empty(): result.append(candidates[0])
+	return result
+
+static func selection(player: Dictionary) -> float:
+	return quality(player)*.72+float(player.form)*.28
+
+static func lineup_status(world: Dictionary, team_id: String) -> String:
+	var ids := lineup(world,team_id)
+	return "Starting lineup" if "user" in ids else "Bench · substitution planned"
+
+static func games_on(world: Dictionary, day: int) -> Array:
+	return world.schedule.get(day,[])
+
+static func user_match(world: Dictionary, day: int) -> Dictionary:
+	if world.user_team.is_empty(): return {}
+	for event: Dictionary in games_on(world,day):
+		if event.type in ["match","playoff"] and world.user_team in [event.home,event.away] and not world.results.has(event.id): return event
+	return {}
+
+static func next_match_day(world: Dictionary) -> int:
+	var dates: Array = world.schedule.keys()
+	dates.sort()
+	for day: int in dates:
+		if day>=int(world.day) and not user_match(world,day).is_empty(): return day
+	return 0
+
+static func next_playoff_draw(world: Dictionary) -> int:
+	if world.user_team.is_empty(): return 0
+	var id := "playoff-seed-%d"%int(world.teams[world.user_team].tier)
+	if world.results.has(id): return 0
+	for day: int in world.schedule:
+		if day<int(world.day): continue
+		for event: Dictionary in world.schedule[day]:
+			if event.id==id: return day
+	return 0
+
+static func advance(world: Dictionary, until: int) -> int:
+	var awarded := 0
+	while int(world.day)<=until:
+		var day: int = world.day
+		if day>=date(int(world.year)+1,9): rollover(world)
+		for event: Dictionary in games_on(world,day):
+			if world.results.has(event.id): continue
+			var rng := random_for(world.seed+world.year*8191+str(event.id).hash())
+			if event.type in ["match","playoff"]: awarded+=match_result(world,event,rng)
+			else: special(world,event,rng)
+		world.day=day+Day
+	return awarded
+
+static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumberGenerator, live: Dictionary = {}) -> int:
+	if world.results.has(event.id): return 0
+	var home: String = event.home
+	var away: String = event.away
+	var starters := [lineup(world,home),lineup(world,away)]
+	var participants := [starters[0].duplicate(),starters[1].duplicate()]
+	var ratings := [0.,0.]
+	for side in 2:
+		var team_id: String = [home,away][side]
+		for id in starters[side]: ratings[side]+=selection(world.players[id])/maxi(1,starters[side].size())
+		var bench: Array = world.teams[team_id].roster.filter(func(id): return id not in starters[side])
+		bench.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
+		for id in bench:
+			if id=="user": continue
+			if live.is_empty() and participants[side].size()<starters[side].size()+3 or live.get("players",{}).has(id):
+				participants[side].append(id)
+		if team_id==world.user_team and "user" not in participants[side]: participants[side].append("user")
+	var winner := str(live.get("winner",home if rng.randf()<clampf(.54+(ratings[0]-ratings[1])*.022,.13,.9) else away))
+	var loser := away if winner==home else home
+	var postseason: bool=event.type=="playoff"
+	if not postseason:
+		world.teams[winner].wins+=1
+		world.teams[loser].losses+=1
+	var winning_club: Dictionary=world.teams[winner]
+	winning_club.fans=mini(int(winning_club.arena.capacity),int(winning_club.fans)+4)
+	world.results[event.id]={"winner":winner,"home":home,"away":away,"played":not live.is_empty(),
+		"sets":live.get("sets",Vector2i(2,rng.randi_range(0,1)) if winner==home else Vector2i(rng.randi_range(0,1),2))}
+	var earned := 0
+	for side in 2:
+		var team_id: String = [home,away][side]
+		for id in participants[side]:
+			var player: Dictionary = world.players[id]
+			var started: bool = id in starters[side]
+			var actual: Dictionary = live.get("players",{}).get(id,{})
+			if id=="user" and not live.is_empty(): actual=live.get("stats",{})
+			var stats := performance(player,started,rng) if live.is_empty() else actual.duplicate()
+			var grade := float(live.get("grade",.60)) if id=="user" and not live.is_empty() else teammate_grade(stats)
+			stats["wins"]=int(team_id==winner)
+			stats["starts"]=int(started)
+			stats["played" if not live.is_empty() and id=="user" else "simmed"]=1
+			var vp := develop(world,id,stats,grade,rng,id=="user" and live.is_empty(),int(live.get("reward",0)) if id=="user" else 0)
+			var contract: Dictionary = player.contract
+			var sponsorship: Dictionary = world.brands.get(player.brand,{})
+			var deposits: int = (TeamCounts[event.tier]-1)*2
+			var gross: float = float(contract.annual)/deposits
+			var pay := roundi(gross*(1.-float(contract.commission))+float(sponsorship.get("annual",0))/deposits)
+			if postseason: pay=roundi(pay*(.5 if team_id==winner else .25))
+			player.cash=int(player.get("cash",0))+pay
+			if id=="user":
+				earned+=vp
+				world.cash+=pay
+				world.last_match={"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
+					"grade":roundi(grade*100.),"vp":vp,"pay":pay,"played":not live.is_empty(),"day":world.day}
+	if postseason: advance_playoff(world,event)
+	return earned
+
+static func schedule_playoff(world: Dictionary, tier: int, batch: Array, round_: int, at: int) -> void:
+	var stage: Array=[]
+	for i in batch.size()/2:
+		var event := {"id":"playoff-%d-%d-%d"%[tier,round_,i],"type":"playoff","tier":tier,"round":round_,"home":batch[i*2],"away":batch[i*2+1]}
+		stage.append(event)
+		add_event(world,at,event)
+	world.playoffs[tier].stage=stage
+
+static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
+	var bracket: Dictionary=world.playoffs[event.tier]
+	var stage: Array=bracket.stage
+	var winners := []
+	for fixture: Dictionary in stage:
+		if not world.results.has(fixture.id): return
+		winners.append(world.results[fixture.id].winner)
+	for fixture: Dictionary in stage: bracket.matches.append(world.results[fixture.id])
+	if winners.size()>1:
+		schedule_playoff(world,event.tier,winners,int(event.round)+1,int(world.day)+3*Day)
+		return
+	var eliminated := ""
+	for fixture in bracket.matches:
+		if world.user_team in [fixture.home,fixture.away] and world.user_team!=fixture.winner: eliminated=fixture.winner
+	var champion: String=winners[0]
+	var result := {"type":"playoffs","day":world.day,"title":LeagueNames[event.tier]+" Championship","winner":world.teams[champion].name,
+		"champion":champion,"mvp":bracket.mvp,"bracket":bracket.matches,"eliminated_by":eliminated,"standings":bracket.standings}
+	world.results["playoffs-%d"%event.tier]=result
+	world.honors.push_front(result)
+
+static func teammate_grade(stats: Dictionary) -> float:
+	var positive := 2*int(stats.get("kills",0))+2*int(stats.get("blocks",0))+2*int(stats.get("aces",0))+int(stats.get("digs",0))+int(stats.get("perfect_pass",0))+int(stats.get("assists",0))
+	var mistakes := 3*int(stats.get("errors",0))+2*int(stats.get("missed_assignments",0))+int(stats.get("excess_calls",0))
+	return clampf(.60+.022*(positive-mistakes),.05,1.)
+
+static func performance(player: Dictionary, started: bool, rng: RandomNumberGenerator) -> Dictionary:
+	var skill := quality(player)/100.
+	var volume := 1. if started else .40
+	var group: String = RoleGroups[player.role]
+	var kills := roundi(rng.randf_range(3.,18.)*skill*volume) if group not in ["Setter","Libero"] else 0
+	var passes := roundi(rng.randf_range(4.,20.)*volume) if group in ["Outside","Libero"] else 0
+	var touches := roundi(rng.randf_range(1.,9.)*skill*volume) if group!="Libero" else 0
+	var blocks := roundi(touches*skill*rng.randf_range(.0,.46))
+	var perfect := roundi(passes*skill*rng.randf_range(.25,.75))
+	var line := roundi(kills*rng.randf_range(.15,.38))
+	var seam := roundi(kills*rng.randf_range(.12,.28))
+	var digs := roundi(rng.randf_range(2.,14. if group=="Libero" else 8.)*skill*volume)
+	var aces := roundi(rng.randf_range(0.,3.4)*skill*volume) if group!="Libero" else 0
+	var sets := roundi(rng.randf_range(21.,65.)*volume) if group=="Setter" else roundi(rng.randf_range(0.,4.)*volume)
+	var serves := roundi(rng.randf_range(3.,14.)*volume) if group!="Libero" else 0
+	var spin_aces := roundi(aces*rng.randf())
+	return {"kills":kills,"line":line,"seam":seam,"cross":kills-line-seam,"bounce":roundi(kills*skill*.22),
+		"wipe":roundi(kills*.14),"middle_kill":kills if group=="Middle" else 0,"pipe_kill":roundi(kills*.12) if group=="Outside" else 0,
+		"blocks":blocks,"block_touch":touches,"slowdown":maxi(0,touches-blocks),"triple":int(blocks>=2 and rng.randf()<.20),
+		"passes":passes,"perfect_pass":perfect,"perfect_hands":roundi(perfect*.23),"perfect_spin_receive":roundi(perfect*.17),
+		"digs":digs,"perfect_dig":roundi(digs*skill*.45),"aces":aces,"spin_ace":spin_aces,"float_ace":aces-spin_aces,"serves_in":maxi(serves,aces),
+		"perfect_spin":roundi(serves*skill*.25),
+		"sets":sets,"assists":roundi(sets*skill*.64),"errors":roundi(rng.randf_range(0.,4.)*(1.15-skill)*volume)}
+
+static func develop(world: Dictionary, id: String, stats: Dictionary, grade: float, rng: RandomNumberGenerator, simulated := false, live_reward := 0) -> int:
+	var player: Dictionary = world.players[id]
+	player.games+=1
+	player.form=lerpf(player.form,grade*100.,.24)
+	player.fame+=roundi(maxf(0.,grade-.48)*13.)+int(stats.get("bounce",0))+int(stats.get("aces",0))
+	stats["great_grade"]=int(grade>=.90)
+	var milestone_vp := credit(world,id,stats,.50 if simulated else 1.)
+	var base := live_reward if live_reward>0 else roundi(38.+grade*94.)
+	var vp := roundi(base*(.50 if simulated else 1.))+milestone_vp
+	player.vp+=vp
+	if id!="user":
+		var skills: Array = Ratings[RoleGroups[player.role]]+["Speed","Athleticism","Endurance","Volleyball IQ"]
+		var trainable := skills.filter(func(key): return int(player.profile[key])<99)
+		if player.vp>=100 and not trainable.is_empty():
+			var key: String = trainable[rng.randi_range(0,trainable.size()-1)]
+			player.profile[key]+=1
+			player.vp-=100
+	update_sponsor(world,player,rng)
+	return vp
+
+static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scale := 1.) -> int:
+	var player: Dictionary = world.players[id]
+	var reward := 0
+	for key in stats:
+		var value := int(stats[key])
+		if value<=0: continue
+		var before := int(player.career.get(key,0))
+		player.career[key]=before+value
+		player.season[key]=int(player.season.get(key,0))+value
+		if not Accolades.has(key): continue
+		for milestone in Milestones:
+			if milestone>before and milestone<=before+value:
+				var vp := roundi((2.+sqrt(milestone)*3.)*reward_scale)
+				reward+=vp
+				if id=="user": world.milestones.push_front({"label":Accolades[key],"count":milestone,"vp":vp,"day":world.day})
+	return reward
+
+static func update_sponsor(world: Dictionary, player: Dictionary, rng: RandomNumberGenerator) -> void:
+	var deal: Dictionary=world.brands.get(player.brand,{})
+	if not deal.is_empty() and player.games>=6 and float(player.form)<42.:
+		player.brand=""
+		return
+	if player.games>=6 and float(player.form)<46.: return
+	if not deal.is_empty() and player.fame<int(deal.minimum)+70: return
+	if player.fame<30 or rng.randf()>.35: return
+	var choices: Array = world.brands.keys().filter(func(id): return int(world.brands[id].minimum)<=int(player.fame) and int(world.brands[id].minimum)>int(deal.get("minimum",0)))
+	if choices.is_empty(): return
+	var id: String = choices[rng.randi_range(maxi(0,choices.size()-8),choices.size()-1)]
+	player.brand=id
+	if id not in player.gear: player.gear.append(id)
+
+static func match_profile(world: Dictionary, id: String) -> Dictionary:
+	var player: Dictionary = world.players[id]
+	var profile := Profile.clean(player.profile)
+	var brand: Dictionary = world.brands.get(player.brand,{})
+	if not brand.is_empty():
+		profile.merge(brand.kit,true)
+		profile.sponsor_mark=brand.mark
+		profile.sponsor_color=brand.color
+	return profile
+
+static func season_rank(player: Dictionary) -> float:
+	var s: Dictionary = player.season
+	var weighted := float(s.get("kills",0))*1.3+float(s.get("blocks",0))*1.6+float(s.get("aces",0))*1.5
+	weighted+=float(s.get("assists",0))*.55+float(s.get("perfect_pass",0))*.90+float(s.get("digs",0))*.85
+	return weighted+selection(player)
+
+static func best_by_role(world: Dictionary, pool: Array, count: int) -> Array:
+	var best := []
+	var ranked := pool.duplicate()
+	ranked.sort_custom(func(a,b): return season_rank(world.players[a])>season_rank(world.players[b]))
+	for role in Roles:
+		var candidates := ranked.filter(func(id): return world.players[id].role==role)
+		best.append_array(candidates.slice(0,count))
+	return best
+
+static func strength(world: Dictionary, ids: Array) -> float:
+	var total := 0.
+	for id in ids: total+=selection(world.players[id])
+	return total/maxi(1,ids.size())
+
+static func duel(a: float, b: float, rng: RandomNumberGenerator) -> bool:
+	return rng.randf()<clampf(.5+(a-b)*.023,.12,.88)
+
+static func standing(world: Dictionary, tier: int) -> Array:
+	var clubs: Array = world.teams.keys().filter(func(id): return int(world.teams[id].tier)==tier)
+	clubs.sort_custom(func(a,b):
+		var wins_a: int = world.teams[a].wins
+		var wins_b: int = world.teams[b].wins
+		return wins_a>wins_b if wins_a!=wins_b else str(a)<str(b))
+	return clubs
+
+static func award(world: Dictionary, id: String, stat: String) -> void:
+	var vp := credit(world,id,{stat:1})
+	world.players[id].vp+=vp
+	world.players[id].fame+=12
+
+static func special(world: Dictionary, event: Dictionary, rng: RandomNumberGenerator) -> void:
+	var result := {"type":event.type,"day":world.day,"title":"","winner":""}
+	match event.type:
+		"all_star":
+			var pool := []
+			for team in standing(world,event.tier): pool.append_array(world.teams[team].roster)
+			pool=pool.filter(func(id): return world.players[id].games>0)
+			var selected := best_by_role(world,pool,2)
+			var winners := {}
+			for contest in Contests:
+				var candidates: Array=selected.duplicate()
+				var category_candidates: Array = pool.duplicate()
+				var keys: Array = {"Bounce-off":["bounce","Arm swing"],"Target setting":["sets","Hand setting"],
+					"Spin receive":["perfect_spin_receive","Forearm reception"],"Short court":["digs","Reflexes"]}[contest]
+				category_candidates.sort_custom(func(a,b): return int(world.players[a].season.get(keys[0],0))>int(world.players[b].season.get(keys[0],0)))
+				candidates.append_array(category_candidates.slice(0,3))
+				var top_score := -1.
+				for id in candidates:
+					var player: Dictionary=world.players[id]
+					var score := float(player.profile.get(keys[1],40))+minf(30.,float(player.season.get(keys[0],0))*.20)+rng.randf_range(-14.,14.)
+					if score>top_score:
+						top_score=score
+						winners[contest]=id
+			var first := []
+			var second := []
+			for n in selected.size():
+				(first if n%2==0 else second).append(selected[n])
+				award(world,selected[n],"all_star")
+			result.merge({"title":LeagueNames[event.tier]+" All-Star Game","selected":selected,
+				"winner":"Team A" if duel(strength(world,first),strength(world,second),rng) else "Team B","contests":winners},true)
+		"playoff_seed":
+			var clubs := standing(world,event.tier)
+			var pool := []
+			for club in clubs: pool.append_array(world.teams[club].roster)
+			pool.sort_custom(func(a,b): return season_rank(world.players[a])>season_rank(world.players[b]))
+			var mvp: String = pool[0]
+			award(world,mvp,"mvp")
+			var seeds := clubs.slice(0,8)
+			seeds=[seeds[0],seeds[7],seeds[3],seeds[4],seeds[1],seeds[6],seeds[2],seeds[5]]
+			world.playoffs[event.tier]={"stage":[],"matches":[],"mvp":mvp,"standings":clubs}
+			schedule_playoff(world,event.tier,seeds,0,int(world.day)+Day)
+			result.title=LeagueNames[event.tier]+" Playoff Draw"
+			result.mvp=mvp
+		"qualifiers":
+			var national := {}
+			var nations: Array = world.nations
+			for country in nations:
+				var pool: Array = world.players.keys().filter(func(id): return world.players[id].profile.get("country","")==country)
+				national[country]=national_lineup(world,pool)
+			var qualified := []
+			var matches := []
+			for group in 4:
+				var teams := [nations[group],nations[group+4],nations[group+8],nations[group+12]]
+				var points := {}
+				for i in teams.size():
+					for j in range(i+1,teams.size()):
+						var a: String=teams[i]
+						var b: String=teams[j]
+						var winner := a if duel(strength(world,national[a]),strength(world,national[b]),rng) else b
+						points[winner]=int(points.get(winner,0))+1
+						matches.append({"home":a,"away":b,"winner":winner})
+				teams.sort_custom(func(a,b):
+					return points.get(a,0)>points.get(b,0) if points.get(a,0)!=points.get(b,0) else strength(world,national[a])>strength(world,national[b]))
+				qualified.append_array(teams.slice(0,2))
+			result.merge({"title":"World Championship Qualifiers","winner":"%d teams qualify"%qualified.size(),"national":national,"qualified":qualified,"matches":matches},true)
+		"worlds":
+			var qualifiers: Dictionary = world.results.get("qualifiers",{})
+			if qualifiers.is_empty(): return
+			var national: Dictionary = qualifiers.national
+			var field: Array=qualifiers.qualified.duplicate()
+			var matches := []
+			while field.size()>1:
+				var next := []
+				for n in field.size()/2:
+					var a: String=field[n]
+					var b: String=field[field.size()-1-n]
+					var winner := a if duel(strength(world,national[a]),strength(world,national[b]),rng) else b
+					next.append(winner)
+					matches.append({"home":a,"away":b,"winner":winner})
+				field=next
+			for id in national[field[0]]: award(world,id,"worlds")
+			result.merge({"title":"World Championship","winner":field[0],"national":national,"matches":matches},true)
+		"beach":
+			var pool: Array = world.players.keys().filter(func(id): return int(world.players[id].games)>0)
+			pool.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
+			var pairs := []
+			for i in 16:
+				if 2*i+1>=pool.size(): break
+				var offset: int = (int(event.round)*9+i*2)%pool.size()
+				pairs.append([pool[offset],pool[(offset+1)%pool.size()]])
+			if not world.user_team.is_empty() and not pairs.is_empty() and not pairs.any(func(pair): return "user" in pair):
+				pairs[-1]=["user",pool[32%pool.size()]]
+			var matches := []
+			while pairs.size()>1:
+				var next := []
+				for n in range(0,pairs.size()-1,2):
+					var a: Array=pairs[n]
+					var b: Array=pairs[n+1]
+					var winner := a if duel(strength(world,a),strength(world,b),rng) else b
+					matches.append({"home":a,"away":b,"winner":winner})
+					next.append(winner)
+				if pairs.size()%2==1: next.append(pairs.back())
+				pairs=next
+			if not pairs.is_empty():
+				for id in pairs[0]: award(world,id,"beach_wins")
+				result.winner="%s / %s"%[world.players[pairs[0][0]].profile.name,world.players[pairs[0][1]].profile.name]
+			result.merge({"title":"Summer Beach Tour · Stop %d"%(int(event.round)+1),"matches":matches},true)
+	world.results[event.id]=result
+	world.honors.push_front(result)
+	if world.honors.size()>48: world.honors.resize(48)
+
+static func national_lineup(world: Dictionary, pool: Array) -> Array:
+	var result := []
+	for group in Ratings:
+		var candidates := pool.filter(func(id): return RoleGroups[world.players[id].role]==group)
+		candidates.sort_custom(func(a,b): return .75*selection(world.players[a])+.25*minf(100.,season_rank(world.players[a]))>.75*selection(world.players[b])+.25*minf(100.,season_rank(world.players[b])))
+		result.append_array(candidates.slice(0,2 if group in ["Outside","Middle"] else 1))
+	return result
+
+static func rollover(world: Dictionary) -> void:
+	var summary := {"year":world.year,"champions":[],"events":[]}
+	for tier in LeagueNames.size():
+		var result: Dictionary = world.results.get("playoffs-%d"%tier,{})
+		if not result.is_empty(): summary.champions.append(result)
+	for event: Dictionary in world.results.values():
+		if event.has("type"): summary.events.append(event)
+	world.history.push_front(summary)
+	world.year+=1
+	var rng := random_for(world.seed+world.year*613)
+	var free_agents := {}
+	var openings := {}
+	for team_id in world.teams:
+		var team: Dictionary=world.teams[team_id]
+		team.wins=0
+		team.losses=0
+		for slot in team.roster.size():
+			var id: String = team.roster[slot]
+			var player: Dictionary = world.players[id]
+			if id=="user": continue
+			player.age+=1
+			if player.age>=39 or (player.age>=34 and rng.randf()<.19):
+				world.retired[id]={"name":player.profile.name,"career":player.career,"country":player.profile.country,"role":player.role,"year":world.year}
+				team.roster[slot]=""
+				world.players.erase(id)
+				var size: int=team.roster.size()
+				add_player(world,team_id,slot,rng)
+				team.roster[slot]=team.roster.pop_at(size)
+			else:
+				var rank := selection(player)
+				player.season={}
+				player.contract.years-=1
+				if player.contract.years<=0:
+					free_agents.get_or_add(player.role,[]).append({"id":id,"rank":rank})
+					openings.get_or_add(player.role,[]).append({"team":team_id,"slot":slot,"tier":team.tier})
+	for role in openings:
+		var vacancies: Array=openings[role]
+		var available: Array=free_agents[role]
+		vacancies.sort_custom(func(a,b): return a.tier>b.tier)
+		available.sort_custom(func(a,b): return a.rank>b.rank)
+		for i in vacancies.size():
+			var vacancy: Dictionary=vacancies[i]
+			var id: String=available[i].id
+			var player: Dictionary=world.players[id]
+			var club: Dictionary=world.teams[vacancy.team]
+			club.roster[vacancy.slot]=id
+			player.team=vacancy.team
+			player.profile.jersey_number=vacancy.slot+1
+			player.contract=contract_for(world,player,club.tier,rng.randi_range(1,3))
+	var user: Dictionary=world.players.user
+	user.age+=1
+	user.season={}
+	if not user.contract.is_empty():
+		user.contract.years-=1
+		if int(user.contract.years)<=0: offer(world)
+	elif world.offer.is_empty(): offer(world)
+	build_schedule(world)

@@ -4,6 +4,8 @@ uniform vec4 fabric : source_color;
 uniform vec4 trim : source_color;
 uniform bool captain = false;
 uniform sampler2D lettering : source_color,filter_linear_mipmap_anisotropic;
+uniform sampler2D sponsor_crest : source_color,filter_linear_mipmap_anisotropic;
+uniform bool has_sponsor = false;
 uniform bool mirror_print = false;
 uniform sampler2D team_crest : source_color,filter_linear_mipmap_anisotropic;
 uniform vec3 hem_particles[12];
@@ -272,6 +274,13 @@ void fragment(){
 			print_coverage=crest.a;
 		}
 		float rear=1.-step(0.,rest.z);
+		vec2 sponsor_uv=vec2(.5+(rest.x-(mirror_print ? -.075 : .075))/.055,(1.505-y)/.055);
+		if(mirror_print) sponsor_uv.x=1.-sponsor_uv.x;
+		if(has_sponsor && rest.z>.035 && all(greaterThanEqual(sponsor_uv,vec2(0.))) && all(lessThanEqual(sponsor_uv,vec2(1.)))){
+			vec4 sponsor=texture(sponsor_crest,sponsor_uv);
+			base=mix(base,sponsor.rgb,sponsor.a);
+			print_coverage=max(print_coverage,sponsor.a);
+		}
 		vec2 uv=vec2(.5+mix(rest.x,-rest.x,rear)/mix(.205,.262,rear),(1.425-y)/mix(.115,.144,rear));
 		if(mirror_print) uv.x=1.-uv.x;
 		if(captain && abs(rest.z)>.035 && abs(uv.x-.5)<.39 && uv.y>1.03 && uv.y<1.10){

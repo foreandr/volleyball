@@ -1,6 +1,7 @@
 extends Node
 
 const Profile = preload("res://scripts/player_profile.gd")
+const Season = preload("res://scripts/career_season.gd")
 var store_path := "user://my_career.cfg"
 const CHAPTER := "res://scenes/setter_tryout.tscn"
 const BADGES := ["Pinpoint","Tempo Switch","Four Corners"]
@@ -17,6 +18,10 @@ var prompt := ConfirmationDialog.new()
 var command := LineEdit.new()
 var paused_before := false
 var show_commands := false
+var season_fixture: Dictionary = {}
+var season_substitute: Dictionary = {}
+var season_practice := false
+var season_return := false
 
 func _ready() -> void:
 	data.load(store_path)
@@ -176,6 +181,7 @@ func create_athlete(values: Dictionary) -> bool:
 	data.set_value("athletes",athlete_id,values)
 	data.set_value("selection","athlete",athlete_id)
 	data.set_value("points",athlete_id,remaining)
+	data.set_value("seasons",athlete_id,Season.create(athlete_id.hash(),values,2027))
 	save_gear(values,[])
 	if checkpoint("origin",0):
 		SchoolHeadshots.request(values)
@@ -189,7 +195,7 @@ func delete_athlete(id: String) -> bool:
 	if not data.has_section_key("athletes",id): return false
 	var snapshot := data.encode_to_text()
 	var previous := athlete_id
-	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed","circuits","perk_xp"]:
+	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed","circuits","perk_xp","seasons","league_unlocked"]:
 		if data.has_section_key(section,id): data.erase_section_key(section,id)
 	var chapter := "indoor_setter_6v6_"+id
 	if data.has_section(chapter): data.erase_section(chapter)
@@ -225,6 +231,137 @@ func persist() -> bool:
 func profile() -> Dictionary:
 	return data.get_value("athletes",athlete_id,{})
 
+func league_available() -> bool:
+	return league_started() or stage()=="serving_complete"
+
+func league_started() -> bool:
+	if data.get_value("league_unlocked",athlete_id,false) or stage() in ["after_tryout","complete"]: return true
+	var world: Dictionary=data.get_value("seasons",athlete_id,{})
+	return not str(world.get("user_team","")).is_empty()
+
+func season_world() -> Dictionary:
+	var world: Dictionary = data.get_value("seasons",athlete_id,{})
+	if world.is_empty() and has_athlete():
+		world=Season.create(athlete_id.hash(),profile(),2027)
+		save_season(world)
+	return world
+
+func unlock_league() -> void:
+	if not has_athlete() or league_started(): return
+	data.set_value("league_unlocked",athlete_id,true)
+	season_world()
+	persist()
+
+func save_season(world: Dictionary, vp := 0) -> bool:
+	var before: Dictionary = data.get_value("seasons",athlete_id,{})
+	var previous := balance()
+	data.set_value("seasons",athlete_id,world)
+	data.set_value("points",athlete_id,previous+vp)
+	if persist(): return true
+	data.set_value("seasons",athlete_id,before)
+	data.set_value("points",athlete_id,previous)
+	return false
+
+func sync_season_profile(world: Dictionary) -> void:
+	var player: Dictionary=world.players.user
+	var current := profile().duplicate(true)
+	current.position=player.role
+	current.scouting_id="career:"+athlete_id
+	if str(current.get("country","")).is_empty(): current.country="CA"
+	player.profile=current
+
+func sign_season_offer() -> bool:
+	var world := season_world().duplicate(true)
+	if world.is_empty(): return false
+	sync_season_profile(world)
+	return Season.sign(world) and save_season(world)
+
+func simulate_season(until: int) -> bool:
+	var world := season_world().duplicate(true)
+	if world.is_empty() or until<world.day: return false
+	sync_season_profile(world)
+	return save_season(world,Season.advance(world,until))
+
+func practice_season() -> void:
+	practice_lesson("hitting_lesson")
+	season_practice=true
+
+func complete_season_practice() -> int:
+	if not season_practice: return 0
+	exit_lesson_practice()
+	var world := season_world().duplicate(true)
+	var date_key := str(world.day)
+	if world.practice.has(date_key): return 0
+	world.practice[date_key]=true
+	var vp := 15+Season.credit(world,"user",{"practice_targets":9})
+	return vp if save_season(world,vp) else 0
+
+func play_season_match() -> void:
+	var world := season_world().duplicate(true)
+	if world.is_empty() or not world.offer.is_empty(): return
+	var fixture := Season.user_match(world,world.day)
+	if fixture.is_empty(): return
+	sync_season_profile(world)
+	StorySession.career_scrimmage=false
+	StorySession.offline_controller=0 if fixture.home==world.user_team else 1
+	StorySession.offline_size=6
+	StorySession.offline_away_size=6
+	StorySession.club_match_points=11
+	StorySession.club_best_of=3
+	StorySession.offline_roster.clear()
+	StorySession.offline_clubs.clear()
+	season_fixture=fixture.duplicate()
+	season_substitute.clear()
+	for club_id: String in [fixture.home,fixture.away]:
+		var team: Dictionary = world.teams[club_id].duplicate(true)
+		var selected := Season.lineup(world,club_id)
+		var libero: String = selected.pop_back()
+		var reserves: Array = team.roster.filter(func(id): return id not in selected and id!=libero)
+		if club_id==world.user_team:
+			var user: Dictionary=world.players.user
+			var starter := selected.find("user")
+			if user.role=="Libero":
+				selected.pop_back()
+				selected.push_front(libero)
+				if libero!="user":
+					season_substitute=Season.match_profile(world,"user")
+					reserves.erase("user")
+					reserves.push_front("user")
+			elif starter>=0:
+				selected.remove_at(starter)
+				selected.push_front("user")
+			else:
+				var assigned := selected.find_custom(func(id): return world.players[id].role==user.role)
+				if assigned>=0:
+					selected.push_front(selected.pop_at(assigned))
+					season_substitute=Season.match_profile(world,"user")
+					reserves.erase("user")
+					reserves.push_front("user")
+		for id in selected: StorySession.offline_roster.append(Season.match_profile(world,id))
+		team["libero"]=Season.match_profile(world,libero)
+		team["reserves"]=[]
+		for id: String in reserves.slice(0,4): team.reserves.append(Season.match_profile(world,id))
+		StorySession.offline_clubs.append(team)
+		StorySession.kit_colors[StorySession.offline_clubs.size()-1]=team.kit
+	athlete_menu=true
+	MenuPresentation.load_scene("res://scenes/offline_match.tscn")
+
+func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary) -> int:
+	if season_fixture.is_empty(): return 0
+	var world := season_world().duplicate(true)
+	sync_season_profile(world)
+	var match_: Dictionary=season_fixture
+	var winner: String=world.user_team if won else (match_.away if match_.home==world.user_team else match_.home)
+	var rng := Season.random_for(world.seed+world.year*8191+str(match_.id).hash())
+	var stats: Dictionary=stat_lines.get("user",{})
+	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
+		"grade":grade,"stats":stats,"players":stat_lines,"reward":roundi(38.+grade*94.)})
+	award+=Season.advance(world,world.day)
+	if not save_season(world,award): return 0
+	season_fixture.clear()
+	season_substitute.clear()
+	return award
+
 func scouting_identity(player: Dictionary) -> String:
 	var matches := PackedStringArray()
 	if data.has_section("athletes"):
@@ -258,6 +395,7 @@ func exit_lesson_practice() -> void:
 		saved_career_data=null
 	practice_stage=""
 	practice_progress=0
+	season_practice=false
 
 const SCRIMMAGE_ROLES := ["Setter","P1","P2","Opposite","M1","M2","Libero"]
 

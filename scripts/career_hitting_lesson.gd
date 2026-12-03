@@ -395,7 +395,11 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	makes+=1
 	if makes==9:
 		closing=true
-		if CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
+		if CareerSession.season_practice:
+			CareerSession.complete_season_practice()
+			CareerSession.season_return=true
+			MenuPresentation.load_scene("res://scenes/story.tscn")
+		elif CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
 	else:
 		CareerSession.checkpoint("hitting_lesson",makes)
 		title.text=camp_title()

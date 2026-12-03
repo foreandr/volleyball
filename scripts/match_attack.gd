@@ -439,6 +439,10 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
 	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
 	var weak_palm := not cpu_middle_attack and StrikePalm.transfer(contact,intended,true)<.26
+	if timed_human and absf(rally_set_target.x)>2.5 and rally_shot=="spike" and (contact.part!=StrikePalm.PALM or weak_palm):
+		# A pin feed can reach the wrist while the palm is still driving.
+		var palm_gap: float=point.distance_to(contact.pads[StrikePalm.PALM])
+		if clock-stage_start<pin_arrival+.075 and palm_gap<.29: return false
 	if (contact.part!=StrikePalm.PALM or weak_palm) and clock-stage_start<pin_arrival+.028:
 		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
@@ -610,6 +614,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var falling_speed := Flight.GRAVITY*physical_arrival-pass_motion.y
 	var steep_pin := cpu_pin_attack and not cpu_c_attack and not controlled_outlet and absf(rally_set_target.x)>2.5 \
 		and feed_origin.z<1.20 and rally_set_target.z<2.65 and falling_speed>=5.20
+	var manual_pin := timed_human and manual_release_valid and absf(rally_set_target.x)>2.5
 	var drive_at:=pin_arrival-(.060 if cpu_long_left_outlet() else (.050 if steep_pin else (.030 if not inherited_quick_jump else quick_lead)))
 	if cpu_pin_attack and not cpu_c_attack and not controlled_outlet and rally_set_target.x< -2.5:
 		# Keep the drive active when the right-pin feed arrives, rather than
@@ -670,8 +675,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,(absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human,precise_landing,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
-		clock-stage_start-pin_arrival if personalized_contact and cpu_pin_attack and not cpu_c_attack and not hit and not sampled_serve else INF)
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
+		clock-stage_start-pin_arrival if personalized_contact and (cpu_pin_attack and not cpu_c_attack or manual_pin) and not hit and not sampled_serve else INF)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:

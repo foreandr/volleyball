@@ -245,6 +245,11 @@ func refresh_kit() -> void:
 	if shirt_fabric:
 		shirt_fabric.set_shader_parameter("hem_shift",{"Short":.052,"Long":-.065}.get(attributes["Jersey length"],0.))
 		shirt_fabric.set_shader_parameter("tucked",attributes["Jersey fit"]=="Tucked")
+		var sponsored := attributes.has("sponsor_mark")
+		shirt_fabric.set_shader_parameter("has_sponsor",sponsored)
+		if sponsored:
+			var mark := preload("res://scripts/club_emblem.gd").texture(attributes.sponsor_mark,attributes.sponsor_color)
+			shirt_fabric.set_shader_parameter("sponsor_crest",mark)
 	if leg_skin:
 		for key in ["Ankle support","Knee support"]:
 			leg_skin.set_shader_parameter("ankle_support" if key=="Ankle support" else "knee_support",Profile.KIT_CHOICES[key].find(attributes[key]))

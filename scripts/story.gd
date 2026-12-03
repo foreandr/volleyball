@@ -33,7 +33,10 @@ const TRYOUT_EVENTS := [
 func _ready() -> void:
 	column = VBoxContainer.new()
 	MenuPresentation.mount_menu(self,column)
-	if CareerSession.defense_finished:
+	if CareerSession.season_return and CareerSession.has_athlete():
+		CareerSession.season_return=false
+		show_league()
+	elif CareerSession.defense_finished:
 		CareerSession.defense_finished=false
 		defense_score()
 	elif not StorySession.career_lesson.is_empty():
@@ -107,17 +110,20 @@ func show_athlete() -> void:
 	row.add_child(facts)
 	MenuPresentation.section_label(facts,str(saved.hometown))
 	var details:=Label.new()
-	details.text="Age %d  ·  #%d"%[saved.age,int(saved.get("jersey_number",7))]
+	var age: int = CareerSession.season_world().players.user.age if CareerSession.league_started() else saved.age
+	details.text="Age %d  ·  #%d"%[age,int(saved.get("jersey_number",7))]
 	facts.add_child(details)
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
-	var next_activity:=add_button("Next Activity  ·  "+str(next_event[0]),resume,next_event[3])
+	var pro := CareerSession.league_started()
+	var next_activity:=add_button("Next Activity  ·  "+("Season calendar" if pro else str(next_event[0])),
+		show_league if pro else resume,"calendar" if pro else next_event[3])
 	next_activity.name="NextActivity"
 	add_button("Wardrobe",func():
 		CareerSession.outfitting=true
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	add_button("Player development",development,"growth")
-	var league:=add_button("League",Callable(),"court")
-	league.disabled=true
+	var league:=add_button("League",show_league,"court")
+	league.disabled=not CareerSession.league_available()
 	league.tooltip_text="Available after joining a league"
 	league.add_theme_stylebox_override("disabled",MenuPresentation.box(Color("0a111c"),Color("1c2b38"),2))
 	add_button("Back",show_home,"back")
@@ -185,6 +191,7 @@ func show_calendar() -> void:
 	render_agenda()
 
 func current_day() -> int:
+	if screen=="LEAGUE" or CareerSession.league_started(): return CareerSession.season_world().day
 	return event_date(current_event())
 
 func go_to_current_day() -> void:
@@ -266,6 +273,8 @@ func render_month() -> void:
 		day_buttons[date]=cell
 
 func events_on(date: int) -> PackedStringArray:
+	if screen=="LEAGUE" or CareerSession.league_started():
+		return season_events_on(CareerSession.season_world(),date)
 	var result:=PackedStringArray()
 	for i in TRYOUT_EVENTS.size():
 		if event_date(i)==date: result.append(TRYOUT_EVENTS[i][0])
@@ -282,6 +291,9 @@ func render_agenda() -> void:
 	agenda_scroll.set_deferred("scroll_vertical",0)
 	var date:=Time.get_date_dict_from_unix_time(selected_date)
 	day_heading.text="%s, %s %d, %d"%[WEEKDAYS[date.weekday],MONTHS[date.month-1],date.day,date.year]
+	if screen=="LEAGUE" or CareerSession.league_started():
+		render_season_agenda()
+		return
 	if events_on(selected_date).is_empty():
 		var empty:=Label.new()
 		empty.text="No events scheduled"
@@ -377,6 +389,9 @@ func confirm_delete(id:String,athlete_name:String) -> void:
 func resume() -> void:
 	if not CareerSession.has_athlete(): return
 	CareerSession.athlete_menu=true
+	if CareerSession.league_started():
+		show_league()
+		return
 	match CareerSession.stage():
 		"origin","welcome","footwork","pepper","pepper_complete","moving_reception": origin()
 		"moving_reception_complete","setting_lesson": MenuPresentation.load_scene("res://scenes/career_setting_lesson.tscn")
@@ -453,3 +468,233 @@ func open_menu() -> void:
 	CareerSession.athlete_menu=false
 	MenuPresentation.return_page="Home"
 	MenuPresentation.load_scene("res://scenes/main.tscn")
+
+func show_league() -> void:
+	clear_menu("LEAGUE","Season calendar")
+	var world := CareerSession.season_world()
+	CareerSession.sync_season_profile(world)
+	var player: Dictionary = world.players.user
+	if not world.offer.is_empty():
+		var offer: Dictionary = world.offer
+		var club: Dictionary = world.teams[offer.team]
+		season_club_card(column,club)
+		MenuPresentation.section_label(column,"%s  ·  %s"%["Recruitment" if world.user_team.is_empty() else "Contract offer",CareerSession.Season.LeagueNames[club.tier]])
+		var take_home := roundi(offer.contract.annual*(1.-float(offer.contract.commission)))
+		season_text(column,"$%s / year  ·  $%s after agent commission"%[money(offer.contract.annual),money(take_home)])
+		add_button("Sign for %d seasons"%offer.contract.years,func():
+			if CareerSession.sign_season_offer(): show_league(),"check").grab_focus()
+	else:
+		var club: Dictionary=world.teams[world.user_team]
+		season_club_card(column,club)
+		season_text(column,"%s  ·  Season %d"%[CareerSession.Season.LeagueNames[club.tier],world.year-world.first_year+1])
+		season_text(column,"$%s salary  ·  $%s earned  ·  %s"%[money(player.contract.annual),money(world.cash),player.role])
+		var next := CareerSession.Season.next_match_day(world)
+		var draw := CareerSession.Season.next_playoff_draw(world)
+		var today := CareerSession.Season.user_match(world,world.day)
+		if not today.is_empty():
+			add_button("Play today",CareerSession.play_season_match,"play").grab_focus()
+		elif next>world.day:
+			add_button("Sim to next match",simulate_to.bind(next-1),"calendar").grab_focus()
+		elif draw>=world.day:
+			add_button("Sim to playoff draw",simulate_to.bind(draw),"calendar").grab_focus()
+		else:
+			add_button("Sim to next season",simulate_to.bind(CareerSession.Season.date(world.year+1,9)),"calendar").grab_focus()
+		add_button("Sim today",simulate_to.bind(world.day),"clock")
+		if today.is_empty(): add_button("Practice  ·  VP earned" if world.practice.has(str(world.day)) else "Practice",
+			CareerSession.practice_season,"attacking")
+		var sponsor: Dictionary=world.brands.get(player.brand,{})
+		if not sponsor.is_empty(): season_text(column,"%s  ·  $%s sponsorship"%[sponsor.name,money(sponsor.annual)])
+		var result: Dictionary=world.get("last_match",{})
+		if not result.is_empty():
+			season_text(column,"%s vs. %s  ·  Grade %d  ·  +%d VP"%["Win" if result.won else "Loss",result.opponent,result.grade,result.vp])
+	add_button("League directory",show_competitions.bind(0),"team")
+	add_button("Honors & milestones",show_honors,"growth")
+	add_button("Back",show_athlete,"back")
+	show_calendar()
+
+func simulate_to(day: int) -> void:
+	if CareerSession.simulate_season(day): show_league()
+
+func season_events_on(world: Dictionary, day: int) -> PackedStringArray:
+	var events := PackedStringArray()
+	for event: Dictionary in CareerSession.Season.games_on(world,day):
+		match event.type:
+			"match","playoff":
+				if world.user_team in [event.home,event.away]:
+					events.append("%s%s  vs.  %s"%[["Quarterfinal · ","Semifinal · ","Final · "][event.round] if event.type=="playoff" else "",world.teams[event.home].name,world.teams[event.away].name])
+			"all_star": events.append(CareerSession.Season.LeagueNames[event.tier]+" All-Star Game")
+			"playoff_seed": events.append(CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw")
+			"qualifiers": events.append("World Championship Qualifiers")
+			"worlds": events.append("World Championship")
+			"beach": events.append("Summer Beach Tour · Stop %d"%(event.round+1))
+	return events
+
+func render_season_agenda() -> void:
+	var world := CareerSession.season_world()
+	for title in season_events_on(world,selected_date): season_text(day_agenda,title)
+	var today: bool = selected_date==world.day
+	for event: Dictionary in CareerSession.Season.games_on(world,selected_date):
+		if event.type not in ["match","playoff"]:
+			var result: Dictionary=world.results.get(event.id,{})
+			if result.has("winner") and not str(result.winner).is_empty(): season_text(day_agenda,str(result.winner))
+			continue
+		if world.user_team.is_empty() or world.user_team not in [event.home,event.away]: continue
+		var versus := HBoxContainer.new()
+		versus.alignment=BoxContainer.ALIGNMENT_CENTER
+		day_agenda.add_child(versus)
+		season_club_card(versus,world.teams[event.home])
+		season_text(versus,"VS")
+		season_club_card(versus,world.teams[event.away])
+		var result: Dictionary=world.results.get(event.id,{})
+		if not result.is_empty():
+			season_text(day_agenda,"%s wins %d–%d"%[world.teams[result.winner].name,maxi(result.sets.x,result.sets.y),mini(result.sets.x,result.sets.y)])
+		elif today and world.offer.is_empty():
+			season_text(day_agenda,CareerSession.Season.lineup_status(world,world.user_team))
+	if selected_date>world.day and world.offer.is_empty():
+		add_button("Sim to this date",simulate_to.bind(selected_date- DAY_SECONDS),"calendar",day_agenda)
+	elif today and season_events_on(world,selected_date).is_empty() and world.offer.is_empty():
+		season_text(day_agenda,"Training day")
+
+func season_club_card(host: Container, club: Dictionary) -> void:
+	var card := HBoxContainer.new()
+	host.add_child(card)
+	var badge := TextureRect.new()
+	badge.texture=preload("res://scripts/club_emblem.gd").texture(club.mark,club.kit)
+	badge.custom_minimum_size=Vector2(48,48)
+	badge.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card.add_child(badge)
+	season_text(card,club.name)
+
+func season_text(host: Container, value: String) -> Label:
+	var text := Label.new()
+	text.text=value
+	text.add_theme_font_size_override("font_size",17)
+	text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	host.add_child(text)
+	return text
+
+func money(amount: int) -> String:
+	var value := str(amount)
+	for i in range(value.length()-3,0,-3): value=value.insert(i,",")
+	return value
+
+func league_pane(title: String) -> VBoxContainer:
+	calendar=PanelContainer.new()
+	calendar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	calendar.anchor_left=.48
+	calendar.anchor_top=.12
+	calendar.anchor_right=.95
+	calendar.anchor_bottom=.88
+	calendar.add_theme_stylebox_override("panel",MenuPresentation.box(Color("122330f5"),Color("73e1d2"),2))
+	add_child(calendar)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus=true
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	calendar.add_child(scroll)
+	var pane := VBoxContainer.new()
+	pane.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.add_child(pane)
+	MenuPresentation.section_label(pane,title)
+	return pane
+
+func show_competitions(tier: int) -> void:
+	clear_menu("LEAGUE DIRECTORY")
+	var world := CareerSession.season_world()
+	for i in CareerSession.Season.LeagueNames.size():
+		var tab := add_button(CareerSession.Season.LeagueNames[i],show_competitions.bind(i),"court")
+		if i==tier: tab.grab_focus()
+	add_button("Back",show_league,"back")
+	var pane := league_pane("Standings")
+	season_text(pane,"%d-month season  ·  %d clubs"%[CareerSession.Season.Months[tier],CareerSession.Season.TeamCounts[tier]])
+	for id in CareerSession.Season.standing(world,tier):
+		var team: Dictionary=world.teams[id]
+		add_button("%s   %d–%d"%[team.name,team.wins,team.losses],show_season_club.bind(id),"team",pane)
+
+func show_season_club(id: String) -> void:
+	clear_menu("CLUB")
+	var world := CareerSession.season_world()
+	var team: Dictionary=world.teams[id]
+	season_club_card(column,team)
+	season_text(column,team.arena.name+"  ·  "+str(team.arena.capacity)+" seats")
+	season_text(column,team.training_gym)
+	for role in team.staff: season_text(column,"%s  ·  %s"%[role,team.staff[role].name])
+	add_button("Back",show_competitions.bind(team.tier),"back").grab_focus()
+	var pane := league_pane("Roster")
+	for member: String in team.roster:
+		var player: Dictionary=world.players[member]
+		add_button("%s  ·  %s"%[player.profile.name,player.role],show_season_player.bind(id,member),"jersey",pane)
+
+func show_season_player(team: String, id: String) -> void:
+	var world := CareerSession.season_world()
+	var player: Dictionary=world.players[id]
+	clear_menu("LEAGUE PLAYER",player.profile.name)
+	season_text(column,"%s  ·  %s  ·  Age %d"%[player.role,player.profile.get("country",""),player.age])
+	season_text(column,"$%s / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
+	season_text(column,"Agent  ·  "+world.agents[player.agent].name)
+	var sponsor: Dictionary=world.brands.get(player.brand,{})
+	if not sponsor.is_empty(): season_text(column,sponsor.name)
+	season_text(column,"Fans  ·  %s"%money(player.fame))
+	add_button("Back",show_season_club.bind(team),"back").grab_focus()
+	var pane := league_pane("Season  /  Career")
+	for stat in CareerSession.Season.Accolades:
+		if not player.career.has(stat): continue
+		season_text(pane,"%s   %d  /  %d"%[CareerSession.Season.Accolades[stat],player.season.get(stat,0),player.career[stat]])
+	MenuPresentation.section_label(pane,"Attributes & skills")
+	for skill in CareerSession.Profile.RATINGS:
+		season_text(pane,"%s   %d"%[CareerSession.Profile.rating_label(skill),player.profile.get(skill,40)])
+
+func season_player_name(world: Dictionary, id: String) -> String:
+	if world.players.has(id): return world.players[id].profile.name
+	return world.retired.get(id,{}).get("name",id)
+
+func show_honors() -> void:
+	clear_menu("HONORS & MILESTONES")
+	var world := CareerSession.season_world()
+	var player: Dictionary=world.players.user
+	season_text(column,"Played  %d  ·  Simulated  %d"%[player.career.get("played",0),player.career.get("simmed",0)])
+	season_text(column,"Starts  %d  ·  Fans  %s"%[player.career.get("starts",0),money(player.fame)])
+	add_button("Back",show_league,"back").grab_focus()
+	var pane := league_pane("Recent milestones")
+	for reward: Dictionary in world.milestones.slice(0,14):
+		season_text(pane,"%s  ·  %d  ·  +%d VP"%[reward.label,reward.count,reward.vp])
+	MenuPresentation.section_label(pane,"Season honors")
+	for honor: Dictionary in world.honors:
+		add_button("%s  ·  %s"%[honor.title,honor.winner],show_honor.bind(honor),"court",pane)
+		if honor.has("mvp"): season_text(pane,"MVP  ·  "+season_player_name(world,honor.mvp))
+		for contest in honor.get("contests",{}): season_text(pane,"%s  ·  %s"%[contest,season_player_name(world,honor.contests[contest])])
+	if not world.history.is_empty():
+		MenuPresentation.section_label(pane,"Past seasons")
+		for season: Dictionary in world.history:
+			add_button("%d–%d"%[season.year,season.year+1],show_season_archive.bind(season),"calendar",pane)
+
+func show_season_archive(season: Dictionary) -> void:
+	clear_menu("SEASON HISTORY","%d–%d"%[season.year,season.year+1])
+	add_button("Back",show_honors,"back").grab_focus()
+	var pane := league_pane("Results")
+	for event: Dictionary in season.events:
+		add_button("%s  ·  %s"%[event.title,event.winner],show_honor.bind(event),"court",pane)
+
+func show_honor(event: Dictionary) -> void:
+	clear_menu("EVENT RESULTS",event.title)
+	var world := CareerSession.season_world()
+	season_text(column,str(event.winner))
+	if event.has("mvp"): season_text(column,"MVP  ·  "+season_player_name(world,event.mvp))
+	add_button("Back",show_honors,"back").grab_focus()
+	var pane := league_pane("Results")
+	for id: String in event.get("selected",[]):
+		season_text(pane,season_player_name(world,id))
+	for contest in event.get("contests",{}):
+		season_text(pane,"%s  ·  %s"%[contest,season_player_name(world,event.contests[contest])])
+	for match_: Dictionary in event.get("bracket",event.get("matches",[])):
+		var home := competition_name(world,match_.home)
+		var away := competition_name(world,match_.away)
+		season_text(pane,"%s  vs.  %s   ·   %s"%( [home,away,competition_name(world,match_.winner)] ))
+	if not str(event.get("eliminated_by","")).is_empty():
+		season_text(pane,"Eliminated by "+world.teams[event.eliminated_by].name)
+
+func competition_name(world: Dictionary, id: Variant) -> String:
+	if id is Array: return " / ".join(id.map(func(player): return season_player_name(world,player)))
+	if world.teams.has(id): return world.teams[id].name
+	return str(id)

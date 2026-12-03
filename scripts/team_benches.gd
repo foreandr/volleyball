@@ -6,6 +6,7 @@ const Kit = preload("res://scripts/practice_kit.gd")
 const Seat = preload("res://scripts/bleacher_seat.gd")
 var game:Node3D
 var teams: Array[Dictionary]=[]
+var exchange: Dictionary = {}
 
 func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 	game=match_game
@@ -49,6 +50,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		for i in mini(reserves.size(),2):
 			var standby:=actor(club.kit,false)
 			standby.set_meta("bench_role","Warm-up")
+			if i==0: teams[side]["reserve"]=standby
 			standby.apply_profile(reserves[i])
 			standby.position=Vector3(runout+.14,.045,box_depth+(i-.5)*.86)
 			standby.rotation.y=-PI*.5
@@ -110,3 +112,56 @@ func advance(delta:float) -> void:
 		if person.position.distance_squared_to(target)<.016:
 			row.moving=false
 			sit(person,row.bench,target.z)
+
+func start_exchange(outgoing: Node3D, profile: Dictionary) -> void:
+	var row: Dictionary=teams[0]
+	var reserve: Node3D=row.get("reserve")
+	if not is_instance_valid(reserve):
+		reserve=actor(row.color,false)
+		reserve.position=Vector3(Court.HALF_WIDTH+3.25,.045,-6.7)
+	reserve.apply_profile(profile)
+	var marker := Vector3(Court.HALF_WIDTH+.56,.045,Court.NET_Z-1.9)
+	exchange={"reserve":reserve,"vacating":outgoing,"profile":profile,"old_profile":outgoing.base_attributes.duplicate(true),
+		"formation":outgoing.global_position,"warmup":reserve.global_position,"marker":marker,"crossed":false,"elapsed":0.}
+
+func step_exchange(delta: float) -> bool:
+	var reserve: Node3D=exchange.reserve
+	var player: Node3D=exchange.vacating
+	var marker: Vector3=exchange.marker
+	if not exchange.crossed:
+		var arriving := walk_exchange(reserve,marker+Vector3(.35,0,-.23),delta)
+		var leaving := walk_exchange(player,marker+Vector3(-.35,0,.23),delta)
+		if not arriving or not leaving: return false
+		exchange.elapsed+=delta
+		var palm := reserve.global_position.lerp(player.global_position,.5)+Vector3.UP*1.33
+		var gesture := sin(clampf(exchange.elapsed/.33,0.,1.)*PI)
+		reserve.pose_high_five(palm,gesture)
+		player.pose_high_five(palm,gesture)
+		if exchange.elapsed<.33: return false
+		var at := reserve.global_position
+		reserve.global_position=player.global_position
+		player.global_position=at
+		reserve.apply_profile(exchange.old_profile)
+		player.apply_profile(exchange.profile)
+		player.stamina.restore_full()
+		exchange.crossed=true
+		return false
+	var seated := walk_exchange(reserve,exchange.warmup,delta)
+	var ready := walk_exchange(player,exchange.formation,delta)
+	if seated and ready:
+		player.reset_ready_idle()
+		reserve.reset_ready_idle()
+		exchange.clear()
+		return true
+	return false
+
+func walk_exchange(person: Node3D, target: Vector3, delta: float) -> bool:
+	var travel := target-person.global_position
+	if travel.length_squared()<.002:
+		person.play_ground_gait(0.)
+		return true
+	person.global_rotation.y=rotate_toward(person.global_rotation.y,atan2(travel.x,travel.z),delta*9.)
+	person.global_position=person.global_position.move_toward(target,delta*3.8)
+	person.play_ground_gait(3.8)
+	person.animator.advance(delta)
+	return false

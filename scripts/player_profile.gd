@@ -230,6 +230,9 @@ static func clean(profile: Dictionary) -> Dictionary:
 		last=parts[1].strip_edges().left(32) if parts.size()>1 else ""
 	var result := {"name":name,"first_name":first,"last_name":last,"height_cm":clampf(float(profile.get("height_cm",DEFAULTS.height_cm)),152.4,213.36),"handedness":"Left" if profile.get("handedness","Right") == "Left" else "Right"}
 	if profile.has("scouting_id"): result.scouting_id=str(profile.scouting_id).left(96)
+	if profile.has("sponsor_mark"):
+		result.sponsor_mark=str(profile.sponsor_mark).left(12)
+		result.sponsor_color=profile.get("sponsor_color",Color.WHITE)
 	result["Skin tone"]=profile.get("Skin tone","Light") if SKIN_TONES.has(profile.get("Skin tone","Light")) else "Light"
 	for field in EYE_SHAPE:
 		result[field]=clampi(int(profile.get(field,0)),-100,100)
