@@ -12,6 +12,13 @@ var phase := 0.0
 var weight := 0.0
 var travel := Vector3.ZERO
 
+const THIGHS := ["thigh_l", "thigh_r"]
+const CALVES := ["calf_l", "calf_r"]
+const FEET := ["foot_l", "foot_r"]
+var ready_feet: Array[Transform3D] = []
+var rest_poles: Array[Vector3] = []
+var block_poles: Array[Vector3] = []
+var ready_width := 0.0
 var swinging := false
 
 func block_step(velocity: Vector3, gap: float, net_yaw: float, held: bool, delta: float) -> void:
@@ -40,6 +47,14 @@ func _init(player: Node3D) -> void:
 		while bone>=0 and not chain.has(bone):
 			chain.append(bone)
 			bone=rig.get_bone_parent(bone)
+	for leg in 2:
+		ready_feet.append(author.feet["l" if leg == 0 else "r"])
+		rest_poles.append(author.point(author.baseline,CALVES[leg])-author.point(author.baseline,THIGHS[leg]))
+	var span := ready_feet[0].origin-ready_feet[1].origin
+	ready_width = absf(span.x)
+	var across := span.slide(Vector3.UP).normalized()
+	for leg in 2:
+		block_poles.append(Vector3.BACK.slide(across)+across*(.95 if leg == 0 else -.95))
 	original_pose.resize(touched.size())
 
 func step(direction: Vector3, delta: float, step_rate: float, continuous := false, grounded_shuffle := false, blocking_steps := false) -> void:
@@ -63,12 +78,10 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 		author.rotate_world(pose,"spine_02",Vector3.BACK,-0.12*travel.x*weight)
 	pose[pelvis].origin += parent_inverse*Vector3(weight_shift,0,0)
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,deg_to_rad(7.0)*travel.z*weight)
-	var ready_span: Vector3 = author.feet["l"].origin-author.feet["r"].origin
-	var lateral_stride := minf(float(recipe.stride),absf(ready_span.x)*(.95 if blocking_steps else .45))
-	var across := ready_span.slide(Vector3.UP).normalized() if blocking_steps and grounded_shuffle else Vector3.ZERO
+	var lateral_stride := minf(float(recipe.stride),ready_width*(.95 if blocking_steps else .45))
 	var grounded_lift := smoothstep(0.,.35,travel_speed) if grounded_shuffle else 1.0
-	for side in ["l","r"]:
-		var offset := fposmod(phase+(0.5 if side=="r" else 0.0),1.0)
+	for leg in 2:
+		var offset := fposmod(phase+(0.5 if leg == 1 else 0.0),1.0)
 		# Half the cycle supports the body; the returning foot clears the floor.
 		var stride := (0.5-offset*2) if offset<0.5 else (-0.5+smoothstep(0.5,1.0,offset))
 		var lift := 0.0 if offset<0.5 else sin((offset-0.5)*TAU)*float(recipe.foot_lift)
@@ -77,7 +90,7 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 			var swing_progress := 2.0*offset-1.0
 			stride = -0.5-swing_progress+swing_progress*swing_progress*(6.0-4.0*swing_progress)
 			lift = pow(sin(PI*swing_progress),2.0)*(.105 if blocking_steps else (.035 if grounded_shuffle else .075))
-		var ready_foot: Transform3D = author.feet[side]
+		var ready_foot: Transform3D = ready_feet[leg]
 		var foot_lift := lift*grounded_lift
 		var target := ready_foot.origin+travel*stride*float(recipe.stride)*weight+Vector3.UP*foot_lift*weight
 		if not continuous:
@@ -86,16 +99,16 @@ func step(direction: Vector3, delta: float, step_rate: float, continuous := fals
 			target.x = ready_foot.origin.x+travel.x*stride*lateral_stride*weight
 		var pole: Vector3
 		if blocking_steps and grounded_shuffle:
-			pole=Vector3.BACK.slide(across)+across*(.95 if side=="l" else -.95)
+			pole=block_poles[leg]
 		elif continuous:
-			pole = Vector3(0.12 if side == "l" else -0.12,0.16,1.0)
+			pole = Vector3(0.12 if leg == 0 else -0.12,0.16,1.0)
 		else:
-			pole = author.point(author.baseline,"calf_"+side)-author.point(author.baseline,"thigh_"+side)
-		author.limb(pose,"thigh_"+side,"calf_"+side,"foot_"+side,target,pole)
+			pole = rest_poles[leg]
+		author.limb(pose,THIGHS[leg],CALVES[leg],FEET[leg],target,pole)
 		# Roll through the swing and return to a flat shoe at contact.
 		var swing := clampf((offset-0.5)*2.0,0.0,1.0)
 		var pitch := deg_to_rad(12.0)*sin(swing*TAU)*travel.z*weight
-		author.set_world_basis(pose,"foot_"+side,Basis(Vector3.RIGHT,pitch)*ready_foot.basis)
+		author.set_world_basis(pose,FEET[leg],Basis(Vector3.RIGHT,pitch)*ready_foot.basis)
 	for i in touched.size():
 		var bone := touched[i]
 		if blend < 1.0:
