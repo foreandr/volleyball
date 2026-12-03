@@ -139,15 +139,44 @@ func camp_title() -> String:
 	if CareerSession.season_practice: return "Hitting · Ball %d/9 · %d targets"%[mini(9,graded_attempts+1),makes]
 	return "Hitting   /   %s to zone %d   /   Set height %d   /   %d of 9 correct"%[POSITIONS[mini(2,makes/3)],ZONES[shot_slot()],height_preset(),makes]
 
+var special_hits:=0
+var rep_hit:=false
+var score_note:="Awaiting first ball"
+var practice_score:Label
+var credited_hits:=0
+var career_hits:=0
+
+func build_hud() -> void:
+	super.build_hud()
+	if not CareerSession.season_practice: return
+	var world:=CareerSession.season_world()
+	var today=world.practice.get(str(world.day),{})
+	credited_hits=int(today.get("hitting_lesson",{}).get("credited_hits",0)) if today is Dictionary else 9
+	career_hits=int(world.players.user.career.get("practice_targets",0))
+	var column:=title.get_parent()
+	practice_score=Label.new()
+	column.add_child(practice_score)
+	column.move_child(practice_score,title.get_index()+1)
+	show_practice_grade(0)
+
+func show_practice_grade(attempts:int) -> void:
+	var vp:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)
+	var possible:=CareerSession.practice_payout(9,9,credited_hits,career_hits)
+	var grade:=CareerSession.practice_grade(makes,attempts,special_hits) if attempts else "—"
+	practice_score.text="Teammate grade  %s    ·    %d / %d VP\n%s"%[grade,vp,possible,score_note]
+
 func reset_feed() -> void:
 	if closing: return
 	if CareerSession.season_practice and live_feed:
 		graded_attempts+=1
+		if not rep_hit: score_note="Missed target · +0 VP"
+		rep_hit=false
+		show_practice_grade(graded_attempts)
 		live_feed=false
 		if graded_attempts>=9:
 			closing=true
 			CareerSession.exit_lesson_practice()
-			CareerSession.finish_practice_score("hitting_lesson",makes,graded_attempts)
+			CareerSession.finish_practice_score("hitting_lesson",makes,graded_attempts,false,special_hits)
 			CareerSession.season_return=true
 			MenuPresentation.load_scene("res://scenes/story.tscn")
 			return
@@ -408,10 +437,21 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 		demo_hit=true
 		return
 	makes+=1
-	if CareerSession.season_practice: return
+	if CareerSession.season_practice:
+		rep_hit=true
+		var quality:=not roll_shot and not tip_shot and absf(release_grade+GRADE_ADVANCE)<=.035 and point.distance_to(Vector3(zone_center().x,point.y,zone_center().z))<=.50
+		if quality: special_hits+=1
+		var gain:=CareerSession.practice_payout(makes,9,credited_hits,career_hits)-CareerSession.practice_payout(makes-1,9,credited_hits,career_hits)
+		score_note=("%s · +%d VP"%["Precision drive" if quality else "Target hit",gain])
+		show_practice_grade(graded_attempts+1)
+		return
 	if makes==9:
 		closing=true
-		if CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
+		if not CareerSession.practice_stage.is_empty() or CareerSession.league_started():
+			CareerSession.exit_lesson_practice()
+			CareerSession.season_return=true
+			MenuPresentation.load_scene("res://scenes/story.tscn")
+		elif CareerSession.checkpoint("blocking_lesson",0): MenuPresentation.load_scene("res://scenes/career_blocking_lesson.tscn")
 	else:
 		CareerSession.checkpoint("hitting_lesson",makes)
 		title.text=camp_title()

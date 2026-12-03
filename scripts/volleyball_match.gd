@@ -4144,10 +4144,10 @@ func select_receiver() -> void:
 	cpu_fake_dump = false
 	if is_human(cpu_choice): return
 	var second_ball := side == possession_team and touches == 1 and flight_kind == "pass"
-	if second_ball and overhead_available(cpu_choice,2):
-		cpu_technique = 2
-	elif overhead_available(cpu_choice,1):
+	if overhead_available(cpu_choice,1):
 		cpu_technique = 1
+	elif second_ball and overhead_available(cpu_choice,2):
+		cpu_technique = 2
 	if second_ball and dump_look_flight[side]!=flight_number:
 		dump_look_flight[side] = flight_number
 		dump_looks[side] += 1
@@ -4587,7 +4587,9 @@ func tick_receive(delta: float, previous: float) -> void:
 	var free_ball := not is_human(index) and flight_kind == "set" and expected_hitter < 0
 	if not force_forearms and not is_human(index) and not is_finite(bump.pressed_at):
 		var preferred := technique
-		if cpu_setting and technique < 2 and overhead_available(index,2):
+		if cpu_setting and not jump_set_started[index] and not set_jumps[index].active and overhead_available(index,1):
+			preferred = 1
+		elif cpu_setting and technique < 2 and overhead_available(index,2):
 			preferred = 2
 		elif technique == 0 and (cpu_setting or free_ball or defensive_ball() or flight_kind == "serve") and overhead_available(index,1):
 			preferred = 1
