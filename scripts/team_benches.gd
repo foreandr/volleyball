@@ -47,12 +47,12 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		teams.append({"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
 			"entry":entry,"color":club.kit,"moving":false})
 		var reserves:Array=club.get("reserves",[])
-		for i in mini(reserves.size(),2):
+		for i in reserves.size():
 			var standby:=actor(club.kit,false)
 			standby.set_meta("bench_role","Warm-up")
 			if i==0: teams[side]["reserve"]=standby
 			standby.apply_profile(reserves[i])
-			standby.position=Vector3(runout+.14,.045,box_depth+(i-.5)*.86)
+			standby.position=Vector3(runout-.42+(i%2)*.86,.045,box_depth-.78+floori(i/2.)*.78)
 			standby.rotation.y=-PI*.5
 			standby.play_action("base/Idle",0.)
 			standby.animator.seek(.36+i*.62,true)

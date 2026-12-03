@@ -213,6 +213,8 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	var decay:=motion_delta if reaction_delta<0. else reaction_delta
 	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-decay)
 	court.set_meta("crowd_reaction",reaction)
+	var idle: float=fmod(float(court.get_meta("crowd_idle",0.))+decay,TAU)
+	court.set_meta("crowd_idle",idle)
 	var cards:Array=court.get_meta("crowd_cards",[])
 	var position:=court.to_local(ball)
 	for i in range(group,cards.size(),group_count):
@@ -222,7 +224,8 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 		var base:=-flank*PI*.75
 		var glance:=clampf(angle_difference(-flank*PI*.5,atan2(relative.x,relative.z)),-.25,.25)
 		fan.rotation.y=rotate_toward(fan.rotation.y,base+glance,motion_delta*.75)
-		fan.rotation.x=sin(reaction*16.+i*.80)*minf(.105,reaction*.16) if i%3!=0 else 0.
+		var cheer:=sin(reaction*16.+i*.80)*minf(.105,reaction*.16) if i%3!=0 else 0.
+		fan.rotation.x=.029*sin(idle*2.+i*.80)+cheer
 
 static func react_crowd(court:Node3D,featured:bool) -> void:
 	if not is_instance_valid(court): return

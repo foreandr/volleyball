@@ -9,6 +9,9 @@ const HIGH_SCHOOL := 3
 const LeagueNames := ["Challenger League","National League","Premier League","High School League"]
 const Months := [3,6,8,3]
 const TeamCounts := [18,22,26,8]
+const ROSTER_SIZE := 12
+const TIER_RATING := [59,69,78,59]
+const ROSTER_VERSION := 1
 const Salaries := [24000,78000,230000]
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
@@ -55,7 +58,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{}}
+		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -79,7 +82,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 				"tier":tier,"kit":color,"fans":roundi(capacity*.62),"market_value":capacity*Salaries[tier]/12,
 				"payroll_budget":Salaries[tier]*(16+i%4),"arena":{"name":title+" Arena","venue":0,"capacity":capacity},
 				"training_gym":title+" Training Centre","staff":staff,"roster":[],"wins":0,"losses":0}
-			for slot in 14: add_player(world,id,slot,rng)
+			for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
 	var user := profile.duplicate(true)
 	if user.get("position","Unassigned") not in Roles: user.position="P1"
 	world.players.user={"profile":user,"age":int(user.get("age",17)),"role":user.position,"career":{},"season":{},"vp":0,
@@ -100,7 +103,7 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 			"kit":Color.from_hsv(.58 if i==0 else float(i)/TeamCounts[HIGH_SCHOOL],.68,.74),
 			"fans":48,"market_value":0,"payroll_budget":0,"arena":{"name":name+" Gym","venue":0,"capacity":96},
 			"training_gym":name+" Gym","staff":staff,"roster":[],"wins":0,"losses":0}
-		for slot in 14: add_player(world,id,slot,rng)
+		for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
 	var team := club_id(HIGH_SCHOOL,0)
 	var user: Dictionary=world.players.user
 	user.profile=profile
@@ -108,15 +111,16 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 	user.team=team
 	user.contract=contract_for(world,user,HIGH_SCHOOL,0)
 	world.teams[team].roster.append("user")
+	balance_roster(world,team)
 	world.user_team=team
 	world.offer={}
 	build_league_schedule(world,HIGH_SCHOOL)
 	advance(world,date(world.year,9,8))
 
-static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator) -> void:
+static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator, assigned_role := "") -> void:
 	var team: Dictionary = world.teams[team_id]
 	var tier: int = team.tier
-	var role: String = Roles[slot%Roles.size()]
+	var role: String = Roles[slot%Roles.size()] if assigned_role.is_empty() else assigned_role
 	var group: String = RoleGroups[role]
 	var nation: String = world.nations[(int(team_id.get_slice("-",1))+slot*3+int(world.year))%world.nations.size()]
 	var school := tier==HIGH_SCHOOL
@@ -124,11 +128,20 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	var level := 0 if school else tier
 	var height := rng.randf_range(174.,184.) if group=="Libero" else rng.randf_range(189.,204.) if group=="Middle" else rng.randf_range(180.,198.)
 	var id := "%s-%d-%d"%[team_id,world.year,slot]
+	while world.players.has(id) or world.retired.has(id): id+="-r"
+	var taken := {}
+	for member: String in team.roster:
+		if world.players.has(member): taken[int(world.players[member].profile.get("jersey_number",0))]=true
+	var jersey := slot+1
+	while taken.has(jersey): jersey+=1
 	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
 		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.),"handedness":"Left" if rng.randf()<.14 else "Right",
-		"jersey_number":slot+1,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
+		"jersey_number":jersey,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
+	var baseline: float=TIER_RATING[tier]+rng.randfn(0.,5.)
+	if tier==2 and rng.randf()<.055: baseline=rng.randf_range(90.,94.)
 	for key in Profile.RATINGS:
-		profile[key]=clampi(35+17*level-(7 if school else 0)+rng.randi_range(-10,13)+(8 if key in Ratings[group] else 0),20,98)
+		profile[key]=clampi(roundi(baseline+rng.randfn(0.,2.8)+(5 if key in Ratings[group] else -1)),20,99)
+	seed_perks(profile,group,level,rng)
 	var fame := rng.randi_range(3,18) if school else rng.randi_range(3,45)+tier*35
 	var player := {"profile":profile,"age":age,"role":role,"team":team_id,"career":{},"season":{},"vp":0,"games":0,"fame":fame,
 		"form":50.,"agent":str(rng.randi_range(0,world.agents.size()-1)),"brand":"","gear":[],"contract":{}}
@@ -136,6 +149,61 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	update_sponsor(world,player,rng)
 	world.players[id]=player
 	team.roster.append(id)
+
+static func seed_perks(profile: Dictionary, group: String, tier: int, rng: RandomNumberGenerator) -> void:
+	var owned := {}
+	var equipped := {}
+	for key: String in Ratings[group]:
+		if int(profile[key]) < 60 or rng.randf()>[.35,.55,.78][tier]: continue
+		var perk := key+"/rating"
+		var rank := clampi(1+int((int(profile[key])-60)/9),1,tier+3)
+		owned[perk]=rank
+		equipped[key]=[perk]
+	profile.owned_perks=owned
+	profile.perk_slots=equipped
+
+static func balance_roster(world: Dictionary, team_id: String) -> void:
+	var team: Dictionary=world.teams[team_id]
+	var counts := {}
+	for id: String in team.roster:
+		var role: String=world.players[id].role
+		counts[role]=int(counts.get(role,0))+1
+	while team.roster.size()>ROSTER_SIZE:
+		var removable: Array=team.roster.filter(func(id): return id!="user" and counts[world.players[id].role]>1)
+		removable.sort_custom(func(a,b): return selection(world.players[a])<selection(world.players[b]))
+		var id: String=removable[0]
+		var player: Dictionary=world.players[id]
+		counts[player.role]-=1
+		world.retired[id]={"name":player.profile.name,"career":player.career,"country":player.profile.country,"role":player.role,"year":world.year}
+		team.roster.erase(id)
+		world.players.erase(id)
+	var rng := random_for(world.seed+world.year+team_id.hash())
+	while team.roster.size()<ROSTER_SIZE:
+		var role: String=Roles[0]
+		for candidate: String in Roles:
+			if int(counts.get(candidate,0))<int(counts.get(role,0)): role=candidate
+		add_player(world,team_id,team.roster.size(),rng,role)
+		counts[role]=int(counts.get(role,0))+1
+
+static func upgrade_rosters(world: Dictionary) -> void:
+	for team_id: String in world.teams:
+		var team: Dictionary=world.teams[team_id]
+		var tier: int=team.tier
+		var level := 0 if tier==HIGH_SCHOOL else tier
+		for id: String in team.roster:
+			if id=="user": continue
+			var player: Dictionary=world.players[id]
+			var profile: Dictionary=player.profile
+			var rng := random_for(world.seed+id.hash())
+			var centre: float=TIER_RATING[tier]+rng.randfn(0.,5.)
+			if tier==2 and rng.randf()<.055: centre=rng.randf_range(90.,94.)
+			var old_centre := 36.5+17.*level-(7. if tier==HIGH_SCHOOL else 0.)
+			for key: String in Profile.RATINGS:
+				var old := float(profile.get(key,old_centre))
+				profile[key]=clampi(roundi(centre+(old-old_centre)*.52),20,99)
+			if profile.get("owned_perks",{}).is_empty(): seed_perks(profile,RoleGroups[player.role],level,rng)
+		balance_roster(world,team_id)
+	world.roster_version=ROSTER_VERSION
 
 static func club_id(tier: int, index: int) -> String:
 	return "%d-%d"%[tier,index]
@@ -157,11 +225,14 @@ static func offer(world: Dictionary, preferred_tier := -1) -> void:
 static func sign(world: Dictionary) -> bool:
 	if world.offer.is_empty(): return false
 	var player: Dictionary = world.players.user
-	if world.teams.has(world.user_team): world.teams[world.user_team].roster.erase("user")
+	var previous: String=world.user_team
+	if world.teams.has(previous): world.teams[previous].roster.erase("user")
 	world.user_team=world.offer.team
 	player.team=world.user_team
 	player.contract=world.offer.contract
 	world.teams[world.user_team].roster.append("user")
+	balance_roster(world,world.user_team)
+	if previous!=world.user_team and world.teams.has(previous): balance_roster(world,previous)
 	world.offer={}
 	return true
 
@@ -618,7 +689,7 @@ static func rollover(world: Dictionary) -> void:
 				team.roster[slot]=""
 				world.players.erase(id)
 				var size: int=team.roster.size()
-				add_player(world,team_id,slot,rng)
+				add_player(world,team_id,slot,rng,player.role)
 				team.roster[slot]=team.roster.pop_at(size)
 			else:
 				var rank := selection(player)

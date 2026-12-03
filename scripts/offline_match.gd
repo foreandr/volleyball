@@ -77,6 +77,15 @@ var season_match := false
 var exchange_started:=false
 var exchange_profile: Dictionary = {}
 var teammate_grade: Label
+var warmup: RefCounted
+var warmup_skip: Button
+var fan_notice: Label
+var fan_notice_until := 0
+var match_fan_gain := 0
+var warmup_fans := 0
+var sub_hold: ProgressBar
+var sub_hold_time := 0.
+var sim_to_sub := false
 
 func _ready() -> void:
 	var build_started:=Time.get_ticks_usec()
@@ -84,7 +93,9 @@ func _ready() -> void:
 	exchange_profile=CareerSession.season_substitute.duplicate(true) if season_match else {}
 	game.career_waiting_for_sub=not exchange_profile.is_empty()
 	add_to_group("gameplay_pause")
-	if StorySession.career_scrimmage or game.external_point_reset:
+	if season_match or (not StorySession.career_scrimmage and not game.external_point_reset):
+		add_to_group("match_soundtrack_off")
+	elif StorySession.career_scrimmage or game.external_point_reset:
 		add_to_group("practice_soundtrack")
 	pause_menu=MenuPresentation.attach_pause(self)
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
@@ -191,6 +202,23 @@ func _ready() -> void:
 	if full_match and game.manual:
 		setter_playbook=preload("res://scripts/setter_playbook_card.gd").new()
 		add_child(setter_playbook)
+	if season_match and game.six_on_six():
+		warmup=preload("res://scripts/career_match_warmup.gd").new()
+		warmup_skip=Button.new()
+		warmup_skip.text=Xbox.hint("Skip warm-up","Skip warm-up  ·  K")
+		if not Xbox.keyboard_prompts():
+			warmup_skip.icon=Xbox.glyph("View")
+			warmup_skip.add_theme_constant_override("icon_max_width",24)
+		warmup_skip.focus_mode=Control.FOCUS_NONE
+		warmup_skip.custom_minimum_size=Vector2(200,44)
+		add_child(warmup_skip)
+		warmup_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		warmup_skip.offset_left=-230
+		warmup_skip.offset_right=-22
+		warmup_skip.offset_top=-113
+		warmup_skip.offset_bottom=-69
+		warmup_skip.pressed.connect(skip_warmup)
+		warmup.start(self,bool(StorySession.match_preference("skip_warmup",false)))
 	refresh_prompts()
 	if DisplayServer.get_name()!="headless":
 		var setup_ready:=Time.get_ticks_usec()
@@ -297,6 +325,14 @@ func build_hud() -> void:
 	if season_match:
 		teammate_grade=MenuPresentation.section_label(box,"")
 		teammate_grade.add_theme_font_size_override("font_size",14)
+		sub_hold=ProgressBar.new()
+		sub_hold.show_percentage=false
+		sub_hold.max_value=.65
+		sub_hold.custom_minimum_size.y=8
+		sub_hold.hide()
+		box.add_child(sub_hold)
+		fan_notice=MenuPresentation.section_label(box,"")
+		fan_notice.hide()
 	var rail:=PanelContainer.new()
 	add_child(rail)
 	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -406,8 +442,10 @@ func save_finished_match() -> bool:
 	vp_breakdown=preload("res://scripts/match_vp.gd").breakdown(stats,grade,match_fans,game.match_report.sets.size(),won)
 	summary.vp=vp_breakdown
 	if season_match:
-		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total)
+		var fans_before: int=CareerSession.season_world().players.user.fame
+		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total,warmup_fans)
 		result_saved=CareerSession.season_fixture.is_empty()
+		if result_saved: match_fan_gain=int(CareerSession.season_world().players.user.fame)-fans_before
 	else:
 		var role:=str(StorySession.offline_roster[0].get("position",""))
 		earned_vp=CareerSession.finish_opening_scrimmage(role,won,game.rallies,game.match_clock,grade,summary,vp_breakdown.total)
@@ -427,7 +465,7 @@ func on_summary_action(action: String) -> void:
 			saving_result=false
 			match_summary.saving(false,"Save failed")
 			return
-		await match_summary.reveal_vp(vp_breakdown,earned_vp,action)
+		await match_summary.reveal_vp(vp_breakdown,earned_vp,action,match_fan_gain)
 	if action=="menu":
 		StorySession.career_scrimmage=false
 		MenuPresentation.return_page="Home"
@@ -594,9 +632,34 @@ func finish_greeting() -> void:
 func _process(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(match_summary) and match_summary.visible: return
+	if not game.replay.active: update_spectators(delta)
+	if fan_notice: fan_notice.visible=Time.get_ticks_msec()<fan_notice_until
+	if warmup:
+		if warmup.advance(delta): return
+		warmup_fans=warmup.fans
+		warmup=null
+		banner.hide()
+		update_bench_hold(0.)
+	update_bench_hold(delta)
+	if sim_to_sub:
+		# Give live contact detection its usual fixed steps during fast-forward.
+		for step in 5:
+			step_match_view(minf(delta,1./60.))
+			if not sim_to_sub or game.phase==game.Phase.FINISHED or game.replay.active: break
+	else:
+		step_match_view(delta)
+
+func step_match_view(delta: float) -> void:
 	if teammate_grade and not game.replay.active:
 		var grade: int=roundi(100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{})))
-		teammate_grade.text="Bench" if game.career_waiting_for_sub else "Teammate grade  %d"%grade
+		if game.career_waiting_for_sub:
+			teammate_grade.text="Simulating to substitution…" if sim_to_sub else Xbox.hint("Bench  ·  Hold A to sim to sub","Bench  ·  Hold Enter to sim to sub")
+		elif not game.is_human(0):
+			teammate_grade.text="Bench  ·  Libero rotation"
+		elif teammate_grade.text.begins_with("Bench") or teammate_grade.text.begins_with("Simulating"):
+			teammate_grade.text="You're on court  ·  Grade %d"%grade
+		elif not teammate_grade.text.begins_with("You're on court") or game.phase==game.Phase.LIVE:
+			teammate_grade.text="Teammate grade  %d"%grade
 	if teammate_grade: teammate_grade.visible=not game.replay.active
 	var appropriate_rotation: bool = game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity
 	if game.career_waiting_for_sub and appropriate_rotation and not game.replay.active and game.phase==game.Phase.READY and game.rallies>=4 and team_benches:
@@ -609,18 +672,18 @@ func _process(delta:float) -> void:
 		step_cinematic_replay(delta)
 		return
 	if not game.replay.active:
-		update_spectators(delta)
 		if game.rallies<crowd_rally:
 			crowd_rally=0
 			replay_event_point=-1
 			club_excitement=0
 			merch_settled=false
 		if game.rallies>crowd_rally: react_to_point()
-		if try_cinematic_replay(): return
+		if not sim_to_sub and try_cinematic_replay(): return
 	if setter_playbook:
 		var card_was_visible := setter_playbook.visible
 		setter_playbook.update_view(game,delta)
 		if card_was_visible!=setter_playbook.visible: refresh_prompts()
+	if sim_to_sub: skipped_greeting_rally=game.rallies
 	if greet_between_points(delta): return
 	if club_calls and not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		if club_call_rally!=game.rallies:
@@ -687,7 +750,7 @@ func _process(delta:float) -> void:
 func update_spectators(delta:float) -> void:
 	crowd_clock+=delta
 	if crowd_clock+.000001<crowd_next_update: return
-	var target:Vector3=game.ball.global_position if game.ball.visible else game.serve.ball.global_position
+	var target:Vector3=game.ball.global_position if game.ball.visible else (game.serve.ball.global_position if game.serve.ball.visible else Vector3(0.,1.6,game.Net.NET_Z))
 	Venue.watch_crowd(crowd_court,target,crowd_clock-crowd_group_updated[crowd_group],
 		crowd_clock-crowd_previous_update,crowd_group,CROWD_UPDATE_GROUPS)
 	crowd_previous_update=crowd_clock
@@ -696,6 +759,35 @@ func update_spectators(delta:float) -> void:
 	# Keep cadence across ordinary frame jitter. Never replay missed crowd work
 	# in a burst after a slow frame.
 	crowd_next_update=maxf(crowd_next_update+CROWD_GROUP_INTERVAL,crowd_clock)
+
+func set_warmup_skip_visible(value: bool) -> void:
+	warmup_skip.visible=value
+
+func skip_warmup() -> void:
+	if warmup: warmup.begin_coin()
+
+func warmup_cheer() -> void:
+	Venue.react_crowd(crowd_court,true)
+	if crowd_clap:
+		crowd_clap.volume_db=crowd_base_volume+6.
+		crowd_clap.play()
+
+func show_fan_gain(amount: int) -> void:
+	if not fan_notice or amount<=0: return
+	fan_notice.text="+%d fans"%amount
+	fan_notice.show()
+	fan_notice_until=Time.get_ticks_msec()+3200
+
+func update_bench_hold(delta: float) -> void:
+	if not sub_hold: return
+	if not game.career_waiting_for_sub or game.phase==game.Phase.FINISHED or game.replay.active:
+		sim_to_sub=false
+		sub_hold_time=0.
+	else:
+		sub_hold_time=minf(sub_hold.max_value,sub_hold_time+delta) if Input.is_action_pressed("ui_accept") else 0.
+		sim_to_sub=sim_to_sub or sub_hold_time>=sub_hold.max_value
+	sub_hold.value=sub_hold_time
+	sub_hold.visible=sub_hold_time>0. and not sim_to_sub
 
 func react_to_point() -> void:
 	crowd_rally=game.rallies
@@ -838,6 +930,9 @@ func _notification(what:int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(game):
 		save_finished_match()
 
+func _exit_tree() -> void:
+	if warmup: warmup.close()
+
 func handle_incident(details:Dictionary) -> void:
 	if DisplayServer.get_name()=="headless" and incident_directory==INCIDENT_DIRECTORY: return
 	if details.type in ["hit_net","under_net"] and not game.lab_incidents: return
@@ -890,6 +985,8 @@ func step_career_substitution(delta: float) -> bool:
 	if whistle.signal_time>=0 and whistle.signal_time<.75: return true
 	if not team_benches.step_exchange(delta): return true
 	game.career_waiting_for_sub=false
+	sim_to_sub=false
+	sub_hold_time=0.
 	if game.controlled_identity in [2,5,6]:
 		game.middle_profiles[0][game.controlled_identity]=exchange_profile
 		game.middle_stamina[0][game.controlled_identity]=game.players[0].stamina
@@ -920,6 +1017,13 @@ func _input(event:InputEvent) -> void:
 		pause_menu.show()
 		get_viewport().set_input_as_handled()
 		return
+	if warmup and not get_tree().paused:
+		var pressed_skip: bool = (event is InputEventKey and event.physical_keycode==KEY_K) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)
+		if pressed_skip and event.is_pressed() and not event.is_echo() and warmup.coin_age<0.:
+			skip_warmup()
+			get_viewport().set_input_as_handled()
+			return
+		if warmup.coin_age>=0. or not warmup.tossed: return
 	if cinematic_replay:
 		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
 		if event is InputEventJoypadButton and event.pressed:

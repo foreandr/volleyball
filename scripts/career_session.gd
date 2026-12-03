@@ -245,6 +245,10 @@ func season_world() -> Dictionary:
 	if world.is_empty() and has_athlete():
 		world=Season.create(athlete_id.hash(),profile(),Season.OPENING_YEAR)
 		save_season(world)
+	elif not world.is_empty() and int(world.get("roster_version",0))<Season.ROSTER_VERSION:
+		world=world.duplicate(true)
+		Season.upgrade_rosters(world)
+		save_season(world)
 	return world
 
 func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}, live_reward := 0) -> int:
@@ -357,13 +361,13 @@ func play_season_match() -> void:
 		for id in selected: StorySession.offline_roster.append(Season.match_profile(world,id))
 		team["libero"]=Season.match_profile(world,libero)
 		team["reserves"]=[]
-		for id: String in reserves.slice(0,4): team.reserves.append(Season.match_profile(world,id))
+		for id: String in reserves: team.reserves.append(Season.match_profile(world,id))
 		StorySession.offline_clubs.append(team)
 		StorySession.kit_colors[StorySession.offline_clubs.size()-1]=team.kit
 	athlete_menu=true
 	MenuPresentation.load_scene("res://scenes/offline_match.tscn")
 
-func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}, live_reward := 0) -> int:
+func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}, live_reward := 0, warmup_fans := 0) -> int:
 	if season_fixture.is_empty(): return 0
 	var world := season_world().duplicate(true)
 	sync_season_profile(world)
@@ -374,6 +378,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
 		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward})
 	if not summary.is_empty(): world.results[match_.id]["summary"]=summary
+	world.players.user.fame+=clampi(warmup_fans,0,6)
 	award+=Season.advance(world,world.day)
 	if not save_season(world,award): return 0
 	season_fixture.clear()
@@ -505,7 +510,8 @@ func credit_team_return() -> bool:
 	return false
 
 func fans() -> int:
-	return data.get_value("fans",athlete_id,0)
+	var world: Dictionary=data.get_value("seasons",athlete_id,{})
+	return int(data.get_value("fans",athlete_id,0))+int(world.get("players",{}).get("user",{}).get("fame",0))
 
 func offer_value() -> int:
 	return 10+fans()/3

@@ -113,6 +113,8 @@ func show_athlete() -> void:
 	var age: int = CareerSession.season_world().players.user.age if CareerSession.league_started() else saved.age
 	details.text="Age %d  ·  #%d"%[age,int(saved.get("jersey_number",7))]
 	facts.add_child(details)
+	if CareerSession.league_started():
+		season_text(facts,"%s fans"%money(CareerSession.fans()))
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
 	var pro := CareerSession.league_started()
 	var activity := str(next_event[0])
@@ -521,7 +523,13 @@ func show_league() -> void:
 	add_button("Back",show_athlete,"back")
 
 func simulate_to(day: int) -> void:
-	if CareerSession.simulate_season(day): show_athlete()
+	var before := CareerSession.fans()
+	if CareerSession.simulate_season(day):
+		show_athlete()
+		var gained := CareerSession.fans()-before
+		if gained>0:
+			var notice := MenuPresentation.section_label(day_agenda,"+%d fans"%gained)
+			day_agenda.move_child(notice,0)
 
 func season_events_on(world: Dictionary, day: int) -> PackedStringArray:
 	var events := PackedStringArray()

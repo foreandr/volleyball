@@ -7,6 +7,8 @@ var duration := 0.0
 var planted := {}
 var gaze := Vector2.ZERO
 var head_rest := Quaternion.IDENTITY
+var torso_rest := Quaternion.IDENTITY
+var settle_clock := 0.
 var actor: Node3D
 var bench: MeshInstance3D
 var side := 1
@@ -16,6 +18,8 @@ var foot_height := 0.0
 func configure(player: Node3D,seat: MeshInstance3D,below: MeshInstance3D,aisle_side: int,z: float) -> void:
 	actor = player
 	head_rest=actor.skeleton.get_bone_pose_rotation(actor.skeleton.find_bone("Head"))
+	torso_rest=actor.skeleton.get_bone_pose_rotation(actor.skeleton.find_bone("spine_01"))
+	settle_clock=fposmod(z*1.73+aisle_side,TAU)
 	bench = seat
 	side = aisle_side
 	court_z = z
@@ -61,6 +65,10 @@ func update() -> void:
 
 func watch(point: Vector3,dt: float) -> void:
 	var rig: Skeleton3D=actor.skeleton
+	settle_clock+=dt
+	var shift:=sin(settle_clock*1.45)*.025+sin(settle_clock*.71)*.022
+	var lean:=.04*gaze.y+.025*sin(settle_clock*2.3)
+	rig.set_bone_pose_rotation(rig.find_bone("spine_01"),torso_rest*Quaternion.from_euler(Vector3(lean,0.,shift)))
 	var head := rig.find_bone("Head")
 	var direction := actor.global_basis.orthonormalized().inverse()*(point-Contact.joint(actor,"Head"))
 	var desired := Vector2(clampf(atan2(direction.x,direction.z),-.62,.62),clampf(atan2(direction.y,Vector2(direction.x,direction.z).length()),-.20,.27))

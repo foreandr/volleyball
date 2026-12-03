@@ -16,20 +16,27 @@ func run() -> void:
 	change_scene_to_file("res://scenes/story.tscn")
 	await scene_changed
 	current_scene.show_league()
-	assert(current_scene.screen=="LEAGUE" and current_scene.calendar!=null)
+	assert(current_scene.screen=="LEAGUE" and current_scene.calendar==null)
 	assert(career.sign_season_offer())
 	assert(career.simulate_season(career.Season.next_match_day(career.season_world())-career.Season.Day))
-	current_scene.show_league()
+	current_scene.show_athlete()
 	var match_: Dictionary=career.Season.user_match(career.season_world(),career.season_world().day)
 	assert(not match_.is_empty())
 	assert(career.Season.lineup_status(career.season_world(),career.season_world().user_team).begins_with("Bench"))
-	career.play_season_match()
+	current_scene.find_child("NextActivity",true,false).pressed.emit()
 	assert(not career.season_fixture.is_empty() and not career.season_substitute.is_empty())
 	await scene_changed
 	var page = current_scene
 	assert(page.scene_file_path=="res://scenes/offline_match.tscn")
 	page.set_process(false)
 	var game=page.game
+	assert(page.warmup and page.warmup_skip.visible and game.rallies==0)
+	page.skip_warmup()
+	assert(page.warmup.coin_age>=0. and game.service_team==page.warmup.opening_side)
+	page.warmup.advance(4.)
+	page.warmup=null
+	page.warmup_fans=2
+	assert(game.score==[0,0])
 	assert(page.season_match and game.career_waiting_for_sub and not game.is_human(0))
 	assert(game.win_score==11 and game.sets_to_win==2)
 	game.rallies=4
@@ -69,6 +76,7 @@ func run() -> void:
 	page.finish_cinematic_replay()
 	assert(not game.replay.active and summary.visible)
 	assert(page.save_finished_match() and career.season_fixture.is_empty())
+	assert(page.match_fan_gain>=2)
 	var world: Dictionary=career.season_world()
 	assert(world.results[match_.id].played)
 	assert(world.results[match_.id].summary.highlights.size()==1)
@@ -113,11 +121,16 @@ func run() -> void:
 			career.season_return=true
 			change_scene_to_file("res://scenes/story.tscn")
 			await scene_changed
-			assert(current_scene.screen=="LEAGUE")
+			assert(current_scene.find_child("NextActivity",true,false)!=null)
+			var options: ConfigFile=root.get_node("StorySession").match_preferences
+			options.set_value("match","skip_warmup",true)
 			career.play_season_match()
 			await scene_changed
 			assert(current_scene.season_match and current_scene.game.win_score==11)
+			assert(not current_scene.warmup_skip.visible and current_scene.warmup.coin_age>=0.)
 			while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+			current_scene.warmup.advance(4.)
+			current_scene.warmup=null
 			var fixture_balance: int=career.balance()
 			var first_game=current_scene.game
 			first_game.phase=first_game.Phase.LIVE

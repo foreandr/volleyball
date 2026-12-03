@@ -219,6 +219,7 @@ func video_settings() -> void:
 	display_toggle("Show FPS","show_fps")
 	ContactTiming.speed_options(sound_panel)
 	MenuPresentation.replay_frequency_option(sound_panel)
+	MenuPresentation.warmup_option(sound_panel)
 
 func display_toggle(caption:String,key:String) -> void:
 	var toggle:=CheckButton.new()

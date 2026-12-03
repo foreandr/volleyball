@@ -165,6 +165,11 @@ var venue_scoreboard:Node3D
 var venue_home_side:=0
 var server_slot := [0,0]
 var service_team := 0
+var opening_service_team := 0
+var warmup_hitter := -1
+var warmup_receiver := -1
+var warmup_set_target := Vector3.INF
+var warmup_result := {}
 var rallies := 0
 var ready_age := 0.0
 var dead_age := 0.0
@@ -665,6 +670,8 @@ func middle_set_lane(side:int,meet:Vector3) -> Vector3:
 	return setter_relative_quick(meet,middle_31[side])
 
 func planned_middle_tempo(side:int) -> int:
+	if warmup_hitter>=0:
+		return 0 if warmup_hitter==front_middle(side) else -1
 	if side==0 and manual_play_routes():
 		return 0 if manual.Playbook.in_system(manual.forecast_set_origin()) else -1
 	return 0 if announced_service_side==side and use_service_play(side) and setter_can_run_middle[side] else -1
@@ -771,8 +778,8 @@ func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	rally_hitter = -1
 	rally_hitter = hitter_for_set(setter,false)
 
-func attack_route_allowed(_setter:int,_hitter:int) -> bool:
-	return true
+func attack_route_allowed(_setter:int,hitter:int) -> bool:
+	return warmup_hitter<0 or hitter==warmup_hitter
 
 func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	if not six_on_six(): return true
@@ -1100,6 +1107,8 @@ func libero_outlet(setter:int, preferred := -1) -> int:
 	return best
 
 func hitter_for_set(setter: int, allow_quick: bool = true) -> int:
+	if warmup_hitter>=0 and team(warmup_hitter)==team(setter) and setter!=warmup_hitter:
+		return warmup_hitter
 	if active_identities.get(setter,-1)==6: return libero_outlet(setter)
 	if count_for(team(setter)) == 2: return partner_of(setter)
 	if manual and is_human(setter) and manual.lane>=0: return manual_target_hitter(setter)
@@ -1385,7 +1394,7 @@ func reset_match() -> void:
 	score = [0,0]
 	sets_won=Vector2i.ZERO
 	between_sets=false
-	service_team = 0
+	service_team = opening_service_team
 	server_slot = [0,0]
 	if six_on_six():
 		setter_zones.assign([opening_setter_zone,1])
@@ -1458,7 +1467,7 @@ func begin_point() -> void:
 		between_sets=false
 		score=[0,0]
 		lost_point_runs=Vector2i.ZERO
-		service_team=(sets_won.x+sets_won.y)%2
+		service_team=(opening_service_team+sets_won.x+sets_won.y)%2
 		server_slot=[0,0]
 		if six_on_six(): setter_zones.assign([opening_setter_zone,1])
 	pin_depth_trial.clear()
@@ -1854,6 +1863,7 @@ func career_player_id(index: int) -> String:
 	return ""
 
 func career_count(index: int, key: String) -> void:
+	if warmup_hitter>=0: return
 	if index<0 or index>=players.size(): return
 	if track_match_report: match_report.count(report_player(index),key)
 	if CareerSession.season_fixture.is_empty() and not StorySession.career_scrimmage: return
@@ -1962,6 +1972,15 @@ func report_missed_set(hitter:int,reason:String) -> void:
 
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
+	if warmup_hitter>=0:
+		warmup_result={"hitter":last_player,"highlight":highlight_kind(side,reason)}
+		if bounce_end<=0. and elapsed<flight_end(): dead_flight_from=elapsed
+		for driver in attackers:
+			if driver.enabled and driver.stage==driver.Stage.SET: driver.stage=driver.Stage.MISS
+		if manual: attackers[0].swing_target.hide()
+		phase=Phase.DEAD
+		dead_age=0.
+		return
 	if reason in ["Out","Outside the antenna"] and flight_kind=="spike" and last_player>=0 and not last_was_block:
 		var flight_point_ := bounce_origin if bounce_end>0. else ball.global_position
 		var x := frames[team(last_player)].to_local(flight_point_).x
@@ -2170,7 +2189,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	interrupted_hitters.clear()
 	flight_number += 1
 	if six_on_six() and kind=="set" and hitter>=0: last_set_to[hitter]=flight_number
-	if six_on_six() and kind=="set" and hitter>=0:
+	if warmup_hitter<0 and six_on_six() and kind=="set" and hitter>=0:
 		var side := team(hitter)
 		var rotation := setter_zones[side]
 		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
@@ -2192,7 +2211,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	net_hit = Net.first_hit(flight_point,0.0,duration)
 	if net_hit.get("kind","")=="under" and block_returns_behind_net(from):
 		net_hit.clear()
-	if (exhibition or six_on_six()) and kind=="spike" and from>=0:
+	if warmup_hitter<0 and (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
 		var target := frames[side].to_local(flight_point(duration)) if net_hit.is_empty() else Vector3.INF
@@ -2918,6 +2937,7 @@ func pass_support_receiver(index: int) -> int:
 	return nearest_on_team(side,frames[side].to_global(target),index)
 
 func cpu_pass_target(index: int) -> Vector3:
+	if warmup_set_target.is_finite(): return warmup_set_target
 	if drill_pass_target.is_finite(): return frames[team(index)].to_local(drill_pass_target)
 	var setter := setter_for_pass(index)
 	var first_ball := possession_team!=team(index) or touches==0 or last_was_block
@@ -3020,6 +3040,7 @@ static func needs_high_pin_outlet(point:Vector3) -> bool:
 	return point.z<Net.NET_Z-5. or absf(point.x)>CourtDimensions.HALF_WIDTH-.10
 
 func six_set_tempo(hitter:int,point:Vector3) -> int:
+	if hitter==warmup_hitter: return 0 if lineup_role(hitter) in [2,5] else 2
 	var side:=team(hitter)
 	if announced_service_side==side and use_service_play(side):
 		var announced:=scrimmage_route_tempo(hitter)
@@ -4028,6 +4049,8 @@ func select_receiver() -> void:
 	var first := first_on(side)
 	if side == possession_team and touches > 0 and not last_was_block:
 		cpu_choice = setter_for_pass(last_player) if touches == 1 else (partner_of(last_player) if count_for(side) == 2 else nearest_on_team(side,point,last_player))
+	elif warmup_receiver>=0 and flight_kind=="free" and team(warmup_receiver)==side:
+		cpu_choice=warmup_receiver
 	elif defensive_ball():
 		var best_cost := INF
 		for index in slots_for(side):
@@ -4065,7 +4088,7 @@ func select_receiver() -> void:
 	if second_ball and dump_look_flight[side]!=flight_number:
 		dump_look_flight[side] = flight_number
 		dump_looks[side] += 1
-	if second_ball and not (side==0 and called_this_pass) and not excluded_from_attack(cpu_choice):
+	if warmup_hitter<0 and second_ball and not (side==0 and called_this_pass) and not excluded_from_attack(cpu_choice):
 		second_ball_options += 1
 		var hand_point := frames[side].to_local(path_point(arrival(2.35 if cpu_technique == 2 else 1.92)))
 		var tight := hand_point.z >= 2.65 and hand_point.z <= 3.70
@@ -6787,7 +6810,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			if bounce_end>0. or wall_rebound:
 				var damping := 6.0 if ball.global_position.y<=Flight.FLOOR+.004 else .6
 				ball_spin*=exp(-damping*delta)
-		if not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(0.85,bounce_start+bounce_end+0.15):
+		if warmup_hitter<0 and not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(0.85,bounce_start+bounce_end+0.15):
 			var settling := false
 			for index in players.size(): settling = settling or owns_action(index)
 			if not settling or dead_age >= 1.55: begin_point()
@@ -6902,16 +6925,21 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	advance_attackers(delta)
 	if measure_step_costs: measure_started=measure_live_slice(1,measure_started)
 	if flight_number != current_flight: return
+	if warmup_hitter>=0 and (flight_kind=="spike" or (flight_kind=="free" and team(last_player)==team(warmup_hitter))):
+		advance_idle_players(delta)
+		check_floor(previous)
+		return
 	var tactics_started := measure_started
 	assign_emergency_setter()
 	if measure_step_costs: tactics_started=measure_tactics_slice(0,tactics_started)
 	read_cpu_set_calls()
 	position_attack(delta)
 	if measure_step_costs: tactics_started=measure_tactics_slice(1,tactics_started)
-	position_defense(delta)
+	if warmup_hitter<0: position_defense(delta)
 	if measure_step_costs: tactics_started=measure_tactics_slice(2,tactics_started)
-	read_six_attack_in_air()
-	tick_blocks(delta,previous)
+	if warmup_hitter<0:
+		read_six_attack_in_air()
+		tick_blocks(delta,previous)
 	if measure_step_costs:
 		measure_tactics_slice(3,tactics_started)
 		measure_started=measure_live_slice(2,measure_started)

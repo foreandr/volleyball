@@ -348,6 +348,7 @@ func show_section(caption: String) -> void:
 	if caption=="Controls":
 		if game.has_method("toggle_match_replay") and "game" in game:
 			MenuPresentation.replay_frequency_option(body)
+			if game.is_in_group("match_soundtrack_off"): MenuPresentation.warmup_option(body)
 			var path_toggle:=CheckButton.new()
 			path_toggle.text="Show pass trajectory"
 			path_toggle.button_pressed=game.game.show_pass_trajectory

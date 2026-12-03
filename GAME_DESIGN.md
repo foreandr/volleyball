@@ -506,6 +506,10 @@ Pause Camera saves match orbit, elevation, horizontal pan, distance, tilt and fi
 
 ## Professional career
 
+Career indoor clubs carry twelve players. Six start on the court, one is the designated libero and five are reserves. Generated ratings including equipped perks average around 60 in high school and Challenger, 70 in National and 80 in Premier, with rare Premier players in the mid-90s. Perks favor the skills the player's position uses. Older saves retain the career athlete and season history while moving to the twelve-player roster size.
+
+Career fixtures open with alternating team attack lines. Two coaches toss from across the net, the setters work from the two-and-a-half and three-and-a-half lanes, left-side hitters pass for themselves, and liberos feed the middle and opposite when available. Middles run quick sets. Skip Warm-up and the saved skip preference both go to the captains' coin toss, which chooses first service. Official matches use court audio and crowd reactions, including during warm-up and the pause menu. Drills and the opening practice scrimmage retain gym soundtrack playback. A reserve can hold the confirm input to fast-forward live rallies to the planned substitution.
+
 A save owns a seeded league world. The Challenger, National and Premier leagues play three-, six- and eight-month seasons. Calendar days can contain playable fixtures, simulation, or free-day practice. Regular season standings seed the playable league playoffs. All-star events, summer beach doubles, and fourth-season national qualifiers and finals are simulated. Player development, sponsor contracts, roster changes, earned salary, VP, and honors survive each season.
 
 In 6v6, a controlled setter calls Base, Inside 4, 61 or Fast with the D-pad before serve or during the rally. The call changes the live hitter routes and collapses to normal outlets on an out-of-system pass. The playbook draws the route, arc, tempo and nominal horizontal speed from the same plan the set uses. Each call has a distinct shirt-hidden hand signal.

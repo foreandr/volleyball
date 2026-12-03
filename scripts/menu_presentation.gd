@@ -255,7 +255,9 @@ func refresh_music() -> void:
 	var scene:=get_tree().current_scene
 	var practice:=scene!=null and scene.is_in_group("practice_soundtrack")
 	practice_music_target=1. if practice else 0.
-	var audible:=music_enabled and not music_user_paused and music_track>=0 and (practice or menu_music_requested or pause_music_requested)
+	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
+	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
+	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (practice or menu_music_requested or pause_music_requested)
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
@@ -398,6 +400,13 @@ const REPLAY_FREQUENCIES := ["Off","Rare","Standard","Frequent"]
 
 func replay_frequency() -> int:
 	return clampi(int(StorySession.game_options.get_value("match","replay_frequency",2)),0,REPLAY_FREQUENCIES.size()-1)
+
+func warmup_option(host: Container) -> void:
+	var skip := CheckButton.new()
+	skip.text="Skip career match warm-up"
+	skip.button_pressed=bool(StorySession.match_preference("skip_warmup",false))
+	host.add_child(skip)
+	skip.toggled.connect(func(value: bool): StorySession.save_match_preference("skip_warmup",value))
 
 func replay_frequency_option(host:Container) -> void:
 	var row:=HBoxContainer.new()

@@ -171,7 +171,7 @@ func saving(active: bool, message: String) -> void:
 	body.mouse_filter=Control.MOUSE_FILTER_IGNORE if active else Control.MOUSE_FILTER_PASS
 	if not active: continue_button.grab_focus()
 
-func reveal_vp(breakdown: Dictionary, earned: int, action: String) -> void:
+func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) -> void:
 	clear_body()
 	save_progress.hide()
 	save_status.text="Career saved"
@@ -191,6 +191,9 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String) -> void:
 	rail.add_child(total_card)
 	label(total_card,"Points earned",26)
 	var wallet: Label=MenuPresentation.wallet(total_card,0)
+	if fans>0:
+		var gained := label(total_card,"+%d fans"%fans,22)
+		gained.modulate=Color("91e4b9")
 	var rows: Array=breakdown.rows.duplicate()
 	if earned!=int(breakdown.total):
 		rows.append({"label":"Career milestones","change":earned-int(breakdown.total)})

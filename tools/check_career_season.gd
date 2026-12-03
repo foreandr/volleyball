@@ -8,7 +8,7 @@ func _initialize() -> void:
 func run() -> void:
 	var profile := {"name":"QA Hitter","position":"P1","country":"CA","age":17,"Arm swing":46,"Spike placement":49,"Forearm reception":45}
 	var world := Season.create(41238,profile,2027)
-	assert(world.teams.size()==66 and world.players.size()==925)
+	assert(world.teams.size()==66 and world.players.size()==793)
 	assert(world.agents.size()==72 and world.brands.size()==60)
 	for tier in Season.HIGH_SCHOOL:
 		var schedule_count := 0
@@ -48,9 +48,11 @@ func run() -> void:
 	assert(Season.next_match_day(world)>world.day)
 	Season.advance(world,Season.date(2031,5,24))
 	assert(world.year==2030 and world.players.user.age==20)
-	assert(world.retired.size()>0 and world.players.size()==925)
+	assert(world.retired.size()>0 and world.players.size()==792)
 	assert(world.results["qualifiers"].qualified.size()==8 and world.results["worlds"].matches.size()==7)
 	for id in world.teams:
+		assert(world.teams[id].roster.size()==Season.ROSTER_SIZE)
+		assert(Season.lineup(world,id).size()==Season.Roles.size())
 		for member in world.teams[id].roster:
 			assert(world.players[member].team==id)
 	for tier in Season.HIGH_SCHOOL:
@@ -66,7 +68,7 @@ func run() -> void:
 	var restored: Dictionary=reopened.get_value("tests","world")
 	assert(restored.day==world.day and restored.results==world.results and restored.players.size()==world.players.size())
 	assert(restored.players.user.career==world.players.user.career and restored.cash==world.cash)
-	print("PASS 66 clubs, 924 NPC athletes, 72 agents, 60 brands, three schedule lengths")
+	print("PASS 66 clubs with 12 players each, 72 agents, 60 brands, three schedule lengths")
 	print("PASS playable-result credit, half-VP simulation, payout, deterministic replay, and duplicate protection")
 	print("PASS four seasons, retirements, all-star contests, playoffs, qualifiers, world finals and save round-trip")
 	quit()
