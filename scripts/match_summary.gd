@@ -90,6 +90,9 @@ func summary_layout() -> VBoxContainer:
 
 func reveal_drill(score:Dictionary) -> void:
 	var layout:=summary_layout()
+	for unused in [actions,save_progress,tab_strip]:
+		add_child(unused)
+		unused.hide()
 	label(layout,"FINAL  /  PRACTICE",16).modulate=Color("93eadd")
 	label(layout,"Hitting   ·   Teammate grade %s"%score.grade,34)
 	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d VP possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
