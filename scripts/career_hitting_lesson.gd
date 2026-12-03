@@ -450,7 +450,7 @@ func _input(event:InputEvent) -> void:
 func _process(delta:float) -> void:
 	if closing: return
 	if sideline_actor and not settings.visible: sideline_actor.animator.advance(delta)
-	if cpu_hitter and not changing_turn and not settings.visible and not get_tree().paused:
+	if is_instance_valid(entry_widget) and cpu_hitter and not changing_turn and not settings.visible and not get_tree().paused:
 		var down:=Input.is_key_pressed(KEY_ENTER) or (pad()>=0 and Input.is_joy_button_pressed(pad(),Xbox.physical(JOY_BUTTON_A)))
 		join_time=join_time+delta if down else 0.
 		if is_instance_valid(entry_widget): entry_widget.set_fraction(join_time)

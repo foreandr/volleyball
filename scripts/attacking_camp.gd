@@ -419,6 +419,9 @@ func step_practice_blockers(delta: float) -> void:
 			practice_jumps[i]=jump
 			practice_attempted[i]=true
 
+func practice_blocker_slots() -> int:
+	return 3 if scene_file_path=="res://scenes/attacking_camp.tscn" else 0
+
 func start_drill() -> void:
 	set_arc_percent=saved_set_percent()
 	var positions := StorySession.load_drill_setup("attack_positions")
@@ -447,9 +450,9 @@ func start_drill() -> void:
 	attack_jump.front_limit=3.65
 	attack_jump.attack_arm_lift=true
 	super.start_drill()
-	if scene_file_path=="res://scenes/attacking_camp.tscn" and not has_meta("live_sampler"):
-		attack_blocker_count=clampi(int(StorySession.game_options.get_value("attack","blockers",1)),0,3)
-		for i in 3:
+	if practice_blocker_slots()>0 and not has_meta("live_sampler"):
+		attack_blocker_count=clampi(int(StorySession.game_options.get_value("attack","blockers",1)),0,practice_blocker_slots())
+		for i in practice_blocker_slots():
 			var actor := athlete(Vector3((1-i)*2.15,START.y,BallNet.NET_Z+.38),"286881")
 			register_student(actor,7-i)
 			preload("res://scripts/practice_kit.gd").apply(actor,false,7-i)

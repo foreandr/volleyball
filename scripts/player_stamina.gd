@@ -13,6 +13,7 @@ var rested_capacity := 350.0
 var spent_total := 0.0
 var value := 350.0
 var delay := 0.0
+var unlimited := false
 var exhausted := false
 
 func capacity() -> float:
@@ -55,6 +56,7 @@ func can_sprint() -> bool:
 	return not exhausted and value>0.
 
 func spend(amount: float, cause := "") -> void:
+	if unlimited: return
 	var used := clampf(amount,0.,value)
 	if used<=0.: return
 	if cause!="":

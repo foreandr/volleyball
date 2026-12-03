@@ -117,6 +117,8 @@ func show_category(name_: String) -> void:
 	heading.text = name_+" Drills"
 	clear_list()
 	var drills: Array = CATEGORIES[name_]
+	if name_=="Attacking" and StorySession.dev_mode():
+		drills=drills+[{"title":"Pass-to-attack lab","scene":"res://scenes/dev_attack_court.tscn"}]
 	if drills.is_empty():
 		var empty := Label.new()
 		empty.text = "No drills yet"
