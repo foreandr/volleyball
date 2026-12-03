@@ -27,12 +27,18 @@ var follow_through_scale := 1.
 var leg_extension_rate := 1.
 const SPIN_SERVE_TUCK_SCALE := .35
 var leg_tuck_scale := 1.
+const GUIDE_JOINTS := ["upperarm_l","lowerarm_l","hand_l"]
+const GUIDE_DEGREES_PER_SECOND := [720.,600.,420.]
+var guide_pose: Array[Quaternion]=[]
+var guide_rig_id := 0
+var guide_age := -INF
 
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
 		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF) -> void:
 	if swing_time>.65:
+		if attack_jump.active: limit_guide_arm(hitter.skeleton,attack_jump.elapsed)
 		if last_shoulder_time>=0.:
 			var rig: Skeleton3D=hitter.skeleton
 			var id := rig.find_bone("upperarm_r")
@@ -237,19 +243,18 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var guide_target := rig.to_local(strike_point if phase=="spike" else ball_world)
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
 	var guide_drop := maxf(reach,follow)
-	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne,174.)
-	var wrist: Vector3 = author.point(pose,"hand_l")
-	var fingers: Vector3 = (author.point(pose,"middle_01_l")-wrist).normalized()
-	var point_axis := wrist.direction_to(guide_target)
-	author.aim_joint(pose,"hand_l","middle_01_l",wrist+fingers.slerp(point_axis,airborne*(1.-guide_drop)))
-	# Roll around the pointing direction so the fingers keep sighting the ball.
-	var hand_id := rig.find_bone("hand_l")
-	var hand_pose: Transform3D = author.world_pose(pose,hand_id)
-	var hand_axis: Vector3 = wrist.direction_to(author.point(pose,"middle_01_l"))
-	var forearm_axis: Vector3 = author.point(pose,"lowerarm_l").direction_to(wrist)
-	var guide_roll := deg_to_rad(-110.)*smoothstep(0.,.045,air_age)
-	author.rotate_world(pose,"lowerarm_l",forearm_axis,guide_roll*.8)
-	author.set_world_basis(pose,"hand_l",Basis(hand_axis,guide_roll)*hand_pose.basis)
+	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne,165.)
+	if airborne>0.:
+		var wrist: Vector3=author.point(pose,"hand_l")
+		var forearm: Vector3=author.point(pose,"lowerarm_l").direction_to(wrist)
+		var pointing := airborne*(1.-guide_drop)
+		# Keep the small palm turn in the forearm and let it unwind as the guide arm tucks.
+		author.rotate_world(pose,"lowerarm_l",forearm,deg_to_rad(-28.)*pointing)
+		var fingers: Vector3=wrist.direction_to(author.point(pose,"middle_01_l"))
+		var target_axis := wrist.direction_to(guide_target)
+		var bend := minf(pointing,deg_to_rad(22.)/maxf(.001,forearm.angle_to(target_axis)))
+		var direction := fingers.slerp(forearm.slerp(target_axis,bend),airborne)
+		author.aim_joint(pose,"hand_l","middle_01_l",wrist+direction)
 	# Nudge the authored pose toward the near surface of a reachable ball.
 	var palm_center: Vector3=author.point(pose,"hand_r").lerp(author.point(pose,"middle_01_r"),.8)
 	var offset := ball_world-rig.to_global(palm_center)
@@ -394,7 +399,23 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			last_elbow=rotation
 			rotation=elbow_compensation*rotation
 		rig.set_bone_pose_rotation(id,rotation)
+	if attack_jump.active: limit_guide_arm(rig,attack_jump.elapsed)
 	if phase=="spike" and since_hit>PALM_CONTACT: protect_hitting_arm(hitter)
+
+func limit_guide_arm(rig:Skeleton3D,age:float) -> void:
+	var id := rig.get_instance_id()
+	var delta := age-guide_age
+	var continuous := id==guide_rig_id and delta>=0. and delta<=.09
+	guide_pose.resize(GUIDE_JOINTS.size())
+	for i in GUIDE_JOINTS.size():
+		var bone := rig.find_bone(GUIDE_JOINTS[i])
+		var rotation := rig.get_bone_pose_rotation(bone)
+		if continuous:
+			rotation=limit_shoulder_step(guide_pose[i],rotation,deg_to_rad(GUIDE_DEGREES_PER_SECOND[i])*delta)
+			rig.set_bone_pose_rotation(bone,rotation)
+		guide_pose[i]=rotation
+	guide_rig_id=id
+	guide_age=age
 
 static func limit_shoulder_twist(previous: Quaternion, target: Quaternion, axis: Vector3, budget: float) -> Quaternion:
 	if axis.is_zero_approx(): return target
