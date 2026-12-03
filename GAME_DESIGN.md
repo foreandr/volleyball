@@ -519,3 +519,5 @@ Career match warm-up can be skipped with a left-stick click. During the between-
 Future career feature: charisma and team influence can unlock trade requests, recruiting a named teammate, and offering salary concessions to make a signing affordable.
 
 Post-match results use the menu playlist and cover the on-court labels. Highlight playback restores court audio and the recorded uniforms. The career athlete card shows fans, available volleyball points and cash.
+
+Career National and Premier League fixtures are best of five. High School and Challenger League fixtures are best of three. Played and simulated playoff fixtures follow the same league format.

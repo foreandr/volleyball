@@ -43,6 +43,9 @@ const Accolades := {
 	"practice_targets":"Practice targets",
 }
 
+static func sets_to_win(tier: int) -> int:
+	return 3 if tier in [1,2] else 2
+
 static func date(year: int, month: int, day: int = 1) -> int:
 	return Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":day})
 
@@ -357,8 +360,10 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 		world.teams[loser].losses+=1
 	var winning_club: Dictionary=world.teams[winner]
 	winning_club.fans=mini(int(winning_club.arena.capacity),int(winning_club.fans)+4)
+	var required := sets_to_win(world.teams[home].tier)
+	var runner_up := rng.randi_range(0,required-1)
 	world.results[event.id]={"winner":winner,"home":home,"away":away,"played":not live.is_empty(),
-		"sets":live.get("sets",Vector2i(2,rng.randi_range(0,1)) if winner==home else Vector2i(rng.randi_range(0,1),2))}
+		"sets":live.get("sets",Vector2i(required,runner_up) if winner==home else Vector2i(runner_up,required))}
 	var earned := 0
 	for side in 2:
 		var team_id: String = [home,away][side]

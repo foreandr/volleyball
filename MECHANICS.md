@@ -453,3 +453,5 @@ A controlled 6v6 setter holding a hand-set target can automatically jump toward 
 Career match warm-up can be skipped with a left-stick click. During the between-set bench huddle, choose the next starting setter rotation with left/right on the D-pad and hold A to continue.
 
 Post-match results use the menu playlist and cover the on-court labels. Highlight playback restores court audio and the recorded uniforms. The career athlete card shows fans, available volleyball points and cash.
+
+Career National and Premier League fixtures are best of five. High School and Challenger League fixtures are best of three. Played and simulated playoff fixtures follow the same league format.

@@ -328,7 +328,7 @@ func play_season_match() -> void:
 	StorySession.offline_size=6
 	StorySession.offline_away_size=6
 	StorySession.club_match_points=11
-	StorySession.club_best_of=3
+	StorySession.club_best_of=2*Season.sets_to_win(world.teams[fixture.home].tier)-1
 	StorySession.offline_roster.clear()
 	StorySession.offline_clubs.clear()
 	season_fixture=fixture.duplicate()
