@@ -209,7 +209,7 @@ func apply_build(values: Dictionary) -> void:
 		body_skin.normal_scale=lerpf(.24,.80,smoothstep(30.,95.,float(values.Athleticism)))
 		if has_meta("underlayer_material"):
 			get_meta("underlayer_material").set_shader_parameter("skin_normal_strength",body_skin.normal_scale)
-	stamina.set_ratings(values.Stamina,values.Endurance)
+	stamina.set_ratings(attributes.Stamina,attributes.Endurance)
 	set_height_cm(values.height_cm)
 	apply_measurements()
 	handedness = values.handedness

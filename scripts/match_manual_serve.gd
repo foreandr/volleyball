@@ -90,7 +90,7 @@ func error() -> float:
 
 func prepare_curve(g,origin:Vector3):
 	var shot=curve()
-	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.kmh(g.human),3-g.serve_style,spin,clearance,arc)
+	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.kmh(g.human)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc)
 	shot.target=target
 	return shot
 
@@ -207,7 +207,7 @@ func step(g,dt:float) -> void:
 		return
 	var hit:Vector3=Contact.palm(g.human,"r") if airborne else driver.ball.position
 	var shot=prepare_curve(g,hit)
-	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true)
+	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(Camp.serve_skill(3-g.serve_style,spin,arc)))
 	driver.contact_clock=clock
 	driver.external_rally=true
 	driver.hide()

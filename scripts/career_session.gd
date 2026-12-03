@@ -247,7 +247,7 @@ func season_world() -> Dictionary:
 		save_season(world)
 	return world
 
-func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}) -> int:
+func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}, live_reward := 0) -> int:
 	if not has_athlete() or role not in SCRIMMAGE_ROLES: return 0
 	var world: Dictionary=data.get_value("seasons",athlete_id,{})
 	if not str(world.get("user_team","")).is_empty(): return 0
@@ -263,6 +263,7 @@ func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: fl
 	world.opening_scrimmage=summary
 	var minutes:=minf(seconds/60.,rallies*.65)
 	var award:=maxi(1,roundi(minutes*(12.+6.*grade+(3. if won else 0.))))
+	if live_reward>0: award=live_reward
 	data.set_value("athletes",athlete_id,athlete)
 	if save_season(world,award): return award
 	data.set_value("athletes",athlete_id,previous)
@@ -362,7 +363,7 @@ func play_season_match() -> void:
 	athlete_menu=true
 	MenuPresentation.load_scene("res://scenes/offline_match.tscn")
 
-func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}) -> int:
+func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}, live_reward := 0) -> int:
 	if season_fixture.is_empty(): return 0
 	var world := season_world().duplicate(true)
 	sync_season_profile(world)
@@ -371,7 +372,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	var rng := Season.random_for(world.seed+world.year*8191+str(match_.id).hash())
 	var stats: Dictionary=stat_lines.get("user",{})
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
-		"grade":grade,"stats":stats,"players":stat_lines,"reward":roundi(38.+grade*94.)})
+		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward})
 	if not summary.is_empty(): world.results[match_.id]["summary"]=summary
 	award+=Season.advance(world,world.day)
 	if not save_season(world,award): return 0
@@ -545,27 +546,78 @@ var tournament:=""
 func circuit_record() -> Dictionary:
 	return data.get_value("circuits",athlete_id,{}).duplicate(true)
 
-func upgrade_skill(skill: String) -> bool:
-	if not has_athlete() or skill not in Profile.RATINGS+["vertical_in"]: return false
+func training_quote(upgrades: Dictionary) -> Dictionary:
+	if not has_athlete(): return {}
 	var athlete := Profile.clean(profile())
-	var cost := price(skill,athlete[skill])
-	var rule: Vector2i=Profile.build_rules(athlete).get(skill,Vector2i(100,0))
-	var ceiling: float=(60. if skill=="vertical_in" else Profile.training_limit(rule))+2*int(athlete.prestige[skill])
-	if balance()<cost or athlete[skill]>=ceiling: return false
-	var before:=data.encode_to_text()
-	data.set_value("points",athlete_id,balance()-cost)
-	athlete[skill]=minf(ceiling,float(athlete[skill])+(.25 if skill=="vertical_in" else 1.))
-	data.set_value("athletes",athlete_id,athlete)
+	var rules := Profile.build_rules(athlete)
+	var total := 0
+	for skill: String in upgrades:
+		if skill not in Profile.RATINGS+["vertical_in"] or int(upgrades[skill])<1: return {}
+		var rule: Vector2i=rules.get(skill,Vector2i(100,0))
+		var ceiling: float=(60. if skill=="vertical_in" else Profile.training_limit(rule))+2*int(athlete.prestige[skill])
+		for point in int(upgrades[skill]):
+			if athlete[skill]>=ceiling: return {}
+			total+=price(skill,athlete[skill])
+			if total>balance(): return {}
+			athlete[skill]=minf(ceiling,float(athlete[skill])+(.25 if skill=="vertical_in" else 1.))
+	return {"profile":athlete,"cost":total}
+
+func confirm_training(upgrades: Dictionary) -> bool:
+	if upgrades.is_empty(): return false
+	var quote := training_quote(upgrades)
+	if quote.is_empty(): return false
+	var before := profile()
+	var previous := balance()
+	data.set_value("points",athlete_id,previous-int(quote.cost))
+	data.set_value("athletes",athlete_id,quote.profile)
 	if persist(): return true
-	data.clear()
-	data.parse(before)
+	data.set_value("points",athlete_id,previous)
+	data.set_value("athletes",athlete_id,before)
+	return false
+
+func upgrade_skill(skill: String) -> bool:
+	return confirm_training({skill:1})
+
+func apply_perk(skill: String, slot: int, id: String, action: String, reserved_vp := 0) -> bool:
+	if not has_athlete(): return false
+	var previous := profile()
+	var build := Profile.clean(previous)
+	if not build.prestige.has(skill) or slot<0 or slot>int(build.prestige[skill]): return false
+	var definition := {}
+	for option in Profile.Perks.choices(skill):
+		if option.id==id: definition=option
+	if definition.is_empty() or definition.get("disabled",false): return false
+	var tier := int(build.owned_perks.get(id,0))
+	var available := balance()
+	var price_ := 0
+	if action=="buy":
+		if tier>=definition.max: return false
+		price_=Profile.Perks.cost(definition,tier)
+		if price_>available-maxi(0,reserved_vp): return false
+		build.owned_perks[id]=tier+1
+	elif tier==0: return false
+	var slots: Array=build.perk_slots.get_or_add(skill,[])
+	while slots.size()<=slot: slots.append("")
+	if action=="deactivate":
+		if slots[slot]!=id: return false
+		slots[slot]=""
+	elif action in ["buy","equip"]:
+		var previous_slot := slots.find(id)
+		if previous_slot>=0: slots[previous_slot]=""
+		slots[slot]=id
+	else: return false
+	data.set_value("points",athlete_id,available-price_)
+	data.set_value("athletes",athlete_id,build)
+	if persist(): return true
+	data.set_value("points",athlete_id,available)
+	data.set_value("athletes",athlete_id,previous)
 	return false
 
 func prestige_skill(key_name:String) -> bool:
 	var p:=Profile.clean(profile())
 	var rank:=int(p.prestige[key_name])
 	var ceiling:float=(60 if key_name=="vertical_in" else Profile.training_limit(Profile.build_rules(p).get(key_name,Vector2i(100,0))))+2*rank
-	if rank>=5 or p[key_name]<ceiling: return false
+	if rank>=Profile.Perks.MAX_PRESTIGE or p[key_name]<ceiling: return false
 	var before:=data.encode_to_text()
 	p.prestige[key_name]=rank+1
 	p[key_name]=0

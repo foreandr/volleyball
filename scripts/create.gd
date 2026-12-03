@@ -25,6 +25,10 @@ var panning := false
 var ball_controls_host: VBoxContainer
 var right_panel: PanelContainer
 var player_controls: RefCounted
+var staged_training: Dictionary = {}
+var training_cost := 0
+var development_wallet: Label
+var confirm_training_button: Button
 
 func _ready() -> void:
 	developing=CareerSession.developing
@@ -58,6 +62,12 @@ func _ready() -> void:
 		build.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		build.tooltip_text = subtitle
 		title_block.add_child(build)
+	if developing:
+		development_wallet=MenuPresentation.wallet(header,CareerSession.balance())
+		confirm_training_button=button("Confirm",commit_training)
+		confirm_training_button.custom_minimum_size=Vector2(150,44)
+		confirm_training_button.size_flags_horizontal=Control.SIZE_SHRINK_END
+		header.add_child(confirm_training_button)
 	back_button=button("Back",open_menu)
 	back_button.custom_minimum_size = Vector2(110,44)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -166,7 +176,7 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 	var title := label(caption,21)
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	if CareerSession.creating or (caption=="Attributes" and developing):
+	if CareerSession.creating:
 		var budget:=label("",16)
 		budget.modulate=Color("ffd185")
 		header.add_child(budget)
@@ -178,12 +188,21 @@ func build_skills_panel(workspace_row: HBoxContainer, caption: String) -> void:
 	skill_scroll.follow_focus=true
 	skill_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	column.add_child(skill_scroll)
+	if developing:
+		var bar := skill_scroll.get_v_scroll_bar()
+		for item in [["scroll","253b48"],["grabber","68b9b2"],["grabber_highlight","91e2d4"],["grabber_pressed","d5fff4"]]:
+			var style := StyleBoxFlat.new()
+			style.bg_color=Color(item[1])
+			style.set_content_margin(SIDE_LEFT,9.)
+			style.set_content_margin(SIDE_RIGHT,9.)
+			bar.add_theme_stylebox_override(item[0],style)
 	var skill_list:=Skills.new()
 	skill_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	skill_scroll.add_child(skill_list)
 	skill_list.training=developing
-	skill_list.request_upgrade=train_rating
+	skill_list.request_upgrade=stage_rating
 	skill_list.request_prestige=confirm_prestige
+	skill_list.request_perk=open_perks
 	skill_list.configure(profile,caption,CareerSession.creating or developing,update_profile)
 	skill_lists.append(skill_list)
 
@@ -816,18 +835,44 @@ func update_profile() -> void:
 
 func refresh_skills() -> void:
 	var budgets:=CareerSession.creation_budgets(profile) if CareerSession.creating else Vector2i.ZERO
-	var wallet:=CareerSession.balance() if developing else 0
-	for i in skill_lists.size(): skill_lists[i].refresh(wallet if developing else budgets[i])
+	var wallet:=CareerSession.balance()-training_cost if developing else 0
+	for i in skill_lists.size(): skill_lists[i].refresh(wallet if developing else budgets[i],staged_training)
 	for i in skill_budgets.size(): skill_budgets[i].text="%d VP"%(wallet if developing else budgets[i])
+	if developing:
+		development_wallet.text=str(wallet)
+		confirm_training_button.text="Confirm  ·  %d VP"%training_cost if training_cost>0 else "Confirm"
+		confirm_training_button.disabled=staged_training.is_empty()
 
-func train_rating(skill: String) -> void:
-	if CareerSession.upgrade_skill(skill): refresh_development()
+func stage_rating(skill: String, direction: int) -> void:
+	var edits := staged_training.duplicate()
+	var level := int(edits.get(skill,0))+direction
+	if level<=0: edits.erase(skill)
+	else: edits[skill]=level
+	var quote := CareerSession.training_quote(edits)
+	if quote.is_empty(): return
+	staged_training=edits
+	training_cost=quote.cost
+	profile.merge(quote.profile,true)
+	update_profile()
+
+func commit_training() -> void:
+	if not CareerSession.confirm_training(staged_training): return
+	staged_training.clear()
+	training_cost=0
+	refresh_development()
+
+func open_perks(skill: String, slot: int) -> void:
+	var picker := preload("res://scripts/perk_picker.gd").new()
+	add_child(picker)
+	picker.open(skill,slot,training_cost,refresh_development)
 
 func refresh_development() -> void:
-	profile.merge(Profile.clean(CareerSession.profile()),true)
+	var quote := CareerSession.training_quote(staged_training)
+	profile.merge(quote.get("profile",Profile.clean(CareerSession.profile())),true)
 	update_profile()
 
 func confirm_prestige(skill: String) -> void:
+	if not staged_training.is_empty(): return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Prestige "+Profile.rating_label(skill)
 	dialog.dialog_text="Reset this skill to zero and raise its ceiling by two?"

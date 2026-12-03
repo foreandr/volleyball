@@ -80,5 +80,26 @@ func check() -> void:
 	assert(not overlay.visible)
 	game.replay.active=false
 	print("PASS defensive hand and arm shapes are smaller, serve receive retains its radius, and replay displays the recorded radii")
+	var build: Dictionary=actor.base_attributes.duplicate(true)
+	build.Reflexes=100
+	actor.apply_profile(build)
+	actor.position.y=game.PLAYER_GROUND_Y
+	game.spectator=true
+	game.phase=game.Phase.LIVE
+	var front := actor.global_basis.z.normalized()
+	var chest := preload("res://scripts/gym_physics.gd").joint(actor,"spine_03")+front*.09
+	game.launch(chest+front*3.+Vector3.UP*.12,-front*20.,"spike",game.first_on(1))
+	game.elapsed=.15
+	game.ball.global_position=game.path_point(game.elapsed)
+	assert(game.reflex_pace()==1. and not game.try_chest_dig(0,.13))
+	build.owned_perks={"Athleticism/special":1,"Reflexes/special":1}
+	build.perk_slots={"Athleticism":["Athleticism/special"],"Reflexes":["Reflexes/special"]}
+	actor.apply_profile(build)
+	assert(is_equal_approx(game.reflex_pace(),.82))
+	var saved: bool=game.try_chest_dig(0,.13)
+	assert(saved and game.last_player==0 and game.flight_kind=="pass",
+		"chest=%s ball=%s y=%s reaction=%s served=%s last=%s flight=%s"%[chest,game.ball.global_position,actor.position.y,
+			game.defense_read_time(0),saved,game.last_player,game.flight_kind])
+	print("PASS equipped Body Save plays a swept chest contact and Split Second activates on a close fast attack")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(page.roster_path))
 	quit()

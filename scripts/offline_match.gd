@@ -70,6 +70,8 @@ var summary_replay := false
 var saving_result := false
 var result_saved := false
 var earned_vp := 0
+var match_fans := 0
+var vp_breakdown: Dictionary = {}
 var game_plan: PanelContainer
 var season_match := false
 var exchange_started:=false
@@ -103,6 +105,7 @@ func _ready() -> void:
 		crowd=clampi(roundi(float(club_attendance)/float(home.arena.capacity)*club_seat_capacity),0,club_seat_capacity)
 		club_attendance=crowd
 	if StorySession.career_scrimmage: where=0
+	match_fans=crowd
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
@@ -398,14 +401,16 @@ func save_finished_match() -> bool:
 	var summary: Dictionary=game.match_report.save_data()
 	summary.teams=game.side_names.duplicate()
 	var won: bool=game.match_report.winner==0
+	var stats: Dictionary=game.career_stat_lines.get("user",{})
+	var grade: float=CareerSession.Season.teammate_grade(stats)
+	vp_breakdown=preload("res://scripts/match_vp.gd").breakdown(stats,grade,match_fans,game.match_report.sets.size(),won)
+	summary.vp=vp_breakdown
 	if season_match:
-		var grade: float=CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
-		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary)
+		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total)
 		result_saved=CareerSession.season_fixture.is_empty()
 	else:
-		var grade:=clampf(.60+.40*float(game.career_involvement)/maxi(1,game.rallies)-.50*float(game.career_errors)/maxi(1,game.rallies),0.,1.)
 		var role:=str(StorySession.offline_roster[0].get("position",""))
-		earned_vp=CareerSession.finish_opening_scrimmage(role,won,game.rallies,game.match_clock,grade,summary)
+		earned_vp=CareerSession.finish_opening_scrimmage(role,won,game.rallies,game.match_clock,grade,summary,vp_breakdown.total)
 		result_saved=CareerSession.league_started()
 	return result_saved
 
@@ -422,8 +427,7 @@ func on_summary_action(action: String) -> void:
 			saving_result=false
 			match_summary.saving(false,"Save failed")
 			return
-		match_summary.saving(true,"Saved  ·  +%d VP"%earned_vp)
-		await get_tree().create_timer(.35).timeout
+		await match_summary.reveal_vp(vp_breakdown,earned_vp,action)
 	if action=="menu":
 		StorySession.career_scrimmage=false
 		MenuPresentation.return_page="Home"

@@ -9,6 +9,7 @@ var rows: Dictionary = {}
 var training := false
 var request_upgrade: Callable
 var request_prestige: Callable
+var request_perk: Callable
 
 func configure(values: Dictionary, category: String, career: bool, on_changed: Callable) -> void:
 	profile=values
@@ -32,15 +33,24 @@ func add_skill(skill: String) -> void:
 	entry.add_theme_constant_override("separation",1)
 	add_child(entry)
 	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation",6)
 	entry.add_child(stats)
+	var perk_slot: Button
+	if training:
+		perk_slot=make_slot(skill,0)
+		stats.add_child(perk_slot)
 	var caption := Label.new()
 	caption.add_theme_font_size_override("font_size",15)
 	caption.text = Profile.rating_label(skill)
+	caption.autowrap_mode=TextServer.AUTOWRAP_WORD
 	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stats.add_child(caption)
 	var value := Label.new()
 	value.add_theme_font_size_override("font_size",15)
 	stats.add_child(value)
+	var extra_slots := HFlowContainer.new()
+	entry.add_child(extra_slots)
+	extra_slots.hide()
 
 	var controls := HBoxContainer.new()
 	controls.add_theme_constant_override("separation",6)
@@ -56,7 +66,6 @@ func add_skill(skill: String) -> void:
 
 	var decrease := adjustment("−", "Decrease "+caption.text, change_skill.bind(skill,-1))
 	var increase := adjustment("+", "Increase "+caption.text, change_skill.bind(skill,1))
-	decrease.visible=not training
 	controls.add_child(decrease)
 	controls.add_child(increase)
 	var cost := Label.new()
@@ -64,7 +73,37 @@ func add_skill(skill: String) -> void:
 	cost.visible=uses_points
 	controls.add_child(cost)
 	MenuPresentation.stat_help(decrease,caption,caption.text,func(): return Profile.rating_note(skill,profile),[increase,value])
-	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase,"cost":cost}
+	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase,
+		"cost":cost,"perk":perk_slot,"extra":extra_slots}
+
+func make_slot(skill: String, slot: int) -> Button:
+	var button := adjustment("+","Open "+Profile.rating_label(skill)+" perks",request_perk.bind(skill,slot))
+	button.custom_minimum_size=Vector2(30,26)
+	return button
+
+func refresh_slots(skill: String, row: Dictionary) -> void:
+	var slots: Array=profile.perk_slots.get(skill,[])
+	var rank: int=profile.prestige[skill]
+	var extra: HFlowContainer=row.extra
+	while extra.get_child_count()>rank:
+		var last := extra.get_child(extra.get_child_count()-1)
+		extra.remove_child(last)
+		last.queue_free()
+	while extra.get_child_count()<rank:
+		extra.add_child(make_slot(skill,extra.get_child_count()+1))
+	extra.visible=rank>0
+	var buttons := [row.perk]+extra.get_children()
+	for slot in buttons.size():
+		var button: Button=buttons[slot]
+		var id: String=slots[slot] if slot<slots.size() else ""
+		button.icon=null
+		button.text="+"
+		button.tooltip_text="%s perk slot %d"%[Profile.rating_label(skill),slot+1]
+		for option in Profile.Perks.choices(skill):
+			if option.id!=id: continue
+			button.text=""
+			MenuPresentation.ActionIcons.apply(button,option.icon)
+			button.tooltip_text=option.name+" · Equipped"
 
 func adjustment(symbol: String, description: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -81,10 +120,11 @@ func skill_bounds(skill: String, rules: Dictionary) -> Vector2:
 	var rule: Vector2i=rules.get(skill,Vector2i(100,0))
 	return Vector2(40. if uses_points else 0.,Profile.training_limit(rule)+profile.prestige[skill]*2.)
 
-func refresh(points: int) -> void:
+func refresh(points: int, pending: Dictionary = {}) -> void:
 	var rules := Profile.build_rules(profile)
 	for skill: String in rows:
 		var row: Dictionary=rows[skill]
+		if training: refresh_slots(skill,row)
 		var bounds := skill_bounds(skill,rules)
 		var trained: float=profile[skill]
 		if skill=="vertical_in":
@@ -92,10 +132,11 @@ func refresh(points: int) -> void:
 			row.cap.max_value=bounds.y
 			row.current.value=trained
 			row.cap.value=bounds.y
-			row.value.text="%.2f / %d in"%[trained,int(bounds.y)]
+			var lift_bonus := Profile.Perks.bonus(profile,skill)*.5
+			row.value.text="%.2f / %s in"%[trained+lift_bonus,str(bounds.y+lift_bonus)]
 		else:
 			var rule: Vector2i=rules.get(skill,Vector2i(100,0))
-			var maximum: int=rule.x+2*profile.prestige[skill]+profile.perk_tiers[skill]
+			var maximum: int=rule.x+2*profile.prestige[skill]+profile.perk_tiers[skill]+Profile.Perks.bonus(profile,skill)
 			var current := Profile.effective_skill(profile,skill,rules)
 			row.current.max_value=maxi(100,maximum)
 			row.cap.max_value=row.current.max_value
@@ -103,9 +144,9 @@ func refresh(points: int) -> void:
 			row.cap.value=maximum
 			row.value.text="%d / %d"%[current,maximum]
 		var price := CareerSession.price(skill,trained)
-		row.decrease.disabled=trained<=bounds.x
+		row.decrease.disabled=int(pending.get(skill,0))==0 if training else trained<=bounds.x
 		var capped:=trained>=bounds.y
-		var prestige:=training and capped and int(profile.prestige[skill])<5
+		var prestige:=training and pending.is_empty() and capped and int(profile.prestige[skill])<Profile.Perks.MAX_PRESTIGE
 		row.increase.text="Prestige" if prestige else "+"
 		row.cost.text="%d VP"%price if not capped else ""
 		row.increase.disabled=(capped and not prestige) or (uses_points and not capped and points<price)
@@ -125,8 +166,8 @@ func change_skill(skill: String, direction: int) -> void:
 	var bounds := skill_bounds(skill,Profile.build_rules(profile))
 	var current: float=profile[skill]
 	if training:
-		if current>=bounds.y: request_prestige.call(skill)
-		else: request_upgrade.call(skill)
+		if direction>0 and current>=bounds.y: request_prestige.call(skill)
+		else: request_upgrade.call(skill,direction)
 		return
 	var step:=.25 if skill=="vertical_in" else 1.
 	# Preserve points already invested when a body edit lowers the effective ceiling.

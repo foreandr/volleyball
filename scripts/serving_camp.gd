@@ -318,24 +318,33 @@ static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spi
 	if spin_mode!=3: shot.sidespin=[0.,.30,-.30][spin_mode]
 	shot.apex=maxf(origin.y+.03,(4.9 if spin_mode==3 else 4.3)+arc_offset)
 
-static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.) -> String:
+static func serve_skill(toss: int, spin: int, arc := 0.) -> String:
+	if toss==3 and spin==3 and arc>=.75: return "Sky ball"
 	var skill:String=["Spin serve","Jump float","Standing float","Underhand serve"][toss]
 	if toss==0 and spin==3: skill="Hybrid spin to float"
 	elif toss==1 and spin!=3: skill="Hybrid float to spin"
-	var rating:int=actor.attributes.get(skill,65)
+	return skill
+
+static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.,arc:=0.) -> String:
+	var skill := serve_skill(toss,spin,arc)
+	var rating: int=actor.effective_rating(skill)
 	var base: String="Test %.1f"%test_kmh if test_kmh>0. else SwingSpeed.rating_terms(actor)
 	var result:float=shot.velocity.length()*3.6
+	var toss_factor := pow(TOSS_POWER_STEP,toss)
+	var power: float=shot.test_speed_mps*3.6/maxf(.001,(test_kmh if test_kmh>0. else SwingSpeed.kmh(actor))*toss_factor)
 	var path_factor:float=shot.velocity.length()/maxf(.001,shot.test_speed_mps)
-	return "%s rating %d  |  (%s) × %.3f %s × %.3f timing/flight = %.1f km/h"%[ServeProfile.rating_label(skill),rating,base,pow(TOSS_POWER_STEP,toss),LABELS[toss].to_lower(),path_factor,result]
+	return "%s %d  ·  Off-timing aim drift ×%.2f\n(%s) × %.3f toss × %.3f poise × %.3f timing/flight = %.1f km/h"%[
+		ServeProfile.rating_label(skill),rating,ServeProfile.serve_drift(rating),base,toss_factor,power,path_factor,result]
 
-static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false) -> void:
+static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false,control:=65.) -> void:
 	shot.origin=origin
-	shot.target=destination+Vector3(0,0,-error*8.)
+	var drift := ServeProfile.serve_drift(control)
+	shot.target=destination+Vector3(0,0,-error*8.*drift)
 	var quality:=1.-clampf(absf(error)/(absf(SERVE_EARLY) if error<0. else SERVE_LATE),0.,1.)
 	if spin_toss:
-		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)
+		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)*drift
 		shot.target+=Vector3(scatter.x,0.,scatter.y)
-	shot.velocity=shot.aimed_velocity(origin,lerpf(.84,1.,quality))
+	shot.velocity=shot.aimed_velocity(origin,lerpf(.84,1.,quality) if spin_toss else 1.)
 	shot.planned_duration=preload("res://scripts/pass_flight.gd").landing_time(origin,shot.velocity)
 	shot.begin_serve_curve()
 	if resolve_full_curve: shot.advance_serve_curve(shot.planned_duration)
@@ -793,8 +802,8 @@ func _process(delta: float) -> void:
 				var shot=serves[flight_style()]
 				shot.origin=Contact.palm(setter,"r") if toss_style<2 else ball.position
 				configure_flight(shot,shot.origin)
-				strike_serve(shot,shot.origin,destination,error,toss_style==0)
-				ContactTiming.launch_speed(shot.velocity,serve_speed_line(shot.player,toss_style,spin_selection,shot,serve_test_kmh))
+				strike_serve(shot,shot.origin,destination,error,toss_style==0,false,shot.player.effective_rating(serve_skill(toss_style,spin_selection,serve_arc_offset)))
+				ContactTiming.launch_speed(shot.velocity,serve_speed_line(shot.player,toss_style,spin_selection,shot,serve_test_kmh,serve_arc_offset))
 				trace("serve_launch",{"aim":str(destination),"origin":str(shot.origin),"speed_kmh":shot.velocity.length()*3.6,"tape_clearance":float_clearance,"predicted_landing":str(shot.flight_point(shot.planned_duration))})
 				plan_serve_reception(shot)
 				shot.ball.basis=ball.basis

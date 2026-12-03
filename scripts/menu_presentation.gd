@@ -659,23 +659,28 @@ func box(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
 
 func wallet(host: Container,amount: int) -> Label:
 	var plate := PanelContainer.new()
-	plate.add_theme_stylebox_override("panel",box(Color("172c31"),Color("f3bb63"),4))
+	plate.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	plate.add_theme_stylebox_override("panel",box(Color("34291a"),Color("f3bb63"),4))
 	host.add_child(plate)
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",10)
 	plate.add_child(row)
-	var coin := Label.new()
-	coin.text="VP"
-	coin.add_theme_font_size_override("font_size",22)
-	coin.modulate=Color("ffcc78")
+	var coin := TextureRect.new()
+	coin.texture=ActionIcons.texture("vp")
+	coin.custom_minimum_size=Vector2(42,42)
+	coin.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin.modulate=Color("ffc96c")
 	row.add_child(coin)
-	var caption := Label.new()
-	caption.text="Volleyball Points"
-	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	row.add_child(caption)
 	var balance := Label.new()
 	balance.text=str(amount)
-	balance.add_theme_font_size_override("font_size",24)
+	balance.add_theme_font_size_override("font_size",34)
+	balance.modulate=Color("ffe1a0")
 	row.add_child(balance)
+	var caption := Label.new()
+	caption.text="VP"
+	caption.add_theme_font_size_override("font_size",18)
+	row.add_child(caption)
 	return balance
 
 func rating_bar(host: Control,slider: Range,value := 0,ceiling: Range = null) -> Control:

@@ -14,6 +14,7 @@ var save_progress := ProgressBar.new()
 var save_status := Label.new()
 var actions := HBoxContainer.new()
 var continue_button: Button
+var dismiss_vp: Button
 var selected_set := -1
 var selected_player := ""
 var court: CourtChart
@@ -170,6 +171,57 @@ func saving(active: bool, message: String) -> void:
 	body.mouse_filter=Control.MOUSE_FILTER_IGNORE if active else Control.MOUSE_FILTER_PASS
 	if not active: continue_button.grab_focus()
 
+func reveal_vp(breakdown: Dictionary, earned: int, action: String) -> void:
+	clear_body()
+	save_progress.hide()
+	save_status.text="Career saved"
+	actions.hide()
+	var rail := HBoxContainer.new()
+	rail.alignment=BoxContainer.ALIGNMENT_CENTER
+	rail.add_theme_constant_override("separation",28)
+	rail.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	body.add_child(rail)
+	var list := scroll_column(rail)
+	var scroll := list.get_parent() as ScrollContainer
+	scroll.custom_minimum_size.x=570
+	scroll.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	var total_card := VBoxContainer.new()
+	total_card.custom_minimum_size.x=204
+	total_card.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	rail.add_child(total_card)
+	label(total_card,"VP earned",26)
+	var wallet: Label=MenuPresentation.wallet(total_card,0)
+	var rows: Array=breakdown.rows.duplicate()
+	if earned!=int(breakdown.total):
+		rows.append({"label":"Career milestones","change":earned-int(breakdown.total)})
+	var total := 0
+	for item: Dictionary in rows:
+		var strip := PanelContainer.new()
+		strip.add_theme_stylebox_override("panel",MenuPresentation.box(Color("172d3d"),Color("375467"),2))
+		list.add_child(strip)
+		var entry := HBoxContainer.new()
+		strip.add_child(entry)
+		var title := label(entry,item.label,20)
+		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var change: int=item.change
+		var amount := label(entry,"%+d VP"%change,20)
+		amount.modulate=Color("91e4b9") if change>=0 else Color("ffa095")
+		var age := 0.
+		while age<.55:
+			await get_tree().process_frame
+			if age==0.: list.get_parent().ensure_control_visible(entry)
+			age+=get_process_delta_time()*(5. if Input.is_action_pressed("ui_accept") else 1.)
+			wallet.text=str(total+roundi(change*smoothstep(0.,.55,age)))
+		total+=change
+		wallet.text=str(total)
+	dismiss_vp=add_button(body,"Main menu" if action=="menu" else "Continue",Callable(),"play")
+	dismiss_vp.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	dismiss_vp.disabled=true
+	while Input.is_action_pressed("ui_accept"): await get_tree().process_frame
+	dismiss_vp.disabled=false
+	dismiss_vp.grab_focus()
+	await dismiss_vp.pressed
+
 func clear_body() -> void:
 	for child in body.get_children():
 		body.remove_child(child)
@@ -195,7 +247,7 @@ func add_button(parent: Container, text: String, callback: Callable, icon := "")
 	button.text=text
 	button.custom_minimum_size.y=34
 	if not icon.is_empty(): MenuPresentation.ActionIcons.apply(button,icon)
-	button.pressed.connect(callback)
+	if callback.is_valid(): button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
 

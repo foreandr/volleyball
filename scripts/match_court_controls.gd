@@ -4,6 +4,8 @@ const Xbox=preload("res://scripts/xbox_controls.gd")
 const Setting=preload("res://scripts/indoor_practice.gd")
 const Attack=preload("res://scripts/attacking_camp.gd")
 const Hands=preload("res://scripts/hand_setting_pose.gd")
+const Perks=preload("res://scripts/career_perks.gd")
+const GymContact=preload("res://scripts/gym_physics.gd")
 const Flight=preload("res://scripts/pass_flight.gd")
 const Ground=preload("res://scripts/player_ground_controls.gd")
 const Playbook=preload("res://scripts/setter_playbook.gd")
@@ -458,8 +460,9 @@ func attack_step(dt:float) -> void:
 	var lane_x:float=[3.75,0.,-3.75][attack_lane]
 	if driver.jump.active:
 		var move:=Vector2(axis(JOY_AXIS_LEFT_X),axis(JOY_AXIS_LEFT_Y))
-		aim.x=clampf(aim.x-move.x*3.*dt,lane_x-2.5,lane_x+2.5)
-		aim.z=clampf(aim.z-move.y*10.*dt,4.65,16.)
+		var pace := 1.35 if Perks.active(g.human.attributes,"Spike placement") else 1.
+		aim.x=clampf(aim.x-move.x*3.*dt*pace,lane_x-2.5,lane_x+2.5)
+		aim.z=clampf(aim.z-move.y*10.*dt*pace,4.65,16.)
 	driver.aim_swing(aim)
 	var last:int=-1 if modifiers.is_empty() else modifiers.back()
 	driver.rally_shot="roll" if last==JOY_BUTTON_LEFT_SHOULDER else ("tip" if last==JOY_BUTTON_RIGHT_SHOULDER else "spike")
@@ -531,10 +534,19 @@ func manual_set(previous:float) -> bool:
 		if proximity>0.: preload("res://scripts/gym_physics.gd").track_hands(actor,point,true,proximity,159.,.68)
 		hands=Hands.contact_center(actor)
 		if not is_finite(set_met):
-			var closest:=Geometry3D.get_closest_point_to_segment(hands,g.path_point(previous),point)
+			var previous_ball: Vector3=g.path_point(previous)
+			var closest:=Geometry3D.get_closest_point_to_segment(hands,previous_ball,point)
 			if hands.distance_to(closest)<=.29:
 				set_met=g.elapsed
 				set_point=closest
+			elif Perks.active(actor.attributes,"Hand setting") and absf(offset)<.15:
+				var side := "l" if GymContact.palm(actor,"l").distance_squared_to(point)<GymContact.palm(actor,"r").distance_squared_to(point) else "r"
+				GymContact.track_hands(actor,point,true,1.,159.,.36,side)
+				var palm := GymContact.palm(actor,side)
+				closest=Geometry3D.get_closest_point_to_segment(palm,previous_ball,point)
+				if palm.distance_to(closest)<=g.Net.RADIUS+.065:
+					set_met=g.elapsed
+					set_point=closest
 		if is_finite(set_met) and g.elapsed-set_met<=Setting.HAND_CUSHION:
 			g.ball.global_position=set_point
 		elif is_finite(set_met): return false

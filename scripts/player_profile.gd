@@ -65,7 +65,7 @@ static func attack_standing_reach(profile:Dictionary) -> float:
 
 static func trained_jump_inches(profile:Dictionary, skill:String) -> float:
 	var factor := jump_rating_scale(skill,float(profile.get(skill,100)))
-	return (float(profile.vertical_in)+.25*int(profile.get("perk_tiers",{}).get("vertical_in",0)))*factor
+	return (float(profile.vertical_in)+.25*int(profile.get("perk_tiers",{}).get("vertical_in",0))+.5*Perks.bonus(profile,"vertical_in"))*factor
 
 static func jump_rating_scale(skill: String, rating: float) -> float:
 	if skill=="Attack jump": return 1.+ATTACK_JUMP_PER_POINT*clampf(rating,0.,100.)
@@ -90,9 +90,12 @@ static func build_rules(p:Dictionary) -> Dictionary:
 		"Blocking":Vector2i(100,roundi(4.*reach+3.*foot)),
 		"Reflexes":Vector2i(clampi(roundi(97.-4.*foot),88,100),0)}
 
+const Perks := preload("res://scripts/career_perks.gd")
+
 static func effective_skill(p:Dictionary,rating:String,rules:Dictionary) -> int:
 	var rule:Vector2i=rules.get(rating,Vector2i(100,0))
-	return clampi(int(p.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65))+rule.y+int(p.get("perk_tiers",{}).get(rating,0)),0,rule.x+2*int(p.get("prestige",{}).get(rating,0))+int(p.get("perk_tiers",{}).get(rating,0)))
+	var bonus := int(p.get("perk_tiers",{}).get(rating,0))+Perks.bonus(p,rating)
+	return clampi(int(p.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65))+rule.y+bonus,0,rule.x+2*int(p.get("prestige",{}).get(rating,0))+bonus)
 
 static func training_limit(rule:Vector2i) -> int:
 	return mini(100,rule.x-rule.y)
@@ -123,7 +126,7 @@ static func rating_label(rating: String) -> String:
 
 static func rating_note(rating: String, profile: Dictionary) -> String:
 	if rating=="vertical_in":
-		return "Base court lift  %.1f in\nCourt lift scale  ×%.2f\nApplies before technique and fatigue"%[profile.vertical_in*COURT_VERTICAL_SCALE,COURT_VERTICAL_SCALE]
+		return "Base court lift  %.1f in\nCourt lift scale  ×%.2f\nApplies before technique and fatigue"%[trained_jump_inches(profile,"Attack jump")/jump_rating_scale("Attack jump",profile["Attack jump"])*COURT_VERTICAL_SCALE,COURT_VERTICAL_SCALE]
 	var score := effective_skill(profile,rating,build_rules(profile))
 	var fraction := clampf(score/100.,0.,1.)
 	match rating:
@@ -148,9 +151,12 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 		"Endurance":
 			return "Recovery  %.1f energy/s\nRest delay  0.7 s"%lerpf(1.,10.,float(profile.Endurance)/100.)
 		"Volleyball IQ":
-			return "CPU attack decision errors  %.1f%%\nCPU set decision errors  %.1f%%"%[100.*decision_error_rate(score,false),100.*decision_error_rate(score,true)]
+			return "CPU misread chances\nAttack %.0f%%  ·  Set %.0f%%  ·  Block %.0f%%\nFloor defense %.0f%%  ·  Serve target %.0f%%"%[
+				100.*decision_error_rate(score,false),100.*decision_error_rate(score,true),100.*tactical_error_rate(score,0),
+				100.*tactical_error_rate(score,1),100.*tactical_error_rate(score,2)]
 		"Confidence":
-			return "CPU jump-spin pace retained  %.1f%%\nAfter losing a point on serve"%(100.*lerpf(.84,1.,score/100.))
+			return "Spike and serve pace after lost points\n1 point %.1f%%  ·  2 points %.1f%%  ·  3+ points %.1f%%"%[
+				100.*poise_pace(score,1),100.*poise_pace(score,2),100.*poise_pace(score,3)]
 		"Charisma":
 			return "Set-call acceptance when fresh  %.0f%%\nCareer checkpoint  +%d fans"%[100.*set_call_chance(score),1+roundi(float(profile.Charisma)*.06)]
 		"Strength":
@@ -174,9 +180,11 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 		"Spike placement":
 			return "Less aim error on spikes"
 		"Sky ball":
-			return "No gameplay effect yet"
+			return "High-arc underhand float\nOff-timing landing drift  ×%.2f"%serve_drift(score)
 		_:
-			return "Rating shown in serve feedback"
+			var note := "Off-timing landing drift  ×%.2f\nHigher rating keeps the serve closer to your aim"%serve_drift(score)
+			if rating in ["Standing float","Jump float","Hybrid spin to float"]: note+="\nFloat stays low-spin"
+			return note
 
 const POSITIONS := ["Setter","P1","P2","M1","M2","Libero","Opposite"]
 
@@ -240,8 +248,9 @@ static func clean(profile: Dictionary) -> Dictionary:
 	result.prestige={}
 	result.perk_tiers={}
 	for key in RATINGS+["vertical_in"]:
-		result.prestige[key]=clampi(int(profile.get("prestige",{}).get(key,0)),0,5)
+		result.prestige[key]=clampi(int(profile.get("prestige",{}).get(key,0)),0,Perks.MAX_PRESTIGE)
 		result.perk_tiers[key]=clampi(int(profile.get("perk_tiers",{}).get(key,0)),0,4)
+	result.merge(Perks.clean(profile,result.prestige),true)
 	result.age = clampi(int(profile.get("age",16)),14,18)
 	result.hometown = str(profile.get("hometown","Riverside")).strip_edges().left(64)
 	if result.hometown.is_empty(): result.hometown = "Riverside"
@@ -283,6 +292,15 @@ static func full_name(first: String, last: String) -> String:
 
 static func decision_error_rate(iq:float,setting:bool) -> float:
 	return (1.-clampf(iq/100.,0.,1.))*(.10 if setting else .40)
+
+static func tactical_error_rate(iq:float,kind:int) -> float:
+	return (1.-clampf(iq/100.,0.,1.))*[.25,.22,.25][kind]
+
+static func poise_pace(confidence: float, lost_points: int) -> float:
+	return 1.-.04*clampi(lost_points,0,3)*(1.-clampf(confidence/100.,0.,1.))
+
+static func serve_drift(skill: float) -> float:
+	return lerpf(1.38,.55,clampf(skill/100.,0.,1.))
 
 static func set_call_chance(charisma: float) -> float:
 	return lerpf(.22,.88,clampf(charisma/100.,0.,1.))

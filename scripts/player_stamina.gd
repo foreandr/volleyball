@@ -23,8 +23,8 @@ func fraction() -> float:
 
 func set_ratings(pool: float, recovery: float) -> void:
 	var previous := capacity()
-	rating=clampf(pool,0.,114.)
-	endurance=clampf(recovery,0.,114.)
+	rating=clampf(pool,0.,137.)
+	endurance=clampf(recovery,0.,137.)
 	rested_capacity=clampf(rested_capacity/previous,0.,1.)*capacity()
 	value=clampf(value/previous*capacity(),0.,rested_capacity)
 	exhausted=value<=0.
@@ -59,14 +59,14 @@ func spend(amount: float, cause := "") -> void:
 	delay = RECOVERY_DELAY
 	if value<=0.: exhausted=true
 
-func recover(delta: float) -> void:
+func recover(delta: float, boost := 1.) -> void:
 	action_linger=maxf(0.,action_linger-delta)
 	if action_linger==0.:
 		action=""
 		action_cost=0.
 	var rest := maxf(0.0,delta-delay)
 	delay = maxf(0.0,delay-delta)
-	var recovery := lerpf(1.,10.,endurance/100.)
+	var recovery := lerpf(1.,10.,endurance/100.)*boost
 	rested_capacity=minf(capacity(),rested_capacity+rest*.02*recovery)
 	value=minf(rested_capacity,value+rest*recovery)
 	if value>=capacity()*.05: exhausted=false
