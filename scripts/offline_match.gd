@@ -776,10 +776,14 @@ func toggle_match_replay() -> void:
 		live_fov=camera.fov
 	if game.manual: game.manual.clear_input()
 	game.replay.freeze_here(game)
+	if game.replay.active: get_viewport().gui_release_focus()
 	timeline.visible=game.replay.active
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if is_instance_valid(game) and game.replay.active and not get_tree().paused and ReplayControls.is_zoom_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and not get_tree().paused and is_instance_valid(pause_menu):
 		pause_menu.show()
 		get_viewport().set_input_as_handled()

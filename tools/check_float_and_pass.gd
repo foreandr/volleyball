@@ -86,6 +86,8 @@ func check() -> void:
 	assert(service.launched and game.flight_kind=="serve", "manual float failed at %.3f with fault %s"%[service.clock,game.last_point])
 	assert(game.net_hit.is_empty() and Net.CourtDimensions.contains(game.flight_point(game.duration)))
 	print("PASS player jump float releases at real palm contact")
+	check_attack_hold(game)
+	check_replay_zoom(page)
 	page.queue_free()
 	await process_frame
 	quit()
@@ -114,3 +116,66 @@ func check_float_range() -> void:
 	assert(passed[0]<total and passed[1]==total)
 	print("PASS jump float range: %d/%d in before recovery, %d/%d in after recovery"%[passed[0],total,passed[1],total])
 	shot.free()
+
+func check_attack_hold(game) -> void:
+	game.begin_point()
+	game.phase=game.Phase.LIVE
+	game.possession_team=1
+	game.flight_kind="spike"
+	game.human.position.z=3.
+	var button := InputEventJoypadButton.new()
+	button.button_index=game.manual.Xbox.physical(JOY_BUTTON_B)
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty(): button.device=pads[0]
+	button.pressed=true
+	assert(game.manual.context()=="block")
+	game.manual.handle(button)
+	assert(game.manual.owners.get(JOY_BUTTON_B)=="block" and game.manual.attack_lane<0,
+		"Block input owners %s"%str(game.manual.owners))
+
+	var roles: PackedInt32Array = game.lineup_roles[0]
+	var pin := roles.find(1)
+	roles[pin]=roles[0]
+	roles[0]=1
+	game.lineup_roles[0]=roles
+	game.possession_team=0
+	game.touches=1
+	var setter: int = roles.find(0)
+	game.launch(Vector3(0.,1.1,1.),Vector3(0.,5.,1.),"pass",2)
+	game.launch(Vector3(0.,2.7,3.),Vector3(4.,5.,0.),"set",setter,0.,0,Vector3(4.2,.065,3.))
+	assert(game.manual.owners.get(JOY_BUTTON_B)=="attack" and game.manual.attack_lane==2,
+		"Input owners %s, context %s, lane %s"%[game.manual.owners,game.manual.context(),game.manual.attack_lane])
+	assert(game.attackers[0].approach_space_held and game.manual.spike_hold.buttons==[2])
+	game.elapsed-=game.manual.attack_offset()
+	button.pressed=false
+	game.manual.handle(button)
+	assert(game.manual.attack_release_valid() and is_zero_approx(game.manual.spike_error))
+	print("PASS held B carries from block coverage into attack, then registers the timed release")
+
+func check_replay_zoom(page) -> void:
+	var pause = page.pause_menu
+	var replay_button: Button = pause.home.get_child(pause.primary.get_index()+1)
+	assert(replay_button.text=="Replay")
+	var game = page.game
+	game.replay.current.clear()
+	game.replay.current.append(game.replay.capture(game))
+	game.match_clock+=.05
+	game.replay.current.append(game.replay.capture(game))
+	pause.show()
+	replay_button.pressed.emit()
+	assert(game.replay.active and not paused)
+	var button := InputEventJoypadButton.new()
+	button.button_index=JOY_BUTTON_B
+	button.pressed=true
+	Input.parse_input_event(button)
+	Input.flush_buffered_events()
+	var start: float = page.camera.fov
+	page.ReplayControls.move_camera(page.camera,button.device,.1)
+	assert(game.replay.active and current_scene==page and page.camera.fov>start)
+	var button_up := button.duplicate() as InputEventJoypadButton
+	button_up.pressed=false
+	Input.parse_input_event(button_up)
+	Input.flush_buffered_events()
+	page.toggle_match_replay()
+	assert(not game.replay.active and is_equal_approx(page.camera.fov,start))
+	print("PASS Replay follows Resume, B zooms out, and Return restores the live camera")

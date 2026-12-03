@@ -2,6 +2,9 @@ extends RefCounted
 
 const Xbox = preload("res://scripts/xbox_controls.gd")
 
+static func is_zoom_input(event: InputEvent) -> bool:
+	return event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_X,JOY_BUTTON_B]
+
 static func scrub(pad_id:int) -> float:
 	if pad_id<0: return 0.
 	var axis:=Input.get_joy_axis(pad_id,Xbox.trigger(false))-Input.get_joy_axis(pad_id,Xbox.trigger(true))

@@ -1805,10 +1805,14 @@ func award(side: int, reason: String) -> void:
 		var error: float=manual.spike_error
 		var driver:=attackers[0]
 		var diagnosis:="No release"
+		var held_lanes: Array[int]=manual.spike_hold.buttons
 		if is_finite(error):
 			diagnosis="Missed contact" if manual.attack_release_valid() else ("Released early" if error<0. else "Released late")
+		elif not held_lanes.is_empty():
+			diagnosis="Held past contact"
 		trace.write("human_attack_miss",match_clock,{"reason":diagnosis,"release_ms":error*1000.,
-			"nearest_palm_m":driver.nearest_swing_palm,"swept_contact_found":driver.swept_contact_found},true)
+			"held_lanes":held_lanes,"aim_lane":manual.attack_lane,"nearest_palm_m":driver.nearest_swing_palm,
+			"swept_contact_found":driver.swept_contact_found},true)
 		if exhibition or six_on_six(): record_action_timing(0,"Attack",{"grade":diagnosis,"missed":true})
 		else: ContactTiming.display("Attack · "+diagnosis,Color("ff998a"))
 	finish_mapped_receive_pose()

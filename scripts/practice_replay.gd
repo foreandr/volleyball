@@ -388,6 +388,9 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not active or CareerSession.prompt.visible: return
+	if ReplayControls.is_zoom_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton and event.device==game.pad():
 		if event.pressed:
 			match event.button_index:

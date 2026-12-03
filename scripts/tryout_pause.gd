@@ -36,6 +36,14 @@ func configure(host: Node, layer: Node = null) -> void:
 	home.add_theme_constant_override("separation",8)
 	primary = bar(home,"Resume",hide)
 	primary.theme_type_variation=MenuPresentation.Dialogs.PRIMARY
+	if not practice and game.has_method("toggle_match_replay"):
+		bar(home,"Replay",func():
+			hide()
+			game.toggle_match_replay())
+	elif practice and game.has_method("toggle_practice_replay"):
+		bar(home,"Replay",func():
+			hide()
+			game.toggle_practice_replay())
 	if game.has_method("can_take_timeout"):
 		var timeout_button:=bar(home,"Team timeout   /   30 sec",func(): game.take_timeout(); hide())
 		visibility_changed.connect(func(): if visible: timeout_button.disabled=not game.can_take_timeout())
@@ -59,14 +67,6 @@ func configure(host: Node, layer: Node = null) -> void:
 				play.grab_focus())
 		if game.has_method("frame_editor_blocker") or not game.has_method("frame_editor_attacker"):
 			bar(home,"Edit blocker frames" if game.has_method("frame_editor_blocker") else "Edit set frames",open_frame_editor)
-	if not practice and game.has_method("toggle_match_replay"):
-		bar(home,"Replay",func():
-			hide()
-			game.toggle_match_replay())
-	if practice and game.has_method("toggle_practice_replay"):
-		bar(home,"Replay",func():
-			hide()
-			game.toggle_practice_replay())
 	bar(home,"Restart",restart)
 	var quit_button := bar(home,"Save and leave" if game.has_method("save_and_leave_drill") else "Quit",quit_gameplay)
 	primary.focus_neighbor_top=primary.get_path_to(quit_button)

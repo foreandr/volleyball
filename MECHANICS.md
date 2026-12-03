@@ -116,7 +116,7 @@ In practice replay, right-stick click toggles normal playback and the last selec
 Training Camp serving locks the toss on first press. A selects topspin and B selects jump float. Switching A/B before release changes the strike and flight. X selects standing float and Y underhand. Release near contact to serve toward three receivers.
 Serve release uses the attack ground timing arc. Its colored bounds use the same early, perfect and late thresholds as serve contact. Jump serves use the attack front lift and spike arm swing after the toss step, with a firm wrist for float hits.
 Once a jump-serve toss leaves the hand it becomes a live set trajectory. Serving uses the attacking drill plant, jump, swing, palm-contact test and follow-through. Toss and outgoing flight retain their selected serving techniques.
-Serving practice uses a 57-inch fresh jump vertical. Jump float uses the shared three-step spike approach. Its low toss has no spin and timing uses the descending contact. In practice and player-controlled matches, the float toss peaks 0.60 m above its higher endpoint.
+Serving practice uses a 57-inch fresh jump vertical. Jump float uses the shared three-step spike approach. Both hands lift the low, spin-free toss, and timing uses the descending contact. In practice and player-controlled matches, the float toss peaks 0.60 m above its higher endpoint.
 
 When a jump float's normal launch would catch the net or fall short, try clearing the tape at the selected pace. Keep the aim if reachable. Otherwise shorten the target along the selected serving lane while keeping the ball in court. Volley contact and the server's power limit still apply.
 

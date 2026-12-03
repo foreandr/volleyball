@@ -27,6 +27,25 @@ func front_start_limit() -> float:
 func strike_spin_mode() -> int:
 	return 3
 
+func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: float, weight: float) -> void:
+	var scale_: float = rig.global_basis.y.length()
+	var left: Vector3 = author.point(pose,"upperarm_l")
+	var right: Vector3 = author.point(pose,"upperarm_r")
+	var lateral := (left-right).slide(Vector3.UP).normalized()
+	var lift := smoothstep(toss_release_time()-.31,toss_release_time(),time)
+	var cradle := (left+right)*.5+Vector3(0.,lerpf(-.40,.015,lift),lerpf(.27,.42,lift))/scale_
+	for side in ["l","r"]:
+		var outward := lateral if side=="l" else -lateral
+		var wrist := cradle+outward*.072/scale_
+		var fingers := (Vector3.BACK-outward*.25+Vector3.UP*.10).normalized()
+		author.limb(pose,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,wrist,outward+Vector3.DOWN*.65,weight)
+		orient_palm(pose,rig,author,side,fingers,fingers.cross(Vector3.UP).normalized(),weight)
+
+func toss_palm(pose: Array, _rig: Skeleton3D, author: RefCounted, _time: float) -> Vector3:
+	var left: Vector3 = author.point(pose,"hand_l").lerp(author.point(pose,"middle_01_l"),.75)
+	var right: Vector3 = author.point(pose,"hand_r").lerp(author.point(pose,"middle_01_r"),.75)
+	return (left+right)*.5
+
 func begin_serve_curve() -> void:
 	super.begin_serve_curve()
 	advance_serve_curve(planned_duration)

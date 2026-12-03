@@ -361,7 +361,11 @@ func claim_held_target() -> void:
 	if free_ball or mode not in ["set","attack"]: return
 	for key in owners:
 		var index:=Setting.BUTTONS.find(key)
-		if index<0 or owners[key] not in ["receive","attack"]: continue
+		if index<0: continue
+		var previous_mode: String=owners[key]
+		# X/Y/B have no blocking action. Keep a shot held during coverage
+		# available as the rally transitions back to our attack.
+		if previous_mode not in ["receive","attack"] and not (mode=="attack" and previous_mode=="block"): continue
 		owners[key]=mode
 		if mode=="set":
 			lane=index
