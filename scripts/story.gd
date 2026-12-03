@@ -144,9 +144,13 @@ func show_athlete() -> void:
 	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
 	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
 	var condition:=CareerSession.Season.readiness(CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}))
+	var build_profile:=preload("res://scripts/player_profile.gd").clean(saved)
+	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build_profile,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build_profile))
+	var maximum:=roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating))
+	var current_stamina:=roundi(maximum*condition*.01)
 	var stamina_label:=Label.new()
-	var state:="Full" if condition==100 else "%d missing"%(100-condition)
-	stamina_label.text="Stamina  %d / 100  ·  %s"%[condition,state]
+	var state:="Full" if condition==100 else "%d missing"%(maximum-current_stamina)
+	stamina_label.text="Stamina  %d / %d  ·  %s"%[current_stamina,maximum,state]
 	stamina_label.add_theme_font_size_override("font_size",15)
 	facts.add_child(stamina_label)
 	var stamina_bar:=ProgressBar.new()
@@ -195,12 +199,12 @@ func show_athlete() -> void:
 	if pro and activity=="Practice":
 		var available:=CareerSession.off_day_available(CareerSession.season_world())
 		next_activity.disabled=not available
-		next_activity.text="Practice · Hitting · −20 stamina" if available else "Off-day activity complete"
+		next_activity.text="Practice · Hitting · −%d stamina"%(current_stamina-roundi(maximum*maxi(25,condition-20)*.01)) if available else "Off-day activity complete"
 		if available:
-			add_button("Rest · +%d stamina"%CareerSession.rest_gain(CareerSession.season_world()),func():
+			add_button("Rest · +%d stamina"%(roundi(maximum*(condition+CareerSession.rest_gain(CareerSession.season_world()))*.01)-current_stamina),func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
 			add_button("Media interview · +3 fans",func():
-				if CareerSession.media_activity(): show_athlete(),"people",daily)
+				if CareerSession.media_activity(): show_athlete(),"mic",daily)
 		elif CareerSession.season_world().practice.get(str(CareerSession.season_world().day),{}) is Dictionary and CareerSession.season_world().practice[str(CareerSession.season_world().day)].has("media"):
 			season_text(daily,"Media interview · +3 fans")
 	if pro and activity=="Practice":

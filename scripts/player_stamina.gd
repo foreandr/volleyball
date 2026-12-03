@@ -16,7 +16,10 @@ var delay := 0.0
 var exhausted := false
 
 func capacity() -> float:
-	return 25.+5.*rating
+	return capacity_for_rating(rating)
+
+static func capacity_for_rating(skill:float) -> float:
+	return 25.+5.*clampf(skill,0.,137.)
 
 func fraction() -> float:
 	return clampf(value/capacity(),0.,1.)
