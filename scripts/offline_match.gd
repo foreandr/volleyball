@@ -558,7 +558,12 @@ func open_match_summary() -> void:
 	game.save_pending_highlight()
 	match_summary=preload("res://scripts/match_summary.gd").new()
 	match_summary.name="MatchSummary"
-	add_child(match_summary)
+	var overlay:=CanvasLayer.new()
+	overlay.layer=100
+	add_child(overlay)
+	overlay.add_child(match_summary)
+	match_summary.visibility_changed.connect(MenuPresentation.refresh_music)
+	MenuPresentation.refresh_music()
 	match_summary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	match_summary.action_requested.connect(on_summary_action)
 	match_summary.clips_requested.connect(play_summary_clips)
@@ -950,7 +955,7 @@ func step_match_view(delta: float) -> void:
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
 		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]
 	status.visible=game.replay.active or (authorized and (game.phase!=game.Phase.LIVE))
-	if game.track_match_report and game.phase==game.Phase.FINISHED and game.dead_age>=.56 and not game.replay.active and not is_instance_valid(match_summary):
+	if game.track_match_report and game.phase==game.Phase.FINISHED and game.dead_age>=1.25 and not game.replay.active and not is_instance_valid(match_summary):
 		open_match_summary()
 	refresh_prompts()
 
@@ -1078,15 +1083,15 @@ static func automatic_replay_qualifies(point:Dictionary,frequency:int) -> bool:
 
 func try_cinematic_replay() -> bool:
 	if game.external_point_reset or game.rallies==replay_event_point or game.phase not in [game.Phase.DEAD,game.Phase.FINISHED]: return false
-	if game.dead_age<.55: return false
+	if game.dead_age<1.2: return false
 	var title:String=game.last_point.get("highlight","")
 	if not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
 	replay_event_point=game.rallies
 	var point_time:float=game.last_point.time
-	var cut_start:=point_time-(2.30 if title=="Spin serve ace" else 1.34)
+	var cut_start:=point_time-(3.6 if title=="Spin serve ace" else 2.8)
 	var clip:Array[Dictionary]=[]
 	for sample:Dictionary in game.replay.current:
-		if sample.time>=cut_start and sample.time<=point_time+.55: clip.append(sample)
+		if sample.time>=cut_start and sample.time<=point_time+1.2: clip.append(sample)
 	if clip.size()<2: return false
 	return start_cinematic(clip,title,point_time)
 
@@ -1129,7 +1134,7 @@ func frame_cinematic_angle() -> void:
 	camera.fov=[51.,47.,49. if cinematic_ace else 44.][cinematic_angle]
 	camera.look_at(cinematic_focus)
 	cinematic_slide=Vector3(-signf(camera_offsets[cinematic_angle].x)*.6,0.,.31)
-	var lead:float=([1.28,1.00,99.] if cinematic_ace else [.94,.66,99.])[cinematic_angle]
+	var lead:float=([2.8,1.6,99.] if cinematic_ace else [2.1,1.4,99.])[cinematic_angle]
 	game.replay.seek(game,maxf(0.,cinematic_point-lead))
 	game.replay.playing=true
 
@@ -1147,7 +1152,7 @@ func step_cinematic_replay(delta:float) -> void:
 	var target:=cinematic_focus.lerp(ball_focus,.30)
 	target.y=clampf(target.y,1.1,3.2)
 	camera.look_at(target)
-	if cinematic_angle<2 and (review.clock>=cinematic_point-.045 or not review.playing):
+	if cinematic_angle<2 and (review.clock>=cinematic_point+.35 or not review.playing):
 		cinematic_angle+=1
 		frame_cinematic_angle()
 	elif not review.playing:

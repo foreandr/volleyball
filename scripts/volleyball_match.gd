@@ -1330,10 +1330,12 @@ func apply_receive_substitutions() -> void:
 			var id:=first_on(side)+j
 			var identity:=6 if role==back_role and not libero_serving_slot else role
 			var actor:=players[id]
-			if active_identities[id]!=identity:
+			var expected:Dictionary=middle_profiles[side][identity]
+			var wrong_athlete:bool=actor.display_name!=str(expected.name) or actor.attributes.get("jersey_number",-1)!=expected.get("jersey_number",-1)
+			if active_identities[id]!=identity or wrong_athlete:
 				active_identities[id]=identity
 				actor.stamina=middle_stamina[side][identity]
-				actor.apply_profile(middle_profiles[side][identity])
+				actor.apply_profile(expected)
 			var color:Color=actor.team_color
 			if identity==6: color=Color("#f9f1cb") if color.get_luminance()<.52 else Color("#172c48")
 			actor.shirt_fabric.set_shader_parameter("fabric",color)
@@ -6739,7 +6741,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 		replay.record(self)
 		if measure_step_costs: step_costs_us.y+=Time.get_ticks_usec()-capture_started
 		next_replay_sample = match_clock+1.0/60.0
-	if dead_age>=.55: save_pending_highlight()
+	if dead_age>=1.2: save_pending_highlight()
 	if not cpu_policy.demo_recording: return
 	var point_finished := rallies > previous_rallies
 	if phase == Phase.LIVE:
@@ -6876,7 +6878,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			if bounce_end>0. or wall_rebound:
 				var damping := 6.0 if ball.global_position.y<=Flight.FLOOR+.004 else .6
 				ball_spin*=exp(-damping*delta)
-		if warmup_hitter<0 and not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(0.85,bounce_start+bounce_end+0.15):
+		if warmup_hitter<0 and not external_point_reset and phase == Phase.DEAD and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(1.35 if track_match_report else .85,bounce_start+bounce_end+.25):
 			var settling := false
 			for index in players.size(): settling = settling or owns_action(index)
 			if not settling or dead_age >= 1.55: begin_point()

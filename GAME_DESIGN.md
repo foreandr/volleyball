@@ -517,3 +517,5 @@ In 6v6, a controlled setter calls Base, Inside 4, 61 or Fast with the D-pad befo
 Career match warm-up can be skipped with a left-stick click. During the between-set bench huddle, choose the next starting setter rotation with left/right on the D-pad and hold A to continue.
 
 Future career feature: charisma and team influence can unlock trade requests, recruiting a named teammate, and offering salary concessions to make a signing affordable.
+
+Post-match results use the menu playlist and cover the on-court labels. Highlight playback restores court audio and the recorded uniforms. The career athlete card shows fans, available volleyball points and cash.

@@ -63,7 +63,7 @@ func collect_highlights(samples: Array[Dictionary]) -> void:
 		if matching.size()>=3 and entry.quality<=matching[0].quality: continue
 		var clip: Array[Dictionary]=[]
 		for sample in samples:
-			if sample.time<entry.time-1.5 or sample.time>entry.time+.6: continue
+			if sample.time<entry.time-3.2 or sample.time>entry.time+1.8: continue
 			if clip.is_empty() or sample.time-clip.back().time>=.029: clip.append(sample)
 		if clip.size()<2: continue
 		if matching.size()>=3: highlights.erase(matching[0])

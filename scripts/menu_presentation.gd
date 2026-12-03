@@ -256,8 +256,10 @@ func refresh_music() -> void:
 	var practice:=scene!=null and scene.is_in_group("practice_soundtrack")
 	practice_music_target=1. if practice else 0.
 	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
+	var postmatch:bool=scene!=null and scene.has_method("open_match_summary") and is_instance_valid(scene.match_summary) and scene.match_summary.visible
+	match_court=match_court and not postmatch
 	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
-	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (practice or menu_music_requested or pause_music_requested)
+	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or menu_music_requested or pause_music_requested)
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:

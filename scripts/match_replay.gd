@@ -29,7 +29,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 					modifier.replay_bones=bones
 					break
 		var inertia:Vector3=actor.cloth_offset
-		actors.append({"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,"visible":actor.visible,
+		actors.append({"profile":actor.base_attributes,"fabric":actor.shirt_fabric.get_shader_parameter("fabric") if actor.shirt_fabric else actor.team_color,"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,"visible":actor.visible,
 			"cloth":Vector4(inertia.x,inertia.y,inertia.z,actor.jersey_speed)})
 	var shown: Node3D = match_.ball if match_.ball.visible else match_.serve.ball
 	var keys := []
@@ -194,6 +194,10 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		var actor: Node3D = match_.players[i]
 		var a: Dictionary = first.actors[i]
 		var b: Dictionary = second.actors[i]
+		if a.has("profile") and not is_same(actor.base_attributes,a.profile) and actor.base_attributes!=a.profile:
+			actor.apply_profile(a.profile)
+		if a.has("fabric") and actor.shirt_fabric and actor.shirt_fabric.get_shader_parameter("fabric")!=a.fabric:
+			actor.shirt_fabric.set_shader_parameter("fabric",a.fabric)
 		if a.has("visible"): actor.visible=a.visible
 		var cloth:Vector4=a.get("cloth",Vector4(0.,0.,0.,-1.))
 		actor.replay_cloth=cloth.lerp(b.get("cloth",cloth),blend) if active else Vector4(0.,0.,0.,-1.)

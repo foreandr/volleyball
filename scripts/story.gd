@@ -113,8 +113,22 @@ func show_athlete() -> void:
 	var age: int = CareerSession.season_world().players.user.age if CareerSession.league_started() else saved.age
 	details.text="Age %d  ·  #%d"%[age,int(saved.get("jersey_number",7))]
 	facts.add_child(details)
-	if CareerSession.league_started():
-		season_text(facts,"%s fans"%money(CareerSession.fans()))
+	var balances:=HBoxContainer.new()
+	balances.add_theme_constant_override("separation",10)
+	facts.add_child(balances)
+	var people:=Control.new()
+	people.custom_minimum_size=Vector2(24,24)
+	balances.add_child(people)
+	people.draw.connect(func():
+		for x:float in [6.,18.,12.]:
+			var y:=8. if x==12. else 6.
+			var ink:=Color("9ce2d4") if x==12. else Color("579c9a")
+			people.draw_circle(Vector2(x,y),3.,ink,true,-1.,true)
+			people.draw_circle(Vector2(x,y+8.),5.,ink,true,-1.,true))
+	season_text(balances,"%s fans"%money(CareerSession.fans())).autowrap_mode=TextServer.AUTOWRAP_OFF
+	MenuPresentation.vp_amount(balances,"%s VP"%money(CareerSession.balance()),16)
+	var cash:=int(CareerSession.season_world().get("cash",0)) if CareerSession.league_started() else 0
+	season_text(balances,"$"+money(cash)).autowrap_mode=TextServer.AUTOWRAP_OFF
 	var next_event: Array=TRYOUT_EVENTS[current_event()]
 	var pro := CareerSession.league_started()
 	var activity := str(next_event[0])

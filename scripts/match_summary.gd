@@ -25,7 +25,7 @@ func build(data, names: Array, sets_won: Vector2i) -> void:
 	teams=names
 	selected_player=report.mvp()
 	var shade := ColorRect.new()
-	shade.color=Color("060d16dd")
+	shade.color=Color("091420")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
@@ -39,10 +39,27 @@ func build(data, names: Array, sets_won: Vector2i) -> void:
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation",10)
 	panel.add_child(layout)
-	var title := label(layout,"Match summary",30)
+	var title := label(layout,"FINAL  /  MATCH SUMMARY",16)
 	title.add_theme_color_override("font_color",Color("93eadd"))
-	var score := label(layout,"%s  %d  –  %d  %s"%[teams[0],sets_won.x,sets_won.y,teams[1]],27)
-	score.autowrap_mode=TextServer.AUTOWRAP_WORD
+	var scores:=HBoxContainer.new()
+	scores.add_theme_constant_override("separation",16)
+	layout.add_child(scores)
+	for side in 2:
+		var club:Dictionary={"name":teams[side]}
+		for record in StorySession.offline_clubs:
+			if record.name==teams[side]: club=record
+		var plate:=PanelContainer.new()
+		plate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		plate.add_theme_stylebox_override("panel",MenuPresentation.box(Color("1b3545"),club.get("kit",Color("79cdbf")),4))
+		scores.add_child(plate)
+		var line:=HBoxContainer.new()
+		line.add_theme_constant_override("separation",12)
+		plate.add_child(line)
+		line.add_child(preload("res://scripts/editor_art.gd").logo(club,42.))
+		var team_name:=label(line,teams[side],24)
+		team_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		team_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		label(line,str(sets_won[side]),34)
 	layout.add_child(tab_strip)
 	add_button(tab_strip,"Match",show_stats.bind(-1))
 	for i in report.sets.size(): add_button(tab_strip,"Set %d"%[i+1],show_stats.bind(i))
@@ -95,14 +112,17 @@ func show_stats(set_index: int) -> void:
 	stats_panel.add_theme_constant_override("separation",20)
 	stats_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	body.add_child(stats_panel)
-	var list := scroll_column(stats_panel)
+	var table:=VBoxContainer.new()
+	table.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	stats_panel.add_child(table)
 	var header := HBoxContainer.new()
-	list.add_child(header)
+	table.add_child(header)
 	var athlete := label(header,"Athlete",16)
 	athlete.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for column in COLUMNS:
 		var item := number_label(header,column[0])
 		item.tooltip_text=column[1]
+	var list:=scroll_column(table)
 	for side in 2:
 		var team := label(list,str(teams[side]),17)
 		team.add_theme_color_override("font_color",Color("93eadd"))

@@ -451,3 +451,5 @@ In system, the base pin tempo is one, with a zero to an airborne middle or a one
 A controlled 6v6 setter holding a hand-set target can automatically jump toward a nearby pass when the projected standing contact is out of reach. The assist radius grows from 0.66 m to 1.22 m with effective Hand setting. An explicit LB jump set gets the same directional help within range. Movement starts at takeoff and stays on the setter's side of the net. The ball still needs physical hand contact and a timed release.
 
 Career match warm-up can be skipped with a left-stick click. During the between-set bench huddle, choose the next starting setter rotation with left/right on the D-pad and hold A to continue.
+
+Post-match results use the menu playlist and cover the on-court labels. Highlight playback restores court audio and the recorded uniforms. The career athlete card shows fans, available volleyball points and cash.
