@@ -215,9 +215,16 @@ func apply_profile(profile: Dictionary) -> void:
 	refresh_kit()
 	display_name = values.name
 
+var inspires_teammates:=false
+var reflex_slowdown:=false
+var chest_dig_enabled:=false
+
 func apply_build(values: Dictionary) -> void:
 	base_attributes=values.duplicate(true)
 	attributes = values.duplicate()
+	inspires_teammates=Profile.Perks.active(attributes,"Endurance")
+	reflex_slowdown=Profile.Perks.active(attributes,"Reflexes")
+	chest_dig_enabled=Profile.Perks.active(attributes,"Athleticism")
 	var rules:=Profile.build_rules(values)
 	for stat in Profile.RATINGS: attributes[stat]=Profile.effective_skill(values,stat,rules)
 	if body_skin:

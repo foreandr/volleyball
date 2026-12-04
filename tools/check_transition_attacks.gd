@@ -574,12 +574,12 @@ func check_defense_reflexes(game:Node3D) -> int:
 	return failures
 
 func check_contact_pose_limits(game: Node3D) -> int:
-	var swing := preload("res://scripts/camp_spike_pose.gd")
+	var swing:Script=load("res://scripts/camp_spike_pose.gd")
 	var budget := deg_to_rad(13.)
 	var upper_axis := Vector3.RIGHT
 	var elevation := Quaternion(Vector3.UP,deg_to_rad(35.))
 	var target := elevation*Quaternion(upper_axis,deg_to_rad(115.))
-	var limited := swing.limit_shoulder_twist(Quaternion.IDENTITY,target,upper_axis,budget)
+	var limited:Quaternion=swing.limit_shoulder_twist(Quaternion.IDENTITY,target,upper_axis,budget)
 	var keeps_elbow_path := (limited*upper_axis).is_equal_approx(target*upper_axis)
 	var short_turn: bool = game.dig_needs_turn(Vector3(-1.4,0.,-1.2),.22)
 	var long_turn: bool = game.dig_needs_turn(Vector3(-1.8,0.,-2.2),.65)

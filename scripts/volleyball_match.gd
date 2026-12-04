@@ -1413,6 +1413,7 @@ func reset_match() -> void:
 	last_set_to.clear()
 	lost_point_runs=Vector2i.ZERO
 	career_stat_lines.clear()
+	user_grade_revision+=1
 	last_in_play_credit=-1
 	grade_notice_until=-1.
 	match_report=preload("res://scripts/match_report.gd").new()
@@ -1758,20 +1759,26 @@ func change_arc(amount: float) -> void:
 
 var called_this_pass := false
 var set_call_used := false
+var request_count:=0
 var set_call_at := -INF
 var cpu_set_calls := {}
 var next_cpu_call_read := 0.
 
 func call_for_set() -> void:
-	if phase==Phase.LIVE and possession_team==0 and set_call_used:
-		career_count(0,"excess_calls")
-	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0 or set_call_used: return
+	if spectator or phase!=Phase.LIVE or flight_kind!="pass" or possession_team!=0 or touches!=1 or team_size<3 or rally_setter<=0: return
 	if excluded_from_attack(0) or interrupted_hitters.has(0) or cpu_second_spike: return
 	if six_on_six() and not attack_lane_for(0).is_finite(): return
 	if active_identities.get(rally_setter,-1)==6 and attack_route_for(0) not in ["left","right"]: return
+	var charisma:float=players[0].effective_rating("Charisma")*.01
+	var form:float=CareerSession.Season.teammate_grade(career_stat_lines.get("user",{}))
+	request_count+=1
+	if set_call_used:
+		var allowance:=2+int(charisma>=.65)+int(form>=.75)
+		if request_count==allowance+1: career_count(0,"excess_calls")
+		return
 	set_call_used=true
 	set_call_at=match_clock
-	var chance:=Player.Profile.set_call_chance(players[0].effective_rating("Charisma"))
+	var chance:=lerpf(.65,.94,clampf(.5*charisma+.5*form,0.,1.))
 	if Player.Profile.Perks.active(players[0].attributes,"Charisma"): chance=1.
 	called_this_pass=randf()<chance
 	if called_this_pass:
@@ -1917,9 +1924,10 @@ var career_setter := -1
 var career_passer := -1
 var last_in_play_credit := -1
 signal career_milestone(title:String, count:int, vp:int)
+var user_grade_revision:=0
 var grade_notice := ""
 var grade_notice_until := -1.
-const GRADE_PLAYS:={"aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+const GRADE_PLAYS:={"cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -1947,6 +1955,7 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 	var show_grade_gain := not simulated and id=="user" and key in ["pass_assists","aces"]
 	var before:float = CareerSession.Season.teammate_grade(stats) if show_grade_gain else 0.
 	stats[key]=int(stats.get(key,0))+1
+	if id=="user": user_grade_revision+=1
 	if not simulated and id=="user" and not CareerSession.season_fixture.is_empty() and CareerSession.Season.Accolades.has(key):
 		var world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
 		var total:=int(world.get("players",{}).get("user",{}).get("career",{}).get(key,0))+int(stats[key])
@@ -2021,8 +2030,8 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 			if career_passer>=0 and career_passer!=career_setter and team(career_passer)==winner:
 				career_count(career_passer,"pass_assists")
 		var route := attack_route_for(winning_attack)
-		if route=="middle": career_count(winning_attack,"middle_kill")
-		if route=="pipe": career_count(winning_attack,"pipe_kill")
+		if is_back_row_opposite(winning_attack): career_count(winning_attack,"back_right_kill")
+		elif route in ["left","right","middle","pipe"]: career_count(winning_attack,route+"_kill")
 		var frame := frames[team(winning_attack)]
 		var landing := frame.to_local(bounce_origin if bounce_end>0. else ball.global_position)
 		var start := frame.to_local(previous_attack_origin)
@@ -2205,12 +2214,6 @@ func award(side: int, reason: String) -> void:
 	lost_point_runs[1-side]+=1
 	score[side] += 1
 	cpu_policy.finish_point(side)
-	if side != service_team:
-		service_team = side
-		if six_on_six():
-			setter_zones[side]=posmod(setter_zones[side]-2,6)+1
-			server_slot[side]=rotation_server(side)
-		elif rallies > 0: server_slot[side] = (int(server_slot[side])+1)%count_for(side)
 	rallies += 1
 	if rallies%8==0: scouting.flush()
 	dead_age = 0.0
@@ -2222,6 +2225,12 @@ func award(side: int, reason: String) -> void:
 	InteractionTrace.begin_work()
 	career_point(side,reason,highlight)
 	InteractionTrace.end_work("point_career_credit")
+	if side != service_team:
+		service_team = side
+		if six_on_six():
+			setter_zones[side]=posmod(setter_zones[side]-2,6)+1
+			server_slot[side]=rotation_server(side)
+		elif rallies > 0: server_slot[side] = (int(server_slot[side])+1)%count_for(side)
 	if not highlight.is_empty():
 		last_point["highlight"]=highlight
 		last_point["speed_kmh"]=velocity.length()*3.6
@@ -2243,6 +2252,7 @@ func award(side: int, reason: String) -> void:
 		if not owns_action(index) and not recoveries.has(index): begin_recovery(index)
 	var set_won:bool=score[side]>=win_score and score[side]-score[1-side]>=2
 	if set_won:
+		for index in players.size(): career_count(index,"set_win" if team(index)==side else "set_loss")
 		sets_won[side]+=1
 		if track_match_report: match_report.finish_set(score)
 	update_score()
@@ -2336,6 +2346,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 					for blocker:int in blocks:
 						if team(blocker)==defense and players[blocker].position.y>=.14 and absf(players[blocker].global_position.x-point.x)<=1.65:
 							closing.append(blocker)
+					if assigned in closing: career_count(assigned,"set_block")
 					closing.sort_custom(func(a:int,b:int): return players[a].global_position.x<players[b].global_position.x)
 					if closing.size()==3 and players[closing[1]].global_position.x-players[closing[0]].global_position.x<=1.15 and players[closing[2]].global_position.x-players[closing[1]].global_position.x<=1.15:
 						for blocker:int in closing: career_count(blocker,"triple_close")
@@ -2437,6 +2448,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if count_for(receiving_team) >= 3 and kind == "pass" and touches == 1 and possession_team == receiving_team:
 		called_this_pass=false
 		set_call_used=false
+		request_count=0
 		cpu_set_calls.clear()
 		next_cpu_call_read=.08
 		rally_setter = choose_setter(receiving_team,from)
@@ -3361,6 +3373,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				if action.ends_with("dig") and is_finite(receiver.cpu_dive_started): action="Dive dig"
 		var touch: float=platforms[index].touch_time
 		if is_finite(cue): timing=ActionTiming.receive_meter(self,index,technique,(touch if is_finite(touch) else elapsed)-cue,true)
+	var covering:=last_was_block and flight_kind in ["block","free"] and last_player>=0 and previous_attacker>=0 and team(previous_attacker)==team(index) and team(last_player)!=team(index)
 	if not can_touch(index): return
 	if not action.is_empty(): record_action_timing(index,action,timing)
 	if track_match_report or not CareerSession.season_fixture.is_empty():
@@ -3370,6 +3383,11 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if last_player>=0 and team(index)!=team(last_player): credit_in_play()
 			if defensive_ball():
 				career_count(index,"digs")
+				var dt:=minf(.01,elapsed)
+				if dt>0. and (path_point(elapsed)-path_point(elapsed-dt)).length()/dt*3.6>=65.: career_count(index,"fast_dig")
+				if covering:
+					career_count(previous_attacker,"recycles")
+					career_count(index,"cover")
 				if perfect: career_count(index,"perfect_dig")
 				if track_match_report:
 					match_report.offer_highlight("Dig","Dig",players[index].display_name,match_clock,rallies+1,velocity.length()+(3. if perfect else 0.))
@@ -3902,6 +3920,8 @@ func advance_recoveries(delta: float) -> void:
 		var actor := players[index]
 		var rig: Skeleton3D = actor.skeleton
 		if not landing_set:
+			if actor!=cpu_reception.landing_actor and actor!=backup_reception.landing_actor and (not manual or actor!=manual.reception.landing_actor):
+				actor.position.y=move_toward(actor.position.y,PLAYER_GROUND_Y,delta*3.8)
 			if not recovery.get("idle_started",false):
 				actor.play_action("idle",0.0)
 				recovery["idle_started"]=true
@@ -4249,7 +4269,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
 	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
-	var reverse: bool=not block_stance and (backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
+	var reverse: bool=not block_stance and (first_touch or backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
 	InteractionTrace.begin_work()
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
@@ -4322,14 +4342,14 @@ func select_receiver() -> void:
 	var side := receiving_team
 	var point := path_point(arrival(1.10))
 	var first := first_on(side)
-	if side == possession_team and touches > 0 and not last_was_block:
+	if side == possession_team and touches > 0 and not last_was_block and not touched_tape:
 		cpu_choice = setter_for_pass(last_player) if touches == 1 else (partner_of(last_player) if count_for(side) == 2 else nearest_on_team(side,point,last_player))
 	elif warmup_receiver>=0 and flight_kind=="free" and team(warmup_receiver)==side:
 		cpu_choice=warmup_receiver
 	elif defensive_ball():
 		var best_cost := INF
 		for index in slots_for(side):
-			if cannot_cover_own_attack(index) or committed_middle_on_dump(index): continue
+			if cannot_cover_own_attack(index) or committed_middle_on_dump(index) or (index==last_player and not last_was_block): continue
 			var at := dig_intercept(index)
 			var contact := path_point(at)
 			var distance := (contact-players[index].global_position).slide(Vector3.UP).length()
@@ -4339,6 +4359,7 @@ func select_receiver() -> void:
 			if blocks.has(index): cost += 2.0
 			if recoveries.has(index) and recoveries[index].has("save"): cost += 2.4
 			if index == defender_assignment[side]: cost += 0.30
+			if active_identities.get(index,-1)==6: cost-=.85
 			if cost < best_cost:
 				cpu_choice = index
 				best_cost = cost
@@ -4356,7 +4377,7 @@ func select_receiver() -> void:
 	cpu_dump = false
 	cpu_fake_dump = false
 	if is_human(cpu_choice): return
-	var second_ball := side == possession_team and touches == 1 and flight_kind == "pass"
+	var second_ball := not touched_tape and side == possession_team and touches == 1 and flight_kind == "pass"
 	if second_ball and overhead_available(cpu_choice,2):
 		cpu_technique = 2
 	elif overhead_available(cpu_choice,1):
@@ -4486,7 +4507,7 @@ func middle_in_setter_lane(setter:int, opportunities:Array[Vector2]) -> int:
 	return -1
 
 func cpu_is_setting(index: int) -> bool:
-	return team(index) == possession_team and touches == 1 and flight_kind == "pass"
+	return not touched_tape and team(index) == possession_team and touches == 1 and flight_kind == "pass"
 
 func hand_contact_height(technique: int) -> float:
 	if technique == 2:
@@ -4694,7 +4715,7 @@ func yield_to_manual_receiver(index: int, receiver: Node3D, delta: float) -> boo
 
 func try_chest_dig(index: int, previous: float) -> bool:
 	var actor := players[index]
-	if not Player.Profile.Perks.active(actor.attributes,"Athleticism"): return false
+	if not actor.chest_dig_enabled: return false
 	if elapsed<defense_read_time(index) or (is_human(index) and not (manual and manual.reception.held) and not is_finite(platforms[index].pressed_at)): return false
 	if last_player<0 or team(last_player)==team(index): return false
 	if set_jumps[index].active or actor.position.y>PLAYER_GROUND_Y+.14: return false
@@ -4715,15 +4736,16 @@ func try_chest_dig(index: int, previous: float) -> bool:
 	return flight_number!=flight
 
 func tick_receive(delta: float, previous: float) -> void:
-	if expected_hitter >= 0 and flight_kind == "set":
+	if expected_hitter >= 0 and flight_kind == "set" and not touched_tape:
 		var hitter := expected_hitter
 		var driver := attackers[team(hitter)]
 		if not is_human(hitter):
 			if driver.jump.active: return
 			var remaining: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 			var forecast: Vector3 = frames[team(hitter)].to_local(path_point(clampf(driver.pin_arrival,elapsed,flight_end())))
+			var quick_outlet:=six_on_six() and attack_route_for(hitter)=="middle" and forecast.y>=Net.NET_TOP+Net.RADIUS and forecast.z<=Net.NET_Z-.12
 			var pin_outlet:=six_on_six() and absf(driver.rally_set_target.x)>2.5 and forecast.y>Net.NET_TOP+Net.RADIUS+.10 and forecast.z<Net.NET_Z-.15
-			var safe_lane := pin_outlet or cpu_spike_has_lane(forecast)
+			var safe_lane := quick_outlet or pin_outlet or cpu_spike_has_lane(forecast)
 			var approach_window := 0.28 if last_set_apex < 3.65 else 0.54
 			if safe_lane and driver.enabled and remaining > approach_window:
 				prepare_cpu_approach(hitter,driver,delta)
@@ -4744,7 +4766,7 @@ func tick_receive(delta: float, previous: float) -> void:
 		elif driver.jump.active or not is_finite(platforms[0].pressed_at): return
 	if cpu_choice < 0 or committed_middle_on_dump(cpu_choice): select_receiver()
 	var index := cpu_choice
-	var assigned_second:=six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
+	var assigned_second:=not touched_tape and six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
 	if receiving_team==0 and index!=0 and manual and manual.reception.held and not blocks.has(0) and defensive_ball():
 		if try_chest_dig(0,previous): return
 	if not assigned_second and is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
@@ -5866,7 +5888,7 @@ func position_attack(delta: float) -> void:
 		move_cpu_to_approach(hitter,staging,delta,speed)
 
 func step_backup_digger(delta: float, previous: float) -> void:
-	if cpu_choice<0 or not defensive_ball() or last_player<0 or (possession_team==receiving_team and touches>0 and not last_was_block): return
+	if cpu_choice<0 or not defensive_ball() or last_player<0 or (possession_team==receiving_team and touches>0 and not last_was_block and not touched_tape): return
 	var primary := cpu_choice
 	if manual and receiving_team==0 and not manual.reception.motion.is_empty(): primary=0
 	if backup_digger==primary:
@@ -5877,7 +5899,7 @@ func step_backup_digger(delta: float, previous: float) -> void:
 		var best_cost := INF
 		var landing := path_point(flight_end())
 		for index in slots_for(receiving_team):
-			if index==primary or is_human(index) or cannot_cover_own_attack(index) or recoveries.has(index) or owns_action(index,true): continue
+			if index==primary or (index==last_player and not last_was_block) or is_human(index) or cannot_cover_own_attack(index) or recoveries.has(index) or owns_action(index,true): continue
 			var at := dig_intercept(index)
 			if at>=flight_end()-.025 or Flight.reads_out(landing,line_read_error,players[index].effective_rating("Forearm reception")): continue
 			var read_at := maxf(elapsed,defense_read_time(index))
@@ -5890,10 +5912,10 @@ func step_backup_digger(delta: float, previous: float) -> void:
 			var cost := offset.length()-maxf(0.,at-read_at-.08)*pace
 			# A deflected ball can still be playable below standing platform height.
 			var reach := 1.48 if flight_kind=="block" else 1.12
-			if cost<minf(best_cost,reach):
+			if cost<=reach and cost-(.6 if active_identities.get(index,-1)==6 else 0.)<best_cost:
 				backup_digger=index
 				backup_contact_at=at
-				best_cost=cost
+				best_cost=cost-(.6 if active_identities.get(index,-1)==6 else 0.)
 	if backup_digger<0 or elapsed<defense_read_time(backup_digger): return
 	var index := backup_digger
 	if yield_to_manual_receiver(index,backup_reception,delta): return
@@ -5903,11 +5925,15 @@ func step_backup_digger(delta: float, previous: float) -> void:
 		backup_reception.cpu_dig(self,index,previous)
 		return
 	var at := backup_contact_at
-	if at<elapsed-.04 or at>=flight_end()-.025: return
+	if at<elapsed-.04 or at>=flight_end()-.025:
+		backup_digger=-1
+		backup_read_at=elapsed
+		return
 	var contact := path_point(at)
 	var other := players[primary].global_position
 	var separation := (actor.global_position-other).slide(Vector3.UP)
-	if separation.length()>=.65 and backup_reception.cpu_dig(self,index,previous): return
+	var primary_reaching:bool=manual.reception.owns_pose(human) if is_human(primary) and manual else cpu_reception.owns_pose(players[primary])
+	if (not primary_reaching or separation.length()>=.65) and backup_reception.cpu_dig(self,index,previous): return
 	var face := GroundMovement.forward_sight(toward_incoming(index,contact))
 	var frame := frames[receiving_team]
 	var target := contact-frame.global_basis*face*FOREARM_DIG_REACH
@@ -6166,7 +6192,11 @@ func save_scouting_coverage(side: int, hitter: int, attack: Vector3, read: Vecto
 func scored_lane_for_set(side:int,hitter:int,attack_x:float) -> Vector3:
 	var rotation:=setter_zones[1-side]
 	var route:=scouting_attack_route(hitter,shot_coverage_key(side,hitter,attack_x),rotation)
-	var rows:=scouting.rows(scouting_id(hitter),rotation)
+	var rows:=scouting.route_rows(scouting_id(hitter),rotation,route)
+	var tendency:=scouting.route_coverage_read(rows,route)
+	if tendency.y>=.24:
+		var corner:=frames[side].to_local(frames[1-side].to_global(Vector3(tendency.x,.04,tendency.z)))
+		return Vector3(corner.x,1.,corner.z)
 	var total:=0
 	var destination:=Vector2.ZERO
 	for key:Vector3i in rows:
@@ -6834,6 +6864,8 @@ func check_floor(previous: float) -> void:
 	var point := bounce_origin
 	var in_bounds := CourtDimensions.contains(point,CourtDimensions.LINE_MARGIN)
 	court_boundary.flash(point,in_bounds)
+	var line_clearance:=minf(CourtDimensions.HALF_WIDTH-absf(point.x),CourtDimensions.HALF_LENGTH-absf(point.z-Net.NET_Z))+CourtDimensions.LINE_MARGIN
+	if absf(line_clearance)<.3: trace.write("close_line_call",match_clock,{"landing":point,"inside_cm":snappedf(line_clearance*100.,.1),"in":in_bounds})
 	if in_bounds:
 		var court_side := 0 if point.z < Net.NET_Z else 1
 		var reason := "Into the net" if not net_hit.is_empty() and not net_hit.rollover else "Ball down"
@@ -6979,7 +7011,7 @@ func reflex_pace() -> float:
 	if reflex_flight!=flight_number:
 		for index in slots_for(1-team(last_player)):
 			var actor := players[index]
-			if not Player.Profile.Perks.active(actor.attributes,"Reflexes"): continue
+			if not actor.reflex_slowdown: continue
 			if (actor.global_position+Vector3.UP*1.15).distance_squared_to(ball.global_position)>4.: continue
 			reflex_flight=flight_number
 			reflex_until=match_clock+.20
@@ -7117,7 +7149,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		if match_clock>float(net_ripple.release_time)+1.1: net_ripple.clear()
 	var inspirations: Array[int]=[]
 	for index in players.size():
-		if Player.Profile.Perks.active(players[index].attributes,"Endurance"): inspirations.append(index)
+		if players[index].inspires_teammates: inspirations.append(index)
 	for index in players.size():
 		var boost := 1.
 		for source in inspirations:
@@ -7236,10 +7268,10 @@ func step_match(delta: float, controls: RefCounted) -> void:
 		var motion: Vector2 = controls.movement_input()
 		if manual and manual.load_block.charging:
 			motion.x*=Block.lateral_scale(manual.load_block.seconds)
-		if serve.player == human:
-			if motion.length() > 0.05: serve.moved_after_contact = true
-			if serve.moved_after_contact:
-				human.position.y = move_toward(human.position.y,PLAYER_GROUND_Y,delta*1.25)
+		if serve.player==human and motion.length()>.05: serve.moved_after_contact=true
+		# Active jumps, dives and serve plants own height until they release the athlete.
+		if not manual or manual.reception.landing_actor!=human:
+			human.position.y=move_toward(human.position.y,PLAYER_GROUND_Y,delta*3.8)
 		var bump := platforms[0]
 		var mobility: float = bump.movement_scale(elapsed,next_touch_cue,ball.global_position)
 		if is_finite(bump.pressed_at) and (is_finite(bump.pose_started_at) or next_touch_cue-elapsed <= 0.18):

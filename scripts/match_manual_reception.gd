@@ -172,6 +172,10 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 		g.platforms[index].reset()
 		g.trace.write("mapped_dig",g.match_clock,{"player":index,"clip":motion.id})
 	var offset:float=g.elapsed-contact_at
+	var follow_window := lerpf(.22,.12,smoothstep(30.,70.,mapper.feed_kmh))
+	if offset>follow_window:
+		g.finish_mapped_receive_pose(self)
+		return false
 	var frame := cpu_dig_frame(motion.contact,g.elapsed,contact_at,cpu_dive_started)
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
 	var facing := actor.global_basis.z
@@ -190,8 +194,6 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	actor.global_transform=pose
 	g.animated[index]=true
 	mapper.lean_into_dig(motion,mapper.set_intercept,offset)
-	var follow_window := lerpf(.22,.12,smoothstep(30.,70.,mapper.feed_kmh))
-	if offset>follow_window: return true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
 	if motion.kind=="overhead" and absf(offset)<.10:

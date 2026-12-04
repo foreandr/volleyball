@@ -222,8 +222,11 @@ func apply_video_options() -> void:
 		window.set_deferred("position",area.position+(area.size-fitted)/2)
 	elif game_options.has_section_key("video","fullscreen") or game_options.has_section_key("video","window_size"):
 		window.mode=Window.MODE_MAXIMIZED
-	if game_options.has_section_key("video","vsync"):
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if game_options.get_value("video","vsync") else DisplayServer.VSYNC_DISABLED)
+	var refresh:=DisplayServer.screen_get_refresh_rate(screen)
+	var intervals:=refresh/maxf(1.,Engine.max_fps)
+	var sync_by_default:=refresh<=0. or Engine.max_fps==0 or (intervals>=.99 and absf(intervals-roundf(intervals))<.02)
+	var sync:bool=game_options.get_value("video","vsync",sync_by_default)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if sync else DisplayServer.VSYNC_DISABLED)
 	apply_render_quality(window)
 
 func apply_render_quality(viewport:Viewport, default_scale:=1., default_msaa:=Viewport.MSAA_DISABLED) -> void:

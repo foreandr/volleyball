@@ -294,7 +294,7 @@ func sample_spike_swing(time: float) -> void:
 	var extension := spike_pose_driver.smootherstep(0.08,1.0,drive)
 	var follow := 1.0-(1.0-clampf(age/0.19,0.0,1.0))**2
 	var shoulder := rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-	var reach := Vector3(-0.05,0.67,0.33+SERVE_CONTACT_LEAD)/rig.global_basis.y.length()
+	var reach := Vector3(-0.05,0.67,0.33+SERVE_CONTACT_LEAD*.5)/rig.global_basis.y.length()
 	var contact := to_local(rig.to_global(shoulder+reach))
 	spike_pose_driver.clock = time
 	spike_pose_driver.stage_start = contact_time()

@@ -527,3 +527,5 @@ New career playoff rounds use best-of-three match series, alternating hosts each
 Future off-day activities include sponsor appearances, charity events, and designing signature shoes or other gear. Each uses the single activity slot for that day.
 
 Career, practice, pause and results menus show Xbox A for the focused action and B for back or return. Completed rewards return through the saved career flow. Practice and teammate grades use circled school letters, including match plus/minus grades and exceptional practice S tiers.
+
+On serve receive, show the eligible hitters’ approach paths and set arcs on the court during the pre-serve signal. Remove them when the serve starts. Defensive coverage uses the opponent’s productive lanes and the active game plan. A libero can take a reachable shared dig, including a legal net rebound.

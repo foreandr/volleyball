@@ -39,13 +39,14 @@ func display_front_row(game: Node3D, side: int) -> void:
 			setter={"jersey":athlete.jersey,"targets":[],"source":Vector2.INF,"observed":false}
 			continue
 		var plan_route: int=[2,0,1][column]
-		var targets := scoring_targets(game.scouting.rows(athlete.id,rotation),plan_route)
+		var targets := scoring_targets(game.scouting.route_rows(athlete.id,rotation,plan_route),plan_route)
 		var source: Vector2=game.scouting.set_landmark(athlete.id,rotation,plan_route)
 		var observed := source.is_finite()
 		if not observed:
 			var lane: Vector3=game.attack_lane_for(index,rotation)
 			source=Vector2(lane.x,lane.z)
-		front_row[column]={"jersey":athlete.jersey,"targets":targets,"source":source,"observed":observed}
+		front_row[column]={"jersey":athlete.jersey,"targets":targets,"source":source,"observed":observed,
+			"season_tendency":game.scouting.season_tendency(athlete.id) if targets.is_empty() else ""}
 	if not setter.is_empty():
 		for i in front_row.size():
 			if not front_row[i].is_empty(): continue
@@ -161,6 +162,12 @@ func draw_front_row() -> void:
 				if placed: break
 			if not placed:
 				captions.append({"center":start.lerp(base,.72),"angle":axis.angle(),"text":stats,"pt":7,"width":font.get_string_size(stats,HORIZONTAL_ALIGNMENT_LEFT,-1,7).x})
+		var tendency:String=athlete.get("season_tendency","")
+		if not tendency.is_empty():
+			var area:=court.size.x/3.
+			var caption:=Vector2(court.position.x+i*area,net_y+15.)
+			draw_string_outline(font,caption,tendency,HORIZONTAL_ALIGNMENT_CENTER,area,10,3,Color.BLACK)
+			draw_string(font,caption,tendency,HORIZONTAL_ALIGNMENT_CENTER,area,10,INK)
 		var label:="#%d"%athlete.jersey
 		var origin:=Vector2(clampf(start.x-16.,court.position.x,court.end.x-34.),start.y+2.)
 		draw_string_outline(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,34,13,4,Color.BLACK)

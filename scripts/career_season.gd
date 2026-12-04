@@ -41,7 +41,7 @@ static func milestone_reward(count:int,scale_:float=1.) -> int:
 	return roundi((2.+3.*log(float(count))/log(2.))*scale_)
 const Accolades := {
 	"kills":"Kills","line":"Line kills","cross":"Crosscourt kills","seam":"Kills into six",
-	"bounce":"Bounces","wipe":"Block-outs","middle_kill":"Middle kills","pipe_kill":"Pipe kills",
+	"recycles":"Recycled attacks","bounce":"Bounces","wipe":"Block-outs","back_right_kill":"Back-row right kills","right_kill":"Right-side kills","left_kill":"Left-side kills","middle_kill":"Middle kills","pipe_kill":"Pipe kills",
 	"blocks":"Point blocks","block_touch":"Block touches","slowdown":"Block slowdowns","triple":"Triple point blocks",
 	"aces":"Aces","spin_ace":"Spin aces","float_ace":"Float aces","serves_in":"Serves in","perfect_spin":"Perfect spin serves",
 	"in_system_pass":"Great passes","passes":"Passes","perfect_pass":"Perfect passes","perfect_hands":"Perfect hand passes",
@@ -301,11 +301,17 @@ static func lineup(world: Dictionary, team_id: String) -> Array[String]:
 	return result
 
 static func selection(player: Dictionary) -> float:
-	return quality(player)*.72+float(player.form)*.28
+	return quality(player)*.60+float(player.form)*.40
 
 static func lineup_status(world: Dictionary, team_id: String) -> String:
 	var ids := lineup(world,team_id)
-	return "Starting lineup" if "user" in ids else "Bench · substitution planned"
+	if "user" in ids: return "Starting lineup"
+	var user:Dictionary=world.players.user
+	for starter:String in ids:
+		var rival:Dictionary=world.players[starter]
+		if rival.role==user.role:
+			return "Bench · substitution planned\nSelection: %d · %s: %d · skills and recent form"%[roundi(selection(user)),rival.profile.name,roundi(selection(rival))]
+	return "Bench · substitution planned"
 
 static func games_on(world: Dictionary, day: int) -> Array:
 	return world.schedule.get(day,[])
@@ -392,6 +398,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			var actual: Dictionary = live.get("players",{}).get(id,{})
 			if id=="user" and not live.is_empty(): actual=live.get("stats",{})
 			var stats := performance(player,started,rng) if live.is_empty() else actual.duplicate()
+			if live.is_empty(): record_simulated_scouting(player,stats,random_for(world.seed+str(event.id).hash()+str(id).hash()))
 			var grade := float(live.get("grade",.60)) if id=="user" and not live.is_empty() else teammate_grade(stats)
 			stats["wins"]=int(team_id==winner)
 			stats["starts"]=int(started)
@@ -481,11 +488,31 @@ static func teammate_grade(stats: Dictionary) -> float:
 	var positive := 2*(kills-block_outs)+block_outs+2*int(stats.get("blocks",0))+2*int(stats.get("aces",0))+int(stats.get("digs",0))+int(stats.get("perfect_pass",0))+int(stats.get("assists",0))
 	var mistakes := 3*int(stats.get("errors",0))+2*int(stats.get("missed_assignments",0))+int(stats.get("excess_calls",0))
 	var routine:=.35*int(stats.get("serves_in",0))+.5*int(stats.get("attacks_in",0))
-	var setup:=float(stats.get("pass_assists",0))
+	var setup:=float(stats.get("pass_assists",0))+.75*int(stats.get("cover",0))+.5*int(stats.get("fast_dig",0))+.40*int(stats.get("set_block",0))+int(stats.get("set_win",0))+.25*int(stats.get("set_loss",0))
 	var execution:=.75*int(stats.get("in_system_pass",0))+.5*int(stats.get("block_touch",0))+.5*int(stats.get("slowdown",0))+int(stats.get("triple_close",0))
 	var shot_selection:=.5*(int(stats.get("tip_kill",0))+int(stats.get("roll_kill",0))+int(stats.get("second_kill",0)))
 	var losses:=int(stats.get("nearby_drops",0))+int(stats.get("beaten_block",0))+2*int(stats.get("aced_against",0))+int(stats.get("shank",0))
 	return clampf(.60+.022*(positive+routine+setup+execution+shot_selection-mistakes-losses),.05,1.)
+
+static func record_simulated_scouting(player:Dictionary,stats:Dictionary,rng:RandomNumberGenerator) -> void:
+	var group:String=RoleGroups[player.role]
+	if group not in ["Outside","Middle","Opposite"]: return
+	var scout:=preload("res://scripts/match_scouting.gd")
+	var sheet:Dictionary=player.get_or_add("simulated_scouting",{})
+	var kills:=int(stats.kills)
+	var attempts:=roundi(kills/lerpf(.32,.58,quality(player)*.01))+int(stats.errors)
+	for i in attempts:
+		var route:=0 if group=="Middle" else (2 if group=="Opposite" else 1)
+		if group=="Outside" and i<int(stats.pipe_kill): route=3
+		var pin:=3.55 if route==1 else (-3.55 if route==2 else 0.)
+		var lane:=1 if pin>=0 else -1
+		var x:float
+		if i<kills:
+			x=lane*3.35 if i<int(stats.line) else (0. if i<int(stats.line)+int(stats.seam) else -lane*3.35)
+		else: x=rng.randf_range(-3.8,3.8)
+		var hit:=Vector3(x+rng.randf_range(-.35,.35),0.,scout.Court.NET_Z+rng.randf_range(2.,8.7))
+		var key:=Vector3i(0,route,scout.landing_zone(hit))
+		scout.add_result(sheet,key,hit,0 if i<kills else (3 if i<kills+int(stats.errors) else 4))
 
 static func performance(player: Dictionary, started: bool, rng: RandomNumberGenerator) -> Dictionary:
 	var skill := quality(player)/100.

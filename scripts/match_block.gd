@@ -390,7 +390,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 		var balance := opposite*(1.-spread) if not inside_arm or kong_direction!=0. else 0.
 		var spine: Vector3=author.point(pose,"spine_03")
 		var side_sign := signf(shoulder.x-spine.x)
-		var diagonal := Vector3(side_sign*1.05,.19,.37)
+		var diagonal := Vector3(side_sign*.88,.36,.37)
 		var counterweight := Vector3(side_sign*.48,-.47,.12)
 		target=target.lerp(shoulder+counterweight/scale_,balance)
 		target=target.lerp(shoulder+diagonal/scale_,spread)

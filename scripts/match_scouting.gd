@@ -7,6 +7,22 @@ const ROUTES := ["Middle","Net left","Net right","Pipe","Back left","Back right"
 var path := ""
 var players := {}
 var rotations := {}
+var league_history:Dictionary={}
+var season_kills:Dictionary={}
+
+func season_tendency(player:String) -> String:
+	var line:Dictionary=season_kills.get(player,{})
+	var total:=int(line.get("kills",0))
+	if total<=0: return ""
+	var strongest:=0
+	var label:=""
+	for direction:String in ["cross","line","seam"]:
+		var count:=int(line.get(direction,0))
+		if count>strongest:
+			strongest=count
+			label=direction
+	return "%d%% %s kills"%[roundi(100.*strongest/total),label] if strongest>0 else ""
+
 var set_counts := {}
 var set_landmarks := {}
 var imports := []
@@ -122,6 +138,15 @@ func rows(player: String, rotation := 0) -> Dictionary:
 		return by_rotation.get(player,{})
 	return players.get(player,{})
 
+func route_rows(player:String,rotation:int,route_id:int) -> Dictionary:
+	var rotated:=rows(player,rotation)
+	for key:Vector3i in rotated:
+		if key.y==route_id and key.z>0: return rotated
+	var pooled:=rows(player) if rotation==0 or not has_rotation_history(player) else {}
+	for key:Vector3i in pooled:
+		if key.y==route_id and key.z>0: return pooled
+	return league_history.get(player,{})
+
 func has_rotation_history(player: String) -> bool:
 	for by_rotation: Dictionary in rotations.values():
 		if by_rotation.has(player): return true
@@ -153,7 +178,7 @@ func calculate_coverage(player: String, pass_area: int, attack_route: int, rotat
 	var age_rotation := rotation if has_rotation_history(player) else 0
 	var exact := read(player,pass_area,attack_route,age_rotation)
 	if exact.y>=.995: return exact
-	var pooled := route_coverage_read(rows(player,age_rotation),attack_route)
+	var pooled := route_coverage_read(route_rows(player,age_rotation,attack_route),attack_route)
 	if exact.y>0.:
 		var same_landing := Vector2(exact.x,exact.z).distance_squared_to(Vector2(pooled.x,pooled.z))<=1.65*1.65
 		return pooled if same_landing and pooled.y>exact.y else exact

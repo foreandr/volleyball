@@ -469,10 +469,13 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	return true
 
 func play_season_match() -> void:
-	var world := season_world().duplicate(true)
+	var world := season_world().duplicate()
 	if world.is_empty() or not world.offer.is_empty(): return
 	var fixture := Season.user_match(world,world.day)
 	if fixture.is_empty(): return
+	# Only the selected athlete receives a temporary match profile.
+	world.players=world.players.duplicate()
+	world.players.user=world.players.user.duplicate()
 	sync_season_profile(world)
 	StorySession.career_scrimmage=false
 	StorySession.offline_controller=0 if fixture.home==world.user_team else 1
@@ -516,11 +519,14 @@ func play_season_match() -> void:
 		StorySession.offline_clubs.append(team)
 		StorySession.kit_colors[StorySession.offline_clubs.size()-1]=team.kit
 	athlete_menu=true
+	StorySession.play_hand_contact(preload("res://assets/audio/tryout_made.wav"),-8.)
 	MenuPresentation.load_scene("res://scenes/offline_match.tscn")
 
 func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}, live_reward := 0, warmup_fans := 0) -> int:
 	if season_fixture.is_empty(): return 0
+	var started:=Time.get_ticks_usec()
 	var world := season_world().duplicate(true)
+	var copied:=Time.get_ticks_usec()
 	sync_season_profile(world)
 	var match_: Dictionary=season_fixture
 	var winner: String=world.user_team if won else (match_.away if match_.home==world.user_team else match_.home)
@@ -530,8 +536,11 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward})
 	if not summary.is_empty(): world.results[match_.id]["summary"]=summary
 	world.players.user.fame+=clampi(warmup_fans,0,6)
+	var scored:=Time.get_ticks_usec()
 	award+=Season.advance(world,world.day)
+	var advanced:=Time.get_ticks_usec()
 	if not save_season(world,award): return 0
+	InteractionTrace.record("career_match_save",{"copy_ms":(copied-started)*.001,"result_ms":(scored-copied)*.001,"league_sim_ms":(advanced-scored)*.001,"persist_ms":(Time.get_ticks_usec()-advanced)*.001})
 	season_fixture.clear()
 	season_substitute.clear()
 	return award

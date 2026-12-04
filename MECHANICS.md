@@ -457,3 +457,7 @@ Post-match results use the menu playlist and cover the on-court labels. Highligh
 Career National and Premier League fixtures are best of five. High School and Challenger League fixtures are best of three. Played and simulated playoff fixtures follow the same league format.
 
 Menu navigation uses A to activate the focused action and B to return. On the final practice award, either dismisses the finished tally. The displayed letter grade uses the same underlying performance score throughout the HUD and results.
+
+### Career rally credit and scouting
+
+Score a kill against the rotation and route at contact. A legal cover of a returned block credits the defender and records a recycle for the attacker. An established block, a hard-driven dig (incoming speed at least 65 km/h), and set completion contribute to teammate grade. Winning a set earns more than completing a lost set. Starting selection weighs role skills at 60% and smoothed recent form at 40%. Simulated league matches accumulate shot outcomes by athlete and route for future opponents to scout.

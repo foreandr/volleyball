@@ -226,7 +226,7 @@ func shape_float_strike(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _ti
 	pass
 
 func toss_curve_height() -> float:
-	return 0.25
+	return 0.42
 
 func prepare_toss_hands(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _time: float) -> void:
 	pass

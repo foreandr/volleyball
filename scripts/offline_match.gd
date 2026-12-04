@@ -89,6 +89,8 @@ var replay_notice_until := 0
 var signaled_rally := -1
 var club_calls:Control
 var setter_playbook:PanelContainer
+var on_court_routes:MeshInstance3D
+var route_key:=PackedInt32Array()
 var club_call_rally := -1
 var crowd_rally := 0
 var crowd_clap: AudioStreamPlayer
@@ -141,6 +143,8 @@ var grade_reason:Label
 var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
+var grade_revision:=-1
+var target_grade:=60.
 
 var warmup: RefCounted
 var warmup_skip_hold:=0.
@@ -249,6 +253,15 @@ func _ready() -> void:
 			for file in DirAccess.get_files_at("user://"):
 				if file.begins_with("scouting_career_") and file.ends_with(".cfg"):
 					game.scouting.import_previous("user://"+file)
+	if season_match:
+		var season:=CareerSession.season_world()
+		for club:Dictionary in StorySession.offline_clubs:
+			for id:String in club.roster:
+				var athlete:Dictionary=season.players[id]
+				var scout_id:String=athlete.profile.get("scouting_id","")
+				if not scout_id.is_empty():
+					game.scouting.league_history[scout_id]=athlete.get("simulated_scouting",{})
+					game.scouting.season_kills[scout_id]=athlete.get("season",{})
 	world.add_child(game)
 	game.career_milestone.connect(enqueue_milestone)
 	build_hud()
@@ -757,7 +770,51 @@ func take_timeout(side:=0) -> void:
 		athlete.stamina.recover(30.)
 		if team_benches: timeout_formation.append(athlete.transform)
 
+func update_on_court_routes() -> void:
+	var display:bool=game.frames.size()==2 and game.manual!=null and club_call_rally==game.rallies and game.phase==game.Phase.READY and game.service_team==1 and not game.replay.active and not game.spectator and not game.career_waiting_for_sub and not game.between_sets and not cinematic_replay
+	if not display:
+		if on_court_routes: on_court_routes.hide()
+		return
+	if not on_court_routes:
+		on_court_routes=MeshInstance3D.new()
+		game.frames[0].add_child(on_court_routes)
+		on_court_routes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	on_court_routes.show()
+	var key:=PackedInt32Array([game.rallies,game.setter_zones[0],int(game.middle_31[0]),club_calls.selection,game.manual.play_revision if game.manual else 0])
+	if key==route_key: return
+	route_key=key
+	var mesh:=ImmediateMesh.new()
+	var ink:=StandardMaterial3D.new()
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.vertex_color_use_as_albedo=true
+	var origin:Vector3=preload("res://scripts/setter_playbook.gd").DefaultOrigin
+	var colors:Dictionary={"left":Color("ffbf53"),"middle":Color("79f2ca"),"right":Color("73baff"),"pipe":Color("e99eff")}
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES,ink)
+	for index:int in game.slots_for(0):
+		var route:String=game.attack_route_for(index)
+		var pin:Vector3=game.attack_lane_for(index)
+		if not pin.is_finite() or not colors.has(route) or game.excluded_from_attack(index): continue
+		var plan:Dictionary=game.manual_play_trajectory(index,origin)
+		var tempo:int=game.scrimmage_route_tempo(index)
+		var duration:float=plan.time
+		if game.manual_play_routes(): pin=plan.pin
+		else:
+			pin.y=plan.pin.y
+			var peak:float=game.six_set_apex(origin.y,pin.y,tempo)
+			duration=game.Attack.set_flight_time(origin.y,peak,pin.y)
+		var start:Vector3=game.players[index].position
+		mesh.surface_set_color(colors[route])
+		mesh.surface_add_vertex(Vector3(start.x,.09,start.z))
+		mesh.surface_add_vertex(Vector3(pin.x,.09,pin.z))
+		for j in 20:
+			for offset:float in [0.,.72]:
+				var t:float=(j+offset)/20.
+				mesh.surface_add_vertex(origin.lerp(pin,t)+Vector3.UP*.5*game.Flight.GRAVITY*duration*duration*t*(1.-t))
+	mesh.surface_end()
+	on_court_routes.mesh=mesh
+
 func open_match_summary() -> void:
+	if on_court_routes: on_court_routes.hide()
 	if grade_card: grade_card.hide()
 	if bench_card: bench_card.hide()
 	if bench_fade:
@@ -1122,6 +1179,7 @@ func update_bench_fade(delta: float) -> void:
 		sim_to_sub=false
 
 func step_match_view(delta: float) -> void:
+	if club_calls: update_on_court_routes()
 	if game.between_sets and not game.replay.active and not sim_to_sub and team_benches:
 		if run_set_break(delta): return
 	if grade_card:
@@ -1130,8 +1188,10 @@ func step_match_view(delta: float) -> void:
 			grade_reason.visible=game.match_clock<game.grade_notice_until
 			grade_reason.text=game.grade_notice
 			grade_reason.modulate=Color("ff998a") if game.grade_notice.begins_with("−") else Color("83e1af")
-			var actual:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
-			displayed_grade=actual if displayed_grade<0. else move_toward(displayed_grade,actual,delta*15.)
+			if grade_revision!=game.user_grade_revision:
+				grade_revision=game.user_grade_revision
+				target_grade=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
+			displayed_grade=target_grade if displayed_grade<0. else move_toward(displayed_grade,target_grade,delta*15.)
 			var rank:=CareerSession.Season.grade_rank(displayed_grade)
 			teammate_grade.set_grade(CareerSession.Season.GRADE_STEPS[rank])
 			grade_progress.value=inverse_lerp(CareerSession.Season.GRADE_CUTOFFS[rank],CareerSession.Season.GRADE_CUTOFFS[rank+1],displayed_grade)
