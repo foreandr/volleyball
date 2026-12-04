@@ -337,7 +337,7 @@ func _ready() -> void:
 	if season_match:
 		checkpoint_file=CareerSession.checkpoint_path(CareerSession.season_fixture)
 		restore_checkpoint()
-		game.point_completed.connect(write_checkpoint)
+		game.set_completed.connect(write_checkpoint)
 	building_court=false
 	court_ready.emit()
 
@@ -1228,7 +1228,6 @@ func measured_match_controller(delta:float) -> void:
 		break_hold=0.
 		rotation_panel.hide()
 		opening_rotation_pending=false
-		write_checkpoint()
 		banner.hide()
 		return
 	update_bench_hold(delta)
@@ -1304,7 +1303,6 @@ func run_set_break(delta:float) -> bool:
 	else:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
-		write_checkpoint()
 	camera.global_transform=break_camera
 	break_age=0.
 	break_hold=0.
@@ -1731,7 +1729,6 @@ func step_career_substitution(delta: float) -> bool:
 	if game.server_index()==0: game.prepare_serve(game.serve_style)
 	authorized=false
 	signaled_rally=-1
-	write_checkpoint()
 	return false
 
 func toggle_match_replay() -> void:

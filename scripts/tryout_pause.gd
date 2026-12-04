@@ -275,7 +275,7 @@ func confirm_match_action(action: String, perform: Callable) -> void:
 	dialog.title=action+" match?"
 	dialog.dialog_text="The current match will start over." if action=="Restart" else "Progress in this match will be lost."
 	if action=="Quit" and "season_match" in game and game.season_match:
-		dialog.dialog_text="Return to career? Resume from the last completed point."
+		dialog.dialog_text="Return to career? Progress since the last timeout or set ending will be lost."
 	if action=="Sim to end": dialog.dialog_text="Simulate the remaining rallies and go to the match summary?"
 	dialog.ok_button_text=action
 	dialog.set_meta("destructive",true)

@@ -530,4 +530,4 @@ Career, practice, pause and results menus show Xbox A for the focused action and
 
 On serve receive, show the eligible hitters’ approach paths and set arcs on the court during the pre-serve signal. Remove them when the serve starts. Defensive coverage uses the opponent’s productive lanes and the active game plan. A libero can take a reachable shared dig, including a legal net rebound.
 
-Career season matches resume at the next serve after the latest completed rally. Timeouts preserve recovery and timeout usage. Restart explicitly discards this match checkpoint.
+Career season matches resume from the latest timeout or set ending. Timeouts preserve recovery and timeout usage. Restart explicitly discards this match checkpoint.

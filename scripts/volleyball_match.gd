@@ -2120,7 +2120,7 @@ func report_missed_set(hitter:int,reason:String) -> void:
 		"contact_eta":driver.pin_arrival,"hitter_position":Trace.json_value(players[hitter].position)
 	})
 
-signal point_completed
+signal set_completed
 
 func simulate_bench_point() -> void:
 	if phase==Phase.FINISHED: return
@@ -2161,7 +2161,8 @@ func simulate_bench_point() -> void:
 			var setter:=choose_setter(winner,scorer)
 			if setter>=0: career_count(setter,"assists",true)
 	phase=Phase.DEAD
-	if score[winner]>=win_score and score[winner]-score[1-winner]>=2:
+	var set_won:bool=score[winner]>=win_score and score[winner]-score[1-winner]>=2
+	if set_won:
 		sets_won[winner]+=1
 		if track_match_report: match_report.finish_set(score)
 		between_sets=sets_won[winner]<sets_to_win
@@ -2169,8 +2170,8 @@ func simulate_bench_point() -> void:
 			phase=Phase.FINISHED
 			match_report.winner=winner
 	update_score()
+	if set_won: set_completed.emit()
 	if phase!=Phase.FINISHED: begin_point()
-	point_completed.emit()
 
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
@@ -2295,7 +2296,7 @@ func award(side: int, reason: String) -> void:
 		var winner := str(side_names[side])+" point"
 		info.text = winner+"  |  "+reason
 
-	point_completed.emit()
+	if set_won: set_completed.emit()
 
 func reset_receives() -> void:
 	if not backup_reception.motion.is_empty(): finish_mapped_receive_pose(backup_reception)

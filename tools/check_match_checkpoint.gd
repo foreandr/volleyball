@@ -30,6 +30,7 @@ func run() -> void:
 	page.opening_rotation_pending=false
 	game.phase=game.Phase.LIVE
 	game.award(1,"Out")
+	assert(not FileAccess.file_exists(path))
 	game.begin_point()
 	page.authorized=true
 	page.take_timeout()
@@ -37,6 +38,13 @@ func run() -> void:
 	var server:int=game.server_index()
 	var energy:float=game.players[0].stamina.value
 	var rows:Dictionary=game.match_report.players.duplicate(true)
+	var timeout_snapshot:=FileAccess.get_file_as_bytes(path)
+	game.phase=game.Phase.LIVE
+	game.award(0,"Out")
+	assert(FileAccess.get_file_as_bytes(path)==timeout_snapshot)
+	game.simulate_bench_point()
+	game.simulate_bench_point()
+	assert(FileAccess.get_file_as_bytes(path)==timeout_snapshot)
 	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	career.play_season_match()
 	await scene_changed
@@ -71,8 +79,14 @@ func run() -> void:
 	assert(game.between_sets and game.sets_won==Vector2i(1,0) and game.match_report.sets.size()==1)
 	game.begin_point()
 	assert(game.score==[0,0] and game.match_report.current.timeouts==Vector2i.ZERO)
+	game.score=[10,10]
+	game.win_score=11
+	while game.phase!=game.Phase.FINISHED and game.sets_won==Vector2i(1,0): game.simulate_bench_point()
+	var saved:=ConfigFile.new()
+	assert(saved.load(path)==OK)
+	assert(saved.get_value("match","v1").sets_won==game.sets_won)
 	DirAccess.remove_absolute(path)
-	print("PASS career reload after point, timeout and set; service, stamina, report, rotation card and middle commitment")
+	print("PASS career reload at timeout and set boundaries only; service, stamina, report, rotation card and middle commitment")
 	page.queue_free()
 	await process_frame
 	await process_frame
