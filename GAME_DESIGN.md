@@ -255,6 +255,10 @@ Spike feedback centers its timing bands 305 ms earlier, checks release against p
 - Larger configurable courts, including 10 m and 15 m size options. Exact layouts are open.
 - Multiple live balls at once. In Swedish two-ball, one player on each side serves simultaneously across the net to start two rallies. Scoring and restart rules are open.
 
+## Future career feature - play against a previous athlete
+
+Starting another athlete in the same career world continues the league calendar. The previous athlete stays in the simulation as a CPU player with their identity, position, earned ratings, perks and career history. They age with the league and remain eligible for scheduled matchups while active. For example, leave a max-rated 25-year-old in the top league, start a new position, and reach that league five seasons later. The former athlete is now 30 and can line up across the net when the clubs meet.
+
 ## Future player chemistry
 
 Track chemistry between teammates. Higher setter-hitter chemistry improves anticipation of set location and tempo so the hitter more consistently times the approach and takeoff.
