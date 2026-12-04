@@ -586,7 +586,10 @@ func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 			"middle": return Vector3(0.,.065,3.30)
 	if preview_rotation==0 and team(index)==0 and manual_play_routes():
 		return manual_play_lane(index,manual.forecast_set_origin())
-	return stock_attack_lane(index,preview_rotation)
+	var stock:=stock_attack_lane(index,preview_rotation)
+	if preview_rotation==0 and manual and index==0 and not manual.requested_locations.is_empty():
+		return manual.requested_pin(stock,attack_route_for(index),manual.Playbook.DefaultOrigin.x)
+	return stock
 
 func stock_attack_lane(index: int, preview_rotation := 0) -> Vector3:
 	var role:=lineup_role(index)
@@ -614,7 +617,9 @@ func manual_play_hitter(route: String) -> int:
 	return -1
 
 func manual_play_lane(hitter: int, point: Vector3) -> Vector3:
-	return manual.Playbook.lane(attack_route_for(hitter),stock_attack_lane(hitter),point,manual.play_choice,is_back_row_opposite(hitter))
+	var route:=attack_route_for(hitter)
+	var pin:Vector3=manual.Playbook.lane(route,stock_attack_lane(hitter),point,manual.play_choice,is_back_row_opposite(hitter))
+	return manual.requested_pin(pin,route,point.x) if hitter==0 else pin
 
 func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
 	var route := attack_route_for(hitter)
@@ -702,6 +707,8 @@ static func middle_runway_start(meet: Vector3, lane: Vector3, plant: Vector3) ->
 	return start
 
 func middle_set_lane(side:int,meet:Vector3) -> Vector3:
+	if side==0 and manual and front_middle(0)==0 and manual.requested_locations.has("middle"):
+		return manual.requested_pin(stock_attack_lane(0),"middle",meet.x)
 	if side==0 and manual_play_routes():
 		var hitter := front_middle(0)
 		if hitter>=0: return manual_play_lane(hitter,meet)
@@ -1040,7 +1047,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 			if not quick and not grounded_middle:
 				candidate.reason="Middle outside approach range"
 				continue
-			lane=setter_relative_quick(point,middle_31[side])
+			lane=middle_set_lane(side,point) if i==0 else setter_relative_quick(point,middle_31[side])
 		if route=="pipe" and (not quick or not pipe_open[side] or not pipe_runner_ready(i)):
 			candidate.reason="Quick threat missing" if not quick else ("Seam covered" if not pipe_open[side] else "Pipe approach not ready")
 			continue
@@ -3614,6 +3621,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side) and planned_middle_tempo(side)<0:
 				quick_feed=airborne_quick_feed(hitter,point,0)
 		var pin := attack_lane_for(hitter) if (emergency_pin or forearm_outlet or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
+		if cpu_sixes and manual and is_human(hitter): pin=manual.requested_pin(pin,attack_route_for(hitter),point.x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]

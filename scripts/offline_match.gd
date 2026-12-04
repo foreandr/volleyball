@@ -1267,10 +1267,11 @@ func refresh_prompts() -> void:
 			var spins:Array=[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"]]
 			entries=spins
 			keys="↑  Topspin     ←  Left spin     →  Right spin     ↓  Float"
-		elif prompt_context=="attack":
+		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
 			var driver:Node3D=game.attackers[0]
 			var spin_label:String=driver.SpikeSpin.LABELS[driver.selected_spike_spin]
+			if game.attack_route_for(0) in game.manual.Locations.ROUTES and not game.manual.playbook_enabled(): spin_label=game.manual.location_label(game.attack_route_for(0))
 			entries=[[JOY_BUTTON_DPAD_UP,"Higher"],[JOY_BUTTON_DPAD_DOWN,tempo_label+" · Lower"],["D-pad Left/Right",spin_label]]
 			keys="↑ / ↓   "+tempo_label+"     ← / →   "+spin_label
 		else:

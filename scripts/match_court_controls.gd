@@ -58,6 +58,18 @@ var modifiers:Array[int]=[]
 var lane:=-1
 var requested_tempo:=2
 var height_requested:=false
+const Locations=preload("res://scripts/hitter_set_locations.gd")
+var requested_locations:Dictionary={}
+
+func requested_pin(pin:Vector3,route:String,setter_x:float) -> Vector3:
+	if pin.is_finite() and requested_locations.has(route):
+		pin.x=Locations.target_x(Locations.ROUTES.find(route),requested_locations[route],setter_x)
+	return pin
+
+func location_label(route:String) -> String:
+	if not requested_locations.has(route): return "Inside / outside"
+	return Locations.LOCATION_NAMES[Locations.ROUTES.find(route)][requested_locations[route]]
+
 var set_previews:Array[Control]=[]
 var attack_lane:=-1
 var spike_hold:=preload("res://scripts/spike_hold.gd").new()
@@ -183,6 +195,10 @@ func preview_incoming_set() -> void:
 		var seconds:float=driver.pin_arrival
 		preview_set(0,driver.pass_origin,driver.flight_point(driver.pass_origin,driver.pass_motion,seconds),seconds,g.actual_tempo,route+" · Incoming set")
 		return
+	var route_key:String=g.attack_route_for(0)
+	if requested_locations.has(route_key):
+		pin=requested_pin(pin,route_key,start.x)
+		route=location_label(route_key)
 	var reach:float=g.manual_play_trajectory(0,start).pin.y
 	var apex:float=g.six_set_apex(start.y,reach,requested_tempo)
 	pin.y=reach
@@ -255,6 +271,15 @@ func handle(event:InputEvent) -> bool:
 	if down and button==JOY_BUTTON_A and can_send_free_ball(): mode="free"
 	if down: owners[button]=mode
 	else: owners.erase(button)
+	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and not playbook_enabled() and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+		var route:String=g.attack_route_for(0)
+		var idx:=Locations.ROUTES.find(route)
+		if idx>=0 and g.stock_attack_lane(0).is_finite():
+			var old:int=requested_locations.get(route,Locations.DEFAULTS[idx])
+			requested_locations[route]=clampi(old+(1 if button==JOY_BUTTON_DPAD_RIGHT else -1),0,3)
+			play_revision+=1
+			preview_incoming_set()
+			return true
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN] and (g.phase==g.Phase.READY or g.phase==g.Phase.LIVE):
 		requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
 		height_requested=true

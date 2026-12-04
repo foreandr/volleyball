@@ -157,6 +157,34 @@ func run() -> void:
 	assert(game.scrimmage_route_tempo(0)==3)
 	assert(game.manual_play_trajectory(0,Vector3(0,2.4,1)).tempo==3)
 
+	var old_zone:int=game.setter_zones[0]
+	var old_phase:int=game.phase
+	var old_expected:int=game.expected_hitter
+	game.phase=game.Phase.LIVE
+	game.expected_hitter=0
+	for rotation in range(1,7):
+		game.setter_zones[0]=rotation
+		if game.attack_route_for(0)=="left": break
+	assert(game.attack_route_for(0)=="left")
+	var direction:=InputEventJoypadButton.new()
+	direction.button_index=page.Xbox.physical(JOY_BUTTON_DPAD_RIGHT)
+	direction.pressed=true
+	assert(game.manual.handle(direction))
+	assert(game.manual.location_label("left")=="Inside")
+	assert(is_equal_approx(game.attack_lane_for(0).x,2.8))
+	assert(is_equal_approx(game.manual_play_trajectory(0,Vector3(0,2.4,2.)).pin.x,2.8))
+	direction.pressed=false
+	game.manual.handle(direction)
+	direction.button_index=page.Xbox.physical(JOY_BUTTON_DPAD_LEFT)
+	direction.pressed=true
+	game.manual.handle(direction)
+	assert(is_equal_approx(game.attack_lane_for(0).x,3.65))
+	direction.pressed=false
+	game.manual.handle(direction)
+	game.setter_zones[0]=old_zone
+	game.expected_hitter=old_expected
+	game.phase=old_phase
+	print("PASS six-on-six attacker D-pad selects inside and outside set lanes")
 	var audio=root.get_node("MenuPresentation")
 	audio.start_point_music(page)
 	assert(audio.point_music_active and audio.music.playing)
