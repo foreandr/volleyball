@@ -18,6 +18,7 @@ func run() -> void:
 	assert(career.sign_season_offer())
 	assert(career.simulate_season(career.Season.next_match_day(career.season_world())-career.Season.Day))
 	var base:float=career.Season.teammate_grade({})
+	assert(career.Season.grade_letter(base*100.)=="C")
 	for play in ["set_win","set_loss","cover","fast_dig","set_block","forced_attack_error","cover_attempt"]:
 		assert(career.Season.teammate_grade({play:1})>base,play)
 	assert(career.Season.teammate_grade({"set_win":1})>career.Season.teammate_grade({"set_loss":1}))
@@ -65,6 +66,12 @@ func run() -> void:
 	game.win_score=original_target
 	game.reset_match()
 	assert(not page.ends_reversed)
+	assert(career.Season.grade_letter(100.*career.Season.teammate_grade(game.career_stat_lines.get("user",{})))=="C")
+	game.career_stat_lines["user"]={"live_grade":.72}
+	game.between_sets=true
+	game.begin_point()
+	assert(is_equal_approx(career.Season.teammate_grade(game.career_stat_lines.user),.72))
+	game.reset_match()
 	print("PASS alternating set ends, deciding-set threshold, net and team bench")
 	game.career_waiting_for_sub=false
 	game.spectator=false

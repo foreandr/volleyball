@@ -480,7 +480,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			if id=="user" and not live.is_empty(): actual=live.get("stats",{})
 			var stats := performance(player,started,rng) if live.is_empty() else actual.duplicate()
 			if live.is_empty(): record_simulated_scouting(player,stats,random_for(world.seed+str(event.id).hash()+str(id).hash()))
-			var grade := float(live.get("grade",.60)) if id=="user" and not live.is_empty() else teammate_grade(stats)
+			var grade := float(live.get("grade",teammate_grade(stats))) if id=="user" and not live.is_empty() else teammate_grade(stats)
 			stats["wins"]=int(team_id==winner)
 			stats["starts"]=int(started)
 			stats["played" if not live.is_empty() and id=="user" else "simmed"]=1
@@ -564,6 +564,7 @@ static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
 	world.results["playoffs-%d"%event.tier]=result
 	world.honors.push_front(result)
 
+const MATCH_START_GRADE := .50
 const GRADE_STEPS:=["F","D−","D","D+","C−","C","C+","B−","B","B+","A−","A","A+"]
 const GRADE_CUTOFFS:=[0.,30.,35.,40.,45.,50.,55.,60.,65.,70.,75.,85.,95.,100.]
 
@@ -589,7 +590,7 @@ static func teammate_grade(stats: Dictionary) -> float:
 	var weight := -float(clampi(int(stats.get("wipe",0)),0,int(stats.get("kills",0))))
 	for key in stats:
 		if GRADE_WEIGHTS.has(key): weight+=float(GRADE_WEIGHTS[key])*float(stats[key])
-	return clampf(.60+.022*weight,.05,1.)
+	return clampf(MATCH_START_GRADE+.022*weight,.05,1.)
 
 static func count_graded_event(stats:Dictionary,event:String,block_out_kill:=false) -> void:
 	var weight:float=1. if event=="kills" and block_out_kill else GRADE_WEIGHTS.get(event,0.)

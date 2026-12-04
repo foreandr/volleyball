@@ -147,7 +147,7 @@ var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
 var grade_revision:=-1
-var target_grade:=60.
+var target_grade:=100.*CareerSession.Season.MATCH_START_GRADE
 
 var warmup: RefCounted
 var warmup_skip_hold:=0.
