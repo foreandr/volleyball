@@ -226,7 +226,7 @@ func run() -> void:
 	game.career_passer=0
 	game.career_setter=game.partner_of(0)
 	game.career_point(0,"Ball down","")
-	assert(game.grade_notice.contains("Kill") and "Pass to assist" in game.grade_notice.split("\n"))
+	assert(game.grade_notice.contains("Kill") and "+ Pass to assist" in game.grade_notice.split("\n"))
 	for i in 50: game.career_count(0,"assists",true)
 	game.grade_notice_until=-1.
 	game.career_count(0,"aces")

@@ -5,6 +5,9 @@ const ACTIONS := {
 	"Pause":"pause", "Replay":"replay", "Restart":"restart", "Reset":"restart", "Rematch":"restart",
 	"Back":"back", "Close":"close", "Done":"check", "Apply":"check",
 	"Save":"save", "Save and leave":"save", "Save for montage":"save",
+	"Team timeout   /   30 sec":"timeout", "Sim to end":"skip", "Skip warm-up":"skip",
+	"Challenge line call":"report", "Sliders":"settings", "Attack setup":"court",
+	"Edit blocker frames":"edit", "Edit set frames":"edit",
 	"Report replay":"report", "Roster":"team",
 	"Load":"load", "Delete":"delete", "Quit":"exit", "Cancel":"close",
 	"Open":"load", "Run":"play", "Select country":"check", "Create athlete":"add",
@@ -39,6 +42,8 @@ static func make_icon(symbol: String) -> Texture2D:
 		"play": drawing = '<path fill="#9de5d7" stroke="none" d="M9 5l11 7-11 7z"/>'
 		"pause": drawing = '<path d="M9 6v12m6-12v12"/>'
 		"replay": drawing = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>'
+		"timeout": drawing = '<circle cx="12" cy="14" r="7.5"/><path d="M10 3h4m-2 0v3m0 4v4l3 2m3-9 2-2"/>'
+		"skip": drawing = '<path d="m4 6 7 6-7 6zm8 0 7 6-7 6zm9 0v12"/>'
 		"restart": drawing = '<path d="M5 11a7 7 0 1 1 3 7M5 6v5h5"/>'
 		"back": drawing = '<path d="M11 6l-6 6 6 6M5 12h14"/>'
 		"forward": drawing = '<path d="m13 6 6 6-6 6M19 12H5"/>'
