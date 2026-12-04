@@ -424,6 +424,7 @@ func build_officials(court:Node3D) -> void:
 		for z in [3.62,4.38]:
 			court.box("Platform leg",Vector3(.06,1.26,.06),Vector3(x,.64,z),stand)
 	ref=official(Vector3(stand_x,1.36,4),-PI/2,false,0)
+	ref.animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	whistle.fit_whistle(ref.skeleton)
 	whistle.sound.volume_db=0.
 	official(Vector3(-CourtDimensions.HALF_WIDTH-1.20,.045,4),PI/2,false,1)
@@ -1551,7 +1552,7 @@ func update_bench_fade(delta: float) -> void:
 func step_official_signal(delta:float) -> void:
 	if point_signal.is_empty() or game.replay.active: return
 	official_age+=delta
-	var finish:=.84 if point_signal=="serve" else 1.65
+	var finish:=1.36 if point_signal=="serve" else 1.65
 	var weight:=smoothstep(0.,.15,official_age)*(1.-smoothstep(finish-.18,finish,official_age))
 	var toward:Vector3=game.frames[official_side].to_global(Vector3(0,0,-3))
 	var sx:=signf(ref.skeleton.to_local(toward).x)
@@ -1642,6 +1643,9 @@ func step_match_view(delta: float) -> void:
 			club_calls.advance_after_serve(delta)
 	if not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		signaled_rally=game.rallies
+		point_signal="serve"
+		official_age=0.
+		official_side=game.service_team
 		authorized=false
 		whistle.signal_drill(ref,SERVE_WHISTLE_SPEED)
 		banner.hide()
@@ -1649,9 +1653,6 @@ func step_match_view(delta: float) -> void:
 		var whistles_before:int=whistle.play_count
 		whistle.step_whistle(ref,delta)
 		if not authorized and whistle.play_count>whistles_before:
-			point_signal="serve"
-			official_age=0.
-			official_side=game.service_team
 			MenuPresentation.fade_point_music()
 			authorized=true
 			banner.hide()

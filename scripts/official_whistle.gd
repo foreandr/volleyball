@@ -148,7 +148,7 @@ func match_signal(actor:Node3D,kind:String,side_x:float,age:float,weight:float) 
 				if sx!=side_x: continue
 				offset=Vector3(sx*.72,.09,.13)
 				if kind=="down": offset=Vector3(sx*.39,-.43,.31)
-				if kind=="serve": offset=offset.lerp(Vector3(-sx*.19,.10,.40),smoothstep(.12,.62,age))
+				if kind=="serve": offset=offset.lerp(Vector3(-sx*.31,.15,.37),smoothstep(.34,.93,age))
 			"in","out","touch":
 				if side=="l" and kind!="touch": continue
 				if kind=="in": offset=Vector3(sx*.28,-.43,.35)

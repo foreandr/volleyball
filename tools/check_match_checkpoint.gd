@@ -163,7 +163,29 @@ func run() -> void:
 	var cue:float=audio.music.get_playback_position()/audio.music_duration(audio.music_track)
 	assert(cue>=.24 and cue<=.76)
 	audio.step_practice_music(.4)
-	audio.fade_point_music()
+	assert(AudioServer.is_bus_effect_enabled(audio.music_bus,2) and audio.gym_reverb.wet>.1)
+	game.begin_point()
+	page.skipped_greeting_rally=game.rallies
+	page.signaled_rally=-1
+	var blows:int=page.whistle.play_count
+	var extended:=Vector3.INF
+	var wrist:=-1
+	var swept:=false
+	for tick in 720:
+		page.step_match_view(1./60.)
+		if page.point_signal!="serve": continue
+		var rig:Skeleton3D=page.ref.skeleton
+		if wrist<0:
+			var side_x:=signf(rig.to_local(game.frames[page.official_side].to_global(Vector3(0,0,-3))).x)
+			var left:=rig.find_bone("upperarm_l")
+			wrist=rig.find_bone("hand_l" if signf(rig.get_bone_global_rest(left).origin.x)==side_x else "hand_r")
+		if page.official_age>.24 and not extended.is_finite(): extended=rig.get_bone_global_pose(wrist).origin
+		if page.official_age>.99:
+			assert(extended.distance_to(rig.get_bone_global_pose(wrist).origin)>.25)
+			swept=true
+			break
+	assert(swept and page.whistle.play_count==blows+1 and audio.point_music_fading)
+	print("PASS service whistle triggers PA fade and the referee sweeps his hand across his body")
 	audio.step_practice_music(.2)
 	assert(not audio.point_music_active and not page.is_in_group("point_break_soundtrack"))
 	for call in ["in","out","touch","serve","set"]:
