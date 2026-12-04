@@ -3618,7 +3618,6 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var apex: float = bump.height if is_human(index) and not emergency_pin else cpu_set_apex(index,point,pin,incoming.length(),tempo)
 		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and not set_jumps[hitter].active and tempo==1:
 			pin=middle_set_lane(side,point)
-			apex=driver.apex_for_set_time(point.y,apex,.94)
 		if six_on_six() and is_human(index) and absf(pin.x)>2.5 and not emergency_pin:
 			apex=manual_pin_apex(index,point,apex)
 		apex = maxf(minimum,apex)
@@ -3709,6 +3708,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if committed_planned_quick and transition_possession[side] and is_finite(custom_peak) and point.y>custom_peak+.25:
 			# A high hand release already exceeds the selected peak. Use only enough lift to clear the hands.
 			apex=point.y+.08
+		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and tempo==1 and not set_jumps[hitter].active and quick_feed.is_empty():
+			# A grounded one must still allow the approach after playbook and accuracy adjustments.
+			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
+			var rise:float=driver.jump.flight_duration(driver.approach_jump_height()*driver.approach_jump_effectiveness(),true)*.46
+			var lateral:=absf(players[hitter].position.x-pin.x)
+			var approach_time:=clampf(rise+.29+runway/6.2,.84,.98)+.14*smoothstep(2.45,2.75,lateral)
+			apex=driver.apex_for_set_time(point.y,apex,approach_time)
 		var contact_height: float = driver.set_contact_height(apex)
 		var falling_pin := six_on_six() and tempo>=2 and not is_human(hitter) and not c_outlet \
 			and absf(pin.x)>2.5 and point.z<1.45 and lineup_role(hitter) in [1,3,4]
@@ -5696,7 +5702,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	var time_left: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
 	var plant_extension: float = driver.approach_plant_extension()
-	if six_on_six() and (driver.middle_zero or (not driver.cpu_middle_attack and (driver.cpu_pin_attack or absf(pin.x)>2.5))):
+	if six_on_six() and (driver.cpu_middle_attack or driver.cpu_pin_attack or absf(pin.x)>2.5):
 		prepare_pin_approach(hitter,driver,time_left,plant_extension,delta)
 		return
 	var staging := GroundMovement.attack_staging(pin)
@@ -5896,7 +5902,9 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 	var meet := projected_meet if projected_meet.is_finite() else frames[side].to_local(path_point(receive_at))
 	var lane := middle_set_lane(side,meet)
 	var approach_side := signf(lane.x-meet.x)
-	var staging := lane-Vector3(approach_side*.42,0.,.64)
+	# Arrive with room for the last two strides even if the setter releases a grounded one.
+	var final_stride:=.64 if projected_meet.is_finite() else 1.40
+	var staging := lane-Vector3(approach_side*.42,0.,final_stride)
 	var remaining := receive_at-elapsed
 	if grounded_middle_run_in[side]!=flight_number:
 		var separation := (players[hitter].position-meet).slide(Vector3.UP).length()

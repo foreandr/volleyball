@@ -321,7 +321,7 @@ func chase_committed_set(delta: float) -> void:
 		setter.rotation.y=rotate_toward(setter.rotation.y,GroundMovement.middle_approach_yaw(gap),8.*delta)
 	var jump_height := approach_jump_height()
 	var rise := jump.flight_duration(jump_height*approach_jump_effectiveness(),true)*.46+approach_takeoff_lead()
-	var full_approach := not cpu_middle_attack and absf(contact.x)>2.5 and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
+	var full_approach := (cpu_middle_attack or absf(contact.x)>2.5) and gap.length()>.8 and remaining>=rise+jump.LEAD_STEP_TIME+.10
 	var lead := jump.LEAD_STEP_TIME if full_approach else 0.
 	var runway := 1.7 if full_approach else 1.35
 	var plant_extension := approach_plant_extension()
@@ -356,7 +356,7 @@ func chase_committed_set(delta: float) -> void:
 
 func try_queue_approach(log_rejection:bool) -> void:
 	super.try_queue_approach(log_rejection)
-	if not approach_jump_queued or timed_human or approach_steps!=2 or absf(rally_set_target.x)<=2.5 or run_into_plant: return
+	if not approach_jump_queued or timed_human or approach_steps!=2 or (not cpu_middle_attack and absf(rally_set_target.x)<=2.5) or run_into_plant: return
 	var time_left := pin_arrival-(clock-stage_start)
 	var runway := (spike_body_target(rally_set_target)-setter.position).slide(Vector3.UP).length()
 	if runway>=1.45 and time_left>=.79 and find_approach_intercept(true,1).is_finite(): approach_steps=3
@@ -365,7 +365,7 @@ func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if human_pipe_attack or middle_zero or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
+	if human_pipe_attack or cpu_middle_attack or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 func approach_jump_height() -> float:
@@ -454,7 +454,7 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 	var point:Vector3=contact.point
 	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
 	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
-	var weak_palm := not cpu_middle_attack and StrikePalm.transfer(contact,intended,true)<.26
+	var weak_palm := not inherited_quick_jump and StrikePalm.transfer(contact,intended,true)<.26
 	if (contact.part!=StrikePalm.PALM or weak_palm) and clock-stage_start<pin_arrival+.028:
 		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
 		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
