@@ -381,7 +381,7 @@ func step_practice_blockers(delta: float) -> void:
 					if gap<0.: jump.min_hand_x=maxf(jump.min_hand_x,actor.position.x+gap*.5+.06)
 					else: jump.max_hand_x=minf(jump.max_hand_x,actor.position.x+gap*.5-.06)
 				middle_reach(jump,lane)
-			if not jump.step(delta,ball.global_position): practice_jumps[i]=null
+			if not jump.step(delta,ball.global_position,drop_velocity if phase=="spike" and launched_attack else Vector3.ZERO): practice_jumps[i]=null
 			continue
 		if phase=="set" and elapsed<actor.reaction_seconds(): continue
 		var home_x := blocker_home_x(i)

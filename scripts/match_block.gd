@@ -158,14 +158,27 @@ func first_block_touch(start:Vector3,finish:Vector3,ball_radius:float) -> Dictio
 func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocking_skill:=50.) -> Dictionary:
 	var normal:Vector3=hit.normal
 	if normal.is_zero_approx(): normal=-incoming.normalized()
+	var travel := incoming.normalized()
+	var incidence := -travel.dot(normal)
+	var skill_seal := smoothstep(50.,100.,blocking_skill)
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2
 	if palm_contact:
 		var face:=palm_faces[int(hit.side)]
-		if face.dot(normal)>lerpf(.30,.04,edge_seal) and incoming.normalized().dot(face)<-.18: normal=face
+		if face.dot(normal)>lerpf(.30,.04,edge_seal) and travel.dot(face)<-.18:
+			normal=face
+			# A square palm can hold its angle against a drive. A fingertip graze still tools it.
+			if incidence>.72 and -travel.dot(face)>.28:
+				var downcourt := Vector3(0.,-.8,-attack_direction).normalized()
+				var seal_normal := (downcourt-travel).normalized()
+				normal=normal.slerp(seal_normal,skill_seal*smoothstep(.72,.90,incidence)).normalized()
 	var reflection:=incoming.bounce(normal)
 	var distal:bool=hit.arm and (hit.segment==2 or hit.segment==1 and hit.surface.distance_to(wrists[hit.side])<.14)
 	var net:=preload("res://scripts/net_collision.gd")
-	var stuff:bool=distal and -incoming.normalized().dot(normal)>.55 and hit.surface.y>net.NET_TOP+.10 and (hit.surface.z-net.NET_Z)*attack_direction<-.04
+	# Preserve the swept contact angle when a trained hand meets the ball flush.
+	var seal_incidence := -travel.dot(normal)
+	if hit.arm and hit.segment==2:
+		seal_incidence=maxf(seal_incidence,incidence*skill_seal)
+	var stuff:bool=distal and seal_incidence>lerpf(.55,.45,skill_seal if hit.arm and hit.segment==2 else 0.) and hit.surface.y>net.NET_TOP+.10 and (hit.surface.z-net.NET_Z)*attack_direction<-.04
 	var outgoing:=Vector3(reflection.x*.42,maxf(2.5,absf(reflection.y)*.48+1.),reflection.z*.42)
 	if stuff:
 		var down:=Vector3(reflection.x,-maxf(absf(reflection.y),incoming.length()*.65),-attack_direction*maxf(absf(reflection.z),2.))
@@ -359,7 +372,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 		var below_tape := 1.0-smoothstep(2.50,2.80,rig.to_global(shoulder).y+0.62)
 		var depth := lerpf(lerpf(0.20,0.55,press),0.17,below_tape)
 		var forward_press := press*(1.-below_tape) if not overpass_swing else 0.
-		depth+=.21*forward_press
+		depth+=(.21+.055*smoothstep(50.,100.,actor.effective_rating("Blocking")))*forward_press
 		var lateral_limit := 0.24 if aggressive_press else 0.18
 		var target := shoulder+Vector3(clampf(aim.x-shoulder.x,-lateral_limit,lateral_limit)-outward*0.06,0.62-.09*forward_press,depth)/scale_
 		if square_block: target.x=shoulder.x
@@ -477,8 +490,9 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			up=up.slerp(over_tape,pitch_weight).normalized()
 			palm_normal=palm_normal.slerp((Vector3.DOWN-forward_local*.12).normalized(),pitch_weight).normalized()
 		var edge_weight := smoothstep(0.,.4,edge_seal)*air_weight*smoothstep(-.10,.06,wrist_clearance)
-		var seal_weight := maxf(pitch_weight*.82,edge_weight)
-		if seal_weight>.001 and (absf(seal)>.001 or edge_weight>0.):
+		var trained_press := smoothstep(50.,100.,actor.effective_rating("Blocking"))*press_weight
+		var seal_weight := maxf(maxf(pitch_weight*.82,edge_weight),trained_press)
+		if seal_weight>.001 and (absf(seal)>.001 or edge_weight>0. or trained_press>.001):
 			var incoming:=incoming_motion.normalized() if not incoming_motion.is_zero_approx() else world_ball.direction_to(rig.to_global(wrist.origin))
 			# The palm bisects the incoming trajectory and the desired in-court rebound.
 			if incoming.dot(actor.global_basis.z.normalized())<-.15:
