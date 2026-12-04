@@ -287,6 +287,9 @@ func team_controls_approach() -> bool:
 	return phase in ["return_to_five","cart","walk","feed","between","drop","spike"]
 
 func attack_stick_axis(which:JoyAxis) -> float:
+	if cpu_hitter and which==JOY_AXIS_TRIGGER_LEFT and not approach_started:
+		if phase in ["cart","feed","receive_toss","set_contact"] or (phase=="pass" and cpu_movement.is_zero_approx()):
+			return 1.
 	if cpu_hitter and (phase=="return_to_five" or (phase=="pass" and not approach_started)):
 		match which:
 			JOY_AXIS_LEFT_X: return cpu_movement.x
@@ -331,7 +334,7 @@ func step_attack(delta:float) -> void:
 	if cpu_hitter and phase=="pass" and not approach_started:
 		var remaining := (approach_runway()-hitter.position).slide(Vector3.UP)
 		var amount := lerpf(.16,1.,smoothstep(.10,.65,remaining.length()))
-		aim_cpu_movement(remaining.normalized(),amount)
+		aim_cpu_movement(remaining.normalized(),amount if remaining.length()>.16 else 0.)
 	var before_step:=hitter.position
 	super.step_attack(delta)
 	if not motion.is_empty(): reception.pose_origin.position+=(hitter.position-before_step).slide(Vector3.UP)

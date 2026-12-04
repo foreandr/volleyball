@@ -5414,7 +5414,7 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float, middle_approac
 		# Keep the first steps backward. Widen toward the sideline as depth opens up.
 		var depth := actor.position.z-staging.z
 		staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
-	var sight := Vector3.BACK if retreating or middle_approach else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
+	var sight := Vector3.BACK if retreating or (middle_approach and (staging-actor.position).slide(Vector3.UP).length()>.25) else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
 	move_cpu(index,frame.to_global(route_around_passer(index,staging)),delta,4.1,sight,false,false,6.0,false,0.,0.,0.,0.,retreating)
 
 func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: float) -> void:
@@ -5431,6 +5431,9 @@ func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: fl
 		# Only turn with a forward run. Lateral and rear steps keep the net-facing stance.
 		running = running and offset.normalized().dot(Vector3.BACK)>=cos(.60)
 		backpedal = offset.z<-.12
+	if offset.length()<=.25 and not is_human(hitter):
+		facing=GroundMovement.forward_sight(frames[team(hitter)].to_local(ball.global_position)-actor.position)
+		running=false
 	move_cpu(hitter,frames[team(hitter)].to_global(staging),delta,speed,facing,running,running,17.0,true,0.,0.,0.,0.,backpedal)
 
 static func zone_four_flight_time(span:float) -> float:
