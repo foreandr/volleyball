@@ -4,11 +4,6 @@ const JumpProfile = preload("res://scripts/player_profile.gd")
 var readouts: Array[Label] = []
 const SLIDER_PATH := "user://attack_lab_sliders.cfg"
 var slider_values := ConfigFile.new()
-const BODY_CONTROLS := {
-	"height_cm":["Height",152.4,213.36,"cm"], "wingspan_in":["Wingspan",48.,96.,"in"],
-	"reach_in":["Standing reach",65.,120.,"in"], "hand_in":["Hand length",5.,12.,"in"],
-	"weight_lb":["Weight",90.,300.,"lb"]
-}
 var factors: Array[Label] = []
 var peak := [0.0,0.0]
 var in_air := [false,false]
@@ -110,10 +105,8 @@ func start_drill() -> void:
 		height_readout.add_theme_font_size_override("font_size",20)
 		column.add_child(height_readout)
 		readouts.append(height_readout)
-		for skill in (["vertical_in","Attack jump","Arm swing","Strength","Spike placement","Athleticism"] if index==0 else ["vertical_in","Block jump","Blocking","Reflexes","Athleticism"]):
+		for skill in (["vertical_in","Attack jump","Arm swing","Strength","Spike placement","Athleticism"] if index==0 else ["vertical_in","Block jump","Blocking","Athleticism"]):
 			add_rating(column,athlete_node,skill)
-		for measurement in BODY_CONTROLS:
-			add_rating(column,athlete_node,measurement)
 		if index==1: add_rating(column,athlete_node,"Chest cap above net")
 		var factor:=Label.new()
 		column.add_child(factor)
@@ -138,7 +131,6 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	column.add_child(row)
 	var caption:=Label.new()
 	caption.text="Vertical jump" if skill=="vertical_in" else skill
-	if BODY_CONTROLS.has(skill): caption.text=BODY_CONTROLS[skill][0]
 	row.add_child(caption)
 	var slider:=HSlider.new()
 	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -147,10 +139,6 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	slider.scrollable=false
 	slider.max_value=60 if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
-	if BODY_CONTROLS.has(skill):
-		slider.min_value=BODY_CONTROLS[skill][1]
-		slider.max_value=BODY_CONTROLS[skill][2]
-		slider.step=.1
 	var section := "attacker" if athlete_node==hitter else "blockers"
 	slider.value=slider_values.get_value(section,skill,30.0 if chest_cap else athlete_node.attributes[skill])
 	row.add_child(slider)
@@ -163,14 +151,8 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 			for actor in actors: actor.set_meta("block_chest_clearance_m",value*.01)
 			number.text="%d cm"%value
 		else:
-			for actor in actors:
-				actor.attributes[skill]=value
-				if skill=="height_cm": actor.set_height_cm(value)
-				if BODY_CONTROLS.has(skill) or skill=="Athleticism":
-					actor.set_meta("scenario_measurements",true)
-					actor.apply_measurements()
+			for actor in actors: actor.attributes[skill]=value
 			number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
-		if BODY_CONTROLS.has(skill): number.text="%.1f %s"%[value,BODY_CONTROLS[skill][3]]
 		update_lifts()
 	slider.value_changed.connect(apply)
 	slider.value_changed.connect(func(value:float): slider_values.set_value(section,skill,value))
