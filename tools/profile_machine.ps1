@@ -9,6 +9,9 @@ $deadline = [datetime]::UtcNow.AddSeconds($Seconds)
 $cores = [Environment]::ProcessorCount
 $gameProcess = $null
 $previousCycles = $null
+$lastIncident = 0L
+$incidentSlot = 0
+$frameLog = Join-Path $dir "performance_last_5_minutes.json"
 if ($GameProcessId) {
  $gameProcess = Get-Process -Id $GameProcessId -ErrorAction Stop
  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class VolleyballCycleCounter { [DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles); }'
@@ -16,6 +19,8 @@ if ($GameProcessId) {
 $counters = @('\Processor(*)\% Processor Time','\Memory\Available MBytes','\Memory\Pages Input/sec',
  '\PhysicalDisk(_Total)\Disk Bytes/sec','\PhysicalDisk(_Total)\Avg. Disk sec/Transfer',
  '\Process(*)\% Processor Time','\Process(*)\ID Process','\Process(*)\Working Set - Private','\Process(*)\IO Data Bytes/sec')
+$clockCounters = @('\Processor Information(_Total)\% Processor Performance','\Processor Information(_Total)\Processor Frequency')
+if (Get-Counter -ListSet 'Processor Information' -ErrorAction SilentlyContinue) { $counters += $clockCounters }
 $gpu = '\GPU Engine(*)\Utilization Percentage'
 if (Get-Counter -ListSet 'GPU Engine' -ErrorAction SilentlyContinue) { $counters += $gpu }
 Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction SilentlyContinue | ForEach-Object {
@@ -59,6 +64,8 @@ Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction Silent
      }
     }
    }
+   '*processor information(_total)\% processor performance' { $system.processor_performance_pct = [math]::Round($value,1) }
+   '*processor information(_total)\processor frequency' { $system.processor_frequency_mhz = [int]$value }
    '*available mbytes' { $system.available_mb = [int]$value }
    '*pages input/sec' { $system.pages_in_s = [math]::Round($value,1) }
    '*disk bytes/sec' { $system.disk_mb_s = [math]::Round($value/1MB,2) }
@@ -77,5 +84,22 @@ Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction Silent
  $tmp = "$path.$PID.tmp"
  [IO.File]::WriteAllText($tmp,(ConvertTo-Json -InputObject @($rows.ToArray()) -Depth 7 -Compress),$utf8)
  [IO.File]::Move($tmp,$path,$true)
+ # Preserve three recent focused slow-play captures independently of the live rolling files.
+ if ($GameProcessId -and $now-$lastIncident -ge 60000 -and [IO.File]::Exists($frameLog)) {
+  try {
+   $rawFrames = [IO.File]::ReadAllText($frameLog)
+   $latest = (ConvertFrom-Json -InputObject $rawFrames).latest
+   if ($latest.pid -eq $GameProcessId -and $latest.focused -and
+       [math]::Abs($now-$latest.unix_ms) -lt 12000 -and $latest.frames -gt 0 -and
+       $latest.elapsed_ms/$latest.frames -gt 25) {
+    $incident = Join-Path $dir "slow_play_$incidentSlot.json"
+    $payload = '{"frames":' + $rawFrames + ',"machine":' + [IO.File]::ReadAllText($path) + '}'
+    [IO.File]::WriteAllText("$incident.$PID.tmp",$payload,$utf8)
+    [IO.File]::Move("$incident.$PID.tmp",$incident,$true)
+    $incidentSlot = ($incidentSlot+1)%3
+    $lastIncident = $now
+   }
+  } catch [System.ArgumentException] { } catch [System.IO.IOException] { }
+ }
  if (!$GameProcessId -and [datetime]::UtcNow -ge $deadline) { exit }
 }
