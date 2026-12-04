@@ -226,6 +226,7 @@ func _ready() -> void:
 				if file.begins_with("scouting_career_") and file.ends_with(".cfg"):
 					game.scouting.import_previous("user://"+file)
 	world.add_child(game)
+	game.career_milestone.connect(enqueue_milestone)
 	build_hud()
 	game.configure(preview_player,board,status,"Offline",StorySession.offline_away_size if away else StorySession.offline_size,false,false,StorySession.offline_size if away else StorySession.offline_away_size)
 	opening_rotation_pending=season_match and game.six_on_six() and not game.career_waiting_for_sub and not game.spectator
@@ -614,6 +615,58 @@ func challenge_line() -> void:
 	camera.look_at(impact)
 	game.replay.seek(game,maxf(0.,reviewed_point-float(game.replay.frames.front().time)-.65))
 	game.replay.playing=true
+
+var milestone_queue:Array[Dictionary]=[]
+var milestone_card:PanelContainer
+var milestone_title:Label
+var milestone_value:Label
+var milestone_sound:AudioStreamPlayer
+
+func enqueue_milestone(title:String,count:int,vp:int) -> void:
+	milestone_queue.append({"title":"Milestone   ·   %d %s"%[count,title.to_lower()],"vp":vp})
+	if not is_instance_valid(milestone_card):
+		var layer:=CanvasLayer.new()
+		layer.layer=75
+		add_child(layer)
+		milestone_card=PanelContainer.new()
+		layer.add_child(milestone_card)
+		milestone_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		milestone_card.grow_horizontal=Control.GROW_DIRECTION_BOTH
+		milestone_card.offset_top=26
+		milestone_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		milestone_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("122b3b"),Color("f5c665"),3))
+		var row:=HBoxContainer.new()
+		row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation",12)
+		milestone_card.add_child(row)
+		milestone_title=Label.new()
+		milestone_title.add_theme_color_override("font_color",Color("ffe3a0"))
+		milestone_title.add_theme_font_size_override("font_size",22)
+		row.add_child(milestone_title)
+		milestone_value=MenuPresentation.vp_amount(row,"",22)
+		milestone_card.hide()
+		milestone_sound=AudioStreamPlayer.new()
+		milestone_sound.stream=preload("res://assets/audio/drill_success.wav")
+		milestone_sound.volume_db=-6.
+		add_child(milestone_sound)
+	if not milestone_card.visible: next_milestone()
+
+func next_milestone() -> void:
+	if milestone_queue.is_empty():
+		milestone_card.hide()
+		return
+	var award:Dictionary=milestone_queue.pop_front()
+	milestone_title.text=award.title
+	milestone_value.text="+%d"%award.vp
+	milestone_card.reset_size()
+	milestone_card.modulate.a=0.
+	milestone_card.show()
+	milestone_sound.play()
+	var tween:=create_tween()
+	tween.tween_property(milestone_card,"modulate:a",1.,.18)
+	tween.tween_interval(1.65)
+	tween.tween_property(milestone_card,"modulate:a",0.,.32)
+	tween.tween_callback(next_milestone)
 
 var shown_points:=Vector2i(-1,-1)
 var shown_sets:=Vector2i(-1,-1)

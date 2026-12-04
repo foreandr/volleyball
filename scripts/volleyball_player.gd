@@ -442,11 +442,11 @@ func update_hair(dt: float) -> void:
 			hair_offsets[i]=Vector3.ZERO
 			hair_speeds[i]=Vector3.ZERO
 		else:
+			var wind_force := fabric_airflow*hair_length*(12.+3.*sin(fabric_time*2.2+i))
 			for j in steps:
 				# The head moves the roots immediately. Unsupported tips
 				# retain world-space inertia before the lock springs back.
 				hair_offsets[i]-=shift/steps
-				var wind_force := fabric_airflow*hair_length*(12.+3.*sin(fabric_time*2.2+i))
 				hair_speeds[i]+=wind_force*h
 				hair_speeds[i]+=(-hair_offsets[i]*(stiffness+i*9.)-hair_speeds[i]*damping)*h
 				hair_offsets[i]=(hair_offsets[i]+hair_speeds[i]*h).limit_length(hair_length*.58)
@@ -530,11 +530,16 @@ func measured_player_visuals(dt: float) -> void:
 	fabric_until_update-=dt
 	if fabric_until_update>0.: return
 	var interval := fabric_interval
+	var detailed:=true
 	var camera:=get_viewport().get_camera_3d()
 	if camera and not is_finite(fabric_replay_clock):
 		var center:=global_position+Vector3.UP
 		var distance:=camera.global_position.distance_squared_to(center)
-		if not camera.is_position_in_frustum(center): interval=maxf(interval,.20)
+		var visible_to_camera:=camera.is_position_in_frustum(center)
+		if is_instance_valid(turn_replay):
+			detailed=visible_to_camera and distance<36.
+			interval=maxf(interval,.07 if detailed else .14)
+		if not visible_to_camera: interval=maxf(interval,.25)
 		elif distance>100.: interval=maxf(interval,.08)
 		elif distance>25.: interval=maxf(interval,.04)
 	if interval>0.:
@@ -544,8 +549,8 @@ func measured_player_visuals(dt: float) -> void:
 	fabric_time+=dt
 	var gust := .77+.23*sin(fabric_time*1.7+global_position.x*.6)
 	var air := fabric_airflow*gust
-	if hem_cloth: hem_cloth.update(skeleton,shirt_fabric,dt,air)
-	if shirt_fabric:
+	if detailed and hem_cloth: hem_cloth.update(skeleton,shirt_fabric,dt,air)
+	if detailed and shirt_fabric:
 		var tension := Vector2.ZERO
 		for i in 2:
 			var arm := visual_arm_bones[i]
@@ -553,7 +558,7 @@ func measured_player_visuals(dt: float) -> void:
 			var elbow := skeleton.get_bone_global_pose(arm.y).origin
 			tension[i]=smoothstep(-.82,.20,(elbow-shoulder).normalized().y)
 		shirt_fabric.set_shader_parameter("arm_lift",tension)
-	if leg_skin:
+	if detailed and leg_skin:
 		var flex := Vector2.ZERO
 		var calf_load := Vector2.ZERO
 		var stride := Vector2.ZERO
@@ -570,7 +575,7 @@ func measured_player_visuals(dt: float) -> void:
 		if shorts_fabric: shorts_fabric.set_shader_parameter("stride",stride)
 		leg_skin.set_shader_parameter("calf_load",calf_load)
 		leg_skin.set_shader_parameter("knee_flex",flex)
-	if hair_material and hair_mount:
+	if detailed and hair_material and hair_mount:
 		update_hair(dt)
 	var displacement := global_position-jersey_origin
 	var travel := displacement.length()

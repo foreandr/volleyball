@@ -29,13 +29,22 @@ const Last := ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Mar
 const Nations := ["CA","US","BR","JP","IT","FR","PL","DE","NL","AR","TR","KR","CN","SI","BE","CU"]
 const Staff := ["Owner","General manager","Head coach","Assistant coach","Trainer","Medical lead"]
 const Contests := ["Bounce-off","Target setting","Spin receive","Short court"]
-const Milestones := [1,10,25,50,100,250,500,1000]
+static func milestones_crossed(before:int,after:int) -> Array[int]:
+	var result:Array[int]=[]
+	var count:=1
+	while count<=after and count>0:
+		if count>before: result.append(count)
+		count=count<<1
+	return result
+
+static func milestone_reward(count:int,scale_:float=1.) -> int:
+	return roundi((2.+3.*log(float(count))/log(2.))*scale_)
 const Accolades := {
 	"kills":"Kills","line":"Line kills","cross":"Crosscourt kills","seam":"Kills into six",
 	"bounce":"Bounces","wipe":"Block-outs","middle_kill":"Middle kills","pipe_kill":"Pipe kills",
 	"blocks":"Point blocks","block_touch":"Block touches","slowdown":"Block slowdowns","triple":"Triple point blocks",
 	"aces":"Aces","spin_ace":"Spin aces","float_ace":"Float aces","serves_in":"Serves in","perfect_spin":"Perfect spin serves",
-	"passes":"Passes","perfect_pass":"Perfect passes","perfect_hands":"Perfect hand passes",
+	"in_system_pass":"Great passes","passes":"Passes","perfect_pass":"Perfect passes","perfect_hands":"Perfect hand passes",
 	"perfect_spin_receive":"Perfect fast-spin receptions","digs":"Digs","perfect_dig":"Perfect digs",
 	"sets":"Sets","assists":"Assists","wins":"Match wins","great_grade":"Excellent teammate grades",
 	"played":"Played matches","simmed":"Simulated matches","starts":"Starts","beach_wins":"Beach wins",
@@ -521,9 +530,9 @@ static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scal
 		player.career[key]=before+value
 		player.season[key]=int(player.season.get(key,0))+value
 		if not Accolades.has(key): continue
-		for milestone in Milestones:
+		for milestone in milestones_crossed(before,before+value):
 			if milestone>before and milestone<=before+value:
-				var vp := roundi((2.+sqrt(milestone)*3.)*reward_scale)
+				var vp := milestone_reward(milestone,reward_scale)
 				reward+=vp
 				if id=="user": world.milestones.push_front({"label":Accolades[key],"count":milestone,"vp":vp,"day":world.day})
 	return reward

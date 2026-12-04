@@ -427,9 +427,9 @@ static func practice_grade(hits:int, attempts:int, special:=0) -> String:
 static func practice_payout(hits:int, attempts:int, credited:int, career_hits:int) -> int:
 	var gain:=maxi(0,hits-credited)
 	var vp:=roundi(15.*(credited+gain)/attempts)-roundi(15.*credited/attempts)
-	for milestone in Season.Milestones:
+	for milestone in Season.milestones_crossed(career_hits,career_hits+gain):
 		if milestone>career_hits and milestone<=career_hits+gain:
-			vp+=roundi(2.+sqrt(milestone)*3.)
+			vp+=Season.milestone_reward(milestone)
 	return vp
 
 var pending_practice_result:Dictionary={}
