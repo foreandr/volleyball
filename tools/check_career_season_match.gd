@@ -42,7 +42,7 @@ func run() -> void:
 	var start_spot: Vector3=game.human.position
 	page.warmup.move_between_contacts(.15)
 	assert(game.human.position.distance_to(start_spot)>.02)
-	assert(page.ground.dpad_movement_input()==Vector2.ZERO)
+	assert(page.ground.movement_input().x>0.)
 	movement=movement.duplicate()
 	movement.pressed=false
 	Input.parse_input_event(movement)

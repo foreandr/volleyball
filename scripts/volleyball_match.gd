@@ -1524,7 +1524,9 @@ func begin_point() -> void:
 	receive_prepared = false
 	cpu_policy.begin_point()
 	review.reset()
+	InteractionTrace.begin_work()
 	replay.finish_point()
+	InteractionTrace.end_work("point_replay_finalize")
 	last_input_at = -INF
 	kick_pressed_until = -INF
 	last_input_technique = -1
@@ -1932,7 +1934,9 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 	var id := career_player_id(index)
 	if id.is_empty(): return
 	if not simulated and id=="user" and key in ["aces","kills","blocks","digs"]:
+		InteractionTrace.begin_work()
 		GameRecording.capture_personal_highlight(CareerSession.athlete_id,get_tree().current_scene,key)
+		InteractionTrace.end_work("career_highlight_capture")
 	var stats: Dictionary = career_stat_lines.get_or_add(id,{})
 	var show_grade_gain := not simulated and id=="user" and key in ["pass_assists","aces"]
 	var before:float = CareerSession.Season.teammate_grade(stats) if show_grade_gain else 0.
@@ -2209,7 +2213,9 @@ func award(side: int, reason: String) -> void:
 	last_point = {"reason":reason,"ball":Trace.json_value(ball.global_position),"flight":flight_kind,
 		"net":net_hit.get("kind",""),"winner":side,"time":match_clock}
 	var highlight := highlight_kind(side,reason)
+	InteractionTrace.begin_work()
 	career_point(side,reason,highlight)
+	InteractionTrace.end_work("point_career_credit")
 	if not highlight.is_empty():
 		last_point["highlight"]=highlight
 		last_point["speed_kmh"]=velocity.length()*3.6
@@ -5767,7 +5773,9 @@ func stage_human_attack(delta: float, manual_motion: Vector2) -> bool:
 func position_attack(delta: float) -> void:
 	yielding.clear()
 	if six_on_six() and flight_kind=="set" and expected_hitter>=0:
+		InteractionTrace.begin_work()
 		cover_released_set(expected_hitter,delta)
+		InteractionTrace.end_work("attack_cover_set")
 		for i in slots_for(receiving_team):
 			if i==expected_hitter or is_human(i) or owns_action(i) or animated[i] or active_identities.get(i,-1)==6: continue
 			var lane:=attack_lane_for(i)
@@ -6357,10 +6365,14 @@ func position_defense(delta: float) -> void:
 	var middle_set:=six_on_six() and tracking_set and expected_hitter==front_middle(hitter_side)
 	var threat := frames[hitter_side].to_global(driver.rally_set_target) if tracking_set else path_point(arrival(2.0))
 	if six_on_six() and tracking_set and lineup_role(expected_hitter) in [1,4] and Formation.zone(lineup_role(expected_hitter),setter_zones[hitter_side]) in [1,5,6]:
+		InteractionTrace.begin_work()
 		defend_pipe(defense_side,frame.to_local(threat).x,driver,delta)
+		InteractionTrace.end_work("defense_pipe")
 		return
 	if six_on_six() and tracking_set and not middle_set and absf(frame.to_local(threat).x)>=2.5:
+		InteractionTrace.begin_work()
 		defend_pin_set(defense_side,frame.to_local(threat).x,driver,delta)
+		InteractionTrace.end_work("defense_pin")
 		return
 	var second_ball := flight_kind == "pass" and possession_team == hitter_side and touches == 1
 	var second_ball_eta := INF
@@ -7063,9 +7075,13 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 		return
 	controls.read_pace_input()
 	var stick:Vector2=controls.movement_input()
-	var face_net := six_on_six() and service_team==0 and Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4]
-	var focus := human.global_position+frames[0].global_basis.z if face_net else players[server_index()].global_position
+	# Court-forward is local +Z on either half. LT can change the gait.
+	var serving_side := six_on_six() and service_team==0
+	var focus := human.global_position+frames[0].global_basis.z if serving_side else players[server_index()].global_position
 	controls.move_player(stick,delta,false,focus,1.,.15,false,3.42)
+	if serving_side:
+		human.rotation.y=rotate_toward(human.rotation.y,0.,GymPaths.TURN_RATE*delta)
+		human.model.rotation.y=0.
 	if six_on_six():
 		var point:=Formation.from_court(human.position)
 		var legal:=Formation.on_court(point.clamp(human_pre_serve_bounds.position,human_pre_serve_bounds.end))
@@ -7255,7 +7271,9 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	InteractionTrace.end_work("setter_assignment")
 	if measure_step_costs: tactics_started=measure_tactics_slice(0,tactics_started)
 	InteractionTrace.begin_work()
+	InteractionTrace.begin_work()
 	read_cpu_set_calls()
+	InteractionTrace.end_work("cpu_set_calls")
 	position_attack(delta)
 	InteractionTrace.end_work("attacking_decisions_and_position")
 	if measure_step_costs: tactics_started=measure_tactics_slice(1,tactics_started)

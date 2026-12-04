@@ -908,6 +908,8 @@ func greet_between_points(delta:float) -> bool:
 			if game.phase==game.Phase.READY and point_end_spots.size()==game.players.size():
 				game.players[i].position=point_end_spots[i]
 	if formation_spots.is_empty(): return false
+	if game.phase==game.Phase.READY and game.is_human(0) and ground.movement_input().length_squared()>.01:
+		skipped_greeting_rally=game.rallies
 	if skipped_greeting_rally==game.rallies:
 		finish_greeting()
 		return false
@@ -1034,26 +1036,28 @@ func measured_match_controller(delta:float) -> void:
 	if break_age==0.: update_bench_view(delta)
 
 func run_set_break(delta:float) -> bool:
+	var timeout:=not timeout_formation.is_empty()
 	if break_age==0.:
 		break_camera=camera.global_transform
 		next_rotation=game.opening_setter_zone
 		whistle.signal_drill(ref,1.)
-		whistle.long_signal=true
+		whistle.long_signal=not timeout
 	break_age+=delta
 	whistle.step_whistle(ref,delta)
-	if break_age>1.3: whistle.cross_arms(ref,smoothstep(1.3,1.8,break_age)*(1.-smoothstep(3.,3.5,break_age)))
+	if not timeout and break_age>1.3: whistle.cross_arms(ref,smoothstep(1.3,1.8,break_age)*(1.-smoothstep(3.,3.5,break_age)))
 	var pads:=Input.get_connected_joypads()
 	var held:=Input.is_physical_key_pressed(KEY_ENTER) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)))
 	break_hold=break_hold+delta if held else 0.
+	var at_bench:=timeout or break_age>4.
 	for side in 2:
 		var bench: Vector3=team_benches.teams[side].bench.global_position
 		var coach:=bench+Vector3(-.6,-.42,1.1)
-		if break_age>4.: team_benches.gather(side,coach,delta)
+		if at_bench: team_benches.gather(side,coach,delta,break_age)
 		for index in game.slots_for(side):
 			var actor:Node3D=game.players[index]
 			var slot:int=index-game.first_on(side)
 			var target:=Vector3((slot-2.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
-			if break_age>4.:
+			if at_bench:
 				var angle:=PI*(.24+.72*slot/5.)
 				target=game.frames[side].to_local(coach+Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6))
 				target.y=.04
@@ -1064,12 +1068,11 @@ func run_set_break(delta:float) -> bool:
 			actor.position=before.move_toward(target,delta*2.5)
 			actor.play_ground_gait(actor.position.distance_to(before)/maxf(.0001,delta))
 			actor.animator.advance(delta)
-	if break_age>4.:
-		var bench: Vector3=team_benches.teams[0].bench.global_position
+	if at_bench:
+		var bench: Vector3=team_benches.teams[timeout_side if timeout else 0].bench.global_position
 		camera.global_position=camera.global_position.lerp(bench+Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
 		camera.look_at(bench+Vector3(-.45,1.,0.))
 	banner.text="Set break   ·   ◀  S%d  ▶   ·   Hold A to continue"%next_rotation
-	var timeout:=not timeout_formation.is_empty()
 	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
 	if choosing: banner.text=rotation_caption()
 	if timeout: banner.text="%s timeout   ·   Hold A to resume"%game.side_names[timeout_side]

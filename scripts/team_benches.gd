@@ -171,7 +171,7 @@ func walk_exchange(person: Node3D, target: Vector3, delta: float) -> bool:
 
 var huddle_origins := {}
 
-func gather(side:int, center:Vector3, delta:float) -> void:
+func gather(side:int, center:Vector3, delta:float, age:float) -> void:
 	var row:=teams[side]
 	var members:Array=[row.coach]
 	if row.player: members.append(row.player)
@@ -189,6 +189,35 @@ func gather(side:int, center:Vector3, delta:float) -> void:
 			person.rotation.y=rotate_toward(person.rotation.y,atan2(facing.x,facing.z),delta*6.)
 			person.animator.advance(delta)
 
+			if i==0: gesture_to_huddle(person,age+side*.7)
+
+# Bake the wide and pointed arm poses once per huddle. Only four joints blend per frame.
+var coach_gestures:Dictionary={}
+func gesture_to_huddle(coach:Node3D,age:float) -> void:
+	var rig:Skeleton3D=coach.skeleton
+	if not coach_gestures.has(coach):
+		var author:RefCounted=coach.get_pose_author()
+		var keys:Dictionary={}
+		for emphasis in [false,true]:
+			var pose:Array=[]
+			for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+			for arm in ["l","r"]:
+				var upper:String="upperarm_"+arm
+				var lower:String="lowerarm_"+arm
+				var shoulder:Vector3=author.point(pose,upper)
+				var sign_:=signf(shoulder.x)
+				var reach:=Vector3(sign_*.32,.10,.28)
+				if emphasis: reach=Vector3(sign_*.08,.16,.50) if arm=="r" else Vector3(sign_*.12,-.19,.15)
+				author.limb(pose,upper,lower,"hand_"+arm,shoulder+reach,Vector3(sign_,-.55,0.))
+				for joint in [upper,lower]:
+					var id:=rig.find_bone(joint)
+					keys.get_or_add(id,[]).append(pose[id].basis.orthonormalized().get_rotation_quaternion())
+		coach_gestures[coach]=keys
+	var blend:=smoothstep(-.65,.65,sin(age*2.7))
+	for id:int in coach_gestures[coach]:
+		var keys:Array=coach_gestures[coach][id]
+		rig.set_bone_pose_rotation(id,keys[0].slerp(keys[1],blend))
+
 func dismiss_huddle() -> void:
 	for row in teams:
 		for person in [row.coach,row.player]+row.reserves:
@@ -198,3 +227,4 @@ func dismiss_huddle() -> void:
 				sit(person,row.bench,row.bench.position.z+1.10 if person==row.coach else row.target.z)
 			else: person.play_action("base/Idle",.12)
 	huddle_origins.clear()
+	coach_gestures.clear()
