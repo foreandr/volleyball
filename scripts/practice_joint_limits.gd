@@ -155,6 +155,7 @@ func measured_joint_constraints() -> void:
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
 	if not editor_bones.is_empty():
+		if is_same(editor_bones,replay_bones): replay_bones=[]
 		for i in rig.get_bone_count(): editor_bones[i]=rig.get_bone_pose(i)
 		editor_bones=[]
 	if not replay_bones.is_empty():

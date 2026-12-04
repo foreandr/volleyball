@@ -15,8 +15,9 @@ const FABRIC := preload("res://assets/gym/practice_kit.gdshader")
 const COURT_LEG_SHADER := preload("res://assets/gym/court_leg_skin.gdshader")
 const COURT_SHORT_SHADER := preload("res://assets/gym/court_shorts.gdshader")
 const COACH_TROUSER_SHADER := preload("res://assets/gym/coach_trousers.gdshader")
-static var jersey_source: ArrayMesh
-static var jacket_source: ArrayMesh
+const JERSEY_BIND := preload("res://assets/characters/volleyball/jersey_bind.res")
+const JACKET_BIND := preload("res://assets/characters/volleyball/jacket_bind.res")
+static var shaped_uniforms: Dictionary
 static var woman_surface: ArrayMesh
 static var woman_body: ArrayMesh
 
@@ -144,49 +145,7 @@ static func add_spectator_hair(scalp:Node3D,color:Color,style:int) -> void:
 # These meshes contain only bind-space data. The per-athlete fit pass
 # creates its own geometry, and uniforms remain on individual materials.
 static func source_tailoring(jacket:bool) -> ArrayMesh:
-	if not jersey_source or not jacket_source:
-		var source:=preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
-		var torso:MeshInstance3D=source.find_child("SuperHero_Male",true,false)
-		jersey_source=tailored_surface(torso.mesh,0)
-		jacket_source=tailored_surface(torso.mesh,0,true)
-		source.free()
-	return jacket_source if jacket else jersey_source
-
-static func tailored_surface(source: ArrayMesh,surface: int,jacket := false) -> ArrayMesh:
-	var arrays := source.surface_get_arrays(surface)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
-	var coords := PackedVector2Array()
-	var depths := PackedColorArray()
-	coords.resize(vertices.size())
-	depths.resize(vertices.size())
-	for i in vertices.size():
-		var p := vertices[i]
-		if jacket:
-			# A rounded lower abdomen and fuller flanks continue into the trouser waist.
-			var belly := exp(-pow((p.y-1.075)/.205,2.))*smoothstep(.31,.18,absf(p.x))
-			var flank := exp(-pow((p.y-1.05)/.23,2.))
-			vertices[i].x+=p.x*.31*flank*smoothstep(.32,.19,absf(p.x))
-			vertices[i].z+=belly*(.095*smoothstep(-.095,.085,p.z)-.032*(1.-smoothstep(-.13,0.,p.z)))
-			vertices[i].y-=.035*belly*smoothstep(.01,.10,p.z)
-		if jacket and p.y>.99 and p.y<1.57:
-			var ease := smoothstep(.99,1.10,p.y)*(1.-smoothstep(1.48,1.57,p.y))
-			vertices[i]+=Vector3(arrays[Mesh.ARRAY_NORMAL][i])*(.01+.021*ease)
-			if absf(p.x)<.20: vertices[i].z+=.039*ease*smoothstep(0,.11,p.z)
-		if jacket and surface==0:
-			var panel := (1.-smoothstep(.15,.25,absf(p.x)))*(1.-smoothstep(-.10,-.035,p.z))*smoothstep(.98,1.08,p.y)*(1.-smoothstep(1.45,1.55,p.y))
-			var back := -.186+.048*pow(absf(p.x)/.22,2.)
-			vertices[i].z=lerpf(vertices[i].z,minf(vertices[i].z,back),panel)
-			normals[i]=normals[i].lerp(Vector3(p.x*2.8,.05,-1.).normalized(),panel*.95).normalized()
-		coords[i] = Vector2(p.x,p.y)
-		depths[i] = Color(clampf((p.z+0.3)/0.6,0,1),0,0,1)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL]=normals
-	arrays[Mesh.ARRAY_TEX_UV2] = coords
-	arrays[Mesh.ARRAY_COLOR] = depths
-	var shaped := ArrayMesh.new()
-	shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},source.surface_get_format(surface)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-	return shaped
+	return JACKET_BIND if jacket else JERSEY_BIND
 
 static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> void:
 	var rig: Skeleton3D = actor.skeleton
@@ -291,12 +250,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 		var scalp := make_scalp_mount(rig)
 		for side in ["l","r"]:
 			tape_hand(rig,side,1+variant%3)
-		apply_team_middle_tape(actor)
 		actor.set_meta("kit_scalp",scalp)
-		style_hair(actor,scalp,variant)
-		preload("res://scripts/player_kit_choices.gd").apply(actor)
-
-	if not coach:
 		actor.refresh_kit()
 		actor.set_animation_mirror(actor.mirror_animation)
 	reshape_build(rig,coach,variant)
@@ -315,6 +269,14 @@ static func reshape_build(rig: Skeleton3D,coach: bool,variant: int) -> void:
 	for part: MeshInstance3D in rig.get_children().filter(func(n): return n is MeshInstance3D):
 		if not part.skin or not part.mesh is ArrayMesh: continue
 		var original := part.mesh
+		# Only cache immutable, shared source meshes. A player can supply bespoke geometry.
+		var reusable := original==JERSEY_BIND or original==JACKET_BIND or original==preload("res://assets/characters/volleyball/body.res") or original==preload("res://assets/characters/volleyball/outfit.res")
+		var shape_id := -1 if coach else posmod(variant,12)
+		if reusable:
+			if not shaped_uniforms.has(original): shaped_uniforms[original]={}
+			if shaped_uniforms[original].has(shape_id):
+				part.mesh=shaped_uniforms[original][shape_id]
+				continue
 		var shaped := ArrayMesh.new()
 		var covered_skin := not coach and original==preload("res://assets/characters/volleyball/body.res")
 		for i in original.get_surface_count():
@@ -341,6 +303,7 @@ static func reshape_build(rig: Skeleton3D,coach: bool,variant: int) -> void:
 			arrays[Mesh.ARRAY_VERTEX]=verts
 			shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},original.surface_get_format(i))
 			shaped.surface_set_material(i,original.surface_get_material(i))
+		if reusable: shaped_uniforms[original][shape_id]=shaped
 		part.mesh=shaped
 
 static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: Node3D,number: Texture2D) -> void:
@@ -417,14 +380,21 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 		skin.set_shader_parameter("knee_support",[0,0,1,0,2,0,0][variant%7])
 	legs.material_override = skin
 
+static var jersey_digits: Image
+static var printed_numbers: Dictionary
+
 static func number_texture(number: int) -> Texture2D:
+	if printed_numbers.has(number): return printed_numbers[number]
 	var digits := "00" if number==-1 else str(number)
-	var sheet := preload("res://assets/gym/jersey_digits.png").get_image()
+	if not jersey_digits: jersey_digits=preload("res://assets/gym/jersey_digits.png").get_image()
 	var img := Image.create(96*digits.length(),144,false,Image.FORMAT_RGBA8)
 	for i in digits.length():
-		img.blit_rect(sheet,Rect2i(int(digits[i])*96,0,96,144),Vector2i(i*96,0))
+		img.blit_rect(jersey_digits,Rect2i(int(digits[i])*96,0,96,144),Vector2i(i*96,0))
 	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+	var result:=ImageTexture.create_from_image(img)
+	if printed_numbers.size()>=128: printed_numbers.erase(printed_numbers.keys().front())
+	printed_numbers[number]=result
+	return result
 
 # Separate wraps follow their own finger bones, leaving the joints free.
 static func apply_team_middle_tape(actor: Node3D) -> void:
@@ -581,75 +551,7 @@ static func face_hair(rig: Skeleton3D,body: MeshInstance3D,mesh: ArrayMesh,coach
 	part.skin=body.skin
 	rig.add_child(part)
 	part.skeleton=part.get_path_to(rig)
-	var shader := Shader.new()
-	shader.code="""shader_type spatial;
-	uniform bool gray; uniform float shout; uniform int beard_style; uniform int stache=-1; uniform vec4 beard_tone:source_color; uniform float temple_recess;
-	uniform vec4 tone:source_color;
-	varying vec3 p;
-	void vertex(){p=vec3(UV2,COLOR.r*.6-.3);VERTEX+=NORMAL*.002;}
-	void fragment(){
-		float grain=fract(sin(dot(floor(p.xy*2100.)+floor(p.z*1900.),vec2(12.9898,78.233)))*43758.54);
-		float line=1.685+.065*smoothstep(-.055,.075,p.z)+.01*abs(sin(p.x*32.));
-		float temple=smoothstep(.035,.077,abs(p.x))*smoothstep(-.008,.058,p.z);
-		line+=temple*temple_recess;
-		// Crop above the ear and leave a narrow tapered sideburn in front of it.
-		float side=smoothstep(.055,.077,abs(p.x));
-		float ear_arch=exp(-pow(abs(p.z+.017)/.028,2.));
-		float sideburn=exp(-pow(abs(p.z-.025)/.012,2.));
-		line+=side*(.017*ear_arch-(.027+.38*temple_recess)*sideburn);
-		// Short growth blends the hairline into the longer moving locks.
-		float comb=p.x*2100.+p.z*540.+sin(p.y*55.+p.x*33.)*4.;
-		float fibers=cos(comb)*(1.-smoothstep(.9,3.,fwidth(comb)));
-		float edge_height=p.y-line+.0028*fibers;
-		float growth=smoothstep(-.006,.020,edge_height);
-		bool scalp=gray && growth>grain;
-		float edge=1.632+.020*smoothstep(.04,.078,abs(p.x));
-		float cheek=smoothstep(-.005,.009,edge-p.y);
-		float taper=smoothstep(1.551,1.566,p.y)*smoothstep(.005,.018,p.z);
-		float lip=exp(-dot(vec2(p.x/.031,(p.y-1.624)/.009),vec2(p.x/.031,(p.y-1.624)/.009)));
-		float density=cheek*taper*(1.-lip)*(.78+.18*(1.-smoothstep(1.58,1.62,p.y)));
-		// Sweep the moustache down toward the corners, leaving the lip and philtrum visible.
-		float wing=abs(p.x)/.033;
-		float lip_line=1.637-.009*wing*wing;
-		float moustache=(1.-smoothstep(.78,1.,wing))*(1.-smoothstep(.002,.006,abs(p.y-lip_line)))
-			*smoothstep(.045,.068,p.z)*(.62+.38*smoothstep(.001,.007,abs(p.x)));
-		density=max(density,.91*moustache);
-		if(!gray){
-			if(beard_style==1) density*=.43;
-			if(beard_style==2) density=moustache;
-			if(beard_style==3) density=max(moustache,density*(1.-smoothstep(.024,.039,abs(p.x))));
-		}
-		if(stache>=0 && !gray){density=beard_style==0 ? 0. : density*(1.-smoothstep(1.628,1.635,p.y)); density=max(density,moustache*float(stache)*.5);}
-		bool jaw=(gray || beard_style>0 || stache>0) && abs(p.x)<.092 && density>grain;
-		vec2 mouth=vec2(p.x/.028,(p.y-1.625+.010*shout)/(.002+.014*shout));
-		bool open_mouth=gray && shout>.035 && p.z>.04 && dot(mouth,mouth)<1.;
-		if(!scalp && !jaw && !open_mouth) discard;
-		float strand=.5+.5*cos(p.y*620.+abs(p.x)*390.+p.z*160.);
-		float silver=gray ? smoothstep(.37,.88,grain)*(.26+.32*strand) : 0.;
-		ALBEDO=mix(tone.rgb,tone.rgb*1.65,silver)*(.72+.47*grain);
-		if(scalp){
-			float root_light=1.-smoothstep(.018,.055,edge_height);
-			ALBEDO*=(1.+.34*fibers)*(1.+.36*root_light);
-			// Group short silver fibers into locks combed toward the nape.
-			float flow=p.x*810.+3.2*sin(p.y*48.+p.z*18.)+.7*sin(p.x*135.);
-			float lock=.5+.5*cos(flow)*(1.-smoothstep(.85,3.,fwidth(flow)));
-			float salt=smoothstep(.35,.76,.58*lock+.42*grain);
-			ALBEDO=tone.rgb*mix(.36,1.20,salt)*(.88+.18*fibers);
-		}
-		if(jaw){
-			if(stache>=0 && !gray) ALBEDO=beard_tone.rgb*(.72+.47*grain);
-			float whisker=p.y*1850.+abs(p.x)*mix(820.,350.,moustache)+p.z*460.;
-			float fiber=cos(whisker)*(1.-smoothstep(.7,2.8,fwidth(whisker)));
-			ALBEDO*= (.70+.30*strand)*(.92+.20*fiber-.19*moustache);
-		}
-		if(open_mouth){
-			float teeth=smoothstep(.40,.62,mouth.y)*(1.-smoothstep(.78,.98,abs(mouth.x)));
-			float tongue=(1.-smoothstep(-.72,-.32,mouth.y))*(1.-smoothstep(.32,.92,abs(mouth.x)));
-			ALBEDO=mix(vec3(.039,.008,.012),vec3(.28,.056,.068),tongue);
-			ALBEDO=mix(ALBEDO,vec3(.71,.66,.55),teeth);
-		}
-		ROUGHNESS=.94;
-	}"""
+	var shader := preload("res://assets/gym/facial_hair.gdshader")
 	var mat := ShaderMaterial.new()
 	mat.shader=shader
 	mat.set_shader_parameter("gray",coach)

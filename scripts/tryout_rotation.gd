@@ -176,6 +176,7 @@ func key_upright_idle(actor: Node3D) -> void:
 		var clip: Animation=actor.animator.get_animation(clip_name)
 		var bone := NodePath("Armature/Skeleton3D:spine_01")
 		if clip.find_track(bone,Animation.TYPE_ROTATION_3D)>=0: continue
+		clip=actor.editable_animation(clip_name)
 		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 		clip.track_set_path(track,bone)
 		clip.rotation_track_insert_key(track,0.,actor.skeleton.get_bone_rest(actor.skeleton.find_bone("spine_01")).basis.get_rotation_quaternion())

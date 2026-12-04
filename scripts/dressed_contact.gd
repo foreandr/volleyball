@@ -14,19 +14,28 @@ var stride := 4
 var frame := -1
 var deformed := PackedVector3Array()
 
+var pending_mesh: Mesh
+var pending_skin: Skin
+var jacket := false
+
 func configure(part: MeshInstance3D, rig: Skeleton3D) -> void:
 	faces.clear()
 	bind_bones.clear()
 	frame=-1
 	garment=part
 	skeleton=rig
-	var arrays := part.mesh.surface_get_arrays(0)
+	pending_mesh=part.mesh
+	pending_skin=part.skin
+	jacket=part.material_override.get_shader_parameter("jacket")
+
+func prepare_surface() -> void:
+	var arrays := pending_mesh.surface_get_arrays(0)
+	pending_mesh=null
 	vertices=arrays[Mesh.ARRAY_VERTEX]
 	# The render shader adds fabric ease after skinning. Include its
 	# resting envelope so a waist contact reaches the outside of the hem.
 	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
 	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV2]
-	var jacket: bool=part.material_override.get_shader_parameter("jacket")
 	for i in vertices.size():
 		var x:=absf(uv[i].x)
 		var y:=uv[i].y
@@ -40,10 +49,11 @@ func configure(part: MeshInstance3D, rig: Skeleton3D) -> void:
 	weights=arrays[Mesh.ARRAY_WEIGHTS]
 	stride=bones.size()/vertices.size()
 	deformed.resize(vertices.size())
-	for i in part.skin.get_bind_count():
-		var bone := part.skin.get_bind_bone(i)
-		if bone<0: bone=rig.find_bone(part.skin.get_bind_name(i))
+	for i in pending_skin.get_bind_count():
+		var bone := pending_skin.get_bind_bone(i)
+		if bone<0: bone=skeleton.find_bone(pending_skin.get_bind_name(i))
 		bind_bones.append(bone)
+	pending_skin=null
 	var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
 	var used: Dictionary={}
 	for i in range(0,indices.size(),3):
@@ -58,6 +68,7 @@ func configure(part: MeshInstance3D, rig: Skeleton3D) -> void:
 	contact_vertices=PackedInt32Array(used.keys())
 
 func update() -> void:
+	if pending_mesh: prepare_surface()
 	var current := Engine.get_process_frames()
 	if frame==current: return
 	frame=current

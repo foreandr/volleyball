@@ -74,8 +74,7 @@ static func palm(actor: Node3D,side: String) -> Vector3:
 static func track_hands(actor: Node3D,ball: Vector3,catching := false,weight := 1.0,elbow_limit := 180., reach_step := .45, hand_only := "") -> void:
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose: Array = []
-	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.FINGERS)
 	for side in (["l","r"] if hand_only.is_empty() else [hand_only]):
 		var sign_ := 1. if side=="l" else -1.
 		var wrist := "hand_"+str(side)

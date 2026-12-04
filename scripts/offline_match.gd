@@ -165,7 +165,11 @@ var bench_fade: ColorRect
 var bench_fade_text: Label
 var bench_fade_amount := 0.
 
+signal court_ready
+var building_court := false
+
 func _ready() -> void:
+	building_court=DisplayServer.get_name()!="headless" and is_instance_valid(MenuPresentation.loading_screen)
 	var build_started:=Time.get_ticks_usec()
 	season_match=not CareerSession.season_fixture.is_empty()
 	exchange_profile=CareerSession.season_substitute.duplicate(true) if season_match else {}
@@ -202,6 +206,7 @@ func _ready() -> void:
 	build_officials(court)
 	MenuPresentation.court_load_stage(60,"Preparing teams")
 	var venue_ready:=Time.get_ticks_usec()
+	if building_court: await get_tree().process_frame
 	world.add_child(camera)
 	camera.current=true
 	for key in camera_settings:
@@ -253,6 +258,7 @@ func _ready() -> void:
 		next_rotation=posmod(3-game.lineup_role(0),6)+1
 	MenuPresentation.court_load_stage(85,"Preparing match")
 	var roster_ready:=Time.get_ticks_usec()
+	if building_court: await get_tree().process_frame
 	game.replay.speed=.25
 	game.set_ball_sound(true)
 	game.update_score()
@@ -314,6 +320,9 @@ func _ready() -> void:
 			"finish_setup_ms":(setup_ready-roster_ready)*.001,
 			"venue":where,"crowd":crowd,"players":game.players.size()}
 		RenderingServer.frame_post_draw.connect(log_match_startup.bind(stages,setup_ready),CONNECT_ONE_SHOT)
+
+	building_court=false
+	court_ready.emit()
 
 func log_match_startup(stages:Dictionary,setup_ready:int) -> void:
 	stages["first_draw_wait_ms"]=(Time.get_ticks_usec()-setup_ready)*.001
@@ -994,6 +1003,18 @@ func measured_match_controller(delta:float) -> void:
 	if season_match and team_benches and game.phase==game.Phase.READY and game.rallies-last_timeout_rally>=4:
 		for side in 2:
 			if game.lost_point_runs[side]>=4 and can_take_timeout(side): take_timeout(side)
+	if running_sim:
+		# Recovery and timeout credit apply during simulation; the huddle is for live play.
+		timeout_formation.clear()
+		var deadline := Time.get_ticks_usec()+6000
+		for point in 8:
+			if game.phase==game.Phase.FINISHED: break
+			game.simulate_bench_point()
+			if Time.get_ticks_usec()>=deadline: break
+		if game.phase==game.Phase.FINISHED:
+			running_sim=false
+			open_match_summary()
+		return
 	if not timeout_formation.is_empty():
 		run_set_break(delta)
 		return
@@ -1037,14 +1058,6 @@ func measured_match_controller(delta:float) -> void:
 		break_hold=0.
 		opening_rotation_pending=false
 		banner.hide()
-		return
-	if running_sim:
-		for point in 8:
-			if game.phase==game.Phase.FINISHED: break
-			game.simulate_bench_point()
-		if game.phase==game.Phase.FINISHED:
-			running_sim=false
-			open_match_summary()
 		return
 	update_bench_hold(delta)
 	update_bench_fade(delta)

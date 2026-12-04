@@ -1080,6 +1080,9 @@ func load_scene(path: String) -> void:
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed
+				var opened:=get_tree().current_scene
+				if opened and opened.has_signal("court_ready") and opened.building_court:
+					await opened.court_ready
 				loading_detail.text="Ready"
 		else: error = ERR_CANT_OPEN
 	if error != OK:

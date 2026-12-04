@@ -28,8 +28,8 @@ func _init(skeleton: Skeleton3D, starting_pose: Animation) -> void:
 		var foot := rig.find_bone("foot_"+side)
 		if foot>=0: feet[side] = world_pose(baseline,foot)
 
-enum PoseChains { LEGS, RIGHT_ARM, ARMS_AND_LEGS, ARMS }
-const CHAIN_ENDS := [["foot_l","foot_r"],["hand_r"],["hand_l","hand_r","foot_l","foot_r"],["hand_l","hand_r"]]
+enum PoseChains { LEGS, RIGHT_ARM, ARMS_AND_LEGS, ARMS, FINGERS }
+const CHAIN_ENDS := [["foot_l","foot_r"],["hand_r"],["hand_l","hand_r","foot_l","foot_r"],["hand_l","hand_r"],["middle_01_l","middle_01_r"]]
 var chain_ids:Dictionary={}
 
 # The limb solver only reads the target joints and their ancestors.

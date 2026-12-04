@@ -5,16 +5,36 @@ const ARM_RADII := [.51,.55,.54,.49]
 static func bone_point(rig:Skeleton3D, bone:StringName) -> Vector3:
 	return rig.get_bone_global_pose(rig.find_bone(bone)).origin
 
+var bone_version := -1
+var left_arm := Vector4i()
+var right_arm := Vector4i()
+var head := -1
+var neck := -1
+var spine := Vector3i()
+
+static func arm_ids(rig:Skeleton3D,side:String) -> Vector4i:
+	return Vector4i(rig.find_bone("upperarm_"+side),rig.find_bone("lowerarm_"+side),rig.find_bone("hand_"+side),rig.find_bone("middle_03_"+side))
+
 func _process_modification() -> void:
 	var rig := get_skeleton()
 	if not rig: return
 	InteractionTrace.begin_work()
-	var left:=bone_point(rig,"upperarm_l")
-	var right:=bone_point(rig,"upperarm_r")
-	var centers:=body_centers(rig,left.distance_to(right))
-	var forward:=(left-right).normalized().cross((centers[0]-bone_point(rig,"neck_01")).normalized())
-	resolve_arm(rig,"r",right,left,centers,forward)
-	resolve_arm(rig,"l",left,right,centers,forward)
+	if bone_version!=rig.get_version():
+		bone_version=rig.get_version()
+		left_arm=arm_ids(rig,"l")
+		right_arm=arm_ids(rig,"r")
+		head=rig.find_bone("Head")
+		neck=rig.find_bone("neck_01")
+		spine=Vector3i(rig.find_bone("spine_03"),rig.find_bone("spine_02"),rig.find_bone("spine_01"))
+	var left:=rig.get_bone_global_pose(left_arm.x).origin
+	var right:=rig.get_bone_global_pose(right_arm.x).origin
+	var head_point:=rig.get_bone_global_pose(head).origin
+	var neck_point:=rig.get_bone_global_pose(neck).origin
+	var crown:=head_point+(head_point-neck_point).normalized()*left.distance_to(right)*.18
+	var centers:=PackedVector3Array([crown,rig.get_bone_global_pose(spine.x).origin,rig.get_bone_global_pose(spine.y).origin,rig.get_bone_global_pose(spine.z).origin])
+	var forward:=(left-right).normalized().cross((crown-neck_point).normalized())
+	resolve_arm(rig,right_arm,right,left,centers,forward)
+	resolve_arm(rig,left_arm,left,right,centers,forward)
 	InteractionTrace.end_work("arm_clearance")
 
 static func body_centers(rig:Skeleton3D,width:float) -> PackedVector3Array:
@@ -27,19 +47,16 @@ static func resolve(rig: Skeleton3D, side: String) -> bool:
 	var right:=bone_point(rig,"upperarm_r")
 	var centers:=body_centers(rig,left.distance_to(right))
 	var forward:=(left-right).normalized().cross((centers[0]-bone_point(rig,"neck_01")).normalized())
-	return resolve_arm(rig,side,left if side=="l" else right,right if side=="l" else left,centers,forward)
+	return resolve_arm(rig,arm_ids(rig,side),left if side=="l" else right,right if side=="l" else left,centers,forward)
 
-static func resolve_arm(rig:Skeleton3D,side:String,shoulder:Vector3,opposite:Vector3,centers:PackedVector3Array,forward:Vector3) -> bool:
+static func resolve_arm(rig:Skeleton3D,ids:Vector4i,shoulder:Vector3,opposite:Vector3,centers:PackedVector3Array,forward:Vector3) -> bool:
 	var outside:=(shoulder-opposite).normalized()
 	var width:=shoulder.distance_to(opposite)
-	var upper:=rig.find_bone("upperarm_"+side)
-	var elbow_id:=rig.find_bone("lowerarm_"+side)
-	var wrist_id:=rig.find_bone("hand_"+side)
-	var tip_id:=rig.find_bone("middle_03_"+side)
+	var upper:=ids.x
 	var changed := false
-	var elbow:=rig.get_bone_global_pose(elbow_id).origin
-	var wrist:=rig.get_bone_global_pose(wrist_id).origin
-	var tip:=rig.get_bone_global_pose(tip_id).origin
+	var elbow:=rig.get_bone_global_pose(ids.y).origin
+	var wrist:=rig.get_bone_global_pose(ids.z).origin
+	var tip:=rig.get_bone_global_pose(ids.w).origin
 	var joint_basis:Basis
 	var parent_basis:Basis
 	var inverse_parent:Basis

@@ -679,15 +679,18 @@ func build_development_preview(viewport:SubViewport) -> void:
 	if preview_paused: pause_preview(true)
 
 func build_preview(viewport: SubViewport) -> void:
+	var started:=Time.get_ticks_usec()
 	var world := Node3D.new()
 	viewport.add_child(world)
 	light_preview_stage(world)
 	build_preview_stage(world)
+	var stage_ready:=Time.get_ticks_usec()
 	preview_player = preload("res://scripts/volleyball_player.gd").new()
 	preview_player.name = "PreviewPlayer"
 	preview_player.position.y = 0.04
 	preview_player.apply_profile(profile)
 	world.add_child(preview_player)
+	var actor_ready:=Time.get_ticks_usec()
 	preload("res://scripts/practice_kit.gd").apply(preview_player,false)
 	preview_camera = Camera3D.new()
 	preview_camera.name = "PreviewCamera"
@@ -698,6 +701,8 @@ func build_preview(viewport: SubViewport) -> void:
 	preview_camera.current = true
 	world.add_child(preview_camera)
 	update_camera()
+	if developing:
+		InteractionTrace.record("development_preview",{"stage_ms":(stage_ready-started)*.001,"athlete_ms":(actor_ready-stage_ready)*.001,"kit_ms":(Time.get_ticks_usec()-actor_ready)*.001})
 
 func light_preview_stage(world: Node3D) -> void:
 	preload("res://scripts/preview_court.gd").add_preview_lighting(world)

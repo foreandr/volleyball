@@ -104,15 +104,30 @@ func _ready() -> void:
 	animator = AnimationPlayer.new()
 	animator.name = "AnimationPlayer"
 	model.add_child(animator)
-	# Each player owns editable copies; custom poses never alter the source library.
-	var library: AnimationLibrary = preload("res://assets/animations/UAL1_Standard.glb").duplicate(true)
-	animator.add_animation_library("base",library)
+	# Playback state lives on the player. Only edited tracks need a private copy.
+	animator.add_animation_library("base",preload("res://assets/animations/UAL1_Standard.glb"))
 	var volleyball := AnimationLibrary.new()
-	volleyball.add_animation("goalkeeper_idle",preload("res://assets/animations/goalkeeper_idle.tres").duplicate(true))
+	volleyball.add_animation("goalkeeper_idle",preload("res://assets/animations/goalkeeper_idle.tres"))
 	volleyball.add_animation("slow_jog",preload("res://assets/animations/slow_jog.tres"))
 	animator.add_animation_library("volleyball",volleyball)
 	play_action("idle")
 	animator.advance(float(player_number)*0.31)
+
+func editable_animation(path: String) -> Animation:
+	var library_name := path.get_slice("/",0)
+	var clip_name := path.get_slice("/",1)
+	var library := animator.get_animation_library(library_name)
+	if library == preload("res://assets/animations/UAL1_Standard.glb"):
+		var private_library := AnimationLibrary.new()
+		for clip in library.get_animation_list():
+			private_library.add_animation(clip,library.get_animation(clip))
+		animator.remove_animation_library(library_name)
+		animator.add_animation_library(library_name,private_library)
+		library=private_library
+	var copy:Animation=library.get_animation(clip_name).duplicate(true)
+	library.remove_animation(clip_name)
+	library.add_animation(clip_name,copy)
+	return copy
 
 var blocker_reads := {}
 

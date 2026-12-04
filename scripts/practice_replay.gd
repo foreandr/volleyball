@@ -98,6 +98,10 @@ func set_replay_speed(value: float) -> void:
 	playing=true
 	playback_elapsed=0.
 
+# When the editor and replay both sample this tick, the final constrained pose is identical.
+var editor_sample_rig: Skeleton3D
+var editor_sample: Array[Transform3D] = []
+
 func capture(rendered := false) -> Dictionary:
 	var objects := {}
 	var poses := {}
@@ -115,7 +119,11 @@ func capture(rendered := false) -> Dictionary:
 		if "skeleton" in obj and obj.skeleton is Skeleton3D:
 			var rig: Skeleton3D = obj.skeleton
 			var bones: Array[Transform3D] = []
-			for bone in rig.get_bone_count(): bones.append(rig.get_bone_pose(bone))
+			if rendered and rig==editor_sample_rig:
+				bones=editor_sample
+			else:
+				bones.resize(rig.get_bone_count())
+				for bone in bones.size(): bones[bone]=rig.get_bone_pose(bone)
 			poses[rig] = bones
 			if rendered:
 				for modifier in rig.get_children():
@@ -323,7 +331,10 @@ func record_setter(delta: float) -> void:
 	if setter_frames.size()>=frame_count: return
 	var actor = game.frame_editor_blocker() if game.has_method("frame_editor_blocker") else game.frame_editor_attacker() if attack else game.setter
 	var pose: Array[Transform3D]=[]
-	for i in actor.skeleton.get_bone_count(): pose.append(actor.skeleton.get_bone_pose(i))
+	pose.resize(actor.skeleton.get_bone_count())
+	for i in pose.size(): pose[i]=actor.skeleton.get_bone_pose(i)
+	editor_sample_rig=actor.skeleton
+	editor_sample=pose
 	for modifier in actor.skeleton.get_children():
 		if "editor_bones" in modifier: modifier.editor_bones=pose
 	var contact_phase: bool = game.phase=="spike" if attack else game.phase in ["forehead_catch","set_contact","set"]
@@ -393,6 +404,8 @@ func measured_practice_replay(delta: float) -> void:
 			elapsed = fmod(elapsed,sample_interval)
 			history.append(capture(true))
 			if history.size()>sample_limit: history.pop_front()
+		editor_sample_rig=null
+		editor_sample=[]
 
 func _input(event: InputEvent) -> void:
 	if not active or CareerSession.prompt.visible: return
