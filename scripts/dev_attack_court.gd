@@ -29,7 +29,7 @@ func update_prompts(_next:String) -> void:
 func start_drill() -> void:
 	slider_values.load(SLIDER_PATH)
 	super.start_drill()
-	attack_blocker_count=2
+	attack_blocker_count=clampi(int(slider_values.get_value("court","blockers",2)),1,2)
 	refresh_practice_blockers()
 	hitter.attributes.vertical_in=43.8
 	hitter.attributes["Attack jump"]=100
@@ -52,8 +52,23 @@ func start_drill() -> void:
 	for index in 2:
 		var athlete_node:Node3D=hitter if index==0 else practice_blockers[0]
 		var heading:=Label.new()
-		heading.text="Attacker" if index==0 else "Blockers (shared)"
-		column.add_child(heading)
+		heading.text="Attacker" if index==0 else "Blockers"
+		if index==0:
+			column.add_child(heading)
+		else:
+			var row:=HBoxContainer.new()
+			column.add_child(row)
+			row.add_child(heading)
+			var group:=ButtonGroup.new()
+			for count in [1,2]:
+				var button:=Button.new()
+				button.text="%d" % count
+				button.tooltip_text="Single block" if count==1 else "Double block"
+				button.toggle_mode=true
+				button.button_group=group
+				button.button_pressed=count==attack_blocker_count
+				button.pressed.connect(set_attack_blocker_count.bind(count))
+				row.add_child(button)
 		var height_readout:=Label.new()
 		height_readout.add_theme_font_size_override("font_size",20)
 		column.add_child(height_readout)
@@ -65,6 +80,18 @@ func start_drill() -> void:
 		column.add_child(factor)
 		factors.append(factor)
 	update_lifts()
+
+func set_attack_blocker_count(count:int) -> void:
+	var selected:=clampi(count,1,2)
+	if selected==attack_blocker_count: return
+	attack_blocker_count=selected
+	refresh_practice_blockers()
+	practice_attempted[1]=false
+	var lead:RefCounted=practice_jumps[0]
+	if lead!=null:
+		lead.min_hand_x=-INF if selected==1 else (practice_blockers[0].position.x+practice_blockers[1].position.x)*.5+.06
+	slider_values.set_value("court","blockers",selected)
+	slider_values.save(SLIDER_PATH)
 
 func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	var chest_cap := skill=="Chest cap above net"
