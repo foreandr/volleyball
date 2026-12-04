@@ -45,7 +45,9 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+edge,26)
+	margin.add_theme_constant_override("margin_bottom",46)
 	add_child(margin)
+	MenuPresentation.menu_footer(self)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation",14)
 	margin.add_child(layout)
@@ -61,7 +63,9 @@ func _ready() -> void:
 	background_task = button("Start background task",toggle_background_task)
 	header.add_child(background_task)
 	header.add_child(button("Tools",func(): tool_panel.visible = not tool_panel.visible))
-	header.add_child(button("Back",func(): MenuPresentation.load_scene("res://scenes/main.tscn")))
+	var back:=button("Back",func(): MenuPresentation.load_scene("res://scenes/main.tscn"))
+	header.add_child(back)
+	back.grab_focus()
 
 	proposal_description = label("",16)
 	proposal_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -490,3 +494,8 @@ func decide(action: String, feedback_override := "") -> void:
 		script,action,str(entry.id),result_log,str(int(seed_input.value)),str(int(point_input.value)),feedback if not feedback.is_empty() else "-",str(entry.candidate)])
 	for choice in choices: choice.disabled = review_pid > 0
 	details.text = "Could not open the review tool." if review_pid < 0 else "Working…"
+
+func _unhandled_input(event:InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		MenuPresentation.load_scene("res://scenes/main.tscn")

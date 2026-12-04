@@ -525,3 +525,5 @@ Career National and Premier League fixtures are best of five. High School and Ch
 New career playoff rounds use best-of-three match series, alternating hosts each game. The deciding game returns to the opening venue.
 
 Future off-day activities include sponsor appearances, charity events, and designing signature shoes or other gear. Each uses the single activity slot for that day.
+
+Career, practice, pause and results menus show Xbox A for the focused action and B for back or return. Completed rewards return through the saved career flow. Practice and teammate grades use circled school letters, including match plus/minus grades and exceptional practice S tiers.

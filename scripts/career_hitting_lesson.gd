@@ -143,6 +143,8 @@ var special_hits:=0
 var rep_hit:=false
 var score_note:="Awaiting first ball"
 var last_live_grade:=""
+const GradeMark:=preload("res://scripts/school_grade_mark.gd")
+var practice_mark:GradeMark
 var practice_score:Label
 var credited_hits:=0
 var career_hits:=0
@@ -176,9 +178,13 @@ func build_hud() -> void:
 	credited_hits=int(today.get("hitting_lesson",{}).get("credited_hits",0)) if today is Dictionary else 9
 	career_hits=int(world.players.user.career.get("practice_targets",0))
 	var column:=title.get_parent()
+	var grade_row:=HBoxContainer.new()
+	column.add_child(grade_row)
+	column.move_child(grade_row,title.get_index()+1)
+	practice_mark=MenuPresentation.grade_badge("—",36)
+	grade_row.add_child(practice_mark)
 	practice_score=Label.new()
-	column.add_child(practice_score)
-	column.move_child(practice_score,title.get_index()+1)
+	grade_row.add_child(practice_score)
 	show_practice_grade(0)
 
 func show_practice_grade(attempts:int) -> void:
@@ -207,7 +213,8 @@ func show_practice_grade(attempts:int) -> void:
 		pulse.tween_interval(.85)
 		pulse.tween_property(pop,"modulate:a",0.,.20)
 		pulse.tween_callback(layer.queue_free)
-	practice_score.text="Current practice grade  %s    ·    %d / %d \n%s"%[grade,vp,possible,score_note]
+	practice_mark.set_grade(grade)
+	practice_score.text="Practice grade    ·    %d / %d \n%s"%[vp,possible,score_note]
 
 func feed_attack_lane() -> int:
 	return mini(2,(demo_rep if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes))/3)

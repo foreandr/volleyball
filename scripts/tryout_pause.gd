@@ -30,6 +30,7 @@ func configure(host: Node, layer: Node = null) -> void:
 	var dock := PanelContainer.new()
 	dock.add_theme_stylebox_override("panel",MenuPresentation.skin.get_stylebox("panel","AcceptDialog"))
 	center.add_child(dock)
+	MenuPresentation.menu_footer(self)
 	dock.add_child(home)
 	dock.add_child(options)
 	home.custom_minimum_size.x = 370

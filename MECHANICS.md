@@ -455,3 +455,5 @@ Career match warm-up can be skipped with a left-stick click. During the between-
 Post-match results use the menu playlist and cover the on-court labels. Highlight playback restores court audio and the recorded uniforms. The career athlete card shows fans, available volleyball points and cash.
 
 Career National and Premier League fixtures are best of five. High School and Challenger League fixtures are best of three. Played and simulated playoff fixtures follow the same league format.
+
+Menu navigation uses A to activate the focused action and B to return. On the final practice award, either dismisses the finished tally. The displayed letter grade uses the same underlying performance score throughout the HUD and results.

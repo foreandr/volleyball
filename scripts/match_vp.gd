@@ -30,7 +30,7 @@ static func breakdown(stats: Dictionary, grade: float, fans: int, sets: int, won
 		total=10
 	var grade_factor := lerpf(.80,1.25,clampf(grade,0.,1.))
 	var graded := roundi(total*grade_factor)
-	rows.append({"label":"Teammate grade  %d  ·  ×%.2f"%[roundi(grade*100.),grade_factor],"change":graded-total})
+	rows.append({"label":"Teammate grade  %s  ·  ×%.2f"%[preload("res://scripts/career_season.gd").grade_letter(grade*100.),grade_factor],"change":graded-total})
 	var crowd_factor := 1.+.10*clampf(fans/96.,0.,1.)
 	var rewarded := roundi(graded*crowd_factor)
 	rows.append({"label":"%d fans  ·  ×%.2f"%[fans,crowd_factor],"change":rewarded-graded})

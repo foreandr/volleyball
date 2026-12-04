@@ -125,18 +125,19 @@ func settings_tabs() -> Array:
 
 func section_prompts(random:bool) -> void:
 	var prompts:HBoxContainer=column.get_meta("prompts")
+	MenuPresentation.menu_actions(prompts,"Select","Back")
+	if route=="Match setup" and not random: return
+	var extra:=HBoxContainer.new()
+	prompts.add_child(extra)
 	if Xbox.keyboard_prompts():
-		for c in prompts.get_children():
-			prompts.remove_child(c)
-			c.queue_free()
 		var label:=Label.new()
-		label.text="Enter   Select       Esc   Back       "+("       R   Random" if random else "")
-		prompts.add_child(label)
+		label.text="PgUp / PgDn   Tabs" if route!="Match setup" else ""
+		if random: label.text+="   R   Random"
+		extra.add_child(label)
 	else:
-		var actions: Array=[["A","Select"],["B","Back"],["LT","Previous"],["RT","Next"]]
+		var actions:Array=[] if route=="Match setup" else [["LT","Previous"],["RT","Next"]]
 		if random: actions.append([JOY_BUTTON_Y,"Random"])
-		if route=="Match setup": actions=actions.filter(func(item): return item[0] not in ["LT","RT"])
-		Xbox.prompts(prompts,actions)
+		Xbox.prompts(extra,actions)
 
 func show_settings() -> void:
 	page("Settings","Settings")
@@ -327,7 +328,11 @@ func change_section(direction:int) -> bool:
 	return true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and route!="Home":
+	if event.is_action_pressed("ui_cancel"):
+		if route=="Home":
+			column.get_node("Quit").grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 		if route=="Match setup": setup.go_back()
 		elif route=="Quick Play": show_play()
 		else: open_page(MenuPresentation.PARENTS.get(route,"Home"))

@@ -135,13 +135,13 @@ var game_plan: PanelContainer
 var season_match := false
 var exchange_started:=false
 var exchange_profile: Dictionary = {}
-var teammate_grade: Label
+const SchoolGradeMark:=preload("res://scripts/school_grade_mark.gd")
+var teammate_grade:SchoolGradeMark
 var grade_reason:Label
 var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
-const GRADE_STEPS:=["F","D−","D","D+","C−","C","C+","B−","B","B+","A−","A","A+"]
-const GRADE_CUTOFFS:=[0.,30.,35.,40.,45.,50.,55.,60.,65.,70.,75.,85.,95.,100.]
+
 var warmup: RefCounted
 var warmup_skip_hold:=0.
 var require_join_release:=false
@@ -436,7 +436,11 @@ func build_hud() -> void:
 		grade_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112433ed"),Color("5fb9ad"),2))
 		var grade_stack:=VBoxContainer.new()
 		grade_card.add_child(grade_stack)
-		teammate_grade=MenuPresentation.section_label(grade_stack,"")
+		var grade_row:=HBoxContainer.new()
+		grade_stack.add_child(grade_row)
+		MenuPresentation.section_label(grade_row,"Teammate grade")
+		teammate_grade=MenuPresentation.grade_badge("—",32)
+		grade_row.add_child(teammate_grade)
 		grade_progress=ProgressBar.new()
 		grade_progress.custom_minimum_size=Vector2(142,9)
 		grade_progress.max_value=1.
@@ -1128,12 +1132,9 @@ func step_match_view(delta: float) -> void:
 			grade_reason.modulate=Color("ff998a") if game.grade_notice.begins_with("−") else Color("83e1af")
 			var actual:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
 			displayed_grade=actual if displayed_grade<0. else move_toward(displayed_grade,actual,delta*15.)
-			var rank:=0
-			while rank+1<GRADE_STEPS.size() and displayed_grade>=GRADE_CUTOFFS[rank+1]: rank+=1
-			var letter:String=GRADE_STEPS[rank]
-			teammate_grade.text="Teammate grade   "+letter
-			teammate_grade.modulate=MenuPresentation.grade_color(letter.left(1)) if rank>0 else Color("dddddd")
-			grade_progress.value=inverse_lerp(GRADE_CUTOFFS[rank],GRADE_CUTOFFS[rank+1],displayed_grade)
+			var rank:=CareerSession.Season.grade_rank(displayed_grade)
+			teammate_grade.set_grade(CareerSession.Season.GRADE_STEPS[rank])
+			grade_progress.value=inverse_lerp(CareerSession.Season.GRADE_CUTOFFS[rank],CareerSession.Season.GRADE_CUTOFFS[rank+1],displayed_grade)
 	if career_substitution_due():
 		if step_career_substitution(delta): return
 	if team_benches and game.phase==game.Phase.READY and benches_for_rally!=game.rallies:

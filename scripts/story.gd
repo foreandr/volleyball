@@ -763,7 +763,7 @@ func show_league() -> void:
 		if not sponsor.is_empty(): season_text(column,"%s  ·  %s  sponsorship"%[sponsor.name,money(sponsor.annual)])
 		var result: Dictionary=world.get("last_match",{})
 		if not result.is_empty():
-			season_vp(column,"%s vs. %s  ·  Grade %d"%["Win" if result.won else "Loss",result.opponent,result.grade],"%+d"%result.vp)
+			season_vp(column,"%s vs. %s  ·  Grade %s"%["Win" if result.won else "Loss",result.opponent,CareerSession.Season.grade_letter(result.grade)],"%+d"%result.vp)
 	var directory := add_button("League directory",show_competitions.bind(team_tier),"team")
 	if world.offer.is_empty(): directory.grab_focus()
 	add_button("Back",show_athlete,"back")

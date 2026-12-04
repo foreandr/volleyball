@@ -613,6 +613,11 @@ func mount_menu(parent: Control, column: VBoxContainer) -> void:
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	column.add_theme_constant_override("separation",7)
 	align.add_child(column)
+	column.set_meta("prompts",menu_footer(parent))
+	column.set_meta("dock",center)
+	column.set_meta("scroll",scroll)
+
+func menu_footer(parent: Control, select_text:="Select", back_text:="Back") -> HBoxContainer:
 	var strip := PanelContainer.new()
 	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	strip.offset_top=-42
@@ -623,9 +628,34 @@ func mount_menu(parent: Control, column: VBoxContainer) -> void:
 	prompts.add_theme_constant_override("separation",20)
 	prompts.name="MenuPrompts"
 	strip.add_child(prompts)
-	column.set_meta("prompts",prompts)
-	column.set_meta("dock",center)
-	column.set_meta("scroll",scroll)
+	menu_actions(prompts,select_text,back_text)
+	return prompts
+
+func menu_actions(prompts:HBoxContainer, select_text:String, back_text:String) -> void:
+	for child in prompts.get_children():
+		prompts.remove_child(child)
+		child.queue_free()
+	var xbox:=preload("res://scripts/xbox_controls.gd")
+	for action in [[JOY_BUTTON_A,"Enter",select_text],[JOY_BUTTON_B,"Esc",back_text]]:
+		var button:=Button.new()
+		button.flat=true
+		button.focus_mode=Control.FOCUS_NONE
+		button.text=action[2]
+		if xbox.keyboard_prompts(): button.text="%s   %s"%[action[1],action[2]]
+		else: button.icon=xbox.GLYPHS["A" if action[0]==JOY_BUTTON_A else "B"]
+		button.add_theme_constant_override("icon_max_width",28)
+		prompts.add_child(button)
+		button.pressed.connect(send_menu_input.bind(prompts,action[0]))
+
+func send_menu_input(source:Control, key:JoyButton) -> void:
+	var viewport:=source.get_viewport()
+	var event:=InputEventJoypadButton.new()
+	event.button_index=key
+	event.pressed=true
+	viewport.push_input(event)
+	var released:=event.duplicate() as InputEventJoypadButton
+	released.pressed=false
+	viewport.push_input(released)
 
 func section_label(host: Container, caption: String) -> Label:
 	var label := Label.new()
@@ -649,18 +679,7 @@ func heading(column: VBoxContainer, route: String, title: String) -> void:
 		var scroll: ScrollContainer=column.get_meta("scroll")
 		scroll.set_deferred("scroll_vertical",0)
 		var prompts: HBoxContainer=column.get_meta("prompts")
-		var xbox=preload("res://scripts/xbox_controls.gd")
-		if xbox.keyboard_prompts():
-			for item in prompts.get_children():
-				prompts.remove_child(item)
-				item.queue_free()
-			var keys:=Label.new()
-			keys.text="Enter   Select" if route=="Home" else "Enter   Select       Esc   Back"
-			prompts.add_child(keys)
-		else:
-			var actions := [["A","Select"]]
-			if route!="Home": actions.append(["B","Back"])
-			xbox.prompts(prompts,actions)
+		menu_actions(prompts,"Select","Quit menu" if route=="Home" else "Back")
 	var overline := Label.new()
 	overline.text = "ANDRE FOREMAN'S" if route=="Home" else "   /   ".join(trail) if not trail.is_empty() else route.to_upper()
 	overline.add_theme_font_size_override("font_size",14)
@@ -737,30 +756,14 @@ func grade_color(grade:String) -> Color:
 		"F": return Color.BLACK
 	return Color.WHITE
 
-func grade_badge(grade:String,diameter:int) -> PanelContainer:
-	var badge:=PanelContainer.new()
-	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	badge.custom_minimum_size=Vector2.ONE*diameter
-	badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
-	badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	var ring:=StyleBoxFlat.new()
-	var ink:=grade_color(grade)
-	ring.bg_color=Color("d3dce1") if grade=="F" else Color("10202c")
-	ring.border_color=ink
-	ring.set_border_width_all(maxi(2,roundi(diameter*.045)))
-	ring.set_corner_radius_all(diameter)
-	# Center the visible capitals inside the ring, accounting for the font bearings.
-	ring.content_margin_left=ring.border_width_left+diameter*.06
-	ring.content_margin_top=ring.border_width_top+diameter*.08
-	badge.add_theme_stylebox_override("panel",ring)
-	var letter:=Label.new()
-	letter.text=grade
-	letter.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	letter.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	letter.add_theme_font_size_override("font_size",roundi(diameter*(.42 if grade.length()>1 else .60)))
-	letter.add_theme_color_override("font_color",ink)
-	badge.add_child(letter)
-	return badge
+func grade_badge(grade:String,diameter:int) -> Control:
+	var mark:=preload("res://scripts/school_grade_mark.gd").new()
+	mark.custom_minimum_size=Vector2.ONE*diameter
+	mark.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	mark.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	mark.set_grade(grade)
+	return mark
 
 func vp_amount(host: Container, amount: String, font_size: int) -> Label:
 	var row := HBoxContainer.new()

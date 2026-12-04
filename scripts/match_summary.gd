@@ -19,6 +19,9 @@ var selected_set := -1
 var selected_player := ""
 var court: CourtChart
 var court_title: Label
+var tally_active:=false
+var finish_tally:=false
+var menu_hints:HBoxContainer
 
 func build(data, names: Array, sets_won: Vector2i) -> void:
 	report=data
@@ -86,6 +89,7 @@ func summary_layout() -> VBoxContainer:
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation",10)
 	panel.add_child(layout)
+	menu_hints=MenuPresentation.menu_footer(self)
 	return layout
 
 func reveal_drill(score:Dictionary) -> void:
@@ -172,11 +176,16 @@ func show_stats(set_index: int) -> void:
 			name_button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 			name_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			name_button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			var grade := roundi(Stats.teammate_grade(stats)*100.)
+			var grade := Stats.grade_letter(Stats.teammate_grade(stats)*100.)
 			for column in COLUMNS:
-				var value := number_label(row,str(grade if column[2]=="grade" else stats.get(column[2],0)))
+				if column[2]=="grade":
+					var cell:=CenterContainer.new()
+					cell.custom_minimum_size.x=54
+					row.add_child(cell)
+					cell.add_child(MenuPresentation.grade_badge(grade,28))
+					continue
+				var value := number_label(row,str(stats.get(column[2],0)))
 				value.tooltip_text=column[1]
-				if column[2]=="grade": value.modulate=Color("91e4b9") if grade>=70 else Color("d8e7ec")
 	var chart_panel := VBoxContainer.new()
 	chart_panel.custom_minimum_size.x=230
 	stats_panel.add_child(chart_panel)
@@ -204,6 +213,7 @@ func pick_player(id: String) -> void:
 	court.tooltip_text="Scoring locations on the opposing court"
 
 func show_highlights() -> void:
+	selected_set=-2
 	clear_body()
 	var clips: Array=report.highlights.duplicate()
 	clips.sort_custom(func(a,b): return a.time<b.time)
@@ -228,6 +238,9 @@ func saving(active: bool, message: String) -> void:
 	if not active: continue_button.grab_focus()
 
 func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) -> void:
+	tally_active=true
+	finish_tally=false
+	MenuPresentation.menu_actions(menu_hints,"Finish tally","Finish tally")
 	clear_body()
 	save_progress.hide()
 	save_status.text="Career saved"
@@ -266,7 +279,7 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 		var amount := MenuPresentation.vp_amount(entry,"%+d"%change,20)
 		amount.modulate=Color("91e4b9") if change>=0 else Color("ffa095")
 		var age := 0.
-		while age<.55:
+		while age<.55 and not finish_tally:
 			await get_tree().process_frame
 			if age==0.: list.get_parent().ensure_control_visible(entry)
 			age+=get_process_delta_time()*(5. if Input.is_action_pressed("ui_accept") else 1.)
@@ -277,9 +290,27 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 	dismiss_vp.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	dismiss_vp.disabled=true
 	while Input.is_action_pressed("ui_accept"): await get_tree().process_frame
+	tally_active=false
+	MenuPresentation.menu_actions(menu_hints,"Continue","Return")
 	dismiss_vp.disabled=false
 	dismiss_vp.grab_focus()
 	await dismiss_vp.pressed
+
+func _input(event:InputEvent) -> void:
+	if not is_visible_in_tree(): return
+	if tally_active and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel")):
+		finish_tally=true
+		get_viewport().set_input_as_handled()
+		return
+	if not event.is_action_pressed("ui_cancel"): return
+	get_viewport().set_input_as_handled()
+	if is_instance_valid(dismiss_vp) and not dismiss_vp.disabled:
+		dismiss_vp.pressed.emit()
+	elif actions.is_visible_in_tree() and not continue_button.disabled:
+		if selected_set!=-1:
+			show_stats(-1)
+			continue_button.grab_focus()
+		else: action_requested.emit("continue")
 
 func clear_body() -> void:
 	for child in body.get_children():

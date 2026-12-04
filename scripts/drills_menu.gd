@@ -38,7 +38,9 @@ func _ready() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]:
 		margin.add_theme_constant_override("margin_"+side,40)
+	margin.add_theme_constant_override("margin_bottom",46)
 	add_child(margin)
+	MenuPresentation.menu_footer(self)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",18)
 	margin.add_child(column)

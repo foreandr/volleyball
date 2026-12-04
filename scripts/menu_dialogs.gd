@@ -85,10 +85,22 @@ static func decorate(dialog: AcceptDialog) -> void:
 	var confirm := dialog.get_ok_button()
 	var destructive: bool = dialog.get_meta("destructive",false) == true
 	confirm.theme_type_variation=DANGER if destructive else PRIMARY
-	Icons.apply(confirm,"delete" if destructive else Icons.ACTIONS.get(confirm.text,"check"))
+	if not preload("res://scripts/xbox_controls.gd").keyboard_prompts():
+		confirm.icon=preload("res://assets/input/xbox/A.png")
+		confirm.add_theme_constant_override("icon_max_width",26)
+	else: Icons.apply(confirm,"delete" if destructive else Icons.ACTIONS.get(confirm.text,"check"))
 	if dialog is ConfirmationDialog:
 		var cancel := (dialog as ConfirmationDialog).get_cancel_button()
-		Icons.apply(cancel,"close")
+		if not preload("res://scripts/xbox_controls.gd").keyboard_prompts():
+			cancel.icon=preload("res://assets/input/xbox/B.png")
+			cancel.add_theme_constant_override("icon_max_width",26)
+		else: Icons.apply(cancel,"close")
+	elif not dialog.has_meta("menu_cancel_button"):
+		var back:=dialog.add_cancel_button("Back")
+		dialog.set_meta("menu_cancel_button",true)
+		if not preload("res://scripts/xbox_controls.gd").keyboard_prompts():
+			back.icon=preload("res://assets/input/xbox/B.png")
+			back.add_theme_constant_override("icon_max_width",26)
 	if not dialog.dialog_text.is_empty():
 		var message := dialog.get_label()
 		message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

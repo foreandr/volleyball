@@ -464,6 +464,17 @@ static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
 	world.results["playoffs-%d"%event.tier]=result
 	world.honors.push_front(result)
 
+const GRADE_STEPS:=["F","D−","D","D+","C−","C","C+","B−","B","B+","A−","A","A+"]
+const GRADE_CUTOFFS:=[0.,30.,35.,40.,45.,50.,55.,60.,65.,70.,75.,85.,95.,100.]
+
+static func grade_rank(points:float) -> int:
+	var rank:=0
+	while rank+1<GRADE_STEPS.size() and points>=GRADE_CUTOFFS[rank+1]: rank+=1
+	return rank
+
+static func grade_letter(points:float) -> String:
+	return GRADE_STEPS[grade_rank(points)]
+
 static func teammate_grade(stats: Dictionary) -> float:
 	var kills := int(stats.get("kills",0))
 	var block_outs := clampi(int(stats.get("wipe",0)),0,kills)
