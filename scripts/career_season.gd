@@ -39,6 +39,7 @@ static func milestones_crossed(before:int,after:int) -> Array[int]:
 
 static func milestone_reward(count:int,scale_:float=1.) -> int:
 	return roundi((2.+3.*log(float(count))/log(2.))*scale_)
+const LeaderStats := {"kills":"Kills","attack_attempts":"Attack attempts","digs":"Digs","blocks":"Point blocks","aces":"Service aces","assists":"Assists","perfect_pass":"Perfect passes","block_touch":"Block touches"}
 const Accolades := {
 	"kills":"Kills","line":"Line kills","cross":"Crosscourt kills","seam":"Kills into six",
 	"recycles":"Recycled attacks","bounce":"Bounces","wipe":"Block-outs","back_right_kill":"Back-row right kills","right_kill":"Right-side kills","left_kill":"Left-side kills","middle_kill":"Middle kills","pipe_kill":"Pipe kills",
@@ -300,6 +301,18 @@ static func lineup(world: Dictionary, team_id: String) -> Array[String]:
 		if not candidates.is_empty(): result.append(candidates[0])
 	return result
 
+static func season_leaders(world:Dictionary,tier:int,stat:String) -> Array[Dictionary]:
+	var rows:Array[Dictionary]=[]
+	if not LeaderStats.has(stat): return rows
+	for club:Dictionary in world.teams.values():
+		if club.tier!=tier: continue
+		for id:String in club.roster:
+			var player:Dictionary=world.players[id]
+			var total:=int(player.season.get(stat,0))
+			if total>0: rows.append({"id":id,"player":player.profile.name,"team":club.name,"total":total})
+	rows.sort_custom(func(a,b): return a.total>b.total if a.total!=b.total else a.id<b.id)
+	return rows
+
 static func selection(player: Dictionary) -> float:
 	return quality(player)*.60+float(player.form)*.40
 
@@ -500,7 +513,7 @@ static func record_simulated_scouting(player:Dictionary,stats:Dictionary,rng:Ran
 	var scout:=preload("res://scripts/match_scouting.gd")
 	var sheet:Dictionary=player.get_or_add("simulated_scouting",{})
 	var kills:=int(stats.kills)
-	var attempts:=roundi(kills/lerpf(.32,.58,quality(player)*.01))+int(stats.errors)
+	var attempts:=int(stats.get("attack_attempts",roundi(kills/lerpf(.32,.58,quality(player)*.01))+int(stats.errors)))
 	for i in attempts:
 		var route:=0 if group=="Middle" else (2 if group=="Opposite" else 1)
 		if group=="Outside" and i<int(stats.pipe_kill): route=3
@@ -530,13 +543,16 @@ static func performance(player: Dictionary, started: bool, rng: RandomNumberGene
 	var sets := roundi(rng.randf_range(21.,65.)*volume) if group=="Setter" else roundi(rng.randf_range(0.,4.)*volume)
 	var serves := roundi(rng.randf_range(3.,14.)*volume) if group!="Libero" else 0
 	var spin_aces := roundi(aces*rng.randf())
-	return {"kills":kills,"line":line,"seam":seam,"cross":kills-line-seam,"bounce":roundi(kills*skill*.22),
+	var line_stats:Dictionary={"kills":kills,"line":line,"seam":seam,"cross":kills-line-seam,"bounce":roundi(kills*skill*.22),
 		"wipe":roundi(kills*.14),"middle_kill":kills if group=="Middle" else 0,"pipe_kill":roundi(kills*.12) if group=="Outside" else 0,
 		"blocks":blocks,"block_touch":touches,"slowdown":maxi(0,touches-blocks),"triple":int(blocks>=2 and rng.randf()<.20),
 		"passes":passes,"perfect_pass":perfect,"perfect_hands":roundi(perfect*.23),"perfect_spin_receive":roundi(perfect*.17),
 		"digs":digs,"perfect_dig":roundi(digs*skill*.45),"aces":aces,"spin_ace":spin_aces,"float_ace":aces-spin_aces,"serves_in":maxi(serves,aces),
 		"perfect_spin":roundi(serves*skill*.25),
 		"sets":sets,"assists":roundi(sets*skill*.64),"errors":roundi(rng.randf_range(0.,4.)*(1.15-skill)*volume)}
+
+	line_stats.attack_attempts=roundi(kills/lerpf(.32,.58,skill))+int(line_stats.errors) if group in ["Outside","Middle","Opposite"] else 0
+	return line_stats
 
 static func develop(world: Dictionary, id: String, stats: Dictionary, grade: float, rng: RandomNumberGenerator, simulated := false, live_reward := 0) -> int:
 	var player: Dictionary = world.players[id]

@@ -2139,6 +2139,7 @@ func simulate_bench_point() -> void:
 		var eligible:=slots_for(winner).filter(func(i:int): return active_identities.get(i,-1)!=6 and lineup_role(i)!=0)
 		if not eligible.is_empty():
 			var scorer:int=eligible.pick_random()
+			career_count(scorer,"attack_attempts",true)
 			career_count(scorer,"kills",true)
 			var setter:=choose_setter(winner,scorer)
 			if setter>=0: career_count(setter,"assists",true)
@@ -2327,6 +2328,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			scouted_attack.dig_attempt=true
 		else:
 			finish_scouted_attack(2 if scouted_attack.blocked else 4)
+	if kind in ["spike","dump"] and from>=0: career_count(from,"attack_attempts")
 	if kind=="spike":
 		previous_attacker=from
 		previous_attack_origin=point

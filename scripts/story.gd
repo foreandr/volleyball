@@ -764,6 +764,7 @@ func show_league() -> void:
 		var result: Dictionary=world.get("last_match",{})
 		if not result.is_empty():
 			season_vp(column,"%s vs. %s  ·  Grade %s"%["Win" if result.won else "Loss",result.opponent,CareerSession.Season.grade_letter(result.grade)],"%+d"%result.vp)
+	add_button("League leaders",show_leaders.bind(team_tier,"kills"),"team")
 	var directory := add_button("League directory",show_competitions.bind(team_tier),"team")
 	if world.offer.is_empty(): directory.grab_focus()
 	add_button("Back",show_athlete,"back")
@@ -899,12 +900,31 @@ func show_competitions(tier: int) -> void:
 		if not world.teams.has(CareerSession.Season.club_id(i,0)): continue
 		var tab := add_button(CareerSession.Season.LeagueNames[i],show_competitions.bind(i),"court")
 		if i==tier: tab.grab_focus()
+	add_button("League leaders",show_leaders.bind(tier,"kills"),"team")
 	add_button("Back",show_league,"back")
 	var pane := league_pane("Standings")
 	season_text(pane,"%d-month season  ·  %d clubs"%[CareerSession.Season.Months[tier],CareerSession.Season.TeamCounts[tier]])
 	for id in CareerSession.Season.standing(world,tier):
 		var team: Dictionary=world.teams[id]
 		add_button("%s   %d–%d"%[team.name,team.wins,team.losses],show_season_club.bind(id),"team",pane)
+
+func show_leaders(tier:int,stat:String) -> void:
+	clear_menu("LEAGUE LEADERS","League leaders")
+	var world:=CareerSession.season_world()
+	for key:String in CareerSession.Season.LeaderStats:
+		var tab:=add_button(CareerSession.Season.LeaderStats[key],show_leaders.bind(tier,key),"")
+		if key==stat: tab.grab_focus()
+	add_button("Back",show_competitions.bind(tier),"back")
+	var pane:=league_pane("%s  ·  %s  ·  %d–%d"%[CareerSession.Season.LeagueNames[tier],CareerSession.Season.LeaderStats[stat],world.year,world.year+1])
+	var rows:=CareerSession.Season.season_leaders(world,tier,stat)
+	if rows.is_empty(): season_text(pane,"No recorded totals yet.")
+	var rank:=0
+	var previous:=-1
+	for i in rows.size():
+		var row:=rows[i]
+		if row.total!=previous: rank=i+1
+		previous=row.total
+		add_button("%d.   %s   ·   %s   ·   %d"%[rank,row.player,row.team,row.total],show_season_player.bind(world.players[row.id].team,row.id,false,show_leaders.bind(tier,stat)),"jersey",pane)
 
 func show_season_club(id: String,from_hub:=false) -> void:
 	clear_menu("CLUB")
@@ -923,7 +943,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		var player: Dictionary=world.players[member]
 		add_button("%s  ·  %s"%[player.profile.name,player.role],show_season_player.bind(id,member,from_hub),"jersey",pane)
 
-func show_season_player(team: String, id: String,from_hub:=false) -> void:
+func show_season_player(team: String, id: String,from_hub:=false,return_to:=Callable()) -> void:
 	var world := CareerSession.season_world()
 	var player: Dictionary=world.players[id]
 	clear_menu("LEAGUE PLAYER",player.profile.name)
@@ -933,8 +953,9 @@ func show_season_player(team: String, id: String,from_hub:=false) -> void:
 	var sponsor: Dictionary=world.brands.get(player.brand,{})
 	if not sponsor.is_empty(): season_text(column,sponsor.name)
 	season_text(column,"Fans  ·  %s"%money(player.fame))
-	add_button("Back",show_season_club.bind(team,from_hub),"back").grab_focus()
+	add_button("Back",return_to if return_to.is_valid() else show_season_club.bind(team,from_hub),"back").grab_focus()
 	var pane := league_pane("Season  /  Career")
+	if player.career.has("attack_attempts"): season_text(pane,"Attack attempts   %d  /  %d"%[player.season.get("attack_attempts",0),player.career.attack_attempts])
 	for stat in CareerSession.Season.Accolades:
 		if not player.career.has(stat): continue
 		season_text(pane,"%s   %d  /  %d"%[CareerSession.Season.Accolades[stat],player.season.get(stat,0),player.career[stat]])
