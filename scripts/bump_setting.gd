@@ -69,6 +69,7 @@ var green_hand_allowance := 0.0
 var grade := Timing.Grade.WAITING
 var pressed_at := -INF
 var low_save := LowSave.new()
+var previous_set_hands := PackedVector3Array()
 var previous_dig_pose := PackedVector3Array()
 var quick_low_save := false
 var emergency_low_save := false
@@ -183,6 +184,7 @@ func reset() -> void:
 	back_receive_steer = Vector3.ZERO
 	entry_pose.clear()
 	reach_changed_at = -INF
+	previous_set_hands.clear()
 	previous_dig_pose.clear()
 	tracked_hand_dig = Vector3.INF
 	contact_check.clear()
@@ -579,7 +581,10 @@ func update_attempt(time: float, previous: float, end: float, path: Callable, in
 		var near_dive_contact := low_save.active and not pancake and absf(time-low_save.contact_time)<=0.12
 		var allowance := DIVE_CONTACT_ALLOWANCE if near_dive_contact else 0.0
 		var cutoff := radius+allowance
-		var sweep_start := maxf(previous,pressed_at) if strict_dig else previous
+		var setting_hands := hand_setting and forearm_setting and not face_dig and not strict_dig
+		var prior_hands := previous_set_hands
+		if setting_hands: previous_set_hands=dig_bones()
+		var sweep_start := maxf(previous,pressed_at) if strict_dig or setting_hands else previous
 		var sweep_end := minf(time,end) if strict_dig else time
 		var first: Vector3 = path.call(sweep_start)
 		var last: Vector3 = path.call(sweep_end)
@@ -655,12 +660,22 @@ func update_attempt(time: float, previous: float, end: float, path: Callable, in
 				"margin":gap_after_adjustment-cutoff,"assist":assisted or hand_assisted,"hand_assist":hand_assisted,
 				"accepted":face_aligned and (assisted or hand_assisted or gap_after_adjustment <= cutoff),
 			}
-			if hand_setting and forearm_setting and not face_dig:
+			if setting_hands:
 				var rig: Skeleton3D = setter.skeleton
 				var head := rig.to_global(rig.get_bone_global_pose(rig.find_bone("Head")).origin)
 				var from_head := setter.global_basis.orthonormalized().inverse()*(to_global(point)-head)
 				# Wait for the pass to reach the hands above the forehead before holding it.
 				contact_check.accepted = contact_check.accepted and from_head.y <= 0.53 and gap_after_adjustment <= 0.27
+				if not contact_check.accepted:
+					# A high jump set can meet a raised hand outside the forehead target.
+					var hands := dig_contact_segment(first,last,false,prior_hands,previous_set_hands)
+					var hand_gap := hands[0].distance_to(hands[1])
+					if hand_gap <= Net.RADIUS+dig_radius(false,false):
+						point=hands[0]
+						center=hands[1]
+						contact_check.merge({"accepted":true,"surface":"setting fingers","surface_center":center,
+							"ball_point":point,"gap":hand_gap,"radius":Net.RADIUS+dig_radius(false,false),
+							"margin":hand_gap-Net.RADIUS-dig_radius(false,false)},true)
 			if contact_check.accepted:
 				var fraction := first.distance_to(point)/maxf(0.00001,first.distance_to(last))
 				forearm_bend=0. if hand_setting else Drive.forearm_bend_degrees(incoming.length())
