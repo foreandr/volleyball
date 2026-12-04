@@ -346,14 +346,7 @@ static func selection(player: Dictionary) -> float:
 	return lerpf(ability,float(player.form),.55)
 
 static func lineup_status(world: Dictionary, team_id: String) -> String:
-	var ids := lineup(world,team_id)
-	if "user" in ids: return "Starting lineup"
-	var user:Dictionary=world.players.user
-	for starter:String in ids:
-		var rival:Dictionary=world.players[starter]
-		if rival.role==user.role:
-			return "Bench · substitution planned\nSelection: %d · %s: %d · skills and recent form"%[roundi(selection(user)),rival.profile.name,roundi(selection(rival))]
-	return "Bench · substitution planned"
+	return "You're starting" if "user" in lineup(world,team_id) else "You're coming off the bench"
 
 static func games_on(world: Dictionary, day: int) -> Array:
 	return world.schedule.get(day,[])
