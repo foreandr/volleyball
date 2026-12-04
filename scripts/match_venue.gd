@@ -211,6 +211,9 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			actor.get_node("DirectionArrows").hide()
 			return actor
 		court.spectator_seats=court.seat_teammates(spawn,Callable(),posed_limit,false,seats,true)
+		# The pose solver seats actors in world space. Keep that pose when the gym changes ends.
+		for occupied in court.spectator_seats:
+			occupied.actor.reparent(court,true)
 		for i in range(posed_limit,seats.size()):
 			var seat:Array=seats[i]
 			var side:int=seat[0]
@@ -221,8 +224,9 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			fan.pixel_size=.0064
 			fan.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
 			fan.shaded=true
-			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.17),.81+row*.37,seat[2])
-			fan.rotation.y=-side*PI*.75
+			# Seat the portrait ahead of the plank so it cannot slice through the torso.
+			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.54),.74+row*.37,seat[2])
+			fan.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
 			court.add_child(fan)
 			cards.append(fan)
 		return
@@ -235,18 +239,18 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var person := Sprite3D.new()
 		person.name = "Spectator%d" % i
 		person.texture=spectator_texture(i)
-		person.rotation.y=-side*PI*.75
+		person.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
 		person.double_sided = true
 		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		person.pixel_size = .0064
-		person.position = Vector3(side*(11.62+row*(.69 if venue==0 else .78)),.82+row*.38,z)
+		person.position = Vector3(side*(11.8+row*.78-.57),.74+row*.39,z)
 		court.add_child(person)
 		cards.append(person)
 
 static func spectator_texture(seat:int) -> Texture2D:
 	var women:=preload("res://scripts/practice_kit.gd").woman_spectator(seat)
 	var pictures:=WOMEN_FAN_TEXTURES if women else FAN_TEXTURES
-	return pictures[(seat/2)%pictures.size()]
+	return pictures[absi(hash(Vector2i(seat,73)))%pictures.size()]
 
 static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta := -1.,group := 0,group_count := 1) -> void:
 	if not is_instance_valid(court): return
@@ -263,16 +267,11 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	var idle: float=fmod(float(court.get_meta("crowd_idle",0.))+decay,TAU)
 	court.set_meta("crowd_idle",idle)
 	var cards:Array=court.get_meta("crowd_cards",[])
-	var position:=court.to_local(ball)
 	for i in range(group,cards.size(),group_count):
 		var fan:Sprite3D=cards[i]
-		var flank:=signf(fan.position.x)
-		var relative:=position-fan.position
-		var base:=-flank*PI*.75
-		var glance:=clampf(angle_difference(-flank*PI*.5,atan2(relative.x,relative.z)),-.25,.25)
-		fan.rotation.y=rotate_toward(fan.rotation.y,base+glance,motion_delta*.75)
-		var cheer:=sin(reaction*16.+i*.80)*minf(.105,reaction*.16) if i%3!=0 else 0.
-		fan.rotation.x=.029*sin(idle*2.+i*.80)+cheer
+		# Billboard yaw follows the replay camera. Animate in the portrait plane, in pixels.
+		var cheer:=3.5*sin(reaction*16.+i*.80)*minf(1.,reaction) if i%3!=0 else 0.
+		fan.offset.y=.65*sin(idle*2.+i*.80)+cheer
 
 static func react_crowd(court:Node3D,featured:bool) -> void:
 	if not is_instance_valid(court): return

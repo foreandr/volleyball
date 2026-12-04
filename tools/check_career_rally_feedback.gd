@@ -40,6 +40,16 @@ func run() -> void:
 	while page.game.frames.size()<2 or page.club_calls==null: await process_frame
 	page.set_process(false)
 	var game=page.game
+	var crowd:Array=page.crowd_court.get_meta("crowd_cards",[])
+	for card:Sprite3D in crowd: assert(card.billboard==BaseMaterial3D.BILLBOARD_FIXED_Y)
+	for seat in page.crowd_court.spectator_seats: assert(seat.actor.get_parent()==page.crowd_court)
+	if "--crowd-preview" in OS.get_cmdline_user_args():
+		var view:Transform3D=page.camera.global_transform
+		page.camera.global_position=Vector3(0.,2.5,-2.)
+		page.camera.look_at(Vector3(-12.,1.6,3.))
+		await RenderingServer.frame_post_draw
+		page.get_viewport().get_texture().get_image().save_png(OS.get_temp_dir().path_join("volley-crowd-replay.png"))
+		page.camera.global_transform=view
 	var original_sets:int=game.sets_to_win
 	var original_target:int=game.win_score
 	var net:Node3D=page.crowd_court.get_node("DynamicNet")
