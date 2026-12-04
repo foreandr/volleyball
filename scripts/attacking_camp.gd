@@ -548,14 +548,14 @@ func set_destination(origin: Vector3, aim: Vector3, height_index: int) -> Vector
 	return contact
 
 var height_preview: Control
-func show_height_preview(index:int) -> void:
+func show_height_preview(index:int,preview_x:=INF) -> void:
 	if not is_instance_valid(height_preview):
 		height_preview=preload("res://scripts/attack_height_preview.gd").new()
 		add_child(height_preview)
 		height_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var seconds := set_seconds(chosen_tempo(),SET_HEIGHTS[index])
 	var start := Hands.contact_center(setter) if phase=="set_contact" else Vector3(setter.position.x,2.55,setter.position.z)
-	var end := Vector3(active_set.x,planned_attack_contact_height(),active_set.z)
+	var end := Vector3(preview_x if is_finite(preview_x) else active_set.x,planned_attack_contact_height(),active_set.z)
 	height_preview.show_arc(camera,start,end,seconds,index)
 
 func select_attack_touch() -> void:

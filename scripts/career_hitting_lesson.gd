@@ -9,6 +9,33 @@ var demo_decision := ""
 var cpu_movement := Vector2.ZERO
 var demo_last_result := ""
 var human_height := 130.
+# In this court frame +X is the hitter's left. Entries run left to right.
+const LOCATION_NAMES := [
+	["Left pin","Outside","Inside","31 gap"],
+	["31 gap","41","51","61"],
+	["61","Short back","Right side","Right pin"]
+]
+const LOCATION_X := [
+	[4.15,3.65,2.8,1.75],
+	[1.75,.85,0.,-1.5],
+	[-1.5,-2.45,-3.65,-4.15]
+]
+var location_indices:=[1,2,2]
+
+func requested_location_x(lane:int) -> float:
+	var slot:int=location_indices[lane]
+	if (lane==1 and slot==3) or (lane==2 and slot==0):
+		return setter.position.x
+	return LOCATION_X[lane][slot]
+
+func location_name() -> String:
+	return LOCATION_NAMES[active_lane][location_indices[active_lane]]
+
+func show_height_preview(index:int,preview_x:=INF) -> void:
+	super.show_height_preview(index,preview_x if cpu_hitter else requested_location_x(active_lane))
+	if not cpu_hitter:
+		height_preview.notice.text="%s   ·   Height %d"%[location_name(),index]
+
 const HALF_ZONE:=1.35
 var feed_after_return:=""
 var career_hitter:Node3D
@@ -119,6 +146,10 @@ func allow_cpu_soft_attack() -> bool:
 
 func uses_player_attack_controls() -> bool:
 	return true
+
+func set_destination(origin:Vector3,aim:Vector3,height_index:int) -> Vector3:
+	if not cpu_hitter: active_set.x=requested_location_x(active_lane)
+	return super.set_destination(origin,aim,height_index)
 
 func planned_attack_contact_height() -> float:
 	# Meet the ball below full extension so the palm can drive through it.
@@ -247,7 +278,7 @@ func reset_feed() -> void:
 	demo_hit=false
 	coach_station=Vector3(-.58,0,BallNet.NET_Z+2.6)
 	attack_lane=feed_attack_lane()
-	next_set=Vector3([3.65,0.,-3.65][attack_lane],2.65,3.)
+	next_set=Vector3([3.65,0.,-3.65][attack_lane] if cpu_hitter else requested_location_x(attack_lane),2.65,3.)
 	var previous:=hitter.position
 	var previous_yaw:=hitter.rotation.y
 	super.reset_feed()
@@ -445,13 +476,23 @@ func attacking_receive_meter() -> Dictionary:
 
 func update_prompts(next:String) -> void:
 	if cpu_hitter: entry_widget=EntryPrompt.mount(controls_row,"Enter")
-	elif next=="receive_toss": Xbox.prompts(controls_row,[["A","Hold / release to receive"]])
+	elif next=="receive_toss": Xbox.prompts(controls_row,[["A","Hold / release to receive"],["D-pad Left/Right",location_name()]])
 	else:
-		Xbox.prompts(controls_row,[["LS","Move / aim"],["LT","Lock on"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"],["D-pad Left/Right",SpikeSpin.LABELS[selected_spike_spin]]])
+		Xbox.prompts(controls_row,[["LS","Move / aim"],["LT","Lock on"],["RT","Sprint"],[JOY_BUTTON_X,"Hold left"],[JOY_BUTTON_Y,"Hold middle"],[JOY_BUTTON_B,"Hold right"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"],["D-pad Left/Right",location_name()]])
 
 func _input(event:InputEvent) -> void:
 	var simulated := event is InputEventJoypadButton and event.device==CPU_PAD_DEVICE
 
+	if not cpu_hitter and not simulated and not settings.visible and not get_tree().paused and not replay_inspector.active:
+		var step:=SpikeSpin.input_step(event)
+		if step!=0:
+			location_indices[active_lane]=clampi(location_indices[active_lane]+step,0,3)
+			next_set.x=requested_location_x(active_lane)
+			if phase not in ["set_contact","set","spike","drop"]: active_set.x=next_set.x
+			show_height_preview(height_preset())
+			update_prompts(phase)
+			get_viewport().set_input_as_handled()
+			return
 	if phase=="receive_toss" and (not cpu_hitter or simulated) and not settings.visible and not get_tree().paused and not event.is_echo():
 		if (event is InputEventJoypadButton and event.button_index==Xbox.physical(JOY_BUTTON_A)) or (event is InputEventKey and event.physical_keycode==KEY_SPACE):
 			if event.is_pressed(): platform_held=true
