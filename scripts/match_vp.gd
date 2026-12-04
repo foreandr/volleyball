@@ -17,11 +17,12 @@ static func breakdown(stats: Dictionary, grade: float, fans: int, sets: int, won
 		var count := int(stats.get(action[0],0))
 		if count<=0: continue
 		var change: int=count*int(action[2])
-		if change>0:
-			change=mini(change,limit-positives)
-			positives+=change
+		positives+=maxi(0,change)
 		total+=change
 		rows.append({"label":"%d  %s"%[count,action[1]],"change":change})
+	if positives>limit:
+		total-=positives-limit
+		rows.append({"label":"Match action cap · %d"%limit,"change":limit-positives})
 	if won:
 		rows.append({"label":"Match win","change":6})
 		total+=6

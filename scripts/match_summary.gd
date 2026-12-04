@@ -19,6 +19,8 @@ var selected_set := -1
 var selected_player := ""
 var court: CourtChart
 var court_title: Label
+var tally_scroll:ScrollContainer
+var manual_scroll:=false
 var tally_active:=false
 var finish_tally:=false
 var menu_hints:HBoxContainer
@@ -270,6 +272,9 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 	body.add_child(rail)
 	var list := scroll_column(rail)
 	var scroll := list.get_parent() as ScrollContainer
+	tally_scroll=scroll
+	manual_scroll=false
+	add_scroll_hint()
 	scroll.custom_minimum_size.x=570
 	scroll.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	var total_card := VBoxContainer.new()
@@ -299,7 +304,7 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 		var age := 0.
 		while age<.55 and not finish_tally:
 			await get_tree().process_frame
-			if age==0.: list.get_parent().ensure_control_visible(entry)
+			if age==0. and not manual_scroll: scroll.ensure_control_visible(entry)
 			age+=get_process_delta_time()*(5. if Input.is_action_pressed("ui_accept") else 1.)
 			wallet.text=str(total+roundi(change*smoothstep(0.,.55,age)))
 		total+=change
@@ -310,12 +315,35 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 	while Input.is_action_pressed("ui_accept"): await get_tree().process_frame
 	tally_active=false
 	MenuPresentation.menu_actions(menu_hints,"Continue","Return")
+	add_scroll_hint()
 	dismiss_vp.disabled=false
 	dismiss_vp.grab_focus()
 	await dismiss_vp.pressed
 
+func add_scroll_hint() -> void:
+	var hint:=HBoxContainer.new()
+	menu_hints.add_child(hint)
+	preload("res://scripts/xbox_controls.gd").prompts(hint,[["RS","Scroll"]])
+
+func _process(delta:float) -> void:
+	if not is_instance_valid(tally_scroll) or not is_visible_in_tree(): return
+	for device in Input.get_connected_joypads():
+		var axis:=Input.get_joy_axis(device,JOY_AXIS_RIGHT_Y)
+		if absf(axis)>.2:
+			scroll_tally(signf(axis)*remap(absf(axis),.2,1.,90.,660.)*delta)
+			return
+
+func scroll_tally(amount:float) -> void:
+	manual_scroll=true
+	var bar:=tally_scroll.get_v_scroll_bar()
+	bar.value+=amount
+
 func _input(event:InputEvent) -> void:
 	if not is_visible_in_tree(): return
+	if is_instance_valid(tally_scroll) and event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+		if event.pressed: scroll_tally(-40. if event.button_index==JOY_BUTTON_DPAD_UP else 40.)
+		get_viewport().set_input_as_handled()
+		return
 	if tally_active and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel")):
 		finish_tally=true
 		get_viewport().set_input_as_handled()
@@ -331,6 +359,7 @@ func _input(event:InputEvent) -> void:
 		else: action_requested.emit("continue")
 
 func clear_body() -> void:
+	tally_scroll=null
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
