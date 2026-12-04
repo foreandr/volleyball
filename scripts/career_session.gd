@@ -468,6 +468,11 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	pending_practice_result=score.duplicate(true)
 	return true
 
+func checkpoint_path(fixture:Dictionary) -> String:
+	var world:Dictionary=data.get_value("seasons",athlete_id,{})
+	var key:=str([athlete_id,world.get("seed"),world.get("year"),fixture.get("id"),fixture.get("home"),fixture.get("away")])
+	return store_path+"."+key.sha256_text()+".match"
+
 func play_season_match() -> void:
 	var world := season_world().duplicate()
 	if world.is_empty() or not world.offer.is_empty(): return
@@ -524,6 +529,7 @@ func play_season_match() -> void:
 
 func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Dictionary, summary: Dictionary = {}, live_reward := 0, warmup_fans := 0) -> int:
 	if season_fixture.is_empty(): return 0
+	var path:=checkpoint_path(season_fixture)
 	var started:=Time.get_ticks_usec()
 	var world := season_world().duplicate(true)
 	var copied:=Time.get_ticks_usec()
@@ -541,6 +547,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	var advanced:=Time.get_ticks_usec()
 	if not save_season(world,award): return 0
 	InteractionTrace.record("career_match_save",{"copy_ms":(copied-started)*.001,"result_ms":(scored-copied)*.001,"league_sim_ms":(advanced-scored)*.001,"persist_ms":(Time.get_ticks_usec()-advanced)*.001})
+	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	season_fixture.clear()
 	season_substitute.clear()
 	return award

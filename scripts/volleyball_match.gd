@@ -1477,10 +1477,25 @@ func scouting_profile_id(side: int, athlete_name: String, number: int) -> String
 func scouting_pass_area(side: int) -> int:
 	return Scouting.pass_zone(frames[side].to_local(origin)) if flight_kind=="set" else 0
 
+var rotation_stats:Dictionary={}
+
+func rotation_row(side:int, rotation:int) -> Dictionary:
+	var key:=Vector2i(side,rotation)
+	if not rotation_stats.has(key): rotation_stats[key]={"total":0,"sets":{},"kills":{},"pin_x":{}}
+	return rotation_stats[key]
+
+func middle_commit_read(row:Dictionary) -> bool:
+	var middle:=int(row.sets.get("middle",0))
+	return middle>=3 and middle*2>=int(row.total) and int(row.kills.get("middle",0))*2>=middle
+
 func finish_scouted_attack(result: int, landing := Vector3.INF) -> void:
 	if scouted_attack.is_empty(): return
 	var destination: Vector3 = frames[scouted_attack.side].to_local(landing) if landing.is_finite() else scouted_attack.target
 	scouting.record(scouted_attack.player,scouted_attack.pass_area,scouted_attack.route,destination,result,scouted_attack.rotation)
+	if result in [0,1] and six_on_six() and scouted_attack.has("lane_name"):
+		var row:=rotation_row(scouted_attack.side,scouted_attack.rotation)
+		var lane:String=scouted_attack.lane_name
+		row.kills[lane]=int(row.kills.get(lane,0))+1
 	scouted_attack.clear()
 
 func scout_missed_attack(index: int, driver: Node3D) -> void:
@@ -2105,6 +2120,8 @@ func report_missed_set(hitter:int,reason:String) -> void:
 		"contact_eta":driver.pin_arrival,"hitter_position":Trace.json_value(players[hitter].position)
 	})
 
+signal point_completed
+
 func simulate_bench_point() -> void:
 	if phase==Phase.FINISHED: return
 	if phase==Phase.DEAD:
@@ -2153,6 +2170,7 @@ func simulate_bench_point() -> void:
 			match_report.winner=winner
 	update_score()
 	if phase!=Phase.FINISHED: begin_point()
+	point_completed.emit()
 
 func award(side: int, reason: String) -> void:
 	if phase != Phase.LIVE: return
@@ -2276,6 +2294,8 @@ func award(side: int, reason: String) -> void:
 		phase = Phase.DEAD
 		var winner := str(side_names[side])+" point"
 		info.text = winner+"  |  "+reason
+
+	point_completed.emit()
 
 func reset_receives() -> void:
 	if not backup_reception.motion.is_empty(): finish_mapped_receive_pose(backup_reception)
@@ -2406,6 +2426,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		var side := team(hitter)
 		var rotation := setter_zones[side]
 		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
+		var row:=rotation_row(side,rotation)
+		var lane_name:=attack_route_for(hitter)
+		row.total+=1
+		row.sets[lane_name]=int(row.sets.get(lane_name,0))+1
+		row.pin_x[lane_name]=float(row.pin_x.get(lane_name,0.))+frames[1-side].to_local(set_pin).x
 		scouting.record_set(scouting_id(hitter),rotation,Scouting.pass_zone(frames[side].to_local(point)),
 			scouting_attack_route(hitter,lane,rotation),frames[side].to_local(set_pin))
 	line_read_error=randf_range(-1.,1.)
@@ -2428,7 +2453,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
 		var target := frames[side].to_local(flight_point(duration)) if net_hit.is_empty() else Vector3.INF
-		scouted_attack={"player":scouting_id(from),"side":side,"pass_area":pass_area,
+		scouted_attack={"lane_name":attack_route_for(from) if six_on_six() else "", "player":scouting_id(from),"side":side,"pass_area":pass_area,
 			"route":scouting_attack_route(from,released_coverage_key,rotation),"rotation":rotation,
 			"target":target,"blocked":false,"dig_attempt":false}
 	last_player = from
@@ -6468,8 +6493,17 @@ func position_defense(delta: float) -> void:
 	if second_ball and six_on_six() and not ordered:
 		var runner:=front_middle(hitter_side)
 		var defender:=front_middle(defense_side)
+		var row:=rotation_row(hitter_side,setter_zones[hitter_side])
+		var anticipate_middle:=middle_commit_read(row)
+		if not is_human(defender) and row.total>=3:
+			for lane in ["left","right"]:
+				var count:=int(row.sets.get(lane,0))
+				if count*3>=int(row.total)*2:
+					shadow_middle=defender
+					shadow_x=move_toward(formation_home(defender,true).x,float(row.pin_x[lane])/count,.85)
+					break
 		var approach:=set_jumps[runner]
-		if not is_human(defender) and approach.active and quick_actor[hitter_side]==runner and approach.elapsed>=players[defender].reaction_seconds():
+		if anticipate_middle and not is_human(defender) and approach.active and quick_actor[hitter_side]==runner and approach.elapsed>=players[defender].reaction_seconds():
 			shadow_middle=defender
 			var shown:=frame.to_local(players[runner].global_position).x
 			var base_x:=formation_home(defender,true).x

@@ -1,0 +1,79 @@
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var career=root.get_node("CareerSession")
+	career.data=ConfigFile.new()
+	career.store_path="user://qa-checkpoint-feedback.cfg"
+	career.athlete_id="qa-checkpoint"
+	var profile:Dictionary=career.Profile.clean({"name":"Rally Tester","position":"P1","country":"CA"})
+	career.data.set_value("athletes",career.athlete_id,profile)
+	career.data.set_value("league_unlocked",career.athlete_id,true)
+	career.athlete_menu=true
+	change_scene_to_file("res://scenes/story.tscn")
+	await scene_changed
+	current_scene.show_league()
+	assert(career.sign_season_offer())
+	assert(career.simulate_season(career.Season.next_match_day(career.season_world())-career.Season.Day))
+	var fixture:Dictionary=career.Season.user_match(career.season_world(),career.season_world().day)
+	var path:String=career.checkpoint_path(fixture)
+	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+	career.play_season_match()
+	await scene_changed
+	var page=current_scene
+	while page.checkpoint_file.is_empty(): await process_frame
+	page.set_process(false)
+	var game=page.game
+	page.opening_rotation_pending=false
+	game.phase=game.Phase.LIVE
+	game.award(1,"Out")
+	game.begin_point()
+	page.authorized=true
+	page.take_timeout()
+	assert(FileAccess.file_exists(path))
+	var server:int=game.server_index()
+	var energy:float=game.players[0].stamina.value
+	var rows:Dictionary=game.match_report.players.duplicate(true)
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+	career.play_season_match()
+	await scene_changed
+	page=current_scene
+	while page.checkpoint_file.is_empty(): await process_frame
+	page.set_process(false)
+	game=page.game
+	assert(game.score==[0,1] and game.rallies==1 and game.server_index()==server)
+	assert(game.match_report.current.timeouts.x==1 and game.match_report.players==rows)
+	assert(is_equal_approx(game.players[0].stamina.value,energy))
+	var tendency:Dictionary=game.rotation_row(1,3)
+	tendency.total=6
+	tendency.sets={"left":5,"middle":1}
+	assert(not game.middle_commit_read(tendency))
+	tendency.sets={"middle":4,"left":2}
+	tendency.kills={"middle":2}
+	assert(game.middle_commit_read(tendency))
+	page.pause_menu.show_section("Stats")
+	assert(page.pause_menu.body.get_child_count()==4)
+	page.show_rotation_card()
+	assert(page.rotation_panel.visible and page.rotation_positions.size()==6)
+	game.score=[10,1]
+	game.phase=game.Phase.LIVE
+	game.award(0,"Out")
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+	career.play_season_match()
+	await scene_changed
+	page=current_scene
+	while page.checkpoint_file.is_empty(): await process_frame
+	page.set_process(false)
+	game=page.game
+	assert(game.between_sets and game.sets_won==Vector2i(1,0) and game.match_report.sets.size()==1)
+	game.begin_point()
+	assert(game.score==[0,0] and game.match_report.current.timeouts==Vector2i.ZERO)
+	DirAccess.remove_absolute(path)
+	print("PASS career reload after point, timeout and set; service, stamina, report, rotation card and middle commitment")
+	page.queue_free()
+	await process_frame
+	await process_frame
+	quit()

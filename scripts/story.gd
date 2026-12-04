@@ -208,7 +208,7 @@ func show_athlete() -> void:
 			action=show_league
 			icon="check"
 		elif not CareerSession.Season.user_match(world,world.day).is_empty():
-			activity="Play today"
+			activity="Resume match" if FileAccess.file_exists(CareerSession.checkpoint_path(CareerSession.Season.user_match(world,world.day))) else "Play today"
 			action=CareerSession.play_season_match
 			icon="play"
 		else:

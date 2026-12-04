@@ -91,6 +91,7 @@ func configure(host: Node, layer: Node = null) -> void:
 	options.add_child(categories)
 	var sections := ["Camera","Graphics","Audio","Controls"]
 	if practice and game.scene_file_path.ends_with("_camp.tscn") and "solo_setting" in game and game.solo_setting: sections.append("Sliders")
+	if game.has_method("build_rotation_stats"): sections.append("Stats")
 	for caption in sections:
 		var tab := bar(categories,caption,show_section.bind(caption))
 		tab.toggle_mode = true
@@ -273,6 +274,8 @@ func confirm_match_action(action: String, perform: Callable) -> void:
 	match_confirmation=dialog
 	dialog.title=action+" match?"
 	dialog.dialog_text="The current match will start over." if action=="Restart" else "Progress in this match will be lost."
+	if action=="Quit" and "season_match" in game and game.season_match:
+		dialog.dialog_text="Return to career? Resume from the last completed point."
 	if action=="Sim to end": dialog.dialog_text="Simulate the remaining rallies and go to the match summary?"
 	dialog.ok_button_text=action
 	dialog.set_meta("destructive",true)
@@ -378,6 +381,9 @@ func show_section(caption: String) -> void:
 	for item in body.get_children():
 		body.remove_child(item)
 		item.queue_free()
+	if caption=="Stats":
+		game.build_rotation_stats(body)
+		return
 	if caption=="Graphics":
 		preload("res://scripts/graphics_options.gd").build(body)
 		return

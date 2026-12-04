@@ -334,6 +334,10 @@ func _ready() -> void:
 			"venue":where,"crowd":crowd,"players":game.players.size()}
 		RenderingServer.frame_post_draw.connect(log_match_startup.bind(stages,setup_ready),CONNECT_ONE_SHOT)
 
+	if season_match:
+		checkpoint_file=CareerSession.checkpoint_path(CareerSession.season_fixture)
+		restore_checkpoint()
+		game.point_completed.connect(write_checkpoint)
 	building_court=false
 	court_ready.emit()
 
@@ -587,7 +591,71 @@ func build_match_debug_controls() -> void:
 	actions.add_child(pause)
 	pause.pressed.connect(pause_menu.show)
 
+var checkpoint_file:=""
+const MATCH_FIELDS := ["score","sets_won","rallies","opening_service_team","opening_setter_zone","setter_zones","service_team","server_slot","match_clock","last_point","lost_point_runs","between_sets","career_waiting_for_sub","career_stat_lines","rotation_stats","scored_31"]
+const ENERGY_FIELDS := ["value","rested_capacity","spent_total","exhausted","delay"]
+
+func capture_energy(energy) -> Dictionary:
+	var result:={}
+	for key in ENERGY_FIELDS: result[key]=energy.get(key)
+	return result
+
+func write_checkpoint() -> void:
+	if checkpoint_file.is_empty() or result_saved: return
+	var state:={}
+	for key in MATCH_FIELDS: state[key]=game.get(key)
+	state.finished=game.phase==game.Phase.FINISHED
+	state.last_timeout=last_timeout_rally
+	state.opening=opening_rotation_pending
+	state.energy=[]
+	state.middle_energy=[]
+	for player in game.players: state.energy.append(capture_energy(player.stamina))
+	for team in game.middle_stamina:
+		var reserves:={}
+		for id in team: reserves[id]=capture_energy(team[id])
+		state.middle_energy.append(reserves)
+	state.report={"players":game.match_report.players,"sets":game.match_report.sets,"current":game.match_report.current,"winner":game.match_report.winner}
+	var config:=ConfigFile.new()
+	config.set_value("match","v1",state)
+	if config.save(checkpoint_file+".tmp")!=OK or DirAccess.rename_absolute(checkpoint_file+".tmp",checkpoint_file)!=OK:
+		push_error("Failed to save match checkpoint")
+
+func restore_checkpoint() -> void:
+	var config:=ConfigFile.new()
+	if not FileAccess.file_exists(checkpoint_file) or config.load(checkpoint_file)!=OK: return
+	var state:Dictionary=config.get_value("match","v1",{})
+	if state.is_empty(): return
+	for key in MATCH_FIELDS: game.set(key,state[key])
+	for key in state.report: game.match_report.set(key,state.report[key])
+	last_timeout_rally=state.last_timeout
+	if not game.career_waiting_for_sub and not exchange_profile.is_empty():
+		if team_benches and team_benches.teams[0].has("reserve"):
+			team_benches.teams[0].reserve.apply_profile(game.players[0].base_attributes)
+		game.players[0].apply_profile(exchange_profile)
+		if game.controlled_identity in [2,5,6]: game.middle_profiles[0][game.controlled_identity]=exchange_profile
+	var set_break:bool=game.between_sets
+	game.between_sets=false
+	game.begin_point()
+	for i in game.players.size():
+		if game.active_identities.has(i): continue
+		for key in ENERGY_FIELDS: game.players[i].stamina.set(key,state.energy[i][key])
+	for side in game.middle_stamina.size():
+		for id in game.middle_stamina[side]:
+			for key in ENERGY_FIELDS: game.middle_stamina[side][id].set(key,state.middle_energy[side][id][key])
+	game.between_sets=set_break
+	if set_break: game.phase=game.Phase.DEAD
+	if state.finished:
+		game.phase=game.Phase.FINISHED
+		game.dead_age=1.25
+	crowd_rally=game.rallies
+	replay_event_point=game.rallies
+	opening_rotation_pending=state.opening
+	game.update_score()
+
 func restart_activity() -> void:
+	if not checkpoint_file.is_empty() and FileAccess.file_exists(checkpoint_file):
+		if DirAccess.remove_absolute(checkpoint_file)!=OK: return
+	checkpoint_file=""
 	MenuPresentation.load_scene(scene_file_path)
 
 var score_rows: Array[PanelContainer]=[]
@@ -598,9 +666,76 @@ var score_rally := -1
 var opening_rotation_pending := false
 var next_rotation := 1
 
-func rotation_caption() -> String:
-	var zone:int=game.Formation.zone(game.lineup_role(0),next_rotation)
-	return "Starting rotation   ·   D-pad ◀  S%d  ▶   ·   You: %s, zone %d   ·   Hold A to start set"%[next_rotation,"front row" if zone in [2,3,4] else "back row",zone]
+func build_rotation_stats(parent:Container) -> void:
+	for side in 2:
+		MenuPresentation.section_label(parent,game.side_names[side])
+		var table:=GridContainer.new()
+		table.columns=6
+		table.add_theme_constant_override("h_separation",12)
+		parent.add_child(table)
+		for title in ["Rotation","To 4","Middle","Right","Pipe","Middle kills"]:
+			var heading:=Label.new()
+			heading.text=title
+			table.add_child(heading)
+		for zone in range(1,7):
+			var row:Dictionary=game.rotation_row(side,zone)
+			var values:=["S%d"%zone,row.sets.get("left",0),row.sets.get("middle",0),row.sets.get("right",0),row.sets.get("pipe",0),row.kills.get("middle",0)]
+			for value in values:
+				var cell:=Label.new()
+				cell.text=str(value)
+				cell.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+				if zone==game.setter_zones[side]: cell.modulate=Color("ffc460")
+				table.add_child(cell)
+
+var rotation_panel:PanelContainer
+var rotation_positions:Array[Label]=[]
+var rotation_title:Label
+var rotation_progress:ProgressBar
+
+func show_rotation_card() -> void:
+	if not rotation_panel:
+		rotation_panel=PanelContainer.new()
+		add_child(rotation_panel)
+		rotation_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		rotation_panel.offset_left=-184
+		rotation_panel.offset_right=184
+		rotation_panel.offset_top=-220
+		rotation_panel.offset_bottom=-18
+		var box:=VBoxContainer.new()
+		rotation_panel.add_child(box)
+		rotation_title=Label.new()
+		rotation_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(rotation_title)
+		var grid:=GridContainer.new()
+		grid.columns=3
+		box.add_child(grid)
+		for index in 6:
+			var label:=Label.new()
+			label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			grid.add_child(label)
+			rotation_positions.append(label)
+		var hints:=HBoxContainer.new()
+		hints.alignment=BoxContainer.ALIGNMENT_CENTER
+		box.add_child(hints)
+		if Xbox.keyboard_prompts():
+			var hint:=Label.new()
+			hint.text="Arrows to rotate   |   Hold Enter to start"
+			hints.add_child(hint)
+		else: Xbox.prompts(hints,[["D-pad Left/Right","Rotate"],[JOY_BUTTON_A,"Hold to start"]])
+		rotation_progress=ProgressBar.new()
+		rotation_progress.show_percentage=false
+		rotation_progress.max_value=.55
+		rotation_progress.custom_minimum_size.y=6
+		box.add_child(rotation_progress)
+	rotation_panel.show()
+	rotation_title.text="Starting rotation   /   S%d"%next_rotation
+	for i in game.slots_for(0):
+		var zone:int=game.Formation.zone(game.lineup_role(i),next_rotation)
+		var label:=rotation_positions[[4,3,2,5,6,1].find(zone)]
+		label.text=("You" if i==0 else str(game.Formation.SHORT[game.lineup_role(i)]))+"  "+str(zone)
+		label.modulate=Color("ffc460") if i==0 else Color.WHITE
+	rotation_progress.value=break_hold
 
 var break_age := 0.
 var break_hold := 0.
@@ -769,6 +904,7 @@ func take_timeout(side:=0) -> void:
 	for athlete in game.players:
 		athlete.stamina.recover(30.)
 		if team_benches: timeout_formation.append(athlete.transform)
+	write_checkpoint()
 
 func update_on_court_routes() -> void:
 	var display:bool=game.frames.size()==2 and game.manual!=null and club_call_rally==game.rallies and game.phase==game.Phase.READY and game.service_team==1 and not game.replay.active and not game.spectator and not game.career_waiting_for_sub and not game.between_sets and not cinematic_replay
@@ -1082,15 +1218,17 @@ func measured_match_controller(delta:float) -> void:
 		banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		update_bench_hold(0.)
 	if opening_rotation_pending:
-		banner.text=rotation_caption()
-		banner.show()
+		show_rotation_card()
+		banner.hide()
 		break_hold=break_hold+delta if join_button_held() else 0.
 		if break_hold<.55: return
 		game.opening_setter_zone=next_rotation
 		game.setter_zones[0]=next_rotation
 		game.begin_point()
 		break_hold=0.
+		rotation_panel.hide()
 		opening_rotation_pending=false
+		write_checkpoint()
 		banner.hide()
 		return
 	update_bench_hold(delta)
@@ -1151,10 +1289,11 @@ func run_set_break(delta:float) -> bool:
 		camera.look_at(bench+Vector3(-.45,1.,0.))
 	banner.text="Set break   ·   ◀  S%d  ▶   ·   Hold A to continue"%next_rotation
 	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
-	if choosing: banner.text=rotation_caption()
+	if choosing: show_rotation_card()
 	if timeout: banner.text="%s timeout   ·   Hold A to resume"%game.side_names[timeout_side]
-	banner.show()
+	banner.visible=not choosing
 	if break_hold<.55 and (choosing or break_age<(30. if timeout else 15.)): return true
+	if rotation_panel: rotation_panel.hide()
 	team_benches.dismiss_huddle()
 	if timeout:
 		for i in game.players.size():
@@ -1165,6 +1304,7 @@ func run_set_break(delta:float) -> bool:
 	else:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
+		write_checkpoint()
 	camera.global_transform=break_camera
 	break_age=0.
 	break_hold=0.
@@ -1591,6 +1731,7 @@ func step_career_substitution(delta: float) -> bool:
 	if game.server_index()==0: game.prepare_serve(game.serve_style)
 	authorized=false
 	signaled_rally=-1
+	write_checkpoint()
 	return false
 
 func toggle_match_replay() -> void:

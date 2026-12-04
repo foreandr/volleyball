@@ -21,6 +21,8 @@ func run() -> void:
 	for play in ["set_win","set_loss","cover","fast_dig","set_block"]:
 		assert(career.Season.teammate_grade({play:1})>base,play)
 	assert(career.Season.teammate_grade({"set_win":1})>career.Season.teammate_grade({"set_loss":1}))
+	var checkpoint:String=career.checkpoint_path(career.Season.user_match(career.season_world(),career.season_world().day))
+	if FileAccess.file_exists(checkpoint): DirAccess.remove_absolute(checkpoint)
 	career.play_season_match()
 	await scene_changed
 	var page=current_scene
@@ -92,4 +94,5 @@ func run() -> void:
 	assert(is_equal_approx(meter.value-initial,10.))
 	print("PASS front-row side-out kill and endurance recovery")
 	print("PASS career launch, court routes before serve only, grade events, simulated scouting and kill totals")
+	if FileAccess.file_exists(checkpoint): DirAccess.remove_absolute(checkpoint)
 	quit()
