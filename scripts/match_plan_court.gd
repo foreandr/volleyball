@@ -105,7 +105,12 @@ static func zone_center(zone:int) -> Vector2:
 	return Vector2((1-column)*Court.WIDTH/3.,Court.NET_Z+(row+.5)*Court.HALF_LENGTH/3.)
 
 func draw_front_row() -> void:
-	var court := Rect2(Vector2(8.,7.),Vector2(size.x-16.,size.y-52.))
+	var font:=ThemeDB.fallback_font
+	var legend:=["Danger","Med danger","Safe"]
+	var legend_width:=ceilf(font.get_string_size("Med danger",HORIZONTAL_ALIGNMENT_LEFT,-1,11).x)+16.
+	var court := Rect2(Vector2(8.,7.),Vector2(size.x-24.-legend_width,size.y-30.))
+	var captions:Array[Dictionary]=[]
+	var occupied:Array[Rect2]=[]
 	var front_depth := court.size.y*.22
 	var net_y := court.position.y+front_depth
 	var depth_pixels := court.end.y-net_y
@@ -129,21 +134,49 @@ func draw_front_row() -> void:
 			var color: Color=DANGER_COLORS[lane.risk]
 			draw_colored_polygon(PackedVector2Array([start,a,b]),Color(color,.34 if lane.risk==Danger.HIGH else .19))
 			draw_polyline(PackedVector2Array([start,a,b,start]),Color(color,.92),1.4,true)
-		var font:=ThemeDB.fallback_font
+			var base:=(a+b)*.5
+			var axis:=start.direction_to(base)
+			if axis.x<0.: axis=-axis
+			var stats:="%d%% / %d%%"%[lane.attempt_pct,lane.score_pct]
+			var placed:=false
+			for pt in range(12,6,-1):
+				var extent:=font.get_string_size(stats,HORIZONTAL_ALIGNMENT_LEFT,-1,pt)
+				for fraction:float in [.74,.60,.84,.47]:
+					var center:=start.lerp(base,fraction)
+					var bounds:=Rect2(center,Vector2.ZERO)
+					var fits:=true
+					for x in [-.5,.5]:
+						for y in [-.5,.5]:
+							var corner:=center+axis*extent.x*x+axis.orthogonal()*extent.y*y
+							bounds=bounds.expand(corner)
+							if not Geometry2D.point_is_inside_triangle(corner,start,a,b): fits=false
+					if not fits: continue
+					for used in occupied:
+						if used.intersects(bounds): fits=false
+					if not fits: continue
+					captions.append({"center":center,"angle":axis.angle(),"text":stats,"pt":pt,"width":extent.x})
+					occupied.append(bounds)
+					placed=true
+					break
+				if placed: break
+			if not placed:
+				captions.append({"center":start.lerp(base,.72),"angle":axis.angle(),"text":stats,"pt":7,"width":font.get_string_size(stats,HORIZONTAL_ALIGNMENT_LEFT,-1,7).x})
 		var label:="#%d"%athlete.jersey
 		var origin:=Vector2(clampf(start.x-16.,court.position.x,court.end.x-34.),start.y+2.)
 		draw_string_outline(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,34,13,4,Color.BLACK)
 		draw_string(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,34,13,INK)
-		var lane_index:=0
-		for lane:Dictionary in athlete.targets:
-			var col_width:=court.size.x/3.
-			var stats:="#%d  %d%% / %d%%"%[athlete.jersey,lane.attempt_pct,lane.score_pct]
-			draw_string(font,Vector2(court.position.x+i*col_width,court.end.y+12.+lane_index*12.),stats,HORIZONTAL_ALIGNMENT_CENTER,col_width,11,DANGER_COLORS[lane.risk])
-			lane_index+=1
-	var legend:=["Safe","Med danger","Danger"]
-	for i in 3:
-		draw_string(ThemeDB.fallback_font,Vector2(court.position.x+i*size.x*.18,size.y-2.),legend[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,DANGER_COLORS[i])
-	draw_string(ThemeDB.fallback_font,Vector2(size.x*.57,size.y-2.),"Attempts % / Scoring %",HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
+	for caption in captions:
+		draw_set_transform(caption.center,caption.angle,Vector2.ONE)
+		var baseline:=Vector2(-float(caption.width)*.5,(font.get_ascent(caption.pt)-font.get_descent(caption.pt))*.5)
+		draw_string_outline(font,baseline,caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,caption.pt,3,Color.BLACK)
+		draw_string(font,baseline,caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,caption.pt,INK)
+	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
+	for i in legend.size():
+		var pos:=Vector2(court.end.x+10.,court.get_center().y+(i-1)*18.)
+		var color:Color=DANGER_COLORS[2-i]
+		draw_rect(Rect2(pos-Vector2(0.,7.),Vector2(6.,6.)),color)
+		draw_string(font,pos+Vector2(10.,0.),legend[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
+	draw_string(font,Vector2(0.,size.y-4.),"Attempt % / Scoring %",HORIZONTAL_ALIGNMENT_CENTER,size.x,12,INK)
 	draw_rect(court,Color("#829da9"),false,1.)
 	draw_line(Vector2(court.position.x,net_y),Vector2(court.end.x,net_y),Color(INK,.78),1.4,true)
 
