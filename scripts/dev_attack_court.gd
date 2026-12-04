@@ -9,7 +9,33 @@ var peak := [0.0,0.0]
 var in_air := [false,false]
 
 func advance_demo_target() -> bool:
-	return feed_index>0
+	return false
+
+func cpu_attack_button() -> int:
+	# Read the wall once on the pass, when the CPU presses its attack button.
+	var best_clearance := -INF
+	for slot in 3:
+		var target_x := float([2.9,0.,-2.9][slot])
+		var clearance := INF
+		for i in mini(attack_blocker_count,practice_blockers.size()):
+			var blocker := practice_blockers[i]
+			var depth := clampf((blocker.position.z-active_set.z)/(BallNet.NET_Z+5.8-active_set.z),0.,1.)
+			var crossing := lerpf(active_set.x,target_x,depth)
+			clearance=minf(clearance,absf(crossing-blocker.position.x))
+		if clearance>best_clearance:
+			best_clearance=clearance
+			demo_target=slot
+	return demo_target
+
+func attack_target_cue() -> Dictionary:
+	return {}
+
+func reset_feed() -> void:
+	super.reset_feed()
+	mark.hide()
+
+func attack_drill_succeeded(point:Vector3,floor_hit:bool) -> bool:
+	return floor_hit and drop_net_hit.is_empty() and absf(point.x)<=4.5 and point.z>BallNet.NET_Z and point.z<=BallNet.NET_Z+9.
 
 func feed_attack_lane() -> int:
 	return 0 # Left pin, position 4.
@@ -21,7 +47,7 @@ func blocker_home_x(slot:int) -> float:
 	return next_set.x-.68*slot
 
 func camp_title() -> String:
-	return "Pass to attack - Position 4"
+	return "Attack vs. block - Position 4"
 
 func update_prompts(_next:String) -> void:
 	pass
