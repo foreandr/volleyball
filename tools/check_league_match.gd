@@ -82,8 +82,6 @@ func run() -> void:
 			var seats:Array=game.venue_scoreboard.spectator_seats
 			assert(seats.size()==22)
 			assert(seats.filter(func(seat): return seat.actor.get_meta("woman_spectator")).size()==11)
-			assert(court.Venue.spectator_texture(0) in court.Venue.WOMEN_FAN_TEXTURES)
-			assert(court.Venue.spectator_texture(1) in court.Venue.FAN_TEXTURES)
 			assert(court.team_benches.teams.size()==2)
 			assert(court.team_benches.get_children().any(func(node): return node.get_meta("bench_role","")=="Warm-up"))
 			assert(court.ref.shirt_fabric.get_shader_parameter("official"))

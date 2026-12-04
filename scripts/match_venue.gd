@@ -5,16 +5,6 @@ const NEAR_SPECTATORS := 10
 const OUTDOOR_SKY_ENERGY := 1.35
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium", "Beach Court", "Indoor Sand Hall"]
 const Gym = preload("res://scripts/tryout_gym.gd")
-const FAN_TEXTURES = [
-	preload("res://assets/menu/match/fan0.png"),
-	preload("res://assets/menu/match/fan1.png"),
-	preload("res://assets/menu/match/fan2.png")
-]
-const WOMEN_FAN_TEXTURES = [
-	preload("res://assets/menu/match/woman_fan0.png"),
-	preload("res://assets/menu/match/woman_fan1.png"),
-	preload("res://assets/menu/match/woman_fan2.png")
-]
 var venue_seed:=0
 var accent:=Color("418eaf")
 var covered_sand:=false
@@ -188,8 +178,8 @@ func build_enclosure() -> void:
 				box("End stand",Vector3(22,top,.85),Vector3(0,top*.5,4+end*(14.8+row*.86)),seat)
 
 static func populate(court: Node3D, venue: int, count: int, posed_limit: int) -> void:
-	var cards: Array[Sprite3D]=[]
-	court.set_meta("crowd_cards",cards)
+	var cards: Array[MeshInstance3D]=[]
+	court.set_meta("crowd_fans",cards)
 	if venue==0:
 		var seats: Array=[]
 		for i in count:
@@ -218,17 +208,8 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			var seat:Array=seats[i]
 			var side:int=seat[0]
 			var row:int=seat[1]
-			var fan:=Sprite3D.new()
-			fan.name="SeatedFan%d"%i
-			fan.texture=spectator_texture(i)
-			fan.pixel_size=.0064
-			fan.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
-			fan.shaded=true
-			# Seat the portrait ahead of the plank so it cannot slice through the torso.
-			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.54),.74+row*.37,seat[2])
-			fan.rotation.y=-side*PI*.5
-			court.add_child(fan)
-			cards.append(fan)
+			var at:=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.12),.555+row*.37,seat[2])
+			add_seated_fan(court,cards,i,side,at)
 		return
 	# Use the same seated crowd renderings in outdoor venues.
 	for i in count:
@@ -236,21 +217,18 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var seat: int = i/2
 		var row := (seat / 16) % (4 if venue == 0 else 3)
 		var z := -8.5 + ((seat*7+row*3)%16)*1.48
-		var person := Sprite3D.new()
-		person.name = "Spectator%d" % i
-		person.texture=spectator_texture(i)
-		person.rotation.y=-side*PI*.5
-		person.double_sided = true
-		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		person.pixel_size = .0064
-		person.position = Vector3(side*(11.8+row*.78-.57),.74+row*.39,z)
-		court.add_child(person)
-		cards.append(person)
+		var at:=Vector3(side*(11.8+row*.78-.12),.49+row*.39,z)
+		add_seated_fan(court,cards,i,side,at)
 
-static func spectator_texture(seat:int) -> Texture2D:
-	var women:=preload("res://scripts/practice_kit.gd").woman_spectator(seat)
-	var pictures:=WOMEN_FAN_TEXTURES if women else FAN_TEXTURES
-	return pictures[absi(hash(Vector2i(seat,73)))%pictures.size()]
+static func add_seated_fan(court:Node3D,fans:Array,index:int,side:int,at:Vector3) -> void:
+	var person:=MeshInstance3D.new()
+	person.name="SeatedFan%d"%index
+	person.mesh=preload("res://scripts/seated_fan_mesh.gd").for_seat(index)
+	person.rotation.y=-side*PI*.5
+	person.position=at
+	person.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	court.add_child(person)
+	fans.append(person)
 
 static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta := -1.,group := 0,group_count := 1) -> void:
 	if not is_instance_valid(court): return
@@ -266,12 +244,11 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	court.set_meta("crowd_reaction",reaction)
 	var idle: float=fmod(float(court.get_meta("crowd_idle",0.))+decay,TAU)
 	court.set_meta("crowd_idle",idle)
-	var cards:Array=court.get_meta("crowd_cards",[])
+	var cards:Array=court.get_meta("crowd_fans",[])
 	for i in range(group,cards.size(),group_count):
-		var fan:Sprite3D=cards[i]
-		# Move within the seated portrait while keeping the row facing the court.
-		var cheer:=3.5*sin(reaction*16.+i*.80)*minf(1.,reaction) if i%3!=0 else 0.
-		fan.offset.y=.65*sin(idle*2.+i*.80)+cheer
+		var fan:MeshInstance3D=cards[i]
+		var cheer:=.042*sin(reaction*13.+i*.8)*minf(1.,reaction) if i%3!=0 else 0.
+		fan.rotation.x=.008*sin(idle*2.+i*.8)+cheer
 
 static func react_crowd(court:Node3D,featured:bool) -> void:
 	if not is_instance_valid(court): return

@@ -185,6 +185,30 @@ func run() -> void:
 	game.expected_hitter=old_expected
 	game.phase=old_phase
 	print("PASS six-on-six attacker D-pad selects inside and outside set lanes")
+	assert(career.Season.Accolades["cover"]=="Block covers")
+	assert(career.Season.performance_awards({},{"cover":2},"Set",1.)[0].label=="Block covers")
+	var previous_phase:int=game.phase
+	var previous_point:Dictionary=game.last_point.duplicate()
+	var crowd_rally:int=game.rallies
+	game.phase=game.Phase.LIVE
+	page.update_crowd_sound(2.)
+	var first_noise:float=page.crowd_bed.volume_db
+	page.update_crowd_sound(18.)
+	assert(page.crowd_bed.playing and page.crowd_bed.volume_db>first_noise+6.)
+	game.phase=game.Phase.DEAD
+	game.rallies+=1
+	game.last_point={"reason":"Ball down"}
+	page.update_crowd_sound(.016)
+	var normal_cheer:float=page.crowd_cheer.volume_db
+	game.rallies+=1
+	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
+	page.update_crowd_sound(.016)
+	assert(page.crowd_cheer.playing and page.crowd_cheer.volume_db>normal_cheer)
+	game.last_point=previous_point
+	game.phase=previous_phase
+	game.rallies=crowd_rally
+	page.crowd_sound_rally=crowd_rally
+	print("PASS long rally crowd swell, amplified point cheer, cover accolade")
 	var original_rallies:int=game.rallies
 	var patterns:Dictionary={}
 	var scout=preload("res://scripts/match_plan_court.gd").new()
@@ -203,6 +227,9 @@ func run() -> void:
 			if slot<0: continue
 			var pair:Vector2i=game.opponent_pattern[slot]
 			assert(is_equal_approx(game.attack_lane_for(hitter).x,game.HitterLocations.target_x(slot,pair.x,-1.5)))
+			var contact:Vector3=game.attack_lane_for(hitter)
+			var stage:Vector3=game.HitterLocations.angled_start(contact,contact-Vector3.BACK*2.1,game.opponent_entry_angles[slot])
+			assert(is_equal_approx(stage.distance_to(contact),2.1) and stage.z<contact.z-1.6)
 			assert(game.six_set_tempo(hitter,Vector3(-1.5,2.5,3.))==pair.y)
 	assert(patterns.size()==game.CPU_PATTERNS.size())
 	scout.free()

@@ -51,14 +51,14 @@ const Accolades := {
 	"sets":"Sets","assists":"Assists","wins":"Match wins","great_grade":"Excellent teammate grades",
 	"played":"Played matches","simmed":"Simulated matches","starts":"Starts","beach_wins":"Beach wins",
 	"mvp":"MVP awards","all_star":"All-star selections","worlds":"World titles",
-	"practice_targets":"Practice targets",
+	"practice_targets":"Practice targets","cover":"Block covers",
 }
 
 # Personal records unlock once per scope. Thresholds double from the first listed count.
 const PerformanceThresholds := {"kills":2,"aces":2,"blocks":2,"digs":2,"assists":4,"passes":4,
 	"perfect_pass":2,"in_system_pass":4,"block_touch":4,"serves_in":4,"sets":8,"line":2,"cross":2,
 	"perfect_dig":2,"pass_assists":2,"forced_attack_error":2,"cover":2}
-const ExtraStatNames := {"pass_assists":"Passes to assist","forced_attack_error":"Forced attack errors","cover":"Block covers"}
+const ExtraStatNames := {"pass_assists":"Passes to assist","forced_attack_error":"Forced attack errors"}
 
 static func performance_awards(player:Dictionary,stats:Dictionary,scope:String,scale_:float,set_number:=0) -> Array:
 	var awards: Array=[]

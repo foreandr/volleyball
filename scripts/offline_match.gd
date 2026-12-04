@@ -98,6 +98,11 @@ var on_court_routes:MeshInstance3D
 var route_key:=PackedInt32Array()
 var club_call_rally := -1
 var crowd_rally := 0
+var crowd_bed:AudioStreamPlayer
+var crowd_cheer:AudioStreamPlayer
+var crowd_sound_rally:=-1
+var rally_noise_age:=0.
+var cheer_hold:=0.
 var crowd_clap: AudioStreamPlayer
 var pause_menu:Control
 var crowd_court:Node3D
@@ -151,6 +156,7 @@ var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
 var grade_revision:=-1
+var grade_tone:AudioStreamPlayer
 var target_grade:=100.*CareerSession.Season.MATCH_START_GRADE
 
 var warmup: RefCounted
@@ -298,13 +304,13 @@ func _ready() -> void:
 		team_benches.name="TeamBenches"
 		world.add_child(team_benches)
 		team_benches.configure(court,game,StorySession.offline_clubs)
-	if club_match:
-		if crowd>0:
-			crowd_clap=AudioStreamPlayer.new()
-			crowd_clap.stream=preload("res://assets/audio/bleacher_clap.wav")
-			crowd_base_volume=lerpf(-23.,-12.,float(crowd)/96.)
-			crowd_clap.volume_db=crowd_base_volume
-			add_child(crowd_clap)
+	if match_fans>0:
+		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
+		crowd_clap=make_crowd_player(preload("res://assets/audio/bleacher_clap.wav"))
+		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
+		crowd_bed=make_crowd_player(preload("res://assets/audio/crowd_murmur.ogg"))
+		crowd_bed.volume_db=-60.
+		crowd_sound_rally=game.rallies
 	if full_match and (club_match or season_match or StorySession.career_scrimmage or (game.manual and game.manual.playbook_enabled())):
 		club_calls=preload("res://scripts/pre_serve_calls.gd").new()
 		club_calls.scrimmage=season_match or StorySession.career_scrimmage
@@ -483,6 +489,9 @@ func build_hud() -> void:
 	box.add_child(status)
 	status.add_theme_font_size_override("font_size",15)
 	if season_match:
+		grade_tone=AudioStreamPlayer.new()
+		grade_tone.volume_db=-9.
+		add_child(grade_tone)
 		grade_card=PanelContainer.new()
 		add_child(grade_card)
 		grade_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -1376,6 +1385,7 @@ func _process(delta:float) -> void:
 
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if crowd_bed: update_crowd_sound(delta)
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if season_match and team_benches and game.phase==game.Phase.READY and game.rallies-last_timeout_rally>=4:
 		for side in 2:
@@ -1597,9 +1607,13 @@ func step_match_view(delta: float) -> void:
 			grade_reason.text=game.grade_notice
 			grade_reason.modulate=Color("ff998a") if game.grade_notice.begins_with("−") else Color("83e1af")
 			if grade_revision!=game.user_grade_revision:
+				var next_grade:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
+				if grade_revision>=0 and not is_equal_approx(next_grade,target_grade) and not sim_to_sub and not running_sim:
+					grade_tone.stream=preload("res://assets/audio/grade_gain.wav") if next_grade>target_grade else preload("res://assets/audio/grade_loss.wav")
+					grade_tone.play()
+				target_grade=next_grade
 				grade_revision=game.user_grade_revision
-				target_grade=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
-			displayed_grade=target_grade if displayed_grade<0. else move_toward(displayed_grade,target_grade,delta*15.)
+			displayed_grade=target_grade if displayed_grade<0. else move_toward(displayed_grade,target_grade,delta*7.5)
 			var rank:=CareerSession.Season.grade_rank(displayed_grade)
 			teammate_grade.set_grade(CareerSession.Season.GRADE_STEPS[rank])
 			grade_progress.value=inverse_lerp(CareerSession.Season.GRADE_CUTOFFS[rank],CareerSession.Season.GRADE_CUTOFFS[rank+1],displayed_grade)
@@ -1727,6 +1741,40 @@ func sim_to_end() -> void:
 func skip_warmup() -> void:
 	if warmup: warmup.finish_warmup()
 
+func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
+	var player:=AudioStreamPlayer.new()
+	player.stream=stream
+	add_child(player)
+	return player
+
+func update_crowd_sound(delta:float) -> void:
+	var viewing:=not running_sim and not sim_to_sub and not game.replay.active and not warmup and not (match_summary and match_summary.visible)
+	var live:=viewing and game.phase==game.Phase.LIVE
+	if game.rallies!=crowd_sound_rally:
+		if viewing and game.rallies>crowd_sound_rally and game.last_point.get("reason","")!="Simulated rally":
+			var highlight:String=game.last_point.get("highlight","")
+			var big:bool=highlight in CROWD_HIGHLIGHTS or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
+			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
+			var peak:=crowd_base_volume-5.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
+			cheer_hold=4.5 if big or late else 2.4
+			crowd_cheer.volume_db=minf(-1.,peak)
+			crowd_cheer.pitch_scale=randf_range(.95,1.06)
+			crowd_cheer.play(randf_range(0.,.5))
+			crowd_clap.volume_db=minf(-5.,peak-4.)
+			crowd_clap.play()
+		crowd_sound_rally=game.rallies
+		rally_noise_age=0.
+	if live:
+		rally_noise_age+=delta
+		if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
+	var level:=crowd_base_volume-22.+13.*smoothstep(2.,19.,rally_noise_age) if live else -60.
+	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,level,delta*(20. if live else 45.))
+	if not live and crowd_bed.volume_db<=-60.: crowd_bed.stop()
+	cheer_hold=maxf(0.,cheer_hold-delta)
+	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
+		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
+		if crowd_cheer.volume_db<=-60.: crowd_cheer.stop()
+
 func warmup_cheer() -> void:
 	Venue.react_crowd(crowd_court,true)
 	if crowd_clap:
@@ -1807,9 +1855,6 @@ func react_to_point() -> void:
 	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
 	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill")
 	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1
-	if crowd_clap:
-		crowd_clap.volume_db=crowd_base_volume+(6. if featured else 0.)
-		crowd_clap.play()
 	if game.phase==game.Phase.FINISHED and not merch_settled and not club_merch_id.is_empty():
 		merch_settled=true
 		var clubs:=preload("res://scripts/volleyball_world.gd").new()

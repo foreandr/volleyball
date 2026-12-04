@@ -17,3 +17,9 @@ const LOCATION_X := [
 static func target_x(lane:int,slot:int,setter_x:float) -> float:
 	if LOCATION_NAMES[lane][slot]=="61": return clampf(setter_x,-4.15,4.15)
 	return LOCATION_X[lane][slot]
+
+# Change the run-up angle while preserving the distance available for the approach.
+static func angled_start(contact:Vector3,ordinary_start:Vector3,angle:float) -> Vector3:
+	var length:=minf(2.4,(ordinary_start-contact).slide(Vector3.UP).length())
+	var across:=clampf(sin(angle)*length,-5.65-contact.x,5.65-contact.x)
+	return Vector3(contact.x+across,ordinary_start.y,contact.z-sqrt(maxf(0.,length*length-across*across)))

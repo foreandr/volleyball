@@ -741,6 +741,8 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 	var meet:=frames[side].to_local(path_point(cue))
 	var lane := middle_set_lane(side,meet)
 	var plant := middle_runway_start(meet,lane,lane-Vector3.BACK*1.65)
+	if side==1 and not opponent_pattern.is_empty() and remaining>.79:
+		plant=HitterLocations.angled_start(lane,plant,opponent_entry_angles[1])
 	var gap := (plant-actor.position).slide(Vector3.UP).length()
 	var separation := (meet-actor.position).slide(Vector3.UP).length()
 	var peak := planned_middle_peak(side,0)
@@ -1317,6 +1319,7 @@ const CPU_PATTERNS:=[
 ]
 const HitterLocations=preload("res://scripts/hitter_set_locations.gd")
 var opponent_pattern: Array=[]
+var opponent_entry_angles:=Vector3.ZERO
 
 func choose_opponent_pattern() -> void:
 	opponent_pattern=[]
@@ -1324,6 +1327,10 @@ func choose_opponent_pattern() -> void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=hash([side_names[1],setter_zones[1],rallies,sets_won])
 	opponent_pattern=CPU_PATTERNS[rng.randi_range(0,CPU_PATTERNS.size()-1)]
+	for route in 3:
+		# The same set can begin inside or outside. Hold the choice through the rally.
+		var direction:=1. if rng.randf()<.5 else -1.
+		opponent_entry_angles[route]=direction*deg_to_rad(rng.randf_range(15.,34.))
 
 func opponent_route_slot(route:String) -> int:
 	return HitterLocations.ROUTES.find(route) if not opponent_pattern.is_empty() else -1
@@ -5761,6 +5768,10 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	if front and not is_human(index) and absf(lane.x)>2.5 and pin_entry_angles.has(index):
 		var runway:=(stage-lane).slide(Vector3.UP).rotated(Vector3.UP,float(pin_entry_angles[index])*signf(lane.x))
 		stage=lane+runway
+	if front and team(index)==1 and not opponent_pattern.is_empty() and flight_kind in ["serve","pass"]:
+		var route:=opponent_route_slot(attack_route_for(index))
+		if route>=0:
+			stage=HitterLocations.angled_start(lane,stage,opponent_entry_angles[route])
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)
 	return stage
@@ -5985,6 +5996,7 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 			var depth := runway_z-meet.z
 			var width := sqrt(maxf(.64,(MIDDLE_RUNWAY_DISTANCE+.10)**2-depth*depth))
 			var start := Vector3(meet.x+approach_side*width,PLAYER_GROUND_Y,runway_z)
+			if side==1 and not opponent_pattern.is_empty(): start=HitterLocations.angled_start(lane,start,opponent_entry_angles[1])
 			move_cpu_to_approach(hitter,start,delta,4.7)
 			return
 	move_cpu_to_approach(hitter,staging,delta,4.7)
@@ -6076,6 +6088,12 @@ func position_attack(delta: float) -> void:
 	if setter==0 and manual_play_routes(): lane=attack_lane_for(hitter)
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
 	var staging := pin_staging(hitter,lane,fast_pin)
+	if team(hitter)==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter):
+		var runner:=players[hitter].position
+		var seconds:=maxf(0.,receive_at-elapsed-.16)
+		# If the pass is already arriving, spend the remaining steps toward the set.
+		if (staging-runner).slide(Vector3.UP).length()>seconds*4.1:
+			staging=lane+(runner-lane).slide(Vector3.UP).limit_length(1.55)
 	var distance := (staging-players[hitter].position).slide(Vector3.UP).length()
 	var speed := clampf(distance/maxf(0.16 if fast_pin else .24,receive_at-elapsed-(.25 if fast_pin else -.16)),1.5,5.8 if fast_pin else 4.1)
 	if players[hitter].position.z-staging.z > (.14 if is_back_row_opposite(hitter) else .45):

@@ -40,9 +40,9 @@ func run() -> void:
 	while page.game.frames.size()<2 or page.club_calls==null: await process_frame
 	page.set_process(false)
 	var game=page.game
-	var crowd:Array=page.crowd_court.get_meta("crowd_cards",[])
-	for card:Sprite3D in crowd:
-		assert(card.billboard==BaseMaterial3D.BILLBOARD_DISABLED)
+	var crowd:Array=page.crowd_court.get_meta("crowd_fans",[])
+	for card:MeshInstance3D in crowd:
+		assert(card.mesh.get_aabb().size.z>.4)
 		assert(card.basis.z.dot(Vector3.LEFT*signf(card.position.x))>.999)
 	for seat in page.crowd_court.spectator_seats: assert(seat.actor.get_parent()==page.crowd_court)
 	if "--crowd-preview" in OS.get_cmdline_user_args():
