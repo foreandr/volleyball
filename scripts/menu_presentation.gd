@@ -14,7 +14,7 @@ const MENU_PLAYLIST := [
 	{"title":"Seeping Acid","artist":"","stream":preload("res://assets/menu/seeping-acid.mp3"),"end":0.,"gain":-4.,"bpm":130.,"beat_in":0.030},
 	{"title":"Acid","artist":"Infraction","stream":preload("res://assets/menu/sport-acid.mp3"),"end":0.,"gain":-4.,"bpm":130.,"beat_in":0.205},
 ]
-const CROSSFADE_BEATS := 4.
+const CROSSFADE_BEATS := 16.
 const PRACTICE_MUSIC_LEVEL := .60
 const PRACTICE_MUSIC_FADE := .65
 const SERVICE_WHISTLE_FADE := .50
