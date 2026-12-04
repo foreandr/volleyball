@@ -41,7 +41,7 @@ func feed_attack_lane() -> int:
 	return 0 # Left pin, position 4.
 
 func practice_blocker_slots() -> int:
-	return 2
+	return 3
 
 func blocker_home_x(slot:int) -> float:
 	return next_set.x-.68*slot
@@ -55,7 +55,7 @@ func update_prompts(_next:String) -> void:
 func start_drill() -> void:
 	slider_values.load(SLIDER_PATH)
 	super.start_drill()
-	attack_blocker_count=clampi(int(slider_values.get_value("court","blockers",2)),1,2)
+	attack_blocker_count=clampi(int(slider_values.get_value("court","blockers",2)),1,practice_blocker_slots())
 	refresh_practice_blockers()
 	hitter.attributes.vertical_in=43.8
 	hitter.attributes["Attack jump"]=100
@@ -92,10 +92,10 @@ func start_drill() -> void:
 			column.add_child(row)
 			row.add_child(heading)
 			var group:=ButtonGroup.new()
-			for count in [1,2]:
+			for count in range(1,practice_blocker_slots()+1):
 				var button:=Button.new()
 				button.text="%d" % count
-				button.tooltip_text="Single block" if count==1 else "Double block"
+				button.tooltip_text=["Single block","Double block","Triple block"][count-1]
 				button.toggle_mode=true
 				button.button_group=group
 				button.button_pressed=count==attack_blocker_count
@@ -114,14 +114,18 @@ func start_drill() -> void:
 	update_lifts()
 
 func set_attack_blocker_count(count:int) -> void:
-	var selected:=clampi(count,1,2)
+	var selected:=clampi(count,1,practice_blocker_slots())
 	if selected==attack_blocker_count: return
+	var previous:=attack_blocker_count
 	attack_blocker_count=selected
 	refresh_practice_blockers()
-	practice_attempted[1]=false
-	var lead:RefCounted=practice_jumps[0]
-	if lead!=null:
-		lead.min_hand_x=-INF if selected==1 else (practice_blockers[0].position.x+practice_blockers[1].position.x)*.5+.06
+	for i in range(mini(previous,selected),maxi(previous,selected)):
+		practice_attempted[i]=false
+	for i in selected:
+		var jump:RefCounted=practice_jumps[i]
+		if jump==null: continue
+		jump.min_hand_x=(practice_blockers[i].position.x+practice_blockers[i+1].position.x)*.5+.06 if i+1<selected else -INF
+		jump.max_hand_x=(practice_blockers[i].position.x+practice_blockers[i-1].position.x)*.5-.06 if i>0 else INF
 	slider_values.set_value("court","blockers",selected)
 	slider_values.save(SLIDER_PATH)
 
