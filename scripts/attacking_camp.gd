@@ -1381,7 +1381,7 @@ func resolve_block_contact(previous: Vector3,block_jumps: Array, attack_directio
 	var key:int=slot*2+best.side if best.arm else -1-slot*2-best.side
 	var side_index:int=best.side if best.arm or segment==0 else -1
 	var body_part:String=best.part
-	var result:Dictionary=block.block_rebound(best,drop_velocity,attack_direction)
+	var result:Dictionary=block.block_rebound(best,drop_velocity,attack_direction,block.actor.effective_rating("Blocking"))
 	var stuff:bool=result.stuff
 	ball.global_position=best.point
 	drop_velocity=result.velocity
