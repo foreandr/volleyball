@@ -215,6 +215,17 @@ func _ready() -> void:
 		var previous := db_to_linear(float(game_options.get_value("audio","volume_db",0.0)))*100.
 		set_master_volume(game_options.get_value("audio","master_percent",previous))
 	if DisplayServer.get_name() != "headless":
+		if OS.get_name()=="Windows" and "--screen" not in OS.get_cmdline_args() and "--position" not in OS.get_cmdline_args() and "--wid" not in OS.get_cmdline_args():
+			var screens:=DisplayServer.get_screen_count()
+			var target:=DisplayServer.get_primary_screen()
+			if screens>=3 and screens%2==1:
+				var centers:Array[Vector2i]=[]
+				for i in screens:
+					centers.append(Vector2i(DisplayServer.screen_get_position(i).x+DisplayServer.screen_get_size(i).x/2,i))
+				centers.sort()
+				target=centers[screens/2].y
+			if DisplayServer.window_get_current_screen()!=target:
+				DisplayServer.window_set_current_screen(target)
 		Engine.max_fps = 80
 		apply_video_options()
 	match_preferences.load(MATCH_SETTINGS_PATH)
