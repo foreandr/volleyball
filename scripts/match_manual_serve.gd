@@ -218,7 +218,7 @@ func step(g,dt:float) -> void:
 		driver.pose(minf(clock,contact_time))
 		if clock<contact_time: return
 	var grade:=error()
-	if grade<Camp.SERVE_EARLY or grade>Camp.SERVE_LATE or not is_finite(release_at):
+	if not is_finite(grade) or not is_finite(release_at):
 		fault(g)
 		return
 	var hit:Vector3=Contact.palm(g.human,"r") if airborne else driver.ball.position

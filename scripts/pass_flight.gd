@@ -4,6 +4,23 @@ const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const GRAVITY := 9.81
 const FLOOR := 0.145
 
+# Coordinates are in the hitter's court frame (+Z across the net).
+static func mistimed_velocity(origin:Vector3,early:bool,gravity:float) -> Vector3:
+	var net:=CourtDimensions.NET_Z
+	var width:=CourtDimensions.HALF_WIDTH
+	var x:=randf_range(-width*1.35,width*1.35)
+	if not early:
+		x=randf_range(width*.60,width*1.85)*(-1. if randf()<.5 else 1.)
+	var depth:=randf_range(2.2,CourtDimensions.HALF_LENGTH+(4. if early else 1.))
+	var target:=Vector3(x,FLOOR,net+depth)
+	var apex:=origin.y+(randf_range(2.4,7.2) if early else randf_range(.08,.65))
+	var t:=sqrt(2.*(apex-origin.y)/gravity)+sqrt(2.*(apex-FLOOR)/gravity)
+	var fraction:=(net-origin.z)/maxf(.01,target.z-origin.z)
+	if fraction>.01 and fraction<1.:
+		var clearance:=preload("res://scripts/net_collision.gd").NET_TOP+.18-lerpf(origin.y,FLOOR,fraction)
+		t=maxf(t,sqrt(2.*maxf(0.,clearance)/(gravity*fraction*(1.-fraction))))
+	return (target-origin)/t+Vector3.UP*.5*gravity*t
+
 # Shortest ballistic flight at a fixed launch speed. At the range limit the
 # direction below gives the best reachable shot with the available pace.
 static func strike_time(offset: Vector3, acceleration: Vector3, speed: float) -> float:

@@ -1739,7 +1739,8 @@ func pick_serve_lane(server: int, fallback: Vector3, preferred_lane: int) -> Vec
 	# Rank lanes by the athlete who can actually receive there. A weak passer
 	# several metres away cannot make a libero's lane an attractive target.
 	var allow_libero:=randf()<.05
-	var misread:=tactical_misread(server,2)
+	var read_weakness:=randf()<lerpf(.10,.92,pow(volleyball_iq(server),1.5)) and not tactical_misread(server,2)
+	var receiver_ranks:Dictionary={}
 	var best:=fallback
 	var best_rank:=-INF
 	for x:float in [-3.6,-2.4,-1.2,0.,1.2,2.4,3.6]:
@@ -1758,7 +1759,10 @@ func pick_serve_lane(server: int, fallback: Vector3, preferred_lane: int) -> Vec
 		if nearest<0: continue
 		var receiver:=players[nearest]
 		var skill:float=.8*receiver.effective_rating("Forearm reception")+.2*receiver.effective_rating("Hand reception")
-		var rank:float=-skill+minf(gap,3.)+randf_range(0.,12. if misread else 3.)
+		# Sample a passer once. Covering extra lanes shouldn't give them extra lottery tickets.
+		if not receiver_ranks.has(nearest):
+			receiver_ranks[nearest]=(-skill+randf_range(-3.,3.)) if read_weakness else randf_range(0.,100.)
+		var rank:float=receiver_ranks[nearest]+minf(gap,3.)+randf_range(0.,2.)
 		if active_identities.get(nearest,-1)==6 or receiver.attributes.get("position","")=="Libero":
 			if not allow_libero: rank-=150.
 		if preferred_lane==int(signf(x)): rank+=1.
@@ -2839,6 +2843,14 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var flight:=preload("res://scripts/attacking_camp.gd").soft_shot_duration(point,target,tip)
 		spin_rate=0. if tip else 2./.52
 		motion=(target-point)/flight+Vector3.UP*.5*Flight.spike_gravity(spin_rate)*flight
+	var mistimed:=false
+	if manual and is_human(index) and attackers[0].rally_shot=="spike":
+		var error:float=manual.spike_error
+		mistimed=is_finite(error) and (error<manual.Attack.EARLY_LIMIT or error>manual.Attack.CLEAN_LATE)
+		if mistimed:
+			var frame:=frames[team(index)]
+			spin_rate=2.
+			motion=frame.global_basis*Flight.mistimed_velocity(frame.to_local(point),error<0.,Flight.spike_gravity(spin_rate))
 	if drill_spike_target.is_finite():
 		play_touch(motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED)
 		observe_opponent_shot(1-team(index),point,motion,spin_rate,index)
@@ -2939,7 +2951,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 	play_touch(motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED)
 	var acceleration := Vector3.INF
 	var angular := Vector3.INF
-	if is_human(index) and attackers[team(index)].rally_shot=="spike":
+	if not mistimed and is_human(index) and attackers[team(index)].rally_shot=="spike":
 		var driver := attackers[team(index)]
 		if driver.struck_spike_spin!=driver.SpikeSpin.TOPSPIN:
 			acceleration=driver.spike_acceleration(motion,driver.struck_spike_spin)
@@ -2953,7 +2965,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var strike := frame.global_basis.inverse()*motion
 		var gravity := -acceleration.y if acceleration.is_finite() else Flight.spike_gravity(spin_rate)
 		var delivered := strike
-		if six_on_six() and drive.rally_shot=="spike" and part==0 and drive.release_transfer>=.48:
+		if not mistimed and six_on_six() and drive.rally_shot=="spike" and part==0 and drive.release_transfer>=.48:
 			delivered=CpuShots.lift_over_tape(start,strike,gravity)
 			if not delivered.is_equal_approx(strike):
 				drive.swing_contact_aim=drive.swing_contact+delivered.normalized()*4.
@@ -4994,7 +5006,11 @@ func tick_receive(delta: float, previous: float) -> void:
 			next_touch_cue=forearm_set_cue(index)
 	var cue := next_touch_cue
 	var catch_point := path_point(cue)
-	if not is_human(index) and frame.to_local(catch_point).z > Net.NET_Z+0.07: return
+	if not is_human(index) and frame.to_local(catch_point).z > Net.NET_Z+0.07:
+		var live_point:=frame.to_local(path_point(elapsed))
+		if not (cpu_setting and technique!=0 and (is_finite(bump.touch_time) or Bump.HandPose.tight_set_pocket(live_point))): return
+		catch_point=frame.to_global(live_point)
+		cue=elapsed
 	var actor := players[index]
 	var max_set_jump := jump_inches(index,attack_vertical)*0.0254
 	var set_jump_height := clampf((catch_point.y-actor.global_position.y-1.72)*1.12,minf(0.56,max_set_jump),max_set_jump)
@@ -7383,7 +7399,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 				award(1-team(last_player),"Under the net")
 				return
 	if not held_ball and check_gym_wall(previous_ball,ball.global_position,minf(delta,flight_end()-previous)): return
-	if not touched_tape and not net_hit.is_empty() and elapsed >= float(net_hit.time):
+	if not held_ball and not touched_tape and not net_hit.is_empty() and elapsed >= float(net_hit.time):
 		touched_tape = true
 		if not net_hit.get("rollover",false):
 			report_net_attack("Under the net" if net_hit.kind=="under" else "Into the net")
@@ -7459,7 +7475,7 @@ func step_match(delta: float, controls: RefCounted) -> void:
 			footwork[0].block_step(travel,0.,0.,true,delta)
 		manual.jump_if_ready()
 		manual.attack_step(delta)
-		attackers[0].manual_release_valid=manual.attack_release_valid()
+		attackers[0].manual_release_valid=is_finite(manual.spike_error)
 	InteractionTrace.begin_work()
 	advance_attackers(delta)
 	InteractionTrace.end_work("attack_motion_and_contact")

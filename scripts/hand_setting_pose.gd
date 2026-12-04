@@ -76,6 +76,11 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 	return rig.to_global(author.point(pose,tip))
 
+# A tight pass can be gathered anywhere in the raised hand pocket before it crosses.
+static func tight_set_pocket(point:Vector3) -> bool:
+	var net:=preload("res://scripts/net_collision.gd")
+	return point.z>=net.NET_Z-.95 and point.z<=net.NET_Z+.03 and point.y>=net.NET_TOP-.45
+
 static func contact_center(actor: Node3D) -> Vector3:
 	var rig: Skeleton3D = actor.skeleton
 	var center := Vector3.ZERO
@@ -314,14 +319,17 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 			wrist_finish[hand_bone] = pose[hand_bone].basis.get_rotation_quaternion()
 			pose[hand_bone].basis = current_basis
 		if fixed_grip: continue
-		var index_tip := diamond+Vector3(sign_*0.032,0.077,0.025)
 		var thumb_tip := diamond+Vector3(sign_*0.009,-0.047,0.045)
 		var finger_cup := diamond+Vector3(0,0.075,0.07)
 		if wrist_follow > 0.0:
-			index_tip = index_tip.lerp(author.point(pose,"index_03_"+side),wrist_follow)
 			thumb_tip = thumb_tip.lerp(author.point(pose,"thumb_03_"+side),wrist_follow)
 			finger_cup = finger_cup.lerp(base.origin+target_fingers*0.16+target_across*0.06,wrist_follow)
-		shape_digit(author,pose,"index",side,index_tip)
+		# The wrist carries the index finger. A fixed local spread avoids an IK
+		# elbow flip when the opposite fingertip target crosses the knuckle.
+		var grip:=setting_grip(rig)
+		for segment in range(1,4):
+			var finger:=rig.find_bone("index_%02d_%s"%[segment,side])
+			pose[finger].basis=Basis(grip[finger][0])
 		shape_digit(author,pose,"thumb",side,thumb_tip)
 		shape_outer_fingers(author,pose,side,finger_cup)
 	if fixed_grip:

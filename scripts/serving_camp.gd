@@ -348,6 +348,8 @@ static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spi
 		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)*drift
 		shot.target+=Vector3(scatter.x,0.,scatter.y)
 	shot.velocity=shot.aimed_velocity(origin,lerpf(.84,1.,quality) if spin_toss else 1.)
+	if error<SERVE_EARLY or error>SERVE_PERFECT:
+		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(origin,error<0.,9.81)
 	shot.planned_duration=preload("res://scripts/pass_flight.gd").landing_time(origin,shot.velocity)
 	shot.begin_serve_curve()
 	if resolve_full_curve: shot.advance_serve_curve(shot.planned_duration)
@@ -803,7 +805,7 @@ func _process(delta: float) -> void:
 			hit=serve_clock>=strike
 		if hit:
 			var error := serve_meter_error() if is_finite(release_time) else INF
-			if error<SERVE_EARLY or error>SERVE_LATE:
+			if not is_finite(error):
 				serve_attempt_result(false)
 				coach_react("miss")
 				phase="serve_miss"

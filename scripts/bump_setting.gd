@@ -666,6 +666,11 @@ func update_attempt(time: float, previous: float, end: float, path: Callable, in
 				var from_head := setter.global_basis.orthonormalized().inverse()*(to_global(point)-head)
 				# Wait for the pass to reach the hands above the forehead before holding it.
 				contact_check.accepted = contact_check.accepted and from_head.y <= 0.53 and gap_after_adjustment <= 0.27
+				if not contact_check.accepted and HandPose.tight_set_pocket(point) and from_head.y>=-.06 and from_head.y<=.82 and gap_after_adjustment<=.68:
+					contact_check.accepted=true
+					contact_check["assist"]=true
+					contact_check["radius"]=.68
+					contact_check["margin"]=gap_after_adjustment-.68
 				if not contact_check.accepted:
 					# A high jump set can meet a raised hand outside the forehead target.
 					var hands := dig_contact_segment(first,last,false,prior_hands,previous_set_hands)

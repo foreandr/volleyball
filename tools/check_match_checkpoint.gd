@@ -238,13 +238,14 @@ func run() -> void:
 		game.receive_marks[1]=marks
 	var weak:=0
 	var libero:=0
+	game.players[0].attributes["Volleyball IQ"]=50
 	seed(442)
 	for trial in 300:
 		var aim:Vector3=game.pick_serve_lane(0,Vector3(0.,.1,10.75),0)
 		var local:Vector3=game.frames[1].to_local(game.frames[0].to_global(aim))
 		if local.x< -1.8: weak+=1
 		elif absf(local.x)<=1.8: libero+=1
-	assert(weak>=270 and libero>0 and libero<=30)
+	assert(weak>150 and weak<240 and libero>0 and libero<=30)
 	print("PASS serve targets over 300 decisions: weak passer ",weak,", libero ",libero)
 	page.queue_free()
 	await process_frame

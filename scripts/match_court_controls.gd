@@ -597,7 +597,8 @@ func manual_set(previous:float) -> bool:
 		if not is_finite(set_met):
 			var previous_ball: Vector3=g.path_point(previous)
 			var closest:=Geometry3D.get_closest_point_to_segment(hands,previous_ball,point)
-			if hands.distance_to(closest)<=.29:
+			var tight:=Hands.tight_set_pocket(g.frames[0].to_local(closest))
+			if hands.distance_to(closest)<=(.68 if tight else .29):
 				set_met=g.elapsed
 				set_point=closest
 			elif Perks.active(actor.attributes,"Hand setting") and absf(offset)<.15:
