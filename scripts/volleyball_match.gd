@@ -587,6 +587,9 @@ func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	if preview_rotation==0 and team(index)==0 and manual_play_routes():
 		return manual_play_lane(index,manual.forecast_set_origin())
 	var stock:=stock_attack_lane(index,preview_rotation)
+	if team(index)==1 and not opponent_pattern.is_empty() and stock.is_finite() and not is_back_row_opposite(index):
+		var idx:=opponent_route_slot(attack_route_for(index,preview_rotation))
+		if idx>=0: stock.x=HitterLocations.target_x(idx,opponent_pattern[idx].x,-1.5)
 	if preview_rotation==0 and manual and index==0 and not manual.requested_locations.is_empty():
 		return manual.requested_pin(stock,attack_route_for(index),manual.Playbook.DefaultOrigin.x)
 	return stock
@@ -712,13 +715,17 @@ func middle_set_lane(side:int,meet:Vector3) -> Vector3:
 	if side==0 and manual_play_routes():
 		var hitter := front_middle(0)
 		if hitter>=0: return manual_play_lane(hitter,meet)
-	return setter_relative_quick(meet,middle_31[side])
+	var target:=setter_relative_quick(meet,middle_31[side])
+	if side==1 and not opponent_pattern.is_empty():
+		target.x=HitterLocations.target_x(1,opponent_pattern[1].x,meet.x)
+	return target
 
 func planned_middle_tempo(side:int) -> int:
 	if warmup_hitter>=0:
 		return 0 if warmup_hitter==front_middle(side) else -1
 	if side==0 and manual_play_routes():
 		return 0 if manual.Playbook.in_system(manual.forecast_set_origin()) else -1
+	if side==1 and not opponent_pattern.is_empty() and setter_can_run_middle[side]: return opponent_pattern[1].y
 	return 0 if announced_service_side==side and use_service_play(side) and setter_can_run_middle[side] else -1
 
 func planned_middle_peak(_side:int,_tempo:int) -> float:
@@ -1047,7 +1054,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 			if not quick and not grounded_middle:
 				candidate.reason="Middle outside approach range"
 				continue
-			lane=middle_set_lane(side,point) if i==0 else setter_relative_quick(point,middle_31[side])
+			lane=middle_set_lane(side,point) if i==0 or side==1 else setter_relative_quick(point,middle_31[side])
 		if route=="pipe" and (not quick or not pipe_open[side] or not pipe_runner_ready(i)):
 			candidate.reason="Quick threat missing" if not quick else ("Seam covered" if not pipe_open[side] else "Pipe approach not ready")
 			continue
@@ -1254,7 +1261,7 @@ func club_default_call(side:int) -> int:
 
 func call_service_play(choice:int, side:=0) -> void:
 	called_service_route=SERVICE_ROUTES[choice]
-	middle_31[side]=choice==2
+	middle_31[side]=(opponent_pattern[1].x==0) if side==1 and not opponent_pattern.is_empty() else choice==2
 
 func announce_scrimmage_play() -> int:
 	announced_service_side=1-service_team
@@ -1299,6 +1306,28 @@ func scrimmage_route_tempo(hitter:int) -> int:
 		"pipe": return 1
 		"left", "right": return 2
 	return -1
+# Each entry pairs the lateral slot and intended tempo for left, middle and right.
+const CPU_PATTERNS:=[
+	[Vector2i(1,1),Vector2i(2,0),Vector2i(2,1)],
+	[Vector2i(2,1),Vector2i(3,1),Vector2i(3,2)],
+	[Vector2i(0,2),Vector2i(0,1),Vector2i(0,1)],
+	[Vector2i(3,1),Vector2i(2,0),Vector2i(1,2)],
+	[Vector2i(0,0),Vector2i(1,1),Vector2i(2,0)],
+	[Vector2i(1,3),Vector2i(1,0),Vector2i(3,3)]
+]
+const HitterLocations=preload("res://scripts/hitter_set_locations.gd")
+var opponent_pattern: Array=[]
+
+func choose_opponent_pattern() -> void:
+	opponent_pattern=[]
+	if not six_on_six() or external_point_reset or warmup_control: return
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=hash([side_names[1],setter_zones[1],rallies,sets_won])
+	opponent_pattern=CPU_PATTERNS[rng.randi_range(0,CPU_PATTERNS.size()-1)]
+
+func opponent_route_slot(route:String) -> int:
+	return HitterLocations.ROUTES.find(route) if not opponent_pattern.is_empty() else -1
+
 var pipe_gap:Array[float]=[0.,0.]
 var quick_actor:Array[int]=[-1,-1]
 var quick_lanes:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
@@ -1599,6 +1628,7 @@ func begin_point() -> void:
 	block_lane_flight = [-1,-1]
 	last_set_apex = 0.0
 	if measure_step_costs: point_started=measure_point_slice(0,point_started)
+	choose_opponent_pattern()
 	var service_marks := PackedVector2Array()
 	pending_pin_exchange.clear()
 	if six_on_six():
@@ -1616,6 +1646,7 @@ func begin_point() -> void:
 			quick_flight[side]=-1
 			var club_call:=club_default_call(side)
 			middle_31[side]=club_call==2 if club_call>=0 else randf()<.5
+			if side==1 and not opponent_pattern.is_empty(): middle_31[side]=opponent_pattern[1].x==0
 			pipe_gap[side]=0.
 			pipe_open[side]=false
 			setter_can_run_middle[side]=true
@@ -3397,6 +3428,9 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	if hitter==warmup_hitter: return 0 if lineup_role(hitter) in [2,5] else 2
 	var side:=team(hitter)
 	if manual and is_human(hitter) and manual.height_requested: return manual.requested_tempo
+	if side==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter):
+		var idx:=opponent_route_slot(attack_route_for(hitter))
+		if idx>=0: return 3 if idx!=1 and needs_high_pin_outlet(point) else opponent_pattern[idx].y
 	if announced_service_side==side and use_service_play(side):
 		var announced:=scrimmage_route_tempo(hitter)
 		if announced>=0: return 3 if announced==2 and needs_high_pin_outlet(point) else announced
@@ -3622,6 +3656,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				quick_feed=airborne_quick_feed(hitter,point,0)
 		var pin := attack_lane_for(hitter) if (emergency_pin or forearm_outlet or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
 		if cpu_sixes and manual and is_human(hitter): pin=manual.requested_pin(pin,attack_route_for(hitter),point.x)
+		if side==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter):
+			var route_slot:=opponent_route_slot(attack_route_for(hitter))
+			if route_slot>=0: pin.x=HitterLocations.target_x(route_slot,opponent_pattern[route_slot].x,point.x)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]

@@ -47,6 +47,10 @@ func display_front_row(game: Node3D, side: int) -> void:
 			source=Vector2(lane.x,lane.z)
 		front_row[column]={"jersey":athlete.jersey,"targets":targets,"source":source,"observed":observed,
 			"season_tendency":game.scouting.season_tendency(athlete.id) if targets.is_empty() else ""}
+		var slot:int=game.opponent_route_slot(route) if side==1 else -1
+		if slot>=0:
+			var call:Vector2i=game.opponent_pattern[slot]
+			front_row[column]["play"]="#%d %s · T%d"%[athlete.jersey,game.HitterLocations.LOCATION_NAMES[slot][call.x],call.y]
 	if not setter.is_empty():
 		for i in front_row.size():
 			if not front_row[i].is_empty(): continue
@@ -109,7 +113,13 @@ func draw_front_row() -> void:
 	var font:=ThemeDB.fallback_font
 	var legend:=["Danger","Med danger","Safe"]
 	var legend_width:=ceilf(font.get_string_size("Med danger",HORIZONTAL_ALIGNMENT_LEFT,-1,11).x)+16.
-	var court := Rect2(Vector2(8.,7.),Vector2(size.x-24.-legend_width,size.y-30.))
+	var top:=7.
+	if front_row.any(func(row:Dictionary)->bool: return row.has("play")):
+		var width:=(size.x-16.)/3.
+		for i in front_row.size():
+			draw_string(font,Vector2(8.+width*i,14.),front_row[i].get("play",""),HORIZONTAL_ALIGNMENT_CENTER,width,12,SET)
+		top+=18.
+	var court := Rect2(Vector2(8.,top),Vector2(size.x-24.-legend_width,size.y-23.-top))
 	var captions:Array[Dictionary]=[]
 	var occupied:Array[Rect2]=[]
 	var front_depth := court.size.y*.22

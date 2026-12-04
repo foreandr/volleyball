@@ -185,6 +185,30 @@ func run() -> void:
 	game.expected_hitter=old_expected
 	game.phase=old_phase
 	print("PASS six-on-six attacker D-pad selects inside and outside set lanes")
+	var original_rallies:int=game.rallies
+	var patterns:Dictionary={}
+	var scout=preload("res://scripts/match_plan_court.gd").new()
+	for rally in 48:
+		game.rallies=rally
+		game.choose_opponent_pattern()
+		patterns[str(game.opponent_pattern)]=true
+		scout.display_front_row(game,1)
+		var visible_calls:=0
+		for row in scout.front_row:
+			if row.has("play"): visible_calls+=1
+		assert(visible_calls>=2)
+		for hitter in game.slots_for(1):
+			if game.Formation.zone(game.lineup_role(hitter),game.setter_zones[1]) not in [2,3,4]: continue
+			var slot:int=game.opponent_route_slot(game.attack_route_for(hitter))
+			if slot<0: continue
+			var pair:Vector2i=game.opponent_pattern[slot]
+			assert(is_equal_approx(game.attack_lane_for(hitter).x,game.HitterLocations.target_x(slot,pair.x,-1.5)))
+			assert(game.six_set_tempo(hitter,Vector3(-1.5,2.5,3.))==pair.y)
+	assert(patterns.size()==game.CPU_PATTERNS.size())
+	scout.free()
+	game.rallies=original_rallies
+	game.choose_opponent_pattern()
+	print("PASS opponent route and tempo packages across 48 rallies and block-defense game plan")
 	var audio=root.get_node("MenuPresentation")
 	audio.start_point_music(page)
 	assert(audio.point_music_active and audio.music.playing)
