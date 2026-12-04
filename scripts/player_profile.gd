@@ -2,7 +2,7 @@ extends RefCounted
 const ImportedWardrobe := preload("res://scripts/imported_wardrobe.gd")
 const PATH := "user://player.cfg"
 const COURT_VERTICAL_SCALE := 4.0/3.0
-const ATTACK_JUMP_PER_POINT := .004
+const ATTACK_JUMP_PER_POINT := .003
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
 static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape", "Custom tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape", "Custom tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full","Straight","Arched"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],
@@ -136,7 +136,7 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 			rated[rating]=score
 			var lift := trained_jump_inches(rated,rating)*COURT_VERTICAL_SCALE
 			if rating=="Attack jump":
-				return "Approach lift  %.1f in when fresh\nVertical bonus  +%.1f%%\n+%.1f%% per point · max +40%%"%[lift,(scale-1.)*100.,ATTACK_JUMP_PER_POINT*100.]
+				return "Approach lift  %.1f in when fresh\nVertical bonus  +%.1f%%\n+%.1f%% per point · max +%.0f%%"%[lift,(scale-1.)*100.,ATTACK_JUMP_PER_POINT*100.,ATTACK_JUMP_PER_POINT*10000.]
 			if rating=="Block jump":
 				return "Uncapped block lift  %.1f in\nBase vertical used  %.1f%%\nCrouch charge and net limit apply"%[lift,scale*100.]
 			return "Fresh serve lift  %.1f in\nBase vertical used  %.1f%%"%[lift,scale*100.]
