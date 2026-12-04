@@ -690,52 +690,113 @@ func build_rotation_stats(parent:Container) -> void:
 var rotation_panel:PanelContainer
 var rotation_positions:Array[Label]=[]
 var rotation_title:Label
+var rotation_service:Label
+var rotation_assignment:Label
 var rotation_progress:ProgressBar
+var rotation_display_key:=Vector3i(-1,-1,-1)
+
+func rotation_label(parent:Control, caption:String, points:int, ink:Color) -> Label:
+	var label:=Label.new()
+	label.text=caption
+	label.add_theme_font_size_override("font_size",points)
+	label.add_theme_color_override("font_color",ink)
+	parent.add_child(label)
+	return label
+
+func build_rotation_card() -> void:
+	rotation_panel=PanelContainer.new()
+	var hud:=CanvasLayer.new()
+	hud.layer=12
+	add_child(hud)
+	hud.add_child(rotation_panel)
+	rotation_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	rotation_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	rotation_panel.offset_left=-232
+	rotation_panel.offset_right=232
+	rotation_panel.offset_top=-218
+	rotation_panel.offset_bottom=-20
+	var surface:=StyleBoxFlat.new()
+	surface.bg_color=Color("102331")
+	surface.border_color=Color("67d8c6")
+	surface.border_width_top=3
+	surface.set_corner_radius_all(7)
+	surface.shadow_size=5
+	surface.shadow_color=Color(0,0,0,.4)
+	surface.content_margin_left=16
+	surface.content_margin_right=16
+	surface.content_margin_top=10
+	surface.content_margin_bottom=8
+	rotation_panel.add_theme_stylebox_override("panel",surface)
+	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",6)
+	rotation_panel.add_child(stack)
+	var header:=HBoxContainer.new()
+	stack.add_child(header)
+	var title:=rotation_label(header,"Starting rotation",20,Color.WHITE)
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rotation_service=rotation_label(header,"",16,Color.WHITE)
+	var body:=HBoxContainer.new()
+	body.add_theme_constant_override("separation",16)
+	stack.add_child(body)
+	var court:=Control.new()
+	court.custom_minimum_size=Vector2(260,96)
+	body.add_child(court)
+	court.draw.connect(func():
+		var bounds:=Rect2(Vector2(1,3),court.size-Vector2(2,4))
+		court.draw_rect(bounds,Color("204955"))
+		court.draw_rect(bounds,Color("639092"),false,1)
+		court.draw_line(Vector2(1,3),Vector2(court.size.x-1,3),Color("cbefdf"),3)
+		court.draw_line(Vector2(1,38),Vector2(court.size.x-1,38),Color("527981"),1))
+	for i in 6:
+		var marker:=rotation_label(court,"",16,Color.WHITE)
+		marker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		marker.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		marker.position=Vector2(6+(i%3)*84,7+int(i/3)*46)
+		marker.size=Vector2(80,29)
+		rotation_positions.append(marker)
+	var details:=VBoxContainer.new()
+	details.alignment=BoxContainer.ALIGNMENT_CENTER
+	body.add_child(details)
+	rotation_title=rotation_label(details,"",24,Color.WHITE)
+	rotation_assignment=rotation_label(details,"",15,Color("ffd080"))
+	var footer:=HBoxContainer.new()
+	footer.alignment=BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(footer)
+	if Xbox.keyboard_prompts(): rotation_label(footer,"Arrows to rotate    /    Hold Enter to start",15,Color.WHITE)
+	else: Xbox.prompts(footer,[["D-pad Left/Right","Rotate"],[JOY_BUTTON_A,"Hold to start"]])
+	rotation_progress=ProgressBar.new()
+	rotation_progress.show_percentage=false
+	rotation_progress.max_value=.55
+	for key in ["background","fill"]:
+		var bar:=StyleBoxFlat.new()
+		bar.bg_color=Color("304755") if key=="background" else Color("71e2ca")
+		bar.set_corner_radius_all(2)
+		rotation_progress.add_theme_stylebox_override(key,bar)
+	rotation_progress.custom_minimum_size.y=4
+	stack.add_child(rotation_progress)
 
 func show_rotation_card() -> void:
-	if not rotation_panel:
-		rotation_panel=PanelContainer.new()
-		add_child(rotation_panel)
-		rotation_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		rotation_panel.offset_left=-184
-		rotation_panel.offset_right=184
-		rotation_panel.offset_top=-220
-		rotation_panel.offset_bottom=-18
-		var box:=VBoxContainer.new()
-		rotation_panel.add_child(box)
-		rotation_title=Label.new()
-		rotation_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(rotation_title)
-		var grid:=GridContainer.new()
-		grid.columns=3
-		box.add_child(grid)
-		for index in 6:
-			var label:=Label.new()
-			label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-			grid.add_child(label)
-			rotation_positions.append(label)
-		var hints:=HBoxContainer.new()
-		hints.alignment=BoxContainer.ALIGNMENT_CENTER
-		box.add_child(hints)
-		if Xbox.keyboard_prompts():
-			var hint:=Label.new()
-			hint.text="Arrows to rotate   |   Hold Enter to start"
-			hints.add_child(hint)
-		else: Xbox.prompts(hints,[["D-pad Left/Right","Rotate"],[JOY_BUTTON_A,"Hold to start"]])
-		rotation_progress=ProgressBar.new()
-		rotation_progress.show_percentage=false
-		rotation_progress.max_value=.55
-		rotation_progress.custom_minimum_size.y=6
-		box.add_child(rotation_progress)
+	if not rotation_panel: build_rotation_card()
 	rotation_panel.show()
-	rotation_title.text="Starting rotation   /   S%d"%next_rotation
+	rotation_progress.value=break_hold
+	var set_number:int=1+game.sets_won.x+game.sets_won.y
+	var server:int=game.next_set_service_team() if game.between_sets else game.service_team
+	var key:=Vector3i(next_rotation,set_number,server)
+	if key==rotation_display_key: return
+	rotation_display_key=key
+	rotation_service.text="We serve first" if server==0 else "We receive first"
+	rotation_service.modulate=Color("83e1c4") if server==0 else Color("a6ceff")
+	rotation_title.text="S%d"%next_rotation
 	for i in game.slots_for(0):
 		var zone:int=game.Formation.zone(game.lineup_role(i),next_rotation)
 		var label:=rotation_positions[[4,3,2,5,6,1].find(zone)]
-		label.text=("You" if i==0 else str(game.Formation.SHORT[game.lineup_role(i)]))+"  "+str(zone)
-		label.modulate=Color("ffc460") if i==0 else Color.WHITE
-	rotation_progress.value=break_hold
+		label.text="%d   %s"%[zone,"YOU" if i==0 else game.Formation.SHORT[game.lineup_role(i)]]
+		var badge:=StyleBoxFlat.new()
+		badge.bg_color=Color("ffd080") if i==0 else Color("142e3c")
+		badge.set_corner_radius_all(14)
+		label.add_theme_stylebox_override("normal",badge)
+		label.add_theme_color_override("font_color",Color("192a33") if i==0 else Color("eaf4f4"))
+		if i==0: rotation_assignment.text="Zone %d  /  %s"%[zone,"Front" if zone in [2,3,4] else "Back"]
 
 var break_age := 0.
 var break_hold := 0.

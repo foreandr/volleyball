@@ -77,7 +77,10 @@ func run() -> void:
 	page.set_process(false)
 	game=page.game
 	assert(game.between_sets and game.sets_won==Vector2i(1,0) and game.match_report.sets.size()==1)
+	page.show_rotation_card()
+	var service_notice:String=page.rotation_service.text
 	game.begin_point()
+	assert(service_notice==("We serve first" if game.service_team==0 else "We receive first"))
 	assert(game.score==[0,0] and game.match_report.current.timeouts==Vector2i.ZERO)
 	game.score=[10,10]
 	game.win_score=11
