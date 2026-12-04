@@ -196,21 +196,31 @@ func run() -> void:
 		game.touches=0
 		game.last_was_block=false
 		game.touched_tape=false
-		for kind in ["serve","spike","free","dump","block"]:
-			game.flight_kind=kind
-			game.cpu_choice=setter
-			game.select_receiver()
-			assert(game.cpu_choice>=0 and game.cpu_choice!=setter)
-			game.receive_contact(setter,game.players[setter].global_position,Vector3.DOWN,0)
-			assert(game.touches==0)
+		game.phase=game.Phase.LIVE
+		game.flight_kind="serve"
+		game.cpu_choice=setter
+		game.select_receiver()
+		assert(game.cpu_choice>=0 and game.cpu_choice!=setter)
+		game.receive_contact(setter,game.players[setter].global_position,Vector3.DOWN,0)
+		assert(game.touches==0)
 		game.possession_team=side
 		game.touches=1
 		game.flight_kind="pass"
 		game.last_player=game.cpu_choice
 		game.rally_setter=setter
 		game.select_receiver()
-		assert(game.cpu_choice==setter and not game.setter_waits_for_second(setter))
-	print("PASS both sixes setters release on first contact and take second contact")
+		assert(game.cpu_choice==setter and not game.setter_skips_serve_receive(setter))
+		for kind in ["spike","free","dump","block"]:
+			game.flight_kind=kind
+			game.receiving_team=side
+			game.possession_team=1-side
+			game.touches=0
+			game.last_player=game.first_on(1-side)
+			var contact:Vector3=game.frames[side].to_global(Vector3(0,1.1,1.))
+			game.ball.global_position=contact
+			game.receive_contact(setter,contact,Vector3.DOWN,0,true)
+			assert(game.last_player==setter and game.touches==1)
+	print("PASS both setters skip serve receive, take second contact and play rally defense")
 	# Three reception lanes, with a strong passer on the left, a weak passer
 	# on the right, and a libero in the middle with deliberately poor ratings.
 	var offset:=-1

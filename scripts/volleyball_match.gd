@@ -516,14 +516,14 @@ func partner_of(index: int) -> int:
 	var first := first_on(team(index))
 	return first + (1 if index == first else 0)
 
-func setter_waits_for_second(index:int) -> bool:
-	return six_on_six() and lineup_role(index)==0 and (team(index)!=possession_team or touches==0 or last_was_block)
+func setter_skips_serve_receive(index:int) -> bool:
+	return flight_kind=="serve" and six_on_six() and team(index)==receiving_team and lineup_role(index)==0
 
 func nearest_on_team(side: int, target: Vector3, exclude := -1, also_exclude := -1, receiving := false) -> int:
 	var best := -1
 	var best_cost := INF
 	for index in slots_for(side):
-		if index == exclude or index == also_exclude or (receiving and setter_waits_for_second(index)): continue
+		if index == exclude or index == also_exclude or (receiving and setter_skips_serve_receive(index)): continue
 		var cost := players[index].global_position.distance_squared_to(target)
 		if blocks.has(index) or recoveries.has(index): cost += 2.0
 		if cost < best_cost:
@@ -3446,7 +3446,7 @@ func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=
 	return maxf(point.y+0.18,apex+0.32*adjustment)
 
 func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, technique: int, send_free_ball := false) -> void:
-	if setter_waits_for_second(index): return
+	if setter_skips_serve_receive(index): return
 	if flight_kind=="serve": serve_coverage[team(index)].covered()
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
 	var assigned_cpu_set := six_on_six() and not is_human(index) and index==rally_setter and cpu_is_setting(index)
@@ -4453,14 +4453,14 @@ func select_receiver() -> void:
 	var first := first_on(side)
 	if side == possession_team and touches > 0 and not last_was_block and not touched_tape:
 		cpu_choice = setter_for_pass(last_player) if touches == 1 else (partner_of(last_player) if count_for(side) == 2 else nearest_on_team(side,point,last_player))
-	elif warmup_receiver>=0 and not setter_waits_for_second(warmup_receiver) and flight_kind=="free" and team(warmup_receiver)==side:
+	elif warmup_receiver>=0 and not setter_skips_serve_receive(warmup_receiver) and flight_kind=="free" and team(warmup_receiver)==side:
 		cpu_choice=warmup_receiver
 	elif defensive_ball():
 		cpu_choice=-1
 		var best_cost := INF
 		var end:=flight_end()
 		for index in slots_for(side):
-			if setter_waits_for_second(index) or cannot_cover_own_attack(index) or committed_middle_on_dump(index) or (index==last_player and not last_was_block): continue
+			if setter_skips_serve_receive(index) or cannot_cover_own_attack(index) or committed_middle_on_dump(index) or (index==last_player and not last_was_block): continue
 			var at := dig_intercept(index)
 			var contact := path_point(at)
 			var offset:Vector3=(contact-players[index].global_position).slide(Vector3.UP)
@@ -4811,7 +4811,7 @@ func cpu_can_lunge(index: int, contact: Vector3, lead: float) -> bool:
 	return Bump.Timing.practice_reach_tier(offset) == 2
 
 func yield_to_manual_receiver(index: int, receiver: Node3D, delta: float) -> bool:
-	if index<=0 or team(index)!=0 or not manual or not is_human(0) or setter_waits_for_second(0) or not manual.reception.owns_pose(human): return false
+	if index<=0 or team(index)!=0 or not manual or not is_human(0) or setter_skips_serve_receive(0) or not manual.reception.owns_pose(human): return false
 	var actor := players[index]
 	if actor.position.y>PLAYER_GROUND_Y+.12 or blocks.has(index) or set_jumps[index].active: return false
 	var offset := (actor.position-human.position).slide(Vector3.UP)
@@ -4828,7 +4828,7 @@ func yield_to_manual_receiver(index: int, receiver: Node3D, delta: float) -> boo
 	return true
 
 func try_chest_dig(index: int, previous: float) -> bool:
-	if setter_waits_for_second(index): return false
+	if setter_skips_serve_receive(index): return false
 	var actor := players[index]
 	if not actor.chest_dig_enabled: return false
 	if elapsed<defense_read_time(index) or (is_human(index) and not (manual and manual.reception.held) and not is_finite(platforms[index].pressed_at)): return false
@@ -4884,7 +4884,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	var assigned_second:=not touched_tape and six_on_six() and flight_kind=="pass" and touches==1 and receiving_team==possession_team
 	if receiving_team==0 and index!=0 and manual and manual.reception.held and not blocks.has(0) and defensive_ball():
 		if try_chest_dig(0,previous): return
-	if not assigned_second and not setter_waits_for_second(0) and is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
+	if not assigned_second and not setter_skips_serve_receive(0) and is_human(0) and receiving_team == 0 and is_finite(platforms[0].pressed_at) and not blocks.has(0): index = 0
 	if not cpu_reception.motion.is_empty() and (index<0 or not cpu_reception.owns_pose(players[index])):
 		finish_mapped_receive_pose()
 	if index < 0 or blocks.has(index) or cannot_cover_own_attack(index): return
@@ -6008,7 +6008,7 @@ func position_attack(delta: float) -> void:
 func step_backup_digger(delta: float, previous: float) -> void:
 	if cpu_choice<0 or not defensive_ball() or last_player<0 or (possession_team==receiving_team and touches>0 and not last_was_block and not touched_tape): return
 	var primary := cpu_choice
-	if manual and receiving_team==0 and not setter_waits_for_second(0) and not manual.reception.motion.is_empty(): primary=0
+	if manual and receiving_team==0 and not setter_skips_serve_receive(0) and not manual.reception.motion.is_empty(): primary=0
 	if backup_digger==primary:
 		finish_mapped_receive_pose(backup_reception)
 		backup_digger=-1
@@ -6017,7 +6017,7 @@ func step_backup_digger(delta: float, previous: float) -> void:
 		var best_cost := INF
 		var landing := path_point(flight_end())
 		for index in slots_for(receiving_team):
-			if setter_waits_for_second(index) or index==primary or (index==last_player and not last_was_block) or is_human(index) or cannot_cover_own_attack(index) or recoveries.has(index) or owns_action(index,true): continue
+			if setter_skips_serve_receive(index) or index==primary or (index==last_player and not last_was_block) or is_human(index) or cannot_cover_own_attack(index) or recoveries.has(index) or owns_action(index,true): continue
 			if players[index].position.y>PLAYER_GROUND_Y+.16 or Flight.reads_out(landing,line_read_error,players[index].effective_rating("Forearm reception")): continue
 			var at := dig_intercept(index)
 			if at>=flight_end()-.025: continue
@@ -6068,13 +6068,13 @@ func position_receive_support(delta: float) -> void:
 	if flight_kind not in ["serve","free","spike","dump","block"]: return
 	if cpu_choice < 0 or (not net_hit.is_empty() and not touched_tape): return
 	var primary := cpu_choice
-	if is_human(0) and receiving_team == 0 and not setter_waits_for_second(0) and is_finite(platforms[0].pressed_at) and not blocks.has(0):
+	if is_human(0) and receiving_team == 0 and not setter_skips_serve_receive(0) and is_finite(platforms[0].pressed_at) and not blocks.has(0):
 		primary = 0
 	if team(primary) != receiving_team or blocks.has(primary): return
 	var frame := frames[receiving_team]
 	var passer := players[primary]
 	var support := pass_support_receiver(primary)
-	if setter_waits_for_second(support) or is_human(support) or animated[support] or is_finite(platforms[support].pressed_at): return
+	if setter_skips_serve_receive(support) or is_human(support) or animated[support] or is_finite(platforms[support].pressed_at): return
 	if defensive_ball() and elapsed<defense_read_time(support): return
 	var receive_at := dig_intercept(primary) if defensive_ball() else arrival(1.10)
 	var lead := receive_at-elapsed
