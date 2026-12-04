@@ -527,6 +527,8 @@ func measured_player_visuals(dt: float) -> void:
 		if is_finite(fabric_replay_clock): reset_fabric_history()
 		fabric_replay_clock=-INF
 	fabric_elapsed+=dt
+	fabric_until_update-=dt
+	if fabric_until_update>0.: return
 	var interval := fabric_interval
 	var camera:=get_viewport().get_camera_3d()
 	if camera and not is_finite(fabric_replay_clock):
@@ -536,9 +538,7 @@ func measured_player_visuals(dt: float) -> void:
 		elif distance>100.: interval=maxf(interval,.08)
 		elif distance>25.: interval=maxf(interval,.04)
 	if interval>0.:
-		fabric_until_update-=dt
-		if fabric_until_update>0.: return
-		fabric_until_update=maxf(0.,fabric_until_update+interval)
+		fabric_until_update=maxf(0.,interval+maxf(-dt,fabric_until_update))
 	dt=fabric_elapsed
 	fabric_elapsed=0.
 	fabric_time+=dt

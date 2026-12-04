@@ -1759,8 +1759,8 @@ func call_for_set() -> void:
 		cpu_fake_dump=false
 		rally_hitter=0
 	trace.write("set_call",match_clock,{"setter":rally_setter,"chance":chance,"accepted":called_this_pass})
-	if manual:
-		manual.call_notice="Setter accepted call" if called_this_pass else "Setter chose another option"
+	if manual and called_this_pass:
+		manual.call_notice="Setter accepted call"
 		manual.call_until=match_clock+1.
 
 func read_cpu_set_calls() -> void:
@@ -1901,7 +1901,7 @@ var career_passer := -1
 var last_in_play_credit := -1
 var grade_notice := ""
 var grade_notice_until := -1.
-const GRADE_PLAYS:={"blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+const GRADE_PLAYS:={"aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -1924,15 +1924,16 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 	if not simulated and id=="user" and key in ["aces","kills","blocks","digs"]:
 		GameRecording.capture_personal_highlight(CareerSession.athlete_id,get_tree().current_scene,key)
 	var stats: Dictionary = career_stat_lines.get_or_add(id,{})
-	var show_pass_assist := not simulated and id=="user" and key=="pass_assists"
-	var before:float = CareerSession.Season.teammate_grade(stats) if show_pass_assist else 0.
+	var show_grade_gain := not simulated and id=="user" and key in ["pass_assists","aces"]
+	var before:float = CareerSession.Season.teammate_grade(stats) if show_grade_gain else 0.
 	stats[key]=int(stats.get(key,0))+1
 	if not simulated and id=="user" and GRADE_PLAYS.has(key):
 		grade_notice=GRADE_PLAYS[key]
 		grade_notice_until=match_clock+5.
-		if show_pass_assist:
+		if show_grade_gain:
 			var gain:float = 100.*(CareerSession.Season.teammate_grade(stats)-before)
-			grade_notice="Pass to assist  +%.1f"%gain if gain>0. else "Pass to assist  (grade full)"
+			var play: String=GRADE_PLAYS[key].trim_prefix("+ ")
+			grade_notice="%s  +%.1f"%[play,gain] if gain>0. else "%s  (grade full)"%play
 			grade_notice_until=match_clock+5.
 
 func credit_in_play() -> void:
