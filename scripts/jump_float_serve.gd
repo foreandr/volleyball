@@ -2,12 +2,14 @@ extends "res://scripts/spike_approach_serve.gd"
 
 const FLOAT_TOSS := .62
 const FLOAT_APPROACH := .67
-const FLOAT_TAKEOFF := FLOAT_APPROACH+.74
+const FLOAT_TAKEOFF := FLOAT_APPROACH+.50
 const FLOAT_STRIKE := FLOAT_TAKEOFF+.31
 const TOSS_CLEARANCE := 1.20
 
 func _init() -> void:
 	recover_jump_float_range = true
+	serve_approach_steps = 2
+	toss_stride = 0.
 
 func toss_release_time() -> float:
 	return FLOAT_TOSS

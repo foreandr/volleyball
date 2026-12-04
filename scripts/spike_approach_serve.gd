@@ -36,6 +36,9 @@ var approach_sample_origin: Vector3
 var approach_sample_forward: Vector3
 var approach_poses: Array[Array] = []
 
+var serve_approach_steps := SPIKE_APPROACH_STEPS
+var toss_stride := FIRST_STEP_STRIDE
+
 func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	approach.load_lead_arm_clip()
 	super.configure(actor,start,yaw)
@@ -85,7 +88,7 @@ func prepare_serve_reset() -> void:
 	approach_sample_origin = serve_start
 	approach_sample_forward = forward
 	var rig: Skeleton3D = player.skeleton
-	var setup := float_approach(approach_start_time(),takeoff_time(),jump_landing_time(),active_jump_height,1.17,approach_start_time(),toss_release_time(),FIRST_STEP_STRIDE)
+	var setup := float_approach(approach_start_time(),takeoff_time(),jump_landing_time(),active_jump_height,1.17,approach_start_time(),toss_release_time(),toss_stride)
 	for bone in rig.get_bone_count():
 		rig.set_bone_pose_rotation(bone,setup[bone].basis.get_rotation_quaternion())
 	approach.active = false
@@ -93,7 +96,7 @@ func prepare_serve_reset() -> void:
 	approach.load_bend_extra = deg_to_rad(85.0)*0.36
 	approach.load_arm_extra = 0.48*0.85
 	var intercept := player.position+forward*2.14+Vector3.UP*3.0
-	approach.begin(player,Vector2(-forward.x,forward.z),intercept,takeoff_time()-approach_start_time()-SetterJump.LEAD_STEP_TIME,active_jump_height,SPIKE_APPROACH_STEPS,false,1.0,false,SPIKE_GLIDE)
+	approach.begin(player,Vector2(-forward.x,forward.z),intercept,takeoff_time()-approach_start_time()-SetterJump.LEAD_STEP_TIME*(serve_approach_steps-2),active_jump_height,serve_approach_steps,false,1.0,false,SPIKE_GLIDE)
 	if active_jump_carry:
 		# Build forward momentum through contact and carry it into the landing.
 		approach.air_glide_duration = 0.76
@@ -153,7 +156,7 @@ func retime_hitting_arm(rig: Skeleton3D) -> void:
 
 func float_step_pose(time: float) -> Array:
 	if time < approach_start_time() or approach_poses.is_empty():
-		var pose := float_approach(time,takeoff_time(),jump_landing_time(),active_jump_height,1.17,approach_start_time(),toss_release_time(),FIRST_STEP_STRIDE)
+		var pose := float_approach(time,takeoff_time(),jump_landing_time(),active_jump_height,1.17,approach_start_time(),toss_release_time(),toss_stride)
 		var load_weight := smoothstep(0.04,toss_release_time()*0.69,time)*(1.0-smoothstep(toss_release_time(),approach_start_time(),time))
 		if load_weight <= 0.0: return pose
 		var rig: Skeleton3D = player.skeleton

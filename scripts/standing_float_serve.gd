@@ -151,7 +151,7 @@ func float_approach(time: float, plant_time: float, land_time: float, jump_heigh
 		var step_height := 0.13*(sin(PI*left_lead)+sin(PI*left_plant)) if left else 0.15*sin(PI*right_step)
 		if lead_time > 0.0:
 			advance += 0.48*(left_lead if left else lead*lead_stride)
-			if not left: step_height += 0.10*sin(PI*lead)
+			if not left: step_height += 0.10*sin(PI*lead) if lead_stride>0. else 0.
 		if not left:
 			var kick := sin(PI*flight)*(1.0-smoothstep(0.02,0.24,time-contact_time())) if jumping else sin(PI*recovery)*0.45
 			advance += (0.38*recovery if jump_height == 0.0 else 0.0)-0.33*kick*float_body_scale()
