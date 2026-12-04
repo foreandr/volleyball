@@ -313,8 +313,37 @@ static func season_leaders(world:Dictionary,tier:int,stat:String) -> Array[Dicti
 	rows.sort_custom(func(a,b): return a.total>b.total if a.total!=b.total else a.id<b.id)
 	return rows
 
+# Duties are scored independently so adding another serve style cannot outweigh passing.
+const LineupDuties := {
+	"Attack":["Arm swing","Spike placement","Attack jump","Strength"],
+	"Receive":["Forearm reception","Hand reception"],
+	"Defense":["Forearm defense","Hand defense","Reflexes"],
+	"Block":["Block jump","Blocking"],
+	"Set":["Hand setting","Forearm setting"],
+	"Movement":["Speed","Athleticism","Stamina","Endurance"],
+	"Reading":["Volleyball IQ","Confidence"],
+	"Serve":["Standing float","Jump float","Spin serve","Hybrid float to spin","Hybrid spin to float","Underhand serve","Sky ball"]
+}
+const LineupWeights := {
+	"Outside":{"Attack":30,"Receive":25,"Defense":12,"Block":10,"Movement":8,"Reading":8,"Serve":7},
+	"Middle":{"Block":35,"Attack":30,"Movement":15,"Reading":10,"Serve":7,"Defense":3},
+	"Opposite":{"Attack":40,"Block":20,"Defense":12,"Movement":10,"Reading":10,"Serve":8},
+	"Setter":{"Set":40,"Reading":20,"Movement":10,"Defense":12,"Block":10,"Serve":8},
+	"Libero":{"Receive":35,"Defense":35,"Movement":12,"Reading":10,"Set":8}
+}
+
 static func selection(player: Dictionary) -> float:
-	return quality(player)*.60+float(player.form)*.40
+	var weights:Dictionary=LineupWeights[RoleGroups[player.role]]
+	var ability:=0.
+	for duty:String in weights:
+		var ratings:Array=LineupDuties[duty]
+		var score:=0.
+		for rating:String in ratings:
+			var value:=float(player.profile.get(rating,40))
+			score=maxf(score,value) if duty=="Serve" else score+value
+		if duty!="Serve": score/=ratings.size()
+		ability+=score*float(weights[duty])*.01
+	return ability*.60+float(player.form)*.40
 
 static func lineup_status(world: Dictionary, team_id: String) -> String:
 	var ids := lineup(world,team_id)

@@ -83,7 +83,7 @@ func eligible(g) -> bool:
 func meter(g,point:Vector3) -> Dictionary:
 	if not grade.is_empty(): return grade
 	var face:=Contact.joint(g.human,"Head").dot(axis)-.09
-	return Map.release_grade(point.dot(axis),face,mapper.set_intercept.dot(axis),speed,mapper.segment_touch(motion,point-axis*.001,point),mapper.player.effective_rating("Hand reception" if motion.get("kind","")=="overhead" else "Forearm reception"))
+	return Map.release_grade(point.dot(axis),face,mapper.set_intercept.dot(axis),speed,mapper.segment_touch(motion,point-axis*.001,point),mapper.player.effective_rating(("Hand" if motion.get("kind","")=="overhead" else "Forearm")+(" defense" if g.defensive_ball() else " reception")))
 
 func plan(g,previous:float,index:=0) -> void:
 	var actor:Node3D=g.players[index]
@@ -193,7 +193,7 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose
 	g.animated[index]=true
-	mapper.lean_into_dig(motion,mapper.set_intercept,offset)
+	mapper.lean_into_dig(motion,mapper.set_intercept if offset<0. else g.ball.global_position,offset)
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
 	if motion.kind=="overhead" and absf(offset)<.10:
@@ -256,7 +256,7 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	g.animated[0]=true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
-	if mapper.defensive_contact: mapper.lean_into_dig(motion,mapper.set_intercept,offset)
+	if mapper.defensive_contact: mapper.lean_into_dig(motion,mapper.set_intercept if offset<0. else g.ball.global_position,offset)
 	var cutoff:=Contact.joint(g.human,"Head").dot(axis)-.09+.20
 	if a.dot(axis)>cutoff or g.elapsed>contact_at+.25:
 		g.finish_mapped_receive_pose(self)

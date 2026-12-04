@@ -779,6 +779,10 @@ func lean_into_dig(motion: Dictionary, target: Vector3, age: float) -> void:
 	var blend := smoothstep(-.16,-.045,age)*(1.-smoothstep(.06,.19,age))
 	if blend<=0.: return
 	var offset := target-platform_center(motion)
+	# A descending ball can pass below a standing platform before the clip finishes.
+	if motion.kind!="overhead" and offset.y<-.06 and offset.y>-.55 and offset.slide(Vector3.UP).length()<.45:
+		guide_platform(offset,blend*(1.-smoothstep(.38,.55,-offset.y)))
+		offset=target-platform_center(motion)
 	var flat := offset.slide(Vector3.UP)
 	var distance := flat.length()
 	if distance<.08 or distance>.48 or absf(offset.y)>.32: return
@@ -800,7 +804,9 @@ func guide_overhead_hands(incoming: Vector3, next: Vector3, weight: float) -> vo
 	var nearest := Geometry3D.get_closest_point_to_segment(center,incoming,next)
 	var offset := nearest-center
 	var distance := offset.length()
-	weight*=smoothstep(.10,.22,distance)*(1.-smoothstep(.40,.48,distance))
+	guide_platform(offset,weight*smoothstep(.10,.22,distance)*(1.-smoothstep(.40,.48,distance)))
+
+func guide_platform(offset:Vector3,weight:float) -> void:
 	if weight<=0.: return
 	var rig: Skeleton3D=player.skeleton
 	var author: RefCounted=player.get_pose_author()
