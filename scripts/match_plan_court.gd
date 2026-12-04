@@ -147,7 +147,7 @@ func draw_front_row() -> void:
 					var fits:=true
 					for x in [-.5,.5]:
 						for y in [-.5,.5]:
-							var corner:=center+axis*extent.x*x+axis.orthogonal()*extent.y*y
+							var corner:Vector2=center+axis*extent.x*x+axis.orthogonal()*extent.y*y
 							bounds=bounds.expand(corner)
 							if not Geometry2D.point_is_inside_triangle(corner,start,a,b): fits=false
 					if not fits: continue
