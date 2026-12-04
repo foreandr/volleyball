@@ -1081,7 +1081,10 @@ func run_set_break(delta:float) -> bool:
 			var target:=Vector3((slot-2.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
 			if at_bench:
 				var angle:=PI*(.24+.72*slot/5.)
-				target=game.frames[side].to_local(coach+Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6))
+				var destination:=coach+Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6)
+				if timeout and actor.global_position.x<game.CourtDimensions.HALF_WIDTH+.25:
+					destination.z=actor.global_position.z
+				target=actor.get_parent_node_3d().to_local(destination)
 				target.y=.04
 			var offset:=target-actor.position
 			var facing:=offset if offset.length()>.12 else game.frames[side].to_local(coach)-actor.position
