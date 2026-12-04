@@ -251,10 +251,10 @@ func _ready() -> void:
 			crowd_base_volume=lerpf(-23.,-12.,float(crowd)/96.)
 			crowd_clap.volume_db=crowd_base_volume
 			add_child(crowd_clap)
-	if full_match and (club_match or StorySession.career_scrimmage or (game.manual and game.manual.playbook_enabled())):
+	if full_match and (club_match or season_match or StorySession.career_scrimmage or (game.manual and game.manual.playbook_enabled())):
 		club_calls=preload("res://scripts/pre_serve_calls.gd").new()
-		club_calls.scrimmage=StorySession.career_scrimmage
-		club_calls.setter_only=not club_match and not StorySession.career_scrimmage
+		club_calls.scrimmage=season_match or StorySession.career_scrimmage
+		club_calls.setter_only=not club_match and not club_calls.scrimmage
 		add_child(club_calls)
 	if full_match and game.manual:
 		setter_playbook=preload("res://scripts/setter_playbook_card.gd").new()
@@ -618,14 +618,19 @@ func update_score_rows() -> void:
 var timeouts_left: int:
 	get: return 2-game.match_report.current.timeouts.x
 
-func can_take_timeout() -> bool:
-	return timeout_formation.is_empty() and not game.between_sets and authorized and timeouts_left>0 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
+var last_timeout_rally := -100
+var timeout_side := 0
+
+func can_take_timeout(side:=0) -> bool:
+	return timeout_formation.is_empty() and not game.between_sets and authorized and game.match_report.current.timeouts[side]<2 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
 
 var timeout_formation:Array[Transform3D]=[]
 
-func take_timeout() -> void:
-	if not can_take_timeout(): return
-	game.match_report.timeout(0)
+func take_timeout(side:=0) -> void:
+	if not can_take_timeout(side): return
+	last_timeout_rally=game.rallies
+	timeout_side=side
+	game.match_report.timeout(side)
 	for athlete in game.players:
 		athlete.stamina.recover(30.)
 		if team_benches: timeout_formation.append(athlete.transform)
@@ -867,6 +872,9 @@ func _process(delta:float) -> void:
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_instance_valid(match_summary) and match_summary.visible: return
+	if season_match and team_benches and game.phase==game.Phase.READY and game.rallies-last_timeout_rally>=4:
+		for side in 2:
+			if game.lost_point_runs[side]>=4 and can_take_timeout(side): take_timeout(side)
 	if not timeout_formation.is_empty():
 		run_set_break(delta)
 		return
@@ -974,7 +982,7 @@ func run_set_break(delta:float) -> bool:
 	var timeout:=not timeout_formation.is_empty()
 	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
 	if choosing: banner.text=rotation_caption()
-	if timeout: banner.text="Team timeout   ·   Hold A to resume"
+	if timeout: banner.text="%s timeout   ·   Hold A to resume"%game.side_names[timeout_side]
 	banner.show()
 	if break_hold<.55 and (choosing or break_age<(30. if timeout else 15.)): return true
 	team_benches.dismiss_huddle()
@@ -1046,7 +1054,6 @@ func step_match_view(delta: float) -> void:
 			club_call_rally=game.rallies
 			banner.hide()
 			club_calls.open_call(game)
-			if skipped_greeting_rally==game.rallies: club_calls.remaining=0.
 			if is_instance_valid(game_plan) and game_plan.visible: game_plan.hide()
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		if not club_calls.advance(delta): return

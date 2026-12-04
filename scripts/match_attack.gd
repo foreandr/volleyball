@@ -109,7 +109,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		if cpu_c_attack or (cpu_pipe_attack and absf(pass_motion.x)>3.2):
 			jump.fit_back_row_contact(planned_attack_plant,contact_air_time)
 		else:
-			jump.fit_spike_carry(planned_attack_plant,contact_air_time)
+			jump.fit_spike_carry(planned_attack_plant,contact_air_time,true)
 
 func configure_for_match(actor: Node3D, readout: Label) -> void:
 	swing_practice = false
@@ -478,6 +478,10 @@ func accepts_last_fingertip(contact: Dictionary) -> bool:
 func shovel_velocity(point:Vector3) -> Vector3:
 	var duration:=maxf(.72,(swing_aim-point).slide(Vector3.UP).length()/8.)
 	return (swing_aim-point)/duration+Vector3.UP*.5*Flight.spike_gravity(2.)*duration
+
+func airborne_turn_weight(air_age:float) -> float:
+	if timed_human or inherited_quick_jump: return super.airborne_turn_weight(air_age)
+	return smoothstep(0.,.085,air_age)
 
 func airborne_turn_rate() -> float:
 	return super.airborne_turn_rate()*(1.12 if cpu_middle_attack else 1.)

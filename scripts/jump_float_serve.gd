@@ -53,3 +53,14 @@ func begin_serve_curve() -> void:
 func toss_curve_height() -> float:
 	var apex := maxf(toss_origin.y,preview_origin.y)+TOSS_CLEARANCE
 	return pow(sqrt(apex-toss_origin.y)+sqrt(apex-preview_origin.y),2.)*.25
+
+func shape_float_strike(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
+	var weight:=smoothstep(FLOAT_TOSS,FLOAT_TOSS+.18,time)*(1.-smoothstep(FLOAT_TAKEOFF,FLOAT_TAKEOFF+.16,time))
+	if weight<=0.: return
+	var scale_:float=rig.global_basis.y.length()
+	var lateral:Vector3=(author.point(pose,"upperarm_l")-author.point(pose,"upperarm_r")).slide(Vector3.UP).normalized()
+	for side in ["l","r"]:
+		var outward:=lateral if side=="l" else -lateral
+		var shoulder:Vector3=author.point(pose,"upperarm_"+side)
+		var wrist:=shoulder+(outward*.14+Vector3.UP*.33+Vector3.BACK*(.22 if side=="l" else .02))/scale_
+		author.limb(pose,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,wrist,outward+Vector3.UP*.22,weight)

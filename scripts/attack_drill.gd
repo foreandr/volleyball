@@ -1014,9 +1014,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			var expected_contact := flight_point(pass_origin,pass_motion,estimated_contact)
 			var shot := swing_aim-expected_contact
 			var target_yaw := airborne_shot_yaw(atan2(shot.x,shot.z))
-			var turn_weight := smoothstep(0.0,0.12,clock-swing_charge_started)
-			if not swing_practice: turn_weight *= smoothstep(0.10,0.22,air_age)
-			if uses_front_right_lift(): turn_weight *= smootherstep(0.08,0.28,clock-swing_started)
+			var turn_weight := airborne_turn_weight(air_age)
 			setter.rotation.y = rotate_toward(setter.rotation.y,target_yaw,deg_to_rad(airborne_turn_rate())*turn_weight*delta)
 		var drive := clock-swing_drive_started if is_finite(swing_drive_started) else -INF
 		var approach_point := flight_point(pass_origin,pass_motion,clampf(maxf(time+0.12,pin_arrival-0.14),0.0,flight_end))
@@ -1091,6 +1089,12 @@ func show_contact_timing() -> bool:
 func smootherstep(start: float, end: float, time: float) -> float:
 	var t := clampf((time-start)/(end-start),0.0,1.0)
 	return t*t*t*(t*(t*6.0-15.0)+10.0)
+
+func airborne_turn_weight(air_age: float) -> float:
+	var turn_weight := smoothstep(0.0,0.12,clock-swing_charge_started)
+	if not swing_practice: turn_weight *= smoothstep(0.10,0.22,air_age)
+	if uses_front_right_lift(): turn_weight *= smootherstep(0.08,0.28,clock-swing_started)
+	return turn_weight
 
 func airborne_turn_rate() -> float:
 	return air_turn_speed

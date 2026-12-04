@@ -57,7 +57,11 @@ func open_call(match_game:Node3D) -> void:
 		remaining=SCRIMMAGE_FLASH
 		post_serve_remaining=POST_SERVE_READ
 		signal_side=1-game.service_team
-		selection=game.announce_scrimmage_play()
+		selection=game.club_default_call(signal_side)
+		if selection<0: selection=game.announce_scrimmage_play()
+		else:
+			game.announced_service_side=signal_side
+			game.call_service_play(selection,signal_side)
 		receiving=signal_side==0
 		count.hide()
 		title.get_parent().visible=receiving

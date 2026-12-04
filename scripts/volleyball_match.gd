@@ -234,6 +234,7 @@ var serve_run_started := -INF
 var serve_run_rotations := {}
 var touches := 0
 var last_player := -1
+var quick_block_flight := {}
 var last_was_block := false
 var expected_hitter := -1
 var kick_pressed_until := -INF
@@ -1601,6 +1602,7 @@ func begin_point() -> void:
 		driver.enabled = false
 		driver.jump.active = false
 	blocks.clear()
+	quick_block_flight.clear()
 	possession_team = -1
 	transition_possession = [false,false]
 	first_ball_source = ""
@@ -1898,7 +1900,7 @@ var career_passer := -1
 var last_in_play_credit := -1
 var grade_notice := ""
 var grade_notice_until := -1.
-const GRADE_PLAYS:={"kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+const GRADE_PLAYS:={"blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -1926,11 +1928,11 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 	stats[key]=int(stats.get(key,0))+1
 	if not simulated and id=="user" and GRADE_PLAYS.has(key):
 		grade_notice=GRADE_PLAYS[key]
-		grade_notice_until=match_clock+2.2
+		grade_notice_until=match_clock+5.
 		if show_pass_assist:
 			var gain:float = 100.*(CareerSession.Season.teammate_grade(stats)-before)
 			grade_notice="Pass to assist  +%.1f"%gain if gain>0. else "Pass to assist  (grade full)"
-			grade_notice_until=match_clock+4.
+			grade_notice_until=match_clock+5.
 
 func credit_in_play() -> void:
 	if last_player<0 or last_in_play_credit==flight_number or flight_kind not in ["serve","spike"]: return
@@ -2005,6 +2007,9 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		career_count(last_player,"second_kill")
 	if last_was_block and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"blocks")
+		if previous_attacker>=0 and team(previous_attacker)!=winner:
+			career_count(previous_attacker,"errors")
+			if career_player_id(previous_attacker)=="user": grade_notice="− Stuff blocked · hitting error"
 		if track_match_report:
 			match_report.offer_highlight("Block",highlight if not highlight.is_empty() else "Point block",players[last_player].display_name,match_clock,rallies,velocity.length())
 			report_point_landing(last_player,"Block")
@@ -3910,7 +3915,9 @@ func advance_set_jumps(delta: float) -> void:
 			jump.step(players[index],delta,Vector2.ZERO)
 			var side:=team(index)
 			if quick_actor[side]==index:
-				if not jump.active: quick_actor[side]=-1
+				if not jump.active or (flight_kind=="set" and quick_flight[side]!=flight_number):
+					jump.attack_arm_lift=false
+					quick_actor[side]=-1
 				else:
 					var runner:=players[index]
 					if jump.elapsed<=jump.load_duration():
@@ -5182,6 +5189,7 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 	if manual and team(index)==0 and not is_human(index) and manual.block_call==manual.BlockCall.OFF and not overpass_swing: return
 	if manual and index==0 and manual.reception.landing_actor!=null: return
 	if blocks.has(index) or set_jumps[index].active: return
+	if flight_kind in ["pass","set"] and quick_block_flight.get(index,-999)==flight_number-int(flight_kind=="set"): return
 	if recoveries.has(index): return
 	var actor := players[index]
 	if manual and is_human(index):
@@ -5199,6 +5207,7 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 	block.landing_recovery = 0.43 if reads_second else 0.13
 	block.overpass_swing = overpass_swing
 	block.committed_to_hitter = six_on_six() and index == front_middle(team(index)) and flight_kind == "pass" and not reads_second and not overpass_swing
+	if block.committed_to_hitter and not is_human(index): quick_block_flight[index]=flight_number
 	block.aggressive_press = not is_human(index) and not overpass_swing
 	if six_on_six() and not overpass_swing:
 		block.seal_angle=-clampf(actor.position.x/3.6,-1.,1.)*deg_to_rad(31.)

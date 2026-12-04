@@ -425,7 +425,7 @@ func attack_offset() -> float:
 
 func select_attack_lane(index:int) -> void:
 	attack_lane=index
-	aim=Vector3([3.75,0.,-3.75][index],.065,8.5)
+	aim=Vector3([3.75,0.,-3.75][index],.065,9.)
 
 func attack_release_valid() -> bool:
 	return spike_error>=Attack.EARLY_LIMIT and spike_error<=Attack.LATE_LIMIT

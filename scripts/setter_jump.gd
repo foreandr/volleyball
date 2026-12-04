@@ -234,7 +234,7 @@ func carry_run_into_plant(velocity: Vector3, contact_target:=Vector3.INF) -> voi
 	approach_lunge = approach_lunge.move_toward(Vector3.ZERO,ground_advance*(1.0+AIR_TRAVEL_FRACTION))
 	if broad_contact_time>0.: reserve_spike_carry(flight_duration(assisted_height*takeoff_effectiveness,true))
 
-func fit_spike_carry(contact_target: Vector3, contact_air_time: float) -> void:
+func fit_spike_carry(contact_target: Vector3, contact_air_time: float, close_shortfall := false) -> void:
 	var duration := flight_duration(assisted_height*takeoff_effectiveness,true)
 	var time := clampf(contact_air_time+.06,0.,duration)
 	var flight := time/maxf(.001,duration)
@@ -246,6 +246,16 @@ func fit_spike_carry(contact_target: Vector3, contact_air_time: float) -> void:
 	var fit := minf(1.,available/maxf(.001,glide+lunge))
 	attack_glide *= fit
 	approach_lunge -= heading*maxf(0.,approach_lunge.dot(heading))*(1.-fit)
+
+	if close_shortfall:
+		# Set the broad-jump direction at plant time, before airborne steering.
+		var age := clampf(contact_air_time,0.,duration)
+		var weight := smoothstep(0.,air_glide_duration,age)
+		var span := air_glide_fraction(age)+AIR_TRAVEL_FRACTION*age/duration
+		var predicted := start+heading*(ground+stride*AIR_TRAVEL_FRACTION*age/duration+attack_glide*span)+approach_lunge*weight
+		var correction := (contact_target-predicted).slide(Vector3.UP)
+		if correction.length()>.12 and weight>.1:
+			approach_lunge+=(correction-correction.normalized()*.12).limit_length(.28)/weight
 
 func fit_back_row_contact(contact_target: Vector3, contact_air_time: float) -> void:
 	var duration := flight_duration(assisted_height*takeoff_effectiveness,true)
