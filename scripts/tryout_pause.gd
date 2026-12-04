@@ -54,6 +54,9 @@ func configure(host: Node, layer: Node = null) -> void:
 	if game.has_method("can_take_timeout"):
 		var timeout_button:=bar(home,"Team timeout   /   30 sec",func(): game.take_timeout(); hide())
 		visibility_changed.connect(func(): if visible: timeout_button.disabled=not game.can_take_timeout())
+	if game.has_method("challenges_enabled") and game.challenges_enabled():
+		var challenge:=bar(home,"Challenge line call",func(): hide(); game.challenge_line())
+		visibility_changed.connect(func(): if visible: challenge.disabled=not game.can_challenge())
 	if game.has_method("sim_to_end"):
 		var simulate:=bar(home,"Sim to end",func():
 			confirm_match_action("Sim to end",func(): hide(); game.sim_to_end()))

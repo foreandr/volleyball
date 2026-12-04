@@ -1056,6 +1056,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		var variety := .045*smoothstep(2.,16.,float(age))
 		var request_bonus := .025 if cpu_set_calls.has(i) and not external_point_reset else 0.
 		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety+request_bonus,.05,.97)
+		if route=="middle" and quick: score+=.10
 		if request_bonus>0.: candidate["request_bonus"]=request_bonus
 		if use_service_play(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and route==called_service_route:
 			score+=.32
@@ -4304,10 +4305,10 @@ func select_receiver() -> void:
 	cpu_fake_dump = false
 	if is_human(cpu_choice): return
 	var second_ball := side == possession_team and touches == 1 and flight_kind == "pass"
-	if overhead_available(cpu_choice,1):
-		cpu_technique = 1
-	elif second_ball and overhead_available(cpu_choice,2):
+	if second_ball and overhead_available(cpu_choice,2):
 		cpu_technique = 2
+	elif overhead_available(cpu_choice,1):
+		cpu_technique = 1
 	if second_ball and dump_look_flight[side]!=flight_number:
 		dump_look_flight[side] = flight_number
 		dump_looks[side] += 1
@@ -4747,9 +4748,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	var free_ball := not is_human(index) and flight_kind == "set" and expected_hitter < 0
 	if not force_forearms and not is_human(index) and not is_finite(bump.pressed_at):
 		var preferred := technique
-		if cpu_setting and not jump_set_started[index] and not set_jumps[index].active and overhead_available(index,1):
-			preferred = 1
-		elif cpu_setting and technique < 2 and overhead_available(index,2):
+		if cpu_setting and not jump_set_started[index] and not set_jumps[index].active and overhead_available(index,2) and arrival(cpu_set_contact_height(index,2))-elapsed>.32:
 			preferred = 2
 		elif technique == 0 and (cpu_setting or free_ball or defensive_ball() or flight_kind == "serve") and overhead_available(index,1):
 			preferred = 1
@@ -4812,7 +4811,7 @@ func tick_receive(delta: float, previous: float) -> void:
 	var backshuffle := backshuffle_receiver == index
 	var square_receive := not is_human(index) and (flight_kind == "serve" or (is_dig and cpu_hand_receive_too_fast(cue)))
 	if not is_human(index):
-		if technique != 0 and not is_finite(bump.pressed_at) and not overhead_available(index,technique):
+		if technique != 0 and not is_finite(bump.pressed_at) and not set_jumps[index].active and not overhead_available(index,technique):
 			cpu_technique = 1 if technique == 2 and overhead_available(index,1) else 0
 			cpu_dump = cpu_dump and cpu_technique == 1
 			cpu_fake_dump = false
@@ -6753,6 +6752,8 @@ func check_floor(previous: float) -> void:
 			attack_alert_flight=flight_number
 			report_incident("soft_middle_wide","Soft middle attack wide",last_player,point,"soft_middle_wide_alert",{"wide_by_m":absf(point.x)-CourtDimensions.HALF_WIDTH})
 		award(1-team(last_player),"Out")
+	if last_point.get("reason","") in ["Out","Block out","Ball down"] and is_equal_approx(last_point.get("time",-1.),match_clock):
+		last_point.line_landing=point
 
 func defense_contact_shapes() -> Array[Vector4]:
 	if not defensive_ball() or cpu_choice<0: return []

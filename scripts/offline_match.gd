@@ -585,6 +585,36 @@ func build_score_rows(box: VBoxContainer) -> void:
 		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		point_labels[side].add_theme_font_size_override("font_size",26)
 
+const LineCourt=preload("res://scripts/court_dimensions.gd")
+var challenges_left:=2
+var challenge_set:=-1
+var reviewed_point:=-1.
+
+func challenges_enabled() -> bool:
+	return season_match and StorySession.offline_clubs.size()==2 and int(StorySession.offline_clubs[0].get("tier",-1)) in [1,2]
+
+func can_challenge() -> bool:
+	if not challenges_enabled() or challenges_left<=0 or game.replay.active: return false
+	if game.phase not in [game.Phase.DEAD,game.Phase.READY] or not game.last_point.has("line_landing"): return false
+	return game.last_point.winner==1 and game.last_point.time!=reviewed_point and (game.replay.current.size()>=2 or game.replay.previous.size()>=2)
+
+func challenge_line() -> void:
+	if not can_challenge(): return
+	var impact:Vector3=game.last_point.line_landing
+	toggle_match_replay()
+	if not game.replay.active: return
+	reviewed_point=game.last_point.time
+	challenges_left-=1
+	shown_timeouts=Vector2i(-1,-1)
+	var edge:=Vector2(absf(impact.x)-LineCourt.HALF_WIDTH,absf(impact.z-LineCourt.NET_Z)-LineCourt.HALF_LENGTH)-Vector2.ONE*LineCourt.LINE_MARGIN
+	var gap:=edge.max(Vector2.ZERO).length() if edge.x>0. or edge.y>0. else maxf(edge.x,edge.y)
+	replay_notice="Line challenge · %s · %.1f cm"%["OUT" if gap>0. else "IN",absf(gap)*100.]
+	replay_notice_until=Time.get_ticks_msec()+60000
+	camera.global_position=impact+Vector3(1.4,2.5,2.)
+	camera.look_at(impact)
+	game.replay.seek(game,maxf(0.,reviewed_point-float(game.replay.frames.front().time)-.65))
+	game.replay.playing=true
+
 var shown_points:=Vector2i(-1,-1)
 var shown_sets:=Vector2i(-1,-1)
 var shown_timeouts:=Vector2i(-1,-1)
@@ -592,6 +622,12 @@ var shown_timeout_visibility:=false
 
 func update_score_rows() -> void:
 	if score_rows.is_empty(): return
+	var set_index:int=game.sets_won.x+game.sets_won.y
+	if challenge_set!=set_index and game.phase==game.Phase.READY:
+		challenge_set=set_index
+		challenges_left=2
+		reviewed_point=float(game.last_point.get("time",-1.))
+		shown_timeouts=Vector2i(-1,-1)
 	var replaying: bool=game.replay.active and not game.replay.frames.is_empty()
 	var frame: Dictionary=game.replay.frames[game.replay.index] if replaying else {}
 	var points: Vector2i=frame.get("point_score",Vector2i(game.score[0],game.score[1]))
@@ -604,6 +640,7 @@ func update_score_rows() -> void:
 			set_labels[side].text="%d SET"%sets[side]
 			timeout_labels[side].visible=show_counts
 			timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
+			if side==0 and challenges_enabled(): timeout_labels[side].text+="  CH %d"%challenges_left
 		shown_points=points
 		shown_sets=sets
 		shown_timeouts=counts
@@ -1417,6 +1454,7 @@ func step_career_substitution(delta: float) -> bool:
 
 func toggle_match_replay() -> void:
 	if game.replay.active:
+		replay_notice_until=0
 		restore_live_camera()
 	else:
 		live_camera=camera.global_transform

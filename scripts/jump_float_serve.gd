@@ -56,7 +56,19 @@ func toss_curve_height() -> float:
 	var apex := maxf(toss_origin.y,preview_origin.y)+TOSS_CLEARANCE
 	return pow(sqrt(apex-toss_origin.y)+sqrt(apex-preview_origin.y),2.)*.25
 
+func prepare_spike_driver() -> void:
+	super.prepare_spike_driver()
+	spike_pose_driver.approach_steps=serve_approach_steps
+	spike_pose_driver.camp_swing.leg_tuck_scale*=.25
+
 func shape_float_strike(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
+	# Lead with the non-hitting shoulder, square at contact, then finish across.
+	var drive:=smoothstep(FLOAT_STRIKE-.17,FLOAT_STRIKE,time)
+	var coil:=smoothstep(0.,FLOAT_TOSS,time)*(1.-drive)
+	var follow:=smoothstep(FLOAT_STRIKE,FLOAT_STRIKE+.11,time)*(1.-smoothstep(FLOAT_STRIKE+.11,FLOAT_STRIKE+.34,time))
+	var turn:=deg_to_rad(-18.)*coil+deg_to_rad(12.)*follow
+	author.rotate_world(pose,"spine_02",Vector3.UP,turn*.45)
+	author.rotate_world(pose,"spine_03",Vector3.UP,turn*.55)
 	var weight:=smoothstep(FLOAT_TOSS,FLOAT_TOSS+.18,time)*(1.-smoothstep(FLOAT_TAKEOFF,FLOAT_TAKEOFF+.16,time))
 	if weight<=0.: return
 	var scale_:float=rig.global_basis.y.length()

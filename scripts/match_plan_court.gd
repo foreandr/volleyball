@@ -20,7 +20,7 @@ var compact := false
 var front_row: Array[Dictionary]=[]
 
 func _ready() -> void:
-	custom_minimum_size.y=158 if compact else 245
+	custom_minimum_size.y=188 if compact else 245
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
@@ -36,7 +36,7 @@ func display_front_row(game: Node3D, side: int) -> void:
 		var route: String=game.attack_route_for(index,rotation)
 		var column := ["right","middle","left"].find(route)
 		if column<0:
-			setter={"targets":[],"source":Vector2.INF,"observed":false}
+			setter={"jersey":athlete.jersey,"targets":[],"source":Vector2.INF,"observed":false}
 			continue
 		var plan_route: int=[2,0,1][column]
 		var targets := scoring_targets(game.scouting.rows(athlete.id,rotation),plan_route)
@@ -45,7 +45,7 @@ func display_front_row(game: Node3D, side: int) -> void:
 		if not observed:
 			var lane: Vector3=game.attack_lane_for(index,rotation)
 			source=Vector2(lane.x,lane.z)
-		front_row[column]={"targets":targets,"source":source,"observed":observed}
+		front_row[column]={"jersey":athlete.jersey,"targets":targets,"source":source,"observed":observed}
 	if not setter.is_empty():
 		for i in front_row.size():
 			if not front_row[i].is_empty(): continue
@@ -86,6 +86,8 @@ static func scoring_targets(records:Dictionary,route:int) -> Array[Dictionary]:
 		if attempts[zone]>0: ranked.append(zone)
 	# Keep the most productive lane and the next most-used lane on the compact court.
 	ranked.sort_custom(func(a:int,b:int): return points[a]>points[b] if points[a]!=points[b] else attempts[a]>attempts[b])
+	var total:=0
+	for count in attempts: total+=count
 	var targets: Array[Dictionary]=[]
 	for zone in ranked.slice(0,2):
 		var average := sums[zone]/float(kills[zone]) if kills[zone]>0 else zone_center(zone)
@@ -93,7 +95,7 @@ static func scoring_targets(records:Dictionary,route:int) -> Array[Dictionary]:
 		if points[zone]>0:
 			risk=Danger.HIGH if points[zone]>=2 and 2*points[zone]>=attempts[zone] else Danger.MEDIUM
 		targets.append({"point":opponent_point(Vector3(average.x,0.,average.y)),
-			"risk":risk})
+			"attempt_pct":roundi(100.*attempts[zone]/total),"score_pct":roundi(100.*points[zone]/attempts[zone]),"risk":risk})
 	return targets
 
 static func zone_center(zone:int) -> Vector2:
@@ -103,7 +105,7 @@ static func zone_center(zone:int) -> Vector2:
 	return Vector2((1-column)*Court.WIDTH/3.,Court.NET_Z+(row+.5)*Court.HALF_LENGTH/3.)
 
 func draw_front_row() -> void:
-	var court := Rect2(Vector2(8.,7.),Vector2(size.x-16.,size.y-14.))
+	var court := Rect2(Vector2(8.,7.),Vector2(size.x-16.,size.y-52.))
 	var front_depth := court.size.y*.22
 	var net_y := court.position.y+front_depth
 	var depth_pixels := court.end.y-net_y
@@ -127,7 +129,21 @@ func draw_front_row() -> void:
 			var color: Color=DANGER_COLORS[lane.risk]
 			draw_colored_polygon(PackedVector2Array([start,a,b]),Color(color,.34 if lane.risk==Danger.HIGH else .19))
 			draw_polyline(PackedVector2Array([start,a,b,start]),Color(color,.92),1.4,true)
-		draw_circle(start,3.,INK,athlete.observed,-1. if athlete.observed else 1.2,true)
+		var font:=ThemeDB.fallback_font
+		var label:="#%d"%athlete.jersey
+		var origin:=Vector2(clampf(start.x-16.,court.position.x,court.end.x-34.),start.y+2.)
+		draw_string_outline(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,34,13,4,Color.BLACK)
+		draw_string(font,origin,label,HORIZONTAL_ALIGNMENT_CENTER,34,13,INK)
+		var lane_index:=0
+		for lane:Dictionary in athlete.targets:
+			var col_width:=court.size.x/3.
+			var stats:="#%d  %d%% / %d%%"%[athlete.jersey,lane.attempt_pct,lane.score_pct]
+			draw_string(font,Vector2(court.position.x+i*col_width,court.end.y+12.+lane_index*12.),stats,HORIZONTAL_ALIGNMENT_CENTER,col_width,11,DANGER_COLORS[lane.risk])
+			lane_index+=1
+	var legend:=["Safe","Med danger","Danger"]
+	for i in 3:
+		draw_string(ThemeDB.fallback_font,Vector2(court.position.x+i*size.x*.18,size.y-2.),legend[i],HORIZONTAL_ALIGNMENT_LEFT,-1,11,DANGER_COLORS[i])
+	draw_string(ThemeDB.fallback_font,Vector2(size.x*.57,size.y-2.),"Attempts % / Scoring %",HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
 	draw_rect(court,Color("#829da9"),false,1.)
 	draw_line(Vector2(court.position.x,net_y),Vector2(court.end.x,net_y),Color(INK,.78),1.4,true)
 
