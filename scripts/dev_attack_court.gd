@@ -56,35 +56,39 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	var row:=HBoxContainer.new()
 	column.add_child(row)
 	var caption:=Label.new()
-	caption.text="Base court lift" if skill=="vertical_in" else skill
+	caption.text="Vertical jump" if skill=="vertical_in" else skill
 	row.add_child(caption)
 	var slider:=HSlider.new()
 	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	slider.custom_minimum_size.x=80
 	slider.scrollable=false
-	var units:=JumpProfile.COURT_VERTICAL_SCALE if skill=="vertical_in" else 1.0
-	slider.max_value=60*units if skill=="vertical_in" else 100
+	slider.max_value=60 if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
-	slider.value=athlete_node.attributes[skill]*units
+	slider.value=athlete_node.attributes[skill]
 	row.add_child(slider)
 	var number:=Label.new()
 	number.custom_minimum_size.x=48
 	row.add_child(number)
 	var apply:=func(value:float):
-		athlete_node.attributes[skill]=value/units
+		athlete_node.attributes[skill]=value
 		number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
 		update_lifts()
 	slider.value_changed.connect(apply)
 	apply.call(slider.value)
 
 func update_lifts() -> void:
-	jump_height=JumpProfile.trained_jump_inches(hitter.attributes,"Attack jump")*.0254
+	# The motion drivers scale their input internally. Supply physical inches once.
+	jump_height=JumpProfile.trained_jump_inches(hitter.attributes,"Attack jump")*.0254/JumpProfile.COURT_VERTICAL_SCALE
 	var blocker:Node3D=practice_blockers[0]
-	practice_vertical[0]=JumpProfile.trained_jump_inches(blocker.attributes,"Block jump")
+	practice_vertical[0]=JumpProfile.trained_jump_inches(blocker.attributes,"Block jump")/JumpProfile.COURT_VERTICAL_SCALE
 	if factors.size()!=2: return
 	factors[0].text="Approach ×%.2f · expected %.1f in"%[JumpProfile.jump_rating_scale("Attack jump",hitter.attributes["Attack jump"]),jump_height*JumpProfile.COURT_VERTICAL_SCALE/.0254]
 	factors[1].text="Technique ×%.2f · blocking +%.0f%%\nExpected %.1f in (chest cap)"%[JumpProfile.jump_rating_scale("Block jump",blocker.attributes["Block jump"]),blocker.attributes.Blocking*.1,minf(practice_vertical[0]*(1.+blocker.attributes.Blocking*.001)*JumpProfile.COURT_VERTICAL_SCALE,(PracticeBlock.maximum_block_lift(blocker)+blocker.position.y-START.y)/.0254)]
+
+func refresh_practice_athlete(actor:Node3D) -> void:
+	super.refresh_practice_athlete(actor)
+	if factors.size()==2: update_lifts()
 
 func step_attack(delta:float) -> void:
 	super.step_attack(delta)

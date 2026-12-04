@@ -4,7 +4,7 @@ const HandPose = preload("res://scripts/hand_setting_pose.gd")
 const Net = preload("res://scripts/net_collision.gd")
 const Jump = preload("res://scripts/setter_jump.gd")
 const TOUCH_SPEED_RETENTION := 0.50
-const MAX_CHEST_ABOVE_TAPE := .07
+const MAX_CHEST_ABOVE_TAPE := .25
 
 static func spread_block_fingers(pose: Array, rig: Skeleton3D, author: RefCounted, side: String, weight: float) -> void:
 	var digits: Array[String] = ["index","middle","ring","pinky"]
