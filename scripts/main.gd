@@ -61,9 +61,18 @@ func go(scene: String) -> void:
 
 func show_home() -> void:
 	page("Volleyball","Home")
-	add_menu_button(column,"Career","My Career",func():
+	var careers:=HBoxContainer.new()
+	column.add_child(careers)
+	var athlete:=add_menu_button(careers,"Career","My Career",func():
 		CareerSession.athlete_menu=false
-		go("story")).grab_focus()
+		go("story"))
+	athlete.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	athlete.grab_focus()
+	var manager:=add_menu_button(careers,"MyGym","MyGym",Callable())
+	manager.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	manager.disabled=true
+	manager.focus_mode=Control.FOCUS_NONE
+	manager.tooltip_text="Future mode · Manage a team through its career."
 	add_menu_button(column,"Play","Play",show_play)
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
