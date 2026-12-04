@@ -13,10 +13,10 @@ func feed_attack_lane() -> int:
 	return 0 # Left pin, position 4.
 
 func practice_blocker_slots() -> int:
-	return 1
+	return 2
 
-func blocker_home_x(_slot:int) -> float:
-	return next_set.x
+func blocker_home_x(slot:int) -> float:
+	return next_set.x-.68*slot
 
 func camp_title() -> String:
 	return "Pass to attack - Position 4"
@@ -26,13 +26,16 @@ func update_prompts(_next:String) -> void:
 
 func start_drill() -> void:
 	super.start_drill()
-	attack_blocker_count=1
+	attack_blocker_count=2
 	refresh_practice_blockers()
+	hitter.attributes.vertical_in=43.8
+	hitter.attributes["Attack jump"]=100
+	hitter.attributes["Spike placement"]=100
 	var blocker:Node3D=practice_blockers[0]
 	blocker.attributes.vertical_in=60.0
 	blocker.attributes["Block jump"]=100
 	blocker.attributes.Blocking=100
-	for athlete_node in [hitter,practice_blockers[0],setter]:
+	for athlete_node in [hitter,setter]+practice_blockers:
 		athlete_node.stamina.enter_match(100.)
 		athlete_node.stamina.unlimited=true
 	var box:=PanelContainer.new()
@@ -46,7 +49,7 @@ func start_drill() -> void:
 	for index in 2:
 		var athlete_node:Node3D=hitter if index==0 else practice_blockers[0]
 		var heading:=Label.new()
-		heading.text="Attacker" if index==0 else "Blocker"
+		heading.text="Attacker" if index==0 else "Blockers (shared)"
 		column.add_child(heading)
 		var height_readout:=Label.new()
 		height_readout.add_theme_font_size_override("font_size",20)
@@ -80,11 +83,12 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	number.custom_minimum_size.x=48
 	row.add_child(number)
 	var apply:=func(value:float):
+		var actors:Array=practice_blockers if athlete_node==practice_blockers[0] else [athlete_node]
 		if chest_cap:
-			athlete_node.set_meta("block_chest_clearance_m",value*.01)
+			for actor in actors: actor.set_meta("block_chest_clearance_m",value*.01)
 			number.text="%d cm"%value
 		else:
-			athlete_node.attributes[skill]=value
+			for actor in actors: actor.attributes[skill]=value
 			number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
 		update_lifts()
 	slider.value_changed.connect(apply)
@@ -94,7 +98,8 @@ func update_lifts() -> void:
 	# The motion drivers scale their input internally. Supply physical inches once.
 	jump_height=JumpProfile.trained_jump_inches(hitter.attributes,"Attack jump")*.0254/JumpProfile.COURT_VERTICAL_SCALE
 	var blocker:Node3D=practice_blockers[0]
-	practice_vertical[0]=JumpProfile.trained_jump_inches(blocker.attributes,"Block jump")/JumpProfile.COURT_VERTICAL_SCALE
+	for i in practice_blockers.size():
+		practice_vertical[i]=JumpProfile.trained_jump_inches(practice_blockers[i].attributes,"Block jump")/JumpProfile.COURT_VERTICAL_SCALE
 	if factors.size()!=2: return
 	factors[0].text="Approach ×%.2f · expected %.1f in"%[JumpProfile.jump_rating_scale("Attack jump",hitter.attributes["Attack jump"]),jump_height*JumpProfile.COURT_VERTICAL_SCALE/.0254]
 	factors[1].text="Technique ×%.2f · blocking +%.0f%%\nExpected %.1f in (chest cap)"%[JumpProfile.jump_rating_scale("Block jump",blocker.attributes["Block jump"]),blocker.attributes.Blocking*.1,minf(practice_vertical[0]*(1.+blocker.attributes.Blocking*.001)*JumpProfile.COURT_VERTICAL_SCALE,(PracticeBlock.maximum_block_lift(blocker)+blocker.position.y-START.y)/.0254)]
