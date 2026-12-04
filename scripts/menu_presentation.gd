@@ -279,7 +279,7 @@ func refresh_music() -> void:
 	practice_music_target=1. if practice or gym_break or point_music_active else 0.
 	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
 	var postmatch:bool=scene!=null and scene.has_method("open_match_summary") and is_instance_valid(scene.match_summary) and scene.match_summary.visible
-	match_court=match_court and not postmatch and not gym_break and not point_music_active
+	match_court=match_court and not pause_music_requested and not postmatch and not gym_break and not point_music_active
 	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
 	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or gym_break or point_music_active or menu_music_requested or pause_music_requested)
 	if audible and (not soundtrack_audible or not music.playing):
@@ -317,10 +317,15 @@ func step_practice_music(delta:float) -> void:
 		AudioServer.set_bus_effect_enabled(music_bus,2,filtered)
 
 func start_point_music(scene:Node) -> void:
-	if scene!=get_tree().current_scene or not music_enabled or music_user_paused: return
+	if scene!=get_tree().current_scene: return
+	if not scene.is_in_group("point_break_soundtrack"): scene.add_to_group("point_break_soundtrack")
+	if not music_enabled or music_user_paused:
+		refresh_music()
+		return
 	var track:=next_music_track(music_track)
-	if track<0: return
-	scene.add_to_group("point_break_soundtrack")
+	if track<0:
+		refresh_music()
+		return
 	point_music_fading=false
 	replace_music(track,randf_range(.25,.75)*music_duration(track))
 

@@ -26,6 +26,9 @@ func run() -> void:
 	var page=current_scene
 	while page.checkpoint_file.is_empty(): await process_frame
 	page.set_process(false)
+	var opening_audio=root.get_node("MenuPresentation")
+	assert(page.is_in_group("point_break_soundtrack") and opening_audio.point_music_active and opening_audio.soundtrack_audible)
+	print("PASS gym PA audible before opening authorization")
 	var game=page.game
 	var story=root.get_node("StorySession")
 	assert(story.kit_colors[0]==story.offline_clubs[0].kit)
@@ -200,6 +203,8 @@ func run() -> void:
 	game.last_point={"reason":"Ball down"}
 	page.update_crowd_sound(.016)
 	var normal_cheer:float=page.crowd_cheer.volume_db
+	assert(page.crowd_clap.volume_db<=normal_cheer-18. and page.crowd_cheer.bus==page.crowd_clap.bus)
+	assert(AudioServer.get_bus_effect(AudioServer.get_bus_index(page.crowd_cheer.bus),1) is AudioEffectReverb)
 	game.rallies+=1
 	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
 	page.update_crowd_sound(.016)

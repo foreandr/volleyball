@@ -103,6 +103,7 @@ var crowd_cheer:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
 var cheer_hold:=0.
+const CROWD_BUS := &"Gym Crowd"
 var crowd_clap: AudioStreamPlayer
 var pause_menu:Control
 var crowd_court:Node3D
@@ -192,9 +193,10 @@ func _ready() -> void:
 	exchange_profile=CareerSession.season_substitute.duplicate(true) if season_match else {}
 	game.career_waiting_for_sub=not exchange_profile.is_empty()
 	add_to_group("gameplay_pause")
-	if season_match or (not StorySession.career_scrimmage and not game.external_point_reset):
+	if season_match or not game.external_point_reset:
 		add_to_group("match_soundtrack_off")
-	elif StorySession.career_scrimmage or game.external_point_reset:
+		add_to_group("point_break_soundtrack")
+	else:
 		add_to_group("practice_soundtrack")
 	pause_menu=MenuPresentation.attach_pause(self)
 	var config:Dictionary=StorySession.match_preference("exhibition",{})
@@ -306,6 +308,7 @@ func _ready() -> void:
 		team_benches.configure(court,game,StorySession.offline_clubs)
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
+		prepare_crowd_bus()
 		crowd_clap=make_crowd_player(preload("res://assets/audio/bleacher_clap.wav"))
 		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
 		crowd_bed=make_crowd_player(preload("res://assets/audio/crowd_murmur.ogg"))
@@ -1385,6 +1388,11 @@ func _process(delta:float) -> void:
 
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if is_in_group("match_soundtrack_off") and not running_sim and not sim_to_sub and not is_instance_valid(match_summary):
+		if game.phase==game.Phase.DEAD and not is_in_group("point_break_soundtrack") and not is_in_group("gym_break_soundtrack"):
+			MenuPresentation.start_point_music(self)
+		elif game.phase==game.Phase.LIVE and is_in_group("point_break_soundtrack"):
+			MenuPresentation.stop_point_music(self)
 	if crowd_bed: update_crowd_sound(delta)
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if season_match and team_benches and game.phase==game.Phase.READY and game.rallies-last_timeout_rally>=4:
@@ -1485,8 +1493,8 @@ func show_break_prompt(timeout:bool) -> void:
 func run_set_break(delta:float) -> bool:
 	var timeout:=not timeout_formation.is_empty()
 	if break_age==0.:
-		MenuPresentation.stop_point_music(self)
 		add_to_group("gym_break_soundtrack")
+		MenuPresentation.stop_point_music(self)
 		MenuPresentation.refresh_music()
 		break_camera=camera.global_transform
 		next_rotation=game.opening_setter_zone
@@ -1546,6 +1554,10 @@ func run_set_break(delta:float) -> bool:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
 	camera.global_transform=break_camera
+	if is_in_group("match_soundtrack_off"):
+		add_to_group("point_break_soundtrack")
+		authorized=false
+		signaled_rally=-1
 	remove_from_group("gym_break_soundtrack")
 	MenuPresentation.refresh_music()
 	break_age=0.
@@ -1689,6 +1701,8 @@ func step_match_view(delta: float) -> void:
 			point_end_spots.resize(game.players.size())
 			for i in game.players.size(): point_end_spots[i]=game.players[i].position
 		game.tick_match(delta,ground)
+		if game.phase==game.Phase.LIVE and is_in_group("point_break_soundtrack"):
+			MenuPresentation.stop_point_music(self)
 	if game.replay.active:
 		timeline.max_value=game.replay.duration()
 		timeline.set_value_no_signal(game.replay.clock)
@@ -1741,8 +1755,26 @@ func sim_to_end() -> void:
 func skip_warmup() -> void:
 	if warmup: warmup.finish_warmup()
 
+func prepare_crowd_bus() -> void:
+	if AudioServer.get_bus_index(CROWD_BUS)>=0: return
+	AudioServer.add_bus()
+	var bus:=AudioServer.bus_count-1
+	AudioServer.set_bus_name(bus,CROWD_BUS)
+	var distance_filter:=AudioEffectLowPassFilter.new()
+	distance_filter.cutoff_hz=3600.
+	AudioServer.add_bus_effect(bus,distance_filter)
+	var hall:=AudioEffectReverb.new()
+	hall.room_size=.88
+	hall.predelay_msec=42.
+	hall.damping=.60
+	hall.spread=1.
+	hall.dry=.63
+	hall.wet=.46
+	AudioServer.add_bus_effect(bus,hall)
+
 func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
 	var player:=AudioStreamPlayer.new()
+	player.bus=CROWD_BUS
 	player.stream=stream
 	add_child(player)
 	return player
@@ -1757,10 +1789,10 @@ func update_crowd_sound(delta:float) -> void:
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
 			var peak:=crowd_base_volume-5.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
 			cheer_hold=4.5 if big or late else 2.4
-			crowd_cheer.volume_db=minf(-1.,peak)
+			crowd_cheer.volume_db=minf(-6.,peak-3.)
 			crowd_cheer.pitch_scale=randf_range(.95,1.06)
 			crowd_cheer.play(randf_range(0.,.5))
-			crowd_clap.volume_db=minf(-5.,peak-4.)
+			crowd_clap.volume_db=crowd_cheer.volume_db-18.
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
@@ -1777,8 +1809,10 @@ func update_crowd_sound(delta:float) -> void:
 
 func warmup_cheer() -> void:
 	Venue.react_crowd(crowd_court,true)
-	if crowd_clap:
-		crowd_clap.volume_db=crowd_base_volume+6.
+	if crowd_cheer:
+		crowd_cheer.volume_db=crowd_base_volume-7.
+		crowd_cheer.play()
+		crowd_clap.volume_db=crowd_cheer.volume_db-18.
 		crowd_clap.play()
 
 func show_fan_gain(amount: int) -> void:
@@ -1850,8 +1884,6 @@ func react_to_point() -> void:
 			_: point_signal="award"
 		if point_signal=="out" and game.last_point.get("highlight","")=="Deflected kill": point_signal="touch"
 		if game.last_point.get("set_winner",false): point_signal="set"
-	if not sim_to_sub and not game.between_sets and game.phase!=game.Phase.FINISHED and not game.last_point.get("set_winner",false):
-		MenuPresentation.start_point_music(self)
 	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
 	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill")
 	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1
