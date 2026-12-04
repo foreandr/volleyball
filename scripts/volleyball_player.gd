@@ -339,8 +339,7 @@ func pose_leave_ball(seconds: float) -> void:
 
 func pose_set_call(option: int, middle_31: bool, weight: float) -> void:
 	var author := get_pose_author()
-	var pose: Array=[]
-	for i in skeleton.get_bone_count(): pose.append(skeleton.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
 	var waist: Vector3=author.point(pose,"pelvis")
 	var unit := 1./skeleton.global_basis.y.length()
 	for side in ["l","r"]:
@@ -375,8 +374,7 @@ func pose_pin_draw(weight: float) -> void:
 
 func pose_high_five(world_point:Vector3,weight:float) -> void:
 	var author:=get_pose_author()
-	var pose:Array=[]
-	for i in skeleton.get_bone_count(): pose.append(skeleton.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.RIGHT_ARM)
 	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",skeleton.to_local(world_point),Vector3(-.65,-.3,0.),weight)
 	for joint in ["upperarm_r","lowerarm_r","hand_r"]:
 		var bone:=skeleton.find_bone(joint)
@@ -387,8 +385,7 @@ func pose_setter_signal(call:int) -> void:
 	var rig:=skeleton
 	if animator.current_animation!="": animator.seek(animator.current_animation_position,true)
 	var author:=get_pose_author()
-	var pose: Array[Transform3D]=[]
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
 	var chest: Vector3=author.point(pose,"spine_02")
 	var scale_:float=rig.global_basis.y.length()
 	var shirt := chest+Vector3(-.18,-.13,.19)/scale_
@@ -410,8 +407,7 @@ func pose_setter_signal(call:int) -> void:
 func pose_hands_on_knees(weight: float) -> void:
 	var rig: Skeleton3D = skeleton
 	var author: RefCounted = get_pose_author()
-	var pose: Array[Transform3D] = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS_AND_LEGS)
 	var scale_: float = rig.global_basis.y.length()
 	for side in ["l","r"]:
 		var thigh: Vector3 = author.point(pose,"thigh_"+side)

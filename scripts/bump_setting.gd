@@ -352,8 +352,7 @@ func apply_knee_bend(time := INF) -> void:
 	if knee_bend_depth <= 0.001 or low_save.active: return
 	var rig: Skeleton3D = setter.skeleton
 	var author: RefCounted = setter.get_pose_author()
-	var pose: Array[Transform3D] = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.LEGS)
 	var pelvis := rig.find_bone("pelvis")
 	var parent: Transform3D = author.world_pose(pose,rig.get_bone_parent(pelvis))
 	var feet: Array[Transform3D] = []

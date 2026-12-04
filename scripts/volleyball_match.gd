@@ -6714,13 +6714,13 @@ func lane_at_depth(from: Vector3, to: Vector3, depth: float) -> float:
 
 func update_action_labels() -> void:
 	for index in players.size():
-		key_labels[index].global_position = players[index].global_position+Vector3.UP*(2.43 if is_human(index) else 2.18)
 		var cpu_focus:=key_labels[index].text=="LT" and not is_human(index)
 		key_labels[index].visible = (cpu_focus or (not exhibition and (not spectator or drill_pass_target.is_finite()))) and players[index].visible and match_clock < key_until[index]
-		animation_labels[index].global_position = key_labels[index].global_position+Vector3.UP*0.32
+		if key_labels[index].visible: key_labels[index].global_position=players[index].global_position+Vector3.UP*(2.43 if is_human(index) else 2.18)
 		var animation: String = recoveries.get(index,{}).get("animation",receive_animation_labels.get(index,""))
 		animation_labels[index].text = animation
 		animation_labels[index].visible = (not exhibition) and (not spectator or drill_pass_target.is_finite()) and players[index].visible and not animation.is_empty()
+		if animation_labels[index].visible: animation_labels[index].global_position=players[index].global_position+Vector3.UP*(2.75 if is_human(index) else 2.50)
 
 func update_flight_guide() -> void:
 	flight_guide.visible=manual!=null and phase==Phase.LIVE and not replay.active and (flight_kind=="serve" or (flight_kind=="set" and expected_hitter==0) or (flight_kind=="pass" and show_pass_trajectory))

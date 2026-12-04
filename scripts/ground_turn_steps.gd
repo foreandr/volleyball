@@ -115,8 +115,7 @@ func _process_modification() -> void:
 	if swing==0:
 		var outward := (landing.origin-current.origin).slide(Vector3.UP).normalized()
 		moving.origin+=outward*(.095 if scripted else .027)*arc
-	var pose: Array=[]
-	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.LEGS)
 	var pelvis := rig.find_bone("pelvis")
 	author.rotate_world(pose,"pelvis",Vector3.UP,hip_lag*planted_weight)
 	rig.set_bone_pose_rotation(pelvis,pose[pelvis].basis.orthonormalized().get_rotation_quaternion())

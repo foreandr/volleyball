@@ -835,6 +835,11 @@ func leave_match() -> void:
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func refresh_prompts() -> void:
+	if not game.replay.active and not cinematic_replay and not game.is_human(0) and not (setter_playbook and setter_playbook.visible) and not (game.manual and game.manual.can_send_free_ball()):
+		if last_prompt!="spectator_hidden":
+			footer.get_parent().get_parent().hide()
+			last_prompt="spectator_hidden"
+		return
 	var entries:Array
 	var keys:String
 	if cinematic_replay:

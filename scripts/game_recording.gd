@@ -43,9 +43,16 @@ var capture_available := true
 var recordings_folder := FOLDER
 var next_clock_update := 0
 
+static var clock_second:=-1
+static var clock_prefix:=""
+
 static func local_clock() -> String:
-	var tenth:=int(Time.get_unix_time_from_system()*10.)%10
-	return "%s.%d"%[Time.get_time_string_from_system(),tenth]
+	var tenths:=int(Time.get_unix_time_from_system()*10.)
+	var second:=floori(tenths*.1)
+	if second!=clock_second:
+		clock_second=second
+		clock_prefix=Time.get_time_string_from_system()
+	return "%s.%d"%[clock_prefix,tenths%10]
 
 func _ready() -> void:
 	if DisplayServer.get_name()=="headless":

@@ -6,41 +6,51 @@ const COLUMNS := CELLS+1
 var mesh_node: MeshInstance3D
 var tape_node: MeshInstance3D
 var resting := false
-var last_time := -INF
-var last_hit := 0
+var last_hit := -1
 
 func _ready() -> void:
 	name = "DynamicNet"
 	mesh_node = MeshInstance3D.new()
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color("25363a")
-	mesh_node.material_override = dark
+	mesh_node.material_override=net_material(Color("25363a"))
+	mesh_node.extra_cull_margin=2.
 	add_child(mesh_node)
 	tape_node = MeshInstance3D.new()
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color("f4eee1")
-	white.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tape_node.material_override = white
+	tape_node.material_override=net_material(Color("f4eee1"))
+	tape_node.extra_cull_margin=2.
 	add_child(tape_node)
-	sample({},0)
+	build_mesh()
 
-func vertex(hit: Dictionary, time: float, x: float, y: float) -> Vector3:
-	var point := Vector3(x,y,Net.NET_Z)
-	return point+Net.surface_offset(hit,time,point)
-
-func sample(hit: Dictionary, time: float) -> void:
-	var active: bool = not hit.is_empty() and hit.kind!="under" and time>=float(hit.time) and time<float(hit.release_time)+1.1
+func sample(hit:Dictionary,time:float) -> void:
+	var active:bool=not hit.is_empty() and hit.kind!="under" and time>=float(hit.time) and time<float(hit.release_time)+1.1
 	if not active and resting: return
-	var signature := hash(hit)
-	# The ripple is visual. Collision still samples the exact flight time.
-	if active and signature==last_hit and absf(time-last_time)<1./30.-.0001: return
-	last_hit = signature
-	last_time = time
-	resting = not active
-	var current: Dictionary = hit if active else {}
+	resting=not active
+	var material:=mesh_node.material_override as ShaderMaterial
+	var tape:=tape_node.material_override as ShaderMaterial
+	for surface:ShaderMaterial in [material,tape]:
+		surface.set_shader_parameter("age",time-float(hit.time) if active else -1.)
+	if not active: return
+	var signature:=hash(hit)
+	if signature==last_hit: return
+	last_hit=signature
+	var center:Vector3=hit.point
+	for surface:ShaderMaterial in [material,tape]:
+		surface.set_shader_parameter("center",Vector2(center.x,clampf(center.y,1.47,2.47)))
+		surface.set_shader_parameter("contact_duration",hit.contact_duration)
+		surface.set_shader_parameter("signed_stretch",float(hit.side)*float(hit.stretch))
+		surface.set_shader_parameter("softness",hit.get("softness",0.))
+		surface.set_shader_parameter("tape_hit",hit.kind=="tape")
+
+func net_material(color:Color) -> ShaderMaterial:
+	var result:=ShaderMaterial.new()
+	result.shader=preload("res://assets/gym/net_ripple.gdshader")
+	result.set_shader_parameter("net_color",color)
+	result.set_shader_parameter("half_width",Net.NET_HALF_WIDTH)
+	return result
+
+func build_mesh() -> void:
 	var points: Array[Vector3] = []
 	for row in range(11):
-		for column in COLUMNS: points.append(vertex(current,time,-Net.NET_HALF_WIDTH+column*CELL_SIZE,1.47+row*CELL_SIZE))
+		for column in COLUMNS: points.append(net_point(-Net.NET_HALF_WIDTH+column*CELL_SIZE,1.47+row*CELL_SIZE))
 	var body := ImmediateMesh.new()
 	body.surface_begin(Mesh.PRIMITIVE_LINES)
 	for row in range(11):
@@ -59,9 +69,12 @@ func sample(hit: Dictionary, time: float) -> void:
 	for tape in [Vector2(2.47,0.035),Vector2(1.47,0.02)]:
 		for column in CELLS:
 			var x := -Net.NET_HALF_WIDTH+column*CELL_SIZE
-			var corners: Array[Vector3] = [vertex(current,time,x,tape.x-tape.y),vertex(current,time,x+0.1,tape.x-tape.y),vertex(current,time,x+0.1,tape.x+tape.y),vertex(current,time,x,tape.x+tape.y)]
+			var corners: Array[Vector3] = [net_point(x,tape.x-tape.y),net_point(x+0.1,tape.x-tape.y),net_point(x+0.1,tape.x+tape.y),net_point(x,tape.x+tape.y)]
 			for index in [0,1,2,0,2,3]:
 				tapes.surface_set_normal(Vector3.FORWARD)
 				tapes.surface_add_vertex(corners[index])
 	tapes.surface_end()
 	tape_node.mesh = tapes
+
+func net_point(x:float,y:float) -> Vector3:
+	return Vector3(x,y,Net.NET_Z)

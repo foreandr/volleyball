@@ -28,6 +28,23 @@ func _init(skeleton: Skeleton3D, starting_pose: Animation) -> void:
 		var foot := rig.find_bone("foot_"+side)
 		if foot>=0: feet[side] = world_pose(baseline,foot)
 
+enum PoseChains { LEGS, RIGHT_ARM, ARMS_AND_LEGS, ARMS }
+const CHAIN_ENDS := [["foot_l","foot_r"],["hand_r"],["hand_l","hand_r","foot_l","foot_r"],["hand_l","hand_r"]]
+var chain_ids:Dictionary={}
+
+# The limb solver only reads the target joints and their ancestors.
+func read_chains(group:PoseChains) -> Array[Transform3D]:
+	if not chain_ids.has(group):
+		var ids:=PackedInt32Array()
+		for tip in CHAIN_ENDS[group]:
+			for bone in bone_paths[rig.find_bone(tip)]:
+				if not ids.has(bone): ids.append(bone)
+		chain_ids[group]=ids
+	var pose:Array[Transform3D]=[]
+	pose.resize(bone_paths.size())
+	for bone in chain_ids[group]: pose[bone]=rig.get_bone_pose(bone)
+	return pose
+
 func bake(description: Dictionary, pose_provider := Callable()) -> Animation:
 	recipe = description
 	var clip := Animation.new()
