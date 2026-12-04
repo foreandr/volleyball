@@ -51,6 +51,19 @@ func run() -> void:
 	game.match_clock+=.25
 	game.replay.record(game)
 	assert(page.try_cinematic_replay() and page.cinematic_ace and game.replay.active)
+	for angle in 3:
+		page.cinematic_angle=angle
+		page.frame_cinematic_angle()
+		var eye:Vector3=page.camera.global_position
+		assert(eye.y>=4. or (page.CourtDimensions.contains(eye,-.5) and page.clear_court_angle(eye)))
+		var viewport:Rect2=page.camera.get_viewport().get_visible_rect()
+		for point:Vector3 in page.cinematic_subjects:
+			assert(not page.camera.is_position_behind(point))
+			assert(viewport.has_point(page.camera.unproject_position(point)))
+		if angle==0 and "--camera-preview" in OS.get_cmdline_user_args():
+			await RenderingServer.frame_post_draw
+			page.get_viewport().get_texture().get_image().save_png(OS.get_temp_dir().path_join("volley-replay-broadcast.png"))
+	print("PASS replay subjects in frame and low cameras on court")
 	page.finish_cinematic_replay()
 	assert(not page.try_cinematic_replay())
 	game.phase=game.Phase.READY

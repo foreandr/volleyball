@@ -40,13 +40,10 @@ func sample_montage_camera() -> void:
 		montage_frames.clear()
 	var athlete:Vector3=game.human.global_position+Vector3.UP*1.45
 	var ball_at:Vector3=game.ball.global_position
-	var focus:=athlete.lerp(ball_at,.38)
-	var direction:=Vector3(6.8 if athlete.x>=0. else -6.8,1.25,-3.3).normalized()
-	var radius:=maxf(athlete.distance_to(focus)+1.55,ball_at.distance_to(focus)+.3)
-	var eye:=focus+direction*maxf(7.6,radius/sin(deg_to_rad(montage_camera.fov*.5)))
-	montage_camera.global_position=eye
-	ReplayControls.keep_above_floor(montage_camera)
-	montage_camera.look_at(focus)
+	var focus:=Vector3(0.,1.8,CourtDimensions.NET_Z).lerp(athlete.lerp(ball_at,.5),.42)
+	var eye:=Vector3(8.2,5.8,CourtDimensions.NET_Z-4.)
+	var subjects: Array[Vector3]=[athlete+Vector3.UP,athlete-Vector3.UP*1.45,ball_at]
+	frame_replay_subjects(montage_camera,eye,focus,subjects,16./9.)
 	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	montage_next_sample=now+(250 if montage_compat_read or not RenderingServer.get_rendering_device() else 100)
 	montage_read_pending=true
@@ -118,8 +115,8 @@ var crowd_base_volume := -22.
 var cinematic_replay := false
 var cinematic_caption := Label.new()
 var cinematic_focus := Vector3.ZERO
-var cinematic_slide := Vector3.ZERO
-var cinematic_direction:=Vector3.ZERO
+var cinematic_subjects:Array[Vector3]=[]
+var cinematic_samples:Array[Dictionary]=[]
 var cinematic_actor:=-1
 var cinematic_angle:=0
 var cinematic_point:=0.
@@ -1777,12 +1774,6 @@ func try_cinematic_replay() -> bool:
 	return true
 
 func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, actor: int=-1, single_angle:=false) -> bool:
-	var landing:Vector3=clip.back().ball.origin
-	var start:Vector3=clip.front().ball.origin
-	if title not in ["Spin serve ace","Float serve ace"]:
-		for sample in clip:
-			var ball_at:Vector3=sample.ball.origin
-			if ball_at.y>start.y and absf(ball_at.z-CourtDimensions.NET_Z)<4.: start=ball_at
 	live_camera=camera.global_transform
 	live_fov=camera.fov
 	replay_speed_before_cut=game.replay.speed
@@ -1790,11 +1781,10 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, 
 	game.replay.toggle(game,true,clip)
 	if not game.replay.active: return false
 	cinematic_replay=true
-	cinematic_focus=start.lerp(landing,.48)
-	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
 	cinematic_point=point_time-float(clip.front().time)
 	cinematic_ace=title in ["Spin serve ace","Float serve ace"]
 	cinematic_actor=actor
+	collect_replay_subjects(clip)
 	cinematic_angle=2 if summary_replay or single_angle else 0
 	frame_cinematic_angle()
 	banner.hide()
@@ -1804,19 +1794,75 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, 
 	refresh_prompts()
 	return true
 
+func collect_replay_subjects(clip:Array[Dictionary]) -> void:
+	cinematic_subjects.clear()
+	cinematic_samples.clear()
+	var bounds:=AABB(clip[0].ball.origin,Vector3.ZERO)
+	for i in clip.size():
+		var sample:=clip[i]
+		var ball_at:Vector3=sample.ball.origin
+		cinematic_subjects.append(ball_at)
+		bounds=bounds.expand(ball_at)
+		if cinematic_actor>=0 and cinematic_actor<sample.actors.size() and cinematic_actor<game.players.size():
+			var parent:Node3D=game.players[cinematic_actor].get_parent_node_3d()
+			var feet:=parent.to_global(sample.actors[cinematic_actor].root.origin)
+			var head:=feet+Vector3.UP*2.2
+			cinematic_subjects.append(feet)
+			cinematic_subjects.append(head)
+			bounds=bounds.expand(feet).expand(head)
+		if i%maxi(1,ceili(clip.size()/16.))==0 or i==clip.size()-1: cinematic_samples.append(sample)
+	cinematic_focus=bounds.get_center()
+
+func clear_court_angle(eye:Vector3) -> bool:
+	for sample in cinematic_samples:
+		var targets:Array[Vector3]=[sample.ball.origin]
+		if cinematic_actor>=0 and cinematic_actor<mini(game.players.size(),sample.actors.size()):
+			var parent:Node3D=game.players[cinematic_actor].get_parent_node_3d()
+			targets.append(parent.to_global(sample.actors[cinematic_actor].root.origin)+Vector3.UP*1.55)
+		for target in targets:
+			var ray:=target-eye
+			if ray.length_squared()<.01: return false
+			if absf(ray.z)>.001:
+				var t:=(CourtDimensions.NET_Z-eye.z)/ray.z
+				var cross_at:=eye+ray*t
+				if t>0. and t<1. and absf(cross_at.x)<5.4 and cross_at.y<2.55: return false
+			for j in mini(sample.actors.size(),game.players.size()):
+				if j==cinematic_actor or not sample.actors[j].get("visible",true): continue
+				var root_at:Vector3=game.players[j].get_parent_node_3d().to_global(sample.actors[j].root.origin)
+				var chest:=root_at+Vector3.UP*1.3
+				var along:=(chest-eye).dot(ray)/ray.length_squared()
+				if along<0. or along>=1.: continue
+				var sight:=eye+along*ray
+				if (sight-root_at).slide(Vector3.UP).length()<.55 and sight.y<root_at.y+2.1: return false
+	return true
+
+func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Array[Vector3],aspect:float) -> float:
+	view.global_position=eye
+	view.look_at(focus)
+	var inverse:=view.global_transform.affine_inverse()
+	var slope:=0.
+	for point in subjects:
+		var local:=inverse*point
+		if local.z>=-.15: return 179.
+		slope=maxf(slope,maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))/-local.z)
+	var required:=rad_to_deg(2.*atan(slope*1.15))
+	view.fov=clampf(required,49.,150.)
+	return required
+
 func frame_cinematic_angle() -> void:
-	var flank:=1. if cinematic_focus.x>=0. else -1.
-	var camera_offsets: Array[Vector3]=[
-		Vector3(flank*7.2,.22,-4.4),
-		Vector3(-flank*5.6,.42,3.8),
-		Vector3(flank*4.8,-.26,-6.4 if cinematic_ace else -3.0)]
-	var eye:=cinematic_focus+camera_offsets[cinematic_angle]
-	eye.y=clampf(eye.y,1.16,2.40)
-	cinematic_direction=cinematic_focus.direction_to(eye)
-	camera.global_position=eye
-	camera.fov=[51.,47.,49. if cinematic_ace else 44.][cinematic_angle]
-	camera.look_at(cinematic_focus)
-	cinematic_slide=Vector3(-signf(camera_offsets[cinematic_angle].x)*.6,0.,.31)
+	var net:=CourtDimensions.NET_Z
+	var flank:=1. if cinematic_focus.x<0. else -1.
+	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+	var eyes:Array[Vector3]=[Vector3(flank*8.2,5.8,net-3.8),Vector3(flank*7.2,4.9,net+4.8),Vector3(flank*8.5,6.3,net+2.2)]
+	var framed:=false
+	if cinematic_angle==1:
+		for depth:float in [-7.5,7.5]:
+			var low:=Vector3(flank*3.7,2.2,net+depth)
+			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect)<=65.:
+				framed=true
+				break
+	if not framed:
+		frame_replay_subjects(camera,eyes[cinematic_angle],cinematic_focus,cinematic_subjects,aspect)
 	var lead:float=([2.8,1.6,99.] if cinematic_ace else [2.1,1.4,99.])[cinematic_angle]
 	game.replay.seek(game,maxf(0.,cinematic_point-lead))
 	game.replay.playing=true
@@ -1830,19 +1876,6 @@ func step_cinematic_replay(delta:float) -> void:
 	var span:float=review.duration()
 	review.speed=.60 if cinematic_angle<2 else (.48 if age<span*.22 else .31)
 	game.tick_match(delta,ground)
-	camera.global_position+=cinematic_slide*delta
-	var ball_focus:Vector3=game.ball.global_position
-	var target:=cinematic_focus.lerp(ball_focus,.30)
-	target.y=clampf(target.y,1.1,3.2)
-	if cinematic_actor>=0 and cinematic_actor<game.players.size():
-		var chest:Vector3=game.players[cinematic_actor].global_position+Vector3.UP*1.15
-		target=chest.lerp(ball_focus,.45)
-		var radius:=maxf(target.distance_to(chest)+1.3,target.distance_to(ball_focus)+.3)
-		var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
-		var distance:=radius/(sin(deg_to_rad(camera.fov*.5))*minf(1.,aspect))
-		camera.global_position=target+cinematic_direction*maxf(6.,distance)
-	ReplayControls.keep_above_floor(camera)
-	camera.look_at(target)
 	if cinematic_angle<2 and (review.clock>=cinematic_point+.35 or not review.playing):
 		cinematic_angle+=1
 		frame_cinematic_angle()
@@ -1973,7 +2006,12 @@ func toggle_match_replay() -> void:
 		live_fov=camera.fov
 	if game.manual: game.manual.clear_input()
 	game.replay.freeze_here(game)
-	if game.replay.active: get_viewport().gui_release_focus()
+	if game.replay.active:
+		get_viewport().gui_release_focus()
+		cinematic_actor=int(game.last_point.get("highlight_actor",-1)) if game.phase in [game.Phase.DEAD,game.Phase.FINISHED] else game.last_player
+		collect_replay_subjects(game.replay.frames)
+		var eye:=Vector3(8.2,5.8,CourtDimensions.NET_Z-3.8)
+		frame_replay_subjects(camera,eye,cinematic_focus,cinematic_subjects,camera.get_viewport().get_visible_rect().size.aspect())
 	timeline.visible=game.replay.active
 	if warmup:
 		warmup_skip.visible=can_skip_warmup()

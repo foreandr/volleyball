@@ -212,7 +212,7 @@ func check_presentation(court:Node) -> bool:
 	var angles:Array[Vector3]=[]
 	for i in 3:
 		angles.append(court.camera.global_position)
-		assert(angles[i].y>=1.159 and angles[i].y<=2.401)
+		assert(angles[i].y>=4. or game.CourtDimensions.contains(angles[i],-.5))
 		if i<2:
 			court.step_cinematic_replay(1.0)
 			assert(court.cinematic_angle==i+1)
