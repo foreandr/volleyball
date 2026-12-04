@@ -1845,8 +1845,8 @@ func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Arra
 		var local:=inverse*point
 		if local.z>=-.15: return 179.
 		slope=maxf(slope,maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))/-local.z)
-	var required:=rad_to_deg(2.*atan(slope*1.15))
-	view.fov=clampf(required,49.,150.)
+	var required:=rad_to_deg(2.*atan(slope*1.07))
+	view.fov=clampf(required,32.,150.)
 	return required
 
 func frame_cinematic_angle() -> void:
