@@ -62,10 +62,15 @@ func check() -> void:
 				peak=maxf(peak,serve.ball.position.y)
 			if is_finite(serve.contact_clock): break
 		assert(is_finite(serve.contact_clock) and serve.velocity.is_finite())
+		var rig:Skeleton3D=serve.player.skeleton
+		var shoulder:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
+		var palm:Vector3=game.manual.service.Contact.palm(serve.player,"r")
+		assert(palm.y-shoulder.y>.30,"CPU float contact must clear the shoulder")
+		assert(serve.to_global(serve.origin).distance_to(palm)<.21,"Float must leave the striking hand")
 		serve.advance_serve_curve(serve.planned_duration)
 		assert(serve.net_hit.is_empty() and Net.CourtDimensions.contains(serve.flight_point(serve.planned_duration)))
 		assert(serve.player.position.z>before_z+1.)
-		assert(absf(peak-maxf(serve.toss_origin.y,serve.origin.y)-1.20)<.02 and is_zero_approx(serve.reception_spin_rps()),
+		assert(absf(peak-maxf(serve.toss_origin.y,serve.origin.y)-game.SERVES[2].TOSS_CLEARANCE)<.02 and is_zero_approx(serve.reception_spin_rps()),
 			"Float toss peak %.2f, contact %.2f, spin %.2f"%[peak,serve.origin.y,serve.reception_spin_rps()])
 		print("PASS jump float side %d: toss peak %.2f, strike %.2f, no spin"%[side,peak,serve.origin.y])
 
@@ -86,7 +91,7 @@ func check() -> void:
 		if game.phase!=game.Phase.READY: break
 		if service.airborne: manual_peak=maxf(manual_peak,game.serve.ball.position.y)
 	assert(service.launched and game.flight_kind=="serve", "manual float failed at %.3f with fault %s"%[service.clock,game.last_point])
-	assert(absf(manual_peak-maxf(service.toss_origin.y,service.endpoint.y)-1.20)<.02)
+	assert(absf(manual_peak-maxf(service.toss_origin.y,service.endpoint.y)-game.SERVES[2].TOSS_CLEARANCE)<.02)
 	assert(game.net_hit.is_empty() and Net.CourtDimensions.contains(game.flight_point(game.duration)))
 	print("PASS player jump float peaks at %.2f m and releases at real palm contact"%manual_peak)
 	check_attack_hold(game)

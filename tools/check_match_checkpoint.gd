@@ -43,6 +43,7 @@ func run() -> void:
 	var timeout_snapshot:=FileAccess.get_file_as_bytes(path)
 	game.phase=game.Phase.LIVE
 	game.award(0,"Out")
+
 	assert(FileAccess.get_file_as_bytes(path)==timeout_snapshot)
 	game.simulate_bench_point()
 	game.simulate_bench_point()
@@ -68,9 +69,23 @@ func run() -> void:
 	assert(page.pause_menu.body.get_child_count()==4)
 	page.show_rotation_card()
 	assert(page.rotation_panel.visible and page.rotation_positions.size()==6)
+	assert(page.rotation_faces.size()==6 and page.rotation_faces[0].texture!=null)
+	game.manual.height_requested=true
+	game.manual.requested_tempo=3
+	game.career_waiting_for_sub=false
+	assert(game.scrimmage_route_tempo(0)==3)
+	assert(game.manual_play_trajectory(0,Vector3(0,2.4,1)).tempo==3)
+
 	game.score=[10,1]
 	game.phase=game.Phase.LIVE
 	game.award(0,"Out")
+	assert(game.last_point.set_winner)
+	page.run_set_break(.016)
+	var music=root.get_node("MenuPresentation")
+	assert(page.is_in_group("gym_break_soundtrack") and music.break_music_active)
+	var gain:float=music.break_music_gain
+	music.step_practice_music(.3)
+	assert(music.break_music_gain>gain and music.break_music_gain<1.)
 	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	career.play_season_match()
 	await scene_changed

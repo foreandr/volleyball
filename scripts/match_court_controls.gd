@@ -258,6 +258,7 @@ func handle(event:InputEvent) -> bool:
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN] and (g.phase==g.Phase.READY or g.phase==g.Phase.LIVE):
 		requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
 		height_requested=true
+		play_revision+=1
 		StorySession.game_options.set_value("match","incoming_set_tempo",requested_tempo)
 		StorySession.save_options()
 		preview_incoming_set()

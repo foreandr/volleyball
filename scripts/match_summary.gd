@@ -23,7 +23,7 @@ var tally_active:=false
 var finish_tally:=false
 var menu_hints:HBoxContainer
 
-func build(data, names: Array, sets_won: Vector2i) -> void:
+func build(data, names: Array, sets_won: Vector2i, achievements:Array=[]) -> void:
 	report=data
 	teams=names
 	selected_player=report.mvp()
@@ -53,6 +53,10 @@ func build(data, names: Array, sets_won: Vector2i) -> void:
 	add_button(tab_strip,"Match",show_stats.bind(-1))
 	for i in report.sets.size(): add_button(tab_strip,"Set %d"%[i+1],show_stats.bind(i))
 	add_button(tab_strip,"Highlights",show_highlights,"replay")
+	if not achievements.is_empty():
+		var bonus:=0
+		for item:Dictionary in achievements: bonus+=int(item.vp)
+		add_button(tab_strip,"Achievements (%d)"%achievements.size(),show_achievements.bind(achievements,bonus))
 	layout.add_child(body)
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var footer := HBoxContainer.new()
@@ -212,6 +216,20 @@ func pick_player(id: String) -> void:
 	court.load_points(points)
 	court.tooltip_text="Scoring locations on the opposing court"
 
+func show_achievements(achievements:Array,bonus:int) -> void:
+	selected_set=-3
+	clear_body()
+	var heading:=HBoxContainer.new()
+	body.add_child(heading)
+	label(heading,"New achievements",24)
+	MenuPresentation.vp_amount(heading,"+%d"%bonus,24)
+	var list:=scroll_column(body)
+	for item:Dictionary in achievements:
+		var row:=HBoxContainer.new()
+		list.add_child(row)
+		label(row,Stats.achievement_title(item),19).size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		MenuPresentation.vp_amount(row,"+%d"%int(item.vp),19)
+
 func show_highlights() -> void:
 	selected_set=-2
 	clear_body()
@@ -265,7 +283,7 @@ func reveal_vp(breakdown: Dictionary, earned: int, action: String, fans := 0) ->
 		gained.modulate=Color("91e4b9")
 	var rows: Array=breakdown.rows.duplicate()
 	if earned!=int(breakdown.total):
-		rows.append({"label":"Career milestones","change":earned-int(breakdown.total)})
+		rows.append({"label":"Other rewards","change":earned-int(breakdown.total)})
 	var total := 0
 	for item: Dictionary in rows:
 		var strip := PanelContainer.new()

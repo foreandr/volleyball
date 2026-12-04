@@ -78,7 +78,7 @@ func load_lead_arm_clip() -> void:
 func begin(actor: Node3D, input: Vector2, ball_target := Vector3.INF, plant_time := APPROACH_LOAD_TIME, jump_height := 0.0, approach_steps := 2, from_sprint := false, tempo := 1.0, for_setting := false, glide := 0.0, contact_air_time := -1.) -> void:
 	if active: return
 	active = true
-	takeoff_effectiveness=actor.stamina.effectiveness()
+	takeoff_effectiveness=actor.stamina.jump_effectiveness(jump_height if jump_height>0. else max_height)
 	held = true
 	hold_time = 0.0
 	height = TAP_HEIGHT

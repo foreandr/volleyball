@@ -254,7 +254,7 @@ func step_serve_wall(delta: float) -> void:
 		block=PracticeBlock.new()
 		block.aggressive_press=true
 		block.net_heading=0.
-		block.jump_height=wall_vertical_inches*.0254*actor.stamina.effectiveness()
+		block.jump_height=actor.stamina.jump_height(wall_vertical_inches*.0254)
 		block.begin(actor)
 		wall_committed[0]=true
 		wall_jumps[0]=block

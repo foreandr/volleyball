@@ -100,7 +100,7 @@ func contact_height_for(slot: int) -> float:
 	var actor := attack_options[slot]
 	var standing: float=actor.height_cm*(.0104 if slot==3 else .0111)
 	if slot==1: standing=2.22
-	return standing+(pin_attack.jump.max_height-.2032)*actor.stamina.effectiveness()*(.91 if slot==1 else 1.)
+	return standing+actor.stamina.jump_height(pin_attack.jump.max_height-.2032)*(.91 if slot==1 else 1.)
 
 func pin_flight_time(slot: int) -> float:
 	if slot not in [0,2]: return ONE_FLIGHT

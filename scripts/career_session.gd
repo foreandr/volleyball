@@ -361,6 +361,7 @@ func rest_activity() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
 	apply_rest(world)
+	world.last_off_day_choice="Rest"
 	return finish_off_day(world)
 
 func finish_off_day(world:Dictionary, reward:=0) -> bool:
@@ -405,6 +406,7 @@ func media_activity() -> bool:
 	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build))
 	world.readiness=media_readiness(world,roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating)))
 	world.practice[str(world.day)]={"media":{"fans":MEDIA_FANS,"vp":MEDIA_VP}}
+	world.last_off_day_choice="Interview"
 	world.players.user.fame+=MEDIA_FANS
 	return finish_off_day(world,MEDIA_VP)
 
@@ -464,6 +466,7 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp
 	score["possible_vp"]=practice_possible_vp
+	world.last_off_day_choice="Sim" if simulated else "Play"
 	if not finish_off_day(world,vp): return false
 	pending_practice_result=score.duplicate(true)
 	return true
@@ -538,14 +541,34 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	var winner: String=world.user_team if won else (match_.away if match_.home==world.user_team else match_.home)
 	var rng := Season.random_for(world.seed+world.year*8191+str(match_.id).hash())
 	var stats: Dictionary=stat_lines.get("user",{})
+	var previous_count:int=world.milestones.size()
+	var set_lines:Array=[]
+	for sheet:Dictionary in summary.get("sets",[]):
+		set_lines.append(sheet.get("stats",{}).get("0:career:"+athlete_id,{}))
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
-		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward})
-	if not summary.is_empty(): world.results[match_.id]["summary"]=summary
+		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward,"user_set_stats":set_lines})
+	if not summary.is_empty():
+		var achievements:Array=world.milestones.slice(0,world.milestones.size()-previous_count)
+		achievements.reverse()
+		summary.achievements=achievements
+		if summary.has("vp"):
+			for item:Dictionary in achievements:
+				summary.vp.rows.append({"label":Season.achievement_title(item),"change":item.vp})
+				summary.vp.total+=int(item.vp)
+			var pay:=int(world.last_match.get("pay",0))
+			if pay>0:
+				summary.vp.rows.append({"label":"Contract and sponsorship","change":pay})
+				summary.vp.total+=pay
+		world.results[match_.id]["summary"]=summary
 	world.players.user.fame+=clampi(warmup_fans,0,6)
 	var scored:=Time.get_ticks_usec()
 	award+=Season.advance(world,world.day)
 	var advanced:=Time.get_ticks_usec()
-	if not save_season(world,award): return 0
+	var previous_chemistry:=team_chemistry()
+	data.set_value("team_chemistry",athlete_id,previous_chemistry+int(stats.get("cover_attempt",0)))
+	if not save_season(world,award):
+		data.set_value("team_chemistry",athlete_id,previous_chemistry)
+		return 0
 	InteractionTrace.record("career_match_save",{"copy_ms":(copied-started)*.001,"result_ms":(scored-copied)*.001,"league_sim_ms":(advanced-scored)*.001,"persist_ms":(Time.get_ticks_usec()-advanced)*.001})
 	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	season_fixture.clear()

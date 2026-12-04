@@ -44,6 +44,8 @@ var music_blend := 0.
 var music_crossfading := false
 var practice_music_mix := 0.
 var practice_music_target := 0.
+var break_music_gain:=1.
+var break_music_active:=false
 var music_bus := -1
 var speaker_filter := AudioEffectLowPassFilter.new()
 var gym_reverb := AudioEffectReverb.new()
@@ -259,12 +261,17 @@ func set_pause_music(paused:bool) -> void:
 func refresh_music() -> void:
 	var scene:=get_tree().current_scene
 	var practice:=scene!=null and scene.is_in_group("practice_soundtrack")
-	practice_music_target=1. if practice else 0.
+	var gym_break:=scene!=null and scene.is_in_group("gym_break_soundtrack")
+	if gym_break!=break_music_active:
+		break_music_active=gym_break
+		break_music_gain=0. if gym_break else 1.
+		AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,break_music_gain)*lerpf(1.,PRACTICE_MUSIC_LEVEL,smoothstep(0.,1.,practice_music_mix))))
+	practice_music_target=1. if practice or gym_break else 0.
 	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
 	var postmatch:bool=scene!=null and scene.has_method("open_match_summary") and is_instance_valid(scene.match_summary) and scene.match_summary.visible
-	match_court=match_court and not postmatch
+	match_court=match_court and not postmatch and not gym_break
 	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
-	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or menu_music_requested or pause_music_requested)
+	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or gym_break or menu_music_requested or pause_music_requested)
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
@@ -273,14 +280,15 @@ func refresh_music() -> void:
 		music_cue=0.
 
 func step_practice_music(delta:float) -> void:
-	if practice_music_mix==practice_music_target: return
+	if practice_music_mix==practice_music_target and break_music_gain>=1.: return
+	break_music_gain=move_toward(break_music_gain,1.,delta/1.5)
 	var was_filtered:=practice_music_mix>0.
 	practice_music_mix=move_toward(practice_music_mix,practice_music_target,delta/PRACTICE_MUSIC_FADE)
 	var mix:=smoothstep(0.,1.,practice_music_mix)
 	var filtered:=practice_music_mix>0.
 	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
 	gym_reverb.wet=.12*mix
-	AudioServer.set_bus_volume_db(music_bus,linear_to_db(lerpf(1.,PRACTICE_MUSIC_LEVEL,mix)))
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*lerpf(1.,PRACTICE_MUSIC_LEVEL,mix)))
 	if filtered!=was_filtered:
 		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
 		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)

@@ -369,7 +369,7 @@ func begin_block(slot: int,loaded := 0.,manual := false) -> void:
 			if seam_covered:
 				if gap>.85: return
 			else: jump.kong_direction=signf(offset)
-	jump.jump_height=block_vertical*.0254*stamina.effectiveness()
+	jump.jump_height=stamina.jump_height(block_vertical*.0254)
 	jump.net_heading=PI
 	jump.aggressive_press=true
 	jump.begin(blockers[slot],loaded if manual else 0.)

@@ -193,7 +193,7 @@ func step(g,dt:float) -> void:
 			driver.pose(toss)
 			toss_origin=driver.ball.position
 			endpoint=g.human.position+Vector3.BACK*2.15
-			var height:float=g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254*g.human.stamina.effectiveness()
+			var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
 			endpoint.y=.04+g.human.height_cm*.0118+height
 			var apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint)
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
@@ -203,7 +203,7 @@ func step(g,dt:float) -> void:
 		driver.ball.position=toss_origin.lerp(endpoint,t/toss_time)+Vector3.UP*4.905*t*(toss_time-t)
 		var remaining:=contact_time-clock
 		var height:float=g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254
-		if not plant.active and swing_age<0. and remaining<=plant.flight_duration(height*g.human.stamina.effectiveness(),true)*.48+.94*(plant.LEAD_STEP_TIME+.30)+.025:
+		if not plant.active and swing_age<0. and remaining<=plant.flight_duration(g.human.stamina.jump_height(height),true)*.48+.94*(plant.LEAD_STEP_TIME+.30)+.025:
 			var stance:=Vector3(endpoint.x+.09,.04,endpoint.z-.09)
 			var heading:Vector3=(stance-g.human.position).slide(Vector3.UP).normalized()
 			g.human.rotation.y=atan2(heading.x,heading.z)
@@ -235,7 +235,7 @@ func step(g,dt:float) -> void:
 	g.stroke="Serve"
 	g.play_touch(g.serve_style>=2)
 	var angular:Vector3=shot.reception_spin_vector() if shot.has_method("reception_spin_vector") else Vector3.ZERO
-	g.launch(hit,shot.velocity,"serve",0,shot.reception_spin_rps(),-1,Vector3.ZERO,Vector3.INF,angular)
+	g.launch(hit,shot.velocity,"serve",0,shot.reception_spin_rps(),-1,Vector3.ZERO,Vector3.INF,angular,true)
 
 func follow(g,dt:float) -> void:
 	clock+=dt

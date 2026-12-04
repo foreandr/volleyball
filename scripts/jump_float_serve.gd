@@ -69,6 +69,13 @@ func shape_float_strike(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 	var turn:=deg_to_rad(-18.)*coil+deg_to_rad(12.)*follow
 	author.rotate_world(pose,"spine_02",Vector3.UP,turn*.45)
 	author.rotate_world(pose,"spine_03",Vector3.UP,turn*.55)
+	# Anchor the strike to this athlete's overhead reach, including on cached approaches.
+	var reach_weight:=drive*(1.-smoothstep(FLOAT_STRIKE,FLOAT_STRIKE+.095,time))
+	if reach_weight>0.:
+		var shoulder:Vector3=author.point(pose,"upperarm_r")
+		var length:float=shoulder.distance_to(author.point(pose,"lowerarm_r"))+author.point(pose,"lowerarm_r").distance_to(author.point(pose,"hand_r"))
+		var direction:=Vector3(-.12,.91,.40).normalized()
+		author.limb(pose,"upperarm_r","lowerarm_r","hand_r",shoulder+direction*length*.97,Vector3(-.8,.1,-.35),reach_weight,176.)
 	var weight:=smoothstep(FLOAT_TOSS,FLOAT_TOSS+.18,time)*(1.-smoothstep(FLOAT_TAKEOFF,FLOAT_TAKEOFF+.16,time))
 	if weight<=0.: return
 	var scale_:float=rig.global_basis.y.length()

@@ -50,7 +50,16 @@ func restore_full() -> void:
 	exhausted = false
 
 func effectiveness() -> float:
-	return fraction()
+	return lerpf(.75,1.,fraction())
+
+# Heights use the same metres as the athlete's trained vertical stat.
+func jump_effectiveness(rested_height:float) -> float:
+	if rested_height<=0.: return 1.
+	var minimum:=minf(rested_height,.0254*25.)
+	return lerpf(maxf(.75,minimum/rested_height),1.,fraction())
+
+func jump_height(rested_height:float) -> float:
+	return rested_height*jump_effectiveness(rested_height)
 
 func can_sprint() -> bool:
 	return not exhausted and value>0.

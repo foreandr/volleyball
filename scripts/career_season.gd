@@ -53,6 +53,32 @@ const Accolades := {
 	"practice_targets":"Practice targets",
 }
 
+# Personal records unlock once per scope. Thresholds double from the first listed count.
+const PerformanceThresholds := {"kills":2,"aces":2,"blocks":2,"digs":2,"assists":4,"passes":4,
+	"perfect_pass":2,"in_system_pass":4,"block_touch":4,"serves_in":4,"sets":8,"line":2,"cross":2,
+	"perfect_dig":2,"pass_assists":2,"forced_attack_error":2,"cover":2}
+const ExtraStatNames := {"pass_assists":"Passes to assist","forced_attack_error":"Forced attack errors","cover":"Block covers"}
+
+static func performance_awards(player:Dictionary,stats:Dictionary,scope:String,scale_:float,set_number:=0) -> Array:
+	var awards: Array=[]
+	var records: Dictionary=player.get_or_add("performance_records",{}).get_or_add(scope,{})
+	for key:String in PerformanceThresholds:
+		var count:=int(stats.get(key,0))
+		var best:=int(records.get(key,0))
+		if count<=best: continue
+		records[key]=count
+		var floor_:int=PerformanceThresholds[key]*(2 if scope=="Match" else 1)
+		for threshold in milestones_crossed(best,count):
+			if threshold<floor_: continue
+			awards.append({"label":Accolades.get(key,ExtraStatNames.get(key,key)),"count":threshold,"scope":scope,
+				"set_number":set_number,"vp":milestone_reward(threshold,scale_)})
+	return awards
+
+static func achievement_title(item:Dictionary) -> String:
+	var scope:=str(item.get("scope","Career"))
+	if scope=="Set": scope+=" %d"%int(item.set_number)
+	return "%s  ·  %d %s"%[scope,int(item.count),str(item.label).to_lower()]
+
 static func sets_to_win(tier: int) -> int:
 	return 3 if tier in [1,2] else 2
 
@@ -403,7 +429,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 	for side in 2:
 		var team_id: String = [home,away][side]
 		for id in starters[side]:
-			var condition:=readiness(world)*.01 if id=="user" else 1.
+			var condition:=lerpf(.75,1.,readiness(world)*.01) if id=="user" else 1.
 			ratings[side]+=selection(world.players[id])*condition/maxi(1,starters[side].size())
 		var bench: Array = world.teams[team_id].roster.filter(func(id): return id not in starters[side])
 		bench.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
@@ -439,6 +465,18 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			stats["starts"]=int(started)
 			stats["played" if not live.is_empty() and id=="user" else "simmed"]=1
 			var vp := develop(world,id,stats,grade,rng,id=="user" and live.is_empty(),int(live.get("reward",0)) if id=="user" else 0)
+			if id=="user":
+				var scale_:=.5 if live.is_empty() else 1.
+				var records:=performance_awards(player,stats,"Match",scale_)
+				var set_no:=0
+				for line:Dictionary in live.get("user_set_stats",[]):
+					set_no+=1
+					records.append_array(performance_awards(player,line,"Set",scale_,set_no))
+				for record:Dictionary in records:
+					record.day=world.day
+					world.milestones.push_front(record)
+					vp+=int(record.vp)
+					player.vp+=int(record.vp)
 			var contract: Dictionary = player.contract
 			var sponsorship: Dictionary = world.brands.get(player.brand,{})
 			var deposits: int = (TeamCounts[event.tier]-1)*2
@@ -524,7 +562,7 @@ static func teammate_grade(stats: Dictionary) -> float:
 	var mistakes := 3*int(stats.get("errors",0))+2*int(stats.get("missed_assignments",0))+int(stats.get("excess_calls",0))
 	var routine:=.35*int(stats.get("serves_in",0))+.5*int(stats.get("attacks_in",0))
 	var setup:=float(stats.get("pass_assists",0))+.75*int(stats.get("cover",0))+.5*int(stats.get("fast_dig",0))+.40*int(stats.get("set_block",0))+int(stats.get("set_win",0))+.25*int(stats.get("set_loss",0))
-	var execution:=.75*int(stats.get("in_system_pass",0))+.5*int(stats.get("block_touch",0))+.5*int(stats.get("slowdown",0))+int(stats.get("triple_close",0))
+	var execution:=int(stats.get("forced_attack_error",0))+.30*int(stats.get("cover_attempt",0))+.75*int(stats.get("in_system_pass",0))+.5*int(stats.get("block_touch",0))+.5*int(stats.get("slowdown",0))+int(stats.get("triple_close",0))
 	var shot_selection:=.5*(int(stats.get("tip_kill",0))+int(stats.get("roll_kill",0))+int(stats.get("second_kill",0)))
 	var losses:=int(stats.get("nearby_drops",0))+int(stats.get("beaten_block",0))+2*int(stats.get("aced_against",0))+int(stats.get("shank",0))
 	return clampf(.60+.022*(positive+routine+setup+execution+shot_selection-mistakes-losses),.05,1.)

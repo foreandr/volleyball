@@ -230,7 +230,7 @@ func requested_set_peak(setter:int,hitter:int,tempo:int,point:Vector3,pin:Vector
 	var reach:float=driver.set_contact_height()
 	var apex := maxf(point.y+.18,maxf(point.y,minf(reach,reference.contact))+lift*ratio*ratio)
 	var runner := players[hitter]
-	var rise:float=driver.jump.flight_duration((driver.jump.max_height-.2032)*runner.stamina.effectiveness(),true)*.41
+	var rise:float=driver.jump.flight_duration(runner.stamina.jump_height(driver.jump.max_height-.2032),true)*.41
 	var gap := (pin-runner.position).slide(Vector3.UP).length()
 	var minimum_time := .21+rise+maxf(0.,gap-SHORT_PIN_RUNWAY)/6.2+(.08 if tempo==1 else 0.)
 	return Attack.apex_for_contact_time(point.y,apex,reach,minimum_time)

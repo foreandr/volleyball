@@ -218,6 +218,7 @@ func show_athlete() -> void:
 	var date:=Time.get_date_dict_from_unix_time(current_day())
 	var daily:=activity_dropdown(column,"Today · %s, %s %d"%[WEEKDAYS[date.weekday],MONTHS[date.month-1],date.day])
 	var next_activity:=add_button(activity,action,icon,daily)
+	var preferred:=next_activity
 	next_activity.name="NextActivity"
 	if pro and activity=="Practice":
 		var world:=CareerSession.season_world()
@@ -248,6 +249,7 @@ func show_athlete() -> void:
 			activity_amounts(interview,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":CareerSession.MEDIA_FANS,"vp":CareerSession.MEDIA_VP})
 			var rest:=add_button("Rest",func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
+			preferred={"Rest":rest,"Interview":interview,"Sim":sim if not sim.disabled else next_activity}.get(world.get("last_off_day_choice","Play"),next_activity)
 			activity_amounts(rest,{"stamina":roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina})
 		elif today is Dictionary and today.has("media"):
 			season_text(daily,"Media interview · +%d fans · +%d "%[today.media.fans,today.media.get("vp",0)])
@@ -277,7 +279,7 @@ func show_athlete() -> void:
 	honors.disabled=not pro
 	add_button("Back",show_home,"back")
 	show_calendar()
-	(wardrobe if next_activity.disabled else next_activity).grab_focus()
+	(wardrobe if preferred.disabled else preferred).grab_focus()
 
 func resource_icon(host:Container,key:String) -> void:
 	var icon:=TextureRect.new()

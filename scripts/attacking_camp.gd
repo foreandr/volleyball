@@ -923,7 +923,7 @@ func requested_set_arc() -> float:
 	return super.requested_set_arc()*rep_set_percent()*.01
 
 func effective_attack_height() -> float:
-	return attack_jump.assisted_height*attack_jump.takeoff_effectiveness if attack_jump.active else jump_height*hitter.stamina.effectiveness()
+	return attack_jump.assisted_height*attack_jump.takeoff_effectiveness if attack_jump.active else hitter.stamina.jump_height(jump_height)
 
 func refresh_practice_athlete(actor:Node3D) -> void:
 	if actor==hitter: jump_height=preload("res://scripts/player_profile.gd").trained_jump_inches(actor.attributes,"Attack jump")*.0254

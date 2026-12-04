@@ -59,6 +59,16 @@ func check() -> void:
 		game.step_match(1./60.,match_scene.ground)
 		assert(game.phase == game.Phase.LIVE and game.receiving_team == side)
 		print("PASS side ",side," spike rebound remains available for coverage")
+		game.begin_point()
+		game.phase=game.Phase.LIVE
+		game.last_was_block=true
+		var blocker:int=game.first_on(side)
+		game.launch(Vector3(0.,.53,Net.NET_Z-direction*.18),Vector3(0.,0.,direction*12.),"block",blocker)
+		for tick in 8:
+			game.step_match(1./60.,match_scene.ground)
+			if game.phase!=game.Phase.LIVE: break
+		assert(game.last_point.reason=="Under the net" and game.last_point.winner==1-side)
+		print("PASS blocked ball crossing under the net faults the last toucher on side ",side)
 	match_scene.queue_free()
 	await process_frame
 	quit()

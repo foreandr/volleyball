@@ -173,7 +173,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	intended_release_speed = 0.
 	ball_contact_offset = INF
 	setter = actor
-	planned_jump_effectiveness = actor.stamina.effectiveness()
+	planned_jump_effectiveness = actor.stamina.jump_effectiveness(jump.max_height-.2032)
 	c_rig_reach = c_ball_rig_reach(actor) if cpu_c_attack and personalized_contact else INF
 	stride_pose.clear()
 	if chase_late_sets and actor.has_meta("approach_velocity"): capture_ground_stride()
@@ -386,7 +386,7 @@ func approach_takeoff_lead() -> float:
 	return .035 if feed_origin.z<1.45 and not cpu_middle_attack else 0.
 
 func approach_jump_effectiveness() -> float:
-	return setter.stamina.effectiveness()
+	return setter.stamina.jump_effectiveness(jump.max_height-.2032)
 
 func spike_body_target(ball_target: Vector3) -> Vector3:
 	# A grounded middle plants behind the set even if the shot goes across the body.

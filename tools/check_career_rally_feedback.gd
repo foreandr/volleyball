@@ -18,9 +18,13 @@ func run() -> void:
 	assert(career.sign_season_offer())
 	assert(career.simulate_season(career.Season.next_match_day(career.season_world())-career.Season.Day))
 	var base:float=career.Season.teammate_grade({})
-	for play in ["set_win","set_loss","cover","fast_dig","set_block"]:
+	for play in ["set_win","set_loss","cover","fast_dig","set_block","forced_attack_error","cover_attempt"]:
 		assert(career.Season.teammate_grade({play:1})>base,play)
 	assert(career.Season.teammate_grade({"set_win":1})>career.Season.teammate_grade({"set_loss":1}))
+	var records:Dictionary={}
+	assert(career.Season.performance_awards(records,{"kills":4},"Set",1.,1).size()==2)
+	assert(career.Season.performance_awards(records,{"kills":4},"Set",1.,2).is_empty())
+	assert(career.Season.performance_awards(records,{"kills":4},"Match",1.).size()==1)
 	var checkpoint:String=career.checkpoint_path(career.Season.user_match(career.season_world(),career.season_world().day))
 	if FileAccess.file_exists(checkpoint): DirAccess.remove_absolute(checkpoint)
 	career.play_season_match()
@@ -83,9 +87,33 @@ func run() -> void:
 	game.receive_contact(coverer,game.frames[0].to_global(Vector3(1.,1.3,1.4)),Vector3.UP*6.,0)
 	assert(game.career_stat_lines[hitter_id].get("recycles",0)==1)
 	assert(game.career_stat_lines[coverer_id].get("cover",0)==1)
+	game.last_player=front_pin
+	game.flight_kind="spike"
+	game.last_was_block=false
+	var opposing:int=game.first_on(1)
+	var opposing_id:String=game.career_player_id(opposing)
+	game.pressure_blockers.assign([opposing])
+	game.career_point(1,"Out","")
+	assert(game.career_stat_lines[opposing_id].get("forced_attack_error",0)==1)
+	game.pressure_blockers.clear()
+	game.career_point(1,"Out","")
+	assert(game.career_stat_lines[opposing_id].get("forced_attack_error",0)==1)
 	print("PASS legal cover credits the defender and recycles the original attack")
 	var meter=load("res://scripts/player_stamina.gd").new()
 	meter.set_ratings(50.,100.)
+	for energy:float in [0.,.25,.5,.75,1.]:
+		meter.value=meter.capacity()*energy
+		assert(is_equal_approx(meter.effectiveness(),.75+.25*energy))
+		assert(is_equal_approx(meter.jump_height(30.*.0254)/.0254,25.+5.*energy))
+		assert(is_equal_approx(meter.jump_height(22.*.0254)/.0254,22.))
+		assert(is_equal_approx(meter.jump_height(40.*.0254)/.0254,30.+10.*energy))
+	var destination:=Vector3(2.,.05,game.Net.NET_Z+5.)
+	game.scouted_attack={"side":0,"player":"pressure-qa","pass_area":1,"route":2,"rotation":3,"target":Vector3.INF,"intended":destination}
+	game.finish_scouted_attack(2)
+	var zones:Array=load("res://scripts/match_plan_court.gd").scoring_targets(game.scouting.players["pressure-qa"],2)
+	assert(zones.size()==1 and zones[0].score_pct==0 and zones[0].attempt_pct==100 and zones[0].risk==0)
+	print("PASS stamina curve, trained jump floor and blocked swing zone")
+
 	meter.restore_full()
 	meter.value-=30.
 	meter.delay=.7
@@ -97,4 +125,52 @@ func run() -> void:
 	print("PASS front-row side-out kill and endurance recovery")
 	print("PASS career launch, court routes before serve only, grade events, simulated scouting and kill totals")
 	if FileAccess.file_exists(checkpoint): DirAccess.remove_absolute(checkpoint)
+	game.phase=game.Phase.LIVE
+	game.last_player=0
+	game.flight_kind="spike"
+	game.last_was_block=false
+	game.players[0].attributes["scouting_id"]="career:"+career.athlete_id
+	game.career_passer=0
+	game.career_setter=game.partner_of(0)
+	game.career_point(0,"Ball down","")
+	assert(game.grade_notice.contains("Kill") and game.grade_notice.contains("Pass to assist"))
+	for side in 2:
+		for index:int in game.slots_for(side):
+			if index==0: continue
+			for rep in 3: game.match_report.count(game.report_player(index),"errors")
+	page.coach_line_changes()
+	assert(page.coach_subs.size()==2)
+	page.coach_line_changes()
+	assert(page.coach_subs.size()==2)
+	print("PASS stacked grade reasons and both coaches substituting at most once per set")
+	game.match_report.winner=0
+	game.match_report.finish_set([11,7])
+	game.phase=game.Phase.FINISHED
+	game.sets_won=Vector2i(2,0)
+	game.career_stat_lines["user"]={"kills":4,"cover_attempt":1}
+	game.match_report.sets[0].stats["0:career:"+career.athlete_id]={"kills":4}
+	page.open_match_summary()
+	await process_frame
+	assert(root.gui_get_focus_owner()==page.match_summary.continue_button)
+	var old:int=career.balance()
+	assert(page.save_finished_match())
+	var summary:Dictionary={}
+	for result:Dictionary in career.season_world().results.values():
+		if result.has("summary"): summary=result.summary
+	assert(summary.has("achievements"))
+	var found:Dictionary={}
+	for item:Dictionary in summary.achievements:
+		if item.label=="Kills": found[item.get("scope","Career")]=true
+	assert(found.has("Career") and found.has("Match") and found.has("Set"))
+	assert(career.balance()-old==int(summary.vp.total))
+	assert(career.team_chemistry()==1)
+	assert(page.save_finished_match() and career.balance()-old==int(summary.vp.total))
+	print("PASS Continue focus, pressure credit, three achievement scopes, exact payout, chemistry and idempotent save")
+	assert(career.finish_practice_score("hitting_lesson",8,9))
+	assert(career.finish_practice_score("hitting_lesson",8,9,true))
+	change_scene_to_file("res://scenes/story.tscn")
+	await scene_changed
+	current_scene.show_athlete()
+	assert(root.gui_get_focus_owner().text.begins_with("Sim"))
+	print("PASS calendar returns to Sim after simulated practice")
 	quit()

@@ -39,8 +39,11 @@ func sample_montage_camera() -> void:
 		montage_rally=game.rallies
 		montage_frames.clear()
 	var athlete:Vector3=game.human.global_position+Vector3.UP*1.45
-	var focus:=athlete.lerp(game.ball.global_position,.32)
-	var eye:=athlete+Vector3(6.8 if athlete.x>=0. else -6.8,1.25,-3.3)
+	var ball_at:Vector3=game.ball.global_position
+	var focus:=athlete.lerp(ball_at,.38)
+	var direction:=Vector3(6.8 if athlete.x>=0. else -6.8,1.25,-3.3).normalized()
+	var radius:=maxf(athlete.distance_to(focus)+1.55,ball_at.distance_to(focus)+.3)
+	var eye:=focus+direction*maxf(7.6,radius/sin(deg_to_rad(montage_camera.fov*.5)))
 	montage_camera.global_position=eye
 	montage_camera.look_at(focus)
 	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -115,6 +118,8 @@ var cinematic_replay := false
 var cinematic_caption := Label.new()
 var cinematic_focus := Vector3.ZERO
 var cinematic_slide := Vector3.ZERO
+var cinematic_direction:=Vector3.ZERO
+var cinematic_actor:=-1
 var cinematic_angle:=0
 var cinematic_point:=0.
 var cinematic_ace:=false
@@ -602,9 +607,59 @@ func capture_energy(energy) -> Dictionary:
 	for key in ENERGY_FIELDS: result[key]=energy.get(key)
 	return result
 
+# Record the roster moves as slot exchanges so checkpoint restoration can replay them in order.
+var coach_subs:Array=[]
+var coach_sub_set:=[-1,-1]
+
+func apply_coach_sub(side:int,index:int,reserve_slot:int) -> void:
+	var player=game.players[index]
+	var reserve=team_benches.teams[side].reserves[reserve_slot]
+	var outgoing:Dictionary=player.base_attributes.duplicate(true)
+	var energy=player.stamina
+	player.stamina=reserve.stamina
+	reserve.stamina=energy
+	player.apply_profile(reserve.base_attributes.duplicate(true))
+	reserve.apply_profile(outgoing)
+	if game.active_identities.has(index):
+		var identity:int=game.active_identities[index]
+		game.middle_profiles[side][identity]=player.base_attributes.duplicate(true)
+		game.middle_stamina[side][identity]=player.stamina
+	team_benches.teams[side].identity=-1
+
+func coach_line_changes() -> void:
+	if not season_match or not team_benches or game.phase==game.Phase.FINISHED: return
+	var set_index:int=game.match_report.sets.size()-int(game.between_sets)
+	var sheet:Dictionary=game.match_report.sets.back() if game.between_sets else game.match_report.current
+	for side in 2:
+		if coach_sub_set[side]==set_index: continue
+		var largest:=2
+		var slot:=-1
+		var choice:=-1
+		for index:int in game.slots_for(side):
+			if index==0: continue # The career athlete uses the controlled substitution and bench-camera flow.
+			var stats:Dictionary=sheet.stats.get("%d:%s"%[side,game.scouting_id(index)],{})
+			var deficit:=int(stats.get("errors",0))+int(stats.get("shank",0))+int(stats.get("missed_assignments",0))-int(stats.get("kills",0))-int(stats.get("blocks",0))-int(stats.get("aces",0))
+			if deficit<=largest: continue
+			var group=CareerSession.Season.RoleGroups.get(game.players[index].base_attributes.get("position",""))
+			if group==null: continue
+			for j in team_benches.teams[side].reserves.size():
+				var candidate:Dictionary=team_benches.teams[side].reserves[j].base_attributes
+				if candidate.get("scouting_id","")==exchange_profile.get("scouting_id","reserved") or str(candidate.get("scouting_id","")).begins_with("career:"): continue
+				if CareerSession.Season.RoleGroups.get(candidate.get("position",""))!=group: continue
+				slot=index
+				choice=j
+				largest=deficit
+				break
+		if slot<0: continue
+		apply_coach_sub(side,slot,choice)
+		coach_subs.append([side,slot,choice])
+		coach_sub_set[side]=set_index
+	team_benches.update_lineup()
+
 func write_checkpoint() -> void:
 	if checkpoint_file.is_empty() or result_saved: return
-	var state:={}
+	coach_line_changes()
+	var state:={"coach_subs":coach_subs,"coach_sub_set":coach_sub_set}
 	for key in MATCH_FIELDS: state[key]=game.get(key)
 	state.finished=game.phase==game.Phase.FINISHED
 	state.last_timeout=last_timeout_rally
@@ -635,6 +690,9 @@ func restore_checkpoint() -> void:
 			team_benches.teams[0].reserve.apply_profile(game.players[0].base_attributes)
 		game.players[0].apply_profile(exchange_profile)
 		if game.controlled_identity in [2,5,6]: game.middle_profiles[0][game.controlled_identity]=exchange_profile
+	coach_subs=state.get("coach_subs",[])
+	coach_sub_set=state.get("coach_sub_set",[-1,-1])
+	for swap:Array in coach_subs: apply_coach_sub(swap[0],swap[1],swap[2])
 	var set_break:bool=game.between_sets
 	game.between_sets=false
 	game.begin_point()
@@ -691,6 +749,7 @@ func build_rotation_stats(parent:Container) -> void:
 
 var rotation_panel:PanelContainer
 var rotation_positions:Array[Label]=[]
+var rotation_faces:Array[TextureRect]=[]
 var rotation_title:Label
 var rotation_service:Label
 var rotation_assignment:Label
@@ -713,9 +772,9 @@ func build_rotation_card() -> void:
 	hud.add_child(rotation_panel)
 	rotation_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	rotation_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	rotation_panel.offset_left=-232
-	rotation_panel.offset_right=232
-	rotation_panel.offset_top=-218
+	rotation_panel.offset_left=-294
+	rotation_panel.offset_right=294
+	rotation_panel.offset_top=-238
 	rotation_panel.offset_bottom=-20
 	var surface:=StyleBoxFlat.new()
 	surface.bg_color=Color("102331")
@@ -741,7 +800,7 @@ func build_rotation_card() -> void:
 	body.add_theme_constant_override("separation",16)
 	stack.add_child(body)
 	var court:=Control.new()
-	court.custom_minimum_size=Vector2(260,96)
+	court.custom_minimum_size=Vector2(402,112)
 	body.add_child(court)
 	court.draw.connect(func():
 		var bounds:=Rect2(Vector2(1,3),court.size-Vector2(2,4))
@@ -750,11 +809,19 @@ func build_rotation_card() -> void:
 		court.draw_line(Vector2(1,3),Vector2(court.size.x-1,3),Color("cbefdf"),3)
 		court.draw_line(Vector2(1,38),Vector2(court.size.x-1,38),Color("527981"),1))
 	for i in 6:
-		var marker:=rotation_label(court,"",16,Color.WHITE)
+		var face:=TextureRect.new()
+		face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		face.position=Vector2(4+(i%3)*132,8+int(i/3)*52)
+		face.size=Vector2(36,40)
+		court.add_child(face)
+		rotation_faces.append(face)
+		var marker:=rotation_label(court,"",13,Color.WHITE)
+		marker.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		marker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		marker.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		marker.position=Vector2(6+(i%3)*84,7+int(i/3)*46)
-		marker.size=Vector2(80,29)
+		marker.position=face.position+Vector2(37,0)
+		marker.size=Vector2(92,40)
 		rotation_positions.append(marker)
 	var details:=VBoxContainer.new()
 	details.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -784,8 +851,21 @@ func show_rotation_card() -> void:
 	rotation_title.text="S%d"%next_rotation
 	for i in game.slots_for(0):
 		var zone:int=game.Formation.zone(game.lineup_role(i),next_rotation)
-		var label:=rotation_positions[[4,3,2,5,6,1].find(zone)]
-		label.text="%d   %s"%[zone,"YOU" if i==0 else game.Formation.SHORT[game.lineup_role(i)]]
+		var slot: int=[4,3,2,5,6,1].find(zone)
+		var actor=game.players[i]
+		var profile:Dictionary=actor.base_attributes
+		var role:int=game.lineup_role(i)
+		var position:String=game.Formation.SHORT[role]
+		if role in [2,5]:
+			var identity:=6 if game.Formation.back_row_libero(role,next_rotation) and not (server==0 and zone==1) else role
+			profile=game.middle_profiles[0][identity]
+			if identity==6: position="L"
+		var kit:Color=actor.team_color
+		if position=="L": kit=Color("f9f1cb") if kit.get_luminance()<.52 else Color("172c48")
+		rotation_faces[slot].texture=SchoolHeadshots.request(profile,0,kit)
+		var label:=rotation_positions[slot]
+		var parts:=str(profile.get("name",actor.display_name)).split(" ",false)
+		label.text="%s\n%s · %d"%[parts[-1] if not parts.is_empty() else "",position,zone]
 		var badge:=StyleBoxFlat.new()
 		badge.bg_color=Color("ffd080") if i==0 else Color("142e3c")
 		badge.set_corner_radius_all(14)
@@ -975,6 +1055,7 @@ func update_on_court_routes() -> void:
 	var key:=PackedInt32Array([game.rallies,game.setter_zones[0],int(game.middle_31[0]),club_calls.selection,game.manual.play_revision if game.manual else 0])
 	if key==route_key: return
 	route_key=key
+	if is_instance_valid(club_calls.diagram): club_calls.diagram.queue_redraw()
 	var mesh:=ImmediateMesh.new()
 	var ink:=StandardMaterial3D.new()
 	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1022,8 +1103,28 @@ func open_match_summary() -> void:
 	match_summary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	match_summary.action_requested.connect(on_summary_action)
 	match_summary.clips_requested.connect(play_summary_clips)
-	match_summary.build(game.match_report,game.side_names,game.sets_won)
+	var achievements:Array=[]
+	if season_match and not game.spectator and not CareerSession.season_fixture.is_empty():
+		var world:=CareerSession.season_world()
+		var player:Dictionary=world.players.user
+		var stats:Dictionary=game.career_stat_lines.get("user",{}).duplicate()
+		stats.wins=int(game.match_report.winner==0)
+		stats.starts=int("user" in CareerSession.Season.lineup(world,world.user_team))
+		stats.played=1
+		stats.great_grade=int(CareerSession.Season.teammate_grade(stats)>=.90)
+		for key in stats:
+			if not CareerSession.Season.Accolades.has(key): continue
+			var before:=int(player.career.get(key,0))
+			for threshold in CareerSession.Season.milestones_crossed(before,before+int(stats[key])):
+				achievements.append({"label":CareerSession.Season.Accolades[key],"count":threshold,"vp":CareerSession.Season.milestone_reward(threshold)})
+		var preview:Dictionary={"performance_records":player.get("performance_records",{}).duplicate(true)}
+		achievements.append_array(CareerSession.Season.performance_awards(preview,stats,"Match",1.))
+		for i in game.match_report.sets.size():
+			var line:Dictionary=game.match_report.sets[i].stats.get("0:career:"+CareerSession.athlete_id,{})
+			achievements.append_array(CareerSession.Season.performance_awards(preview,line,"Set",1.,i+1))
+	match_summary.build(game.match_report,game.side_names,game.sets_won,achievements)
 	match_summary.continue_button.grab_focus()
+	match_summary.continue_button.grab_focus.call_deferred()
 
 func save_finished_match() -> bool:
 	if result_saved or game.phase!=game.Phase.FINISHED: return true
@@ -1043,10 +1144,7 @@ func save_finished_match() -> bool:
 	if season_match:
 		var fans_before: int=CareerSession.season_world().players.user.fame
 		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total,warmup_fans)
-		var pay:=int(CareerSession.season_world().get("last_match",{}).get("pay",0))
-		if pay>0 and earned_vp>0:
-			vp_breakdown.rows.append({"label":"Contract and sponsorship","change":pay})
-			vp_breakdown.total+=pay
+
 		result_saved=CareerSession.season_fixture.is_empty()
 		if result_saved: match_fan_gain=int(CareerSession.season_world().players.user.fame)-fans_before
 	else:
@@ -1320,6 +1418,8 @@ func show_break_prompt(timeout:bool) -> void:
 func run_set_break(delta:float) -> bool:
 	var timeout:=not timeout_formation.is_empty()
 	if break_age==0.:
+		add_to_group("gym_break_soundtrack")
+		MenuPresentation.refresh_music()
 		break_camera=camera.global_transform
 		next_rotation=game.opening_setter_zone
 		whistle.signal_drill(ref,1.)
@@ -1351,7 +1451,10 @@ func run_set_break(delta:float) -> bool:
 			actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),delta*5.)
 			var before:=actor.position
 			actor.position=before.move_toward(target,delta*2.5)
-			actor.play_ground_gait(actor.position.distance_to(before)/maxf(.0001,delta))
+			if at_bench and offset.length()<.12 and slot%3==1:
+				actor.play_action("base/Idle",.22)
+			else:
+				actor.play_ground_gait(actor.position.distance_to(before)/maxf(.0001,delta))
 			actor.animator.advance(delta)
 	if at_bench:
 		var bench: Vector3=team_benches.teams[timeout_side if timeout else 0].bench.global_position
@@ -1375,6 +1478,8 @@ func run_set_break(delta:float) -> bool:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
 	camera.global_transform=break_camera
+	remove_from_group("gym_break_soundtrack")
+	MenuPresentation.refresh_music()
 	break_age=0.
 	break_hold=0.
 	return false
@@ -1389,6 +1494,13 @@ func update_bench_fade(delta: float) -> void:
 
 func step_match_view(delta: float) -> void:
 	if club_calls: update_on_court_routes()
+	if not sim_to_sub and not cinematic_replay and not game.replay.active and game.last_point.get("set_winner",false) and replay_event_point!=game.rallies and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
+		if game.dead_age<1.2 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
+			game.hold_deciding_point=true
+			game.tick_match(delta,ground)
+			game.hold_deciding_point=false
+			return
+		if try_cinematic_replay(): return
 	if game.between_sets and not game.replay.active and not sim_to_sub and team_benches:
 		if run_set_break(delta): return
 	if grade_card:
@@ -1616,17 +1728,19 @@ func try_cinematic_replay() -> bool:
 	if game.external_point_reset or game.rallies==replay_event_point or game.phase not in [game.Phase.DEAD,game.Phase.FINISHED]: return false
 	if game.dead_age<1.2: return false
 	var title:String=game.last_point.get("highlight","")
-	if not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
+	var deciding:bool=game.last_point.get("set_winner",false)
+	if deciding and title.is_empty(): title="Set point"
+	if not deciding and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
 	replay_event_point=game.rallies
 	var point_time:float=game.last_point.time
 	var cut_start:=point_time-(3.6 if title=="Spin serve ace" else 2.8)
 	var clip:Array[Dictionary]=[]
 	for sample:Dictionary in game.replay.current:
-		if sample.time>=cut_start and sample.time<=point_time+1.2: clip.append(sample)
+		if sample.time>=cut_start and sample.time<=point_time+maxf(1.2,game.dead_age): clip.append(sample)
 	if clip.size()<2: return false
-	return start_cinematic(clip,title,point_time)
+	return start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding)
 
-func start_cinematic(clip: Array[Dictionary], title: String, point_time: float) -> bool:
+func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, actor: int=-1, single_angle:=false) -> bool:
 	var landing:Vector3=clip.back().ball.origin
 	var start:Vector3=clip.front().ball.origin
 	if title!="Spin serve ace":
@@ -1644,7 +1758,8 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float) 
 	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
 	cinematic_point=point_time-float(clip.front().time)
 	cinematic_ace=title=="Spin serve ace"
-	cinematic_angle=2 if summary_replay else 0
+	cinematic_actor=actor
+	cinematic_angle=2 if summary_replay or single_angle else 0
 	frame_cinematic_angle()
 	banner.hide()
 	cinematic_caption.text="Replay  ·  "+title
@@ -1661,6 +1776,7 @@ func frame_cinematic_angle() -> void:
 		Vector3(flank*4.8,-.26,-6.4 if cinematic_ace else -3.0)]
 	var eye:=cinematic_focus+camera_offsets[cinematic_angle]
 	eye.y=clampf(eye.y,1.16,2.40)
+	cinematic_direction=cinematic_focus.direction_to(eye)
 	camera.global_position=eye
 	camera.fov=[51.,47.,49. if cinematic_ace else 44.][cinematic_angle]
 	camera.look_at(cinematic_focus)
@@ -1682,6 +1798,13 @@ func step_cinematic_replay(delta:float) -> void:
 	var ball_focus:Vector3=game.ball.global_position
 	var target:=cinematic_focus.lerp(ball_focus,.30)
 	target.y=clampf(target.y,1.1,3.2)
+	if cinematic_actor>=0 and cinematic_actor<game.players.size():
+		var chest:Vector3=game.players[cinematic_actor].global_position+Vector3.UP*1.15
+		target=chest.lerp(ball_focus,.45)
+		var radius:=maxf(target.distance_to(chest)+1.3,target.distance_to(ball_focus)+.3)
+		var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+		var distance:=radius/(sin(deg_to_rad(camera.fov*.5))*minf(1.,aspect))
+		camera.global_position=target+cinematic_direction*maxf(6.,distance)
 	camera.look_at(target)
 	if cinematic_angle<2 and (review.clock>=cinematic_point+.35 or not review.playing):
 		cinematic_angle+=1
@@ -1708,7 +1831,12 @@ func play_summary_clips(clips: Array) -> void:
 func next_summary_clip() -> void:
 	while not summary_queue.is_empty():
 		var clip: Dictionary=summary_queue.pop_front()
-		if start_cinematic(clip.frames,clip.title,clip.time): return
+		var actor:=-1
+		for i in game.players.size():
+			if game.players[i].display_name==clip.get("athlete",""):
+				actor=i
+				break
+		if start_cinematic(clip.frames,clip.title,clip.time,actor): return
 	summary_replay=false
 	match_summary.show()
 	match_summary.continue_button.grab_focus()
@@ -1828,7 +1956,7 @@ func _input(event:InputEvent) -> void:
 		var left:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_LEFT or event is InputEventKey and event.keycode==KEY_LEFT
 		var right:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_RIGHT or event is InputEventKey and event.keycode==KEY_RIGHT
 		if left or right:
-			next_rotation=posmod(next_rotation-1+(1 if right else -1),6)+1
+			next_rotation=posmod(next_rotation-1+(-1 if right else 1),6)+1
 			get_viewport().set_input_as_handled()
 			return
 	if choosing_opening and not get_tree().paused: return

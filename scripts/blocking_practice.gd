@@ -559,7 +559,7 @@ func play_spike(time: float, delta: float) -> void:
 			last_block_surface = hit_hand.get("surface","chest")
 			var incoming := pass_motion+Vector3.DOWN*Flight.spike_gravity(spike_topspin_rps)*time
 			var rebound := rebound_from_hand(incoming,block_contact,hit_hand)
-			var skill:float=blocker.effective_rating("Blocking")*blocker.stamina.effectiveness()
+			var skill:float=blocker.effective_rating("Blocking")
 			block_velocity = BlockPose.block_exit_velocity(rebound,incoming,skill) if rebound.y>0. else rebound
 			ball.position = block_contact
 			if last_block_hand == "chest":
