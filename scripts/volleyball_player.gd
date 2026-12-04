@@ -380,8 +380,7 @@ func pose_set_call(option: int, middle_31: bool, weight: float) -> void:
 func pose_pin_draw(weight: float) -> void:
 	var rig: Skeleton3D=skeleton
 	var author := get_pose_author()
-	var pose: Array[Transform3D]=[]
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
 	for arm in ["upperarm_l","upperarm_r"]:
 		author.rotate_world(pose,arm,Vector3.RIGHT,.95*weight)
 		var bone := rig.find_bone(arm)

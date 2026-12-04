@@ -17,6 +17,15 @@ const COURT_SHORT_SHADER := preload("res://assets/gym/court_shorts.gdshader")
 const COACH_TROUSER_SHADER := preload("res://assets/gym/coach_trousers.gdshader")
 const JERSEY_BIND := preload("res://assets/characters/volleyball/jersey_bind.res")
 const JACKET_BIND := preload("res://assets/characters/volleyball/jacket_bind.res")
+const SLEEVE_BIND := preload("res://assets/characters/volleyball/sleeves_bind.res")
+const LEG_BIND := preload("res://assets/characters/volleyball/legs_bind.res")
+const FOREARM_BIND := preload("res://assets/characters/volleyball/forearms_bind.res")
+const FACE_BIND := preload("res://assets/characters/volleyball/face_bind.res")
+const SHARED_BIND_MESHES := [
+	JERSEY_BIND, JACKET_BIND, SLEEVE_BIND, LEG_BIND, FACE_BIND, FOREARM_BIND,
+	preload("res://assets/characters/volleyball/body.res"),
+	preload("res://assets/characters/volleyball/outfit.res")
+]
 static var shaped_uniforms: Dictionary
 static var woman_surface: ArrayMesh
 static var woman_body: ArrayMesh
@@ -203,7 +212,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 			actor.set_meta("kit_team_jersey",skin_surface)
 			if not coach:
 				var arms := MeshInstance3D.new()
-				arms.mesh=skin_surface
+				arms.mesh=SLEEVE_BIND
 				arms.skin=node.skin
 				rig.add_child(arms)
 				arms.skeleton=arms.get_path_to(rig)
@@ -217,7 +226,7 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 				arms.material_override=layer
 				actor.set_meta("underlayer_material",layer)
 			if not coach and variant%3==2: compression(rig,node,skin_surface)
-			var grooming := face_hair(rig,node,skin_surface,coach,variant)
+			var grooming := face_hair(rig,node,skin_surface if coach else FACE_BIND,coach,variant)
 			if coach: actor.set_meta("coach_face",grooming)
 			if not coach:
 				actor.beard_material=grooming
@@ -246,6 +255,11 @@ static func apply(actor: Node3D,coach: bool,variant := 0,vary_build := true) -> 
 				pants.material_override=shell_fabric
 				actor.jersey_materials.append(shell_fabric)
 				node.set_surface_override_material(1,invisible)
+			# The replacement shirt, shorts and shoes have their own mesh nodes.
+			# Keep any additional outfit surfaces supplied by a different model.
+			if node.mesh.get_surface_count()==3:
+				node.hide()
+				node.set_meta("fully_replaced_outfit",true)
 	if not coach:
 		var scalp := make_scalp_mount(rig)
 		for side in ["l","r"]:
@@ -267,55 +281,59 @@ static func reshape_build(rig: Skeleton3D,coach: bool,variant: int) -> void:
 	var factor := [.77,.64,.91,.69,.82,.73][variant%6] as float
 	if coach: factor=.72
 	for part: MeshInstance3D in rig.get_children().filter(func(n): return n is MeshInstance3D):
-		if not part.skin or not part.mesh is ArrayMesh: continue
+		if not part.skin or not part.mesh is ArrayMesh or part.has_meta("fully_replaced_outfit"): continue
 		var original := part.mesh
 		# Only cache immutable, shared source meshes. A player can supply bespoke geometry.
-		var reusable := original==JERSEY_BIND or original==JACKET_BIND or original==preload("res://assets/characters/volleyball/body.res") or original==preload("res://assets/characters/volleyball/outfit.res")
+		var reusable := original in SHARED_BIND_MESHES
 		var shape_id := -1 if coach else posmod(variant,12)
 		if reusable:
 			if not shaped_uniforms.has(original): shaped_uniforms[original]={}
 			if shaped_uniforms[original].has(shape_id):
 				part.mesh=shaped_uniforms[original][shape_id]
 				continue
-		var shaped := ArrayMesh.new()
-		var covered_skin := not coach and original==preload("res://assets/characters/volleyball/body.res")
-		for i in original.get_surface_count():
-			var arrays := original.surface_get_arrays(i)
-			var verts: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-			for j in verts.size():
-				var v := verts[j]
-				if covered_skin:
-					v.z=lerpf(v.z,-.025,(1.-smoothstep(.14,.21,absf(v.x)))*smoothstep(1.1,1.22,v.y)*(1.-smoothstep(1.47,1.57,v.y))*.32)
-					# Tuck the skin inside the upper sleeve. Fade out before
-					# the cuff so the exposed arm keeps its actual silhouette.
-					var covered := smoothstep(.09,.18,absf(v.x))*(1.-smoothstep(.32,.37,absf(v.x)))*smoothstep(1.19,1.34,v.y)
-					v.y=lerpf(v.y,1.48,covered*.46)
-					v.z=lerpf(v.z,-.035,covered*.46)
-				var arm := smoothstep(.17,.30,absf(v.x))*(1.-smoothstep(.51,.73,absf(v.x)))*smoothstep(1.18,1.35,v.y)
-				var thickness := lerpf(1.,factor,arm)
-				v.y=1.48+(v.y-1.48)*thickness
-				v.z=-.035+(v.z+.035)*thickness
-				if not coach:
-					var torso := (1.-smoothstep(.15,.27,absf(v.x)))*exp(-pow((v.y-1.35)/.15,2.))
-					v.z*=lerpf(1.,factor,torso)
-					v.x*=1.+(.035+.065*(variant%4))*exp(-pow((v.y-1.06)/.14,2.))
-				verts[j]=v
-			arrays[Mesh.ARRAY_VERTEX]=verts
-			shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},original.surface_get_format(i))
-			shaped.surface_set_material(i,original.surface_get_material(i))
+		var shaped: ArrayMesh
+		if reusable and not coach and shape_id==0:
+			var baked_path := default_fit_path(original)
+			if ResourceLoader.exists(baked_path): shaped=load(baked_path)
+		if not shaped: shaped=fit_mesh(original,coach,variant,factor)
 		if reusable: shaped_uniforms[original][shape_id]=shaped
 		part.mesh=shaped
 
-static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: Node3D,number: Texture2D) -> void:
-	var material := ShaderMaterial.new()
-	material.shader = COURT_SHORT_SHADER
-	material.set_shader_parameter("knit_surface",preload("res://assets/gym/training_knit.png"))
-	actor.jersey_materials.append(material)
-	var hem := .69+.019*(variant%7)
-	material.set_shader_parameter("hem_y",hem)
-	material.set_shader_parameter("cloth",Color.from_hsv(fmod(.55+.147*variant,1.),.32,.24+.045*(variant%4)))
-	material.set_shader_parameter("accent",[Color("415565"),Color("713e32"),Color("42584c"),Color("555063")][variant%4])
-	var part := MeshInstance3D.new()
+static func default_fit_path(original:ArrayMesh) -> String:
+	return "res://assets/characters/volleyball/default_fit_"+original.resource_path.get_file()
+
+static func fit_mesh(original:ArrayMesh,coach:bool,variant:int,factor:float) -> ArrayMesh:
+	var shaped := ArrayMesh.new()
+	var covered_skin := not coach and original==preload("res://assets/characters/volleyball/body.res")
+	for i in original.get_surface_count():
+		var arrays := original.surface_get_arrays(i)
+		var verts: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		for j in verts.size():
+			var v := verts[j]
+			if covered_skin:
+				v.z=lerpf(v.z,-.025,(1.-smoothstep(.14,.21,absf(v.x)))*smoothstep(1.1,1.22,v.y)*(1.-smoothstep(1.47,1.57,v.y))*.32)
+				# Tuck the skin inside the upper sleeve. Fade out before
+				# the cuff so the exposed arm keeps its actual silhouette.
+				var covered := smoothstep(.09,.18,absf(v.x))*(1.-smoothstep(.32,.37,absf(v.x)))*smoothstep(1.19,1.34,v.y)
+				v.y=lerpf(v.y,1.48,covered*.46)
+				v.z=lerpf(v.z,-.035,covered*.46)
+			var arm := smoothstep(.17,.30,absf(v.x))*(1.-smoothstep(.51,.73,absf(v.x)))*smoothstep(1.18,1.35,v.y)
+			var thickness := lerpf(1.,factor,arm)
+			v.y=1.48+(v.y-1.48)*thickness
+			v.z=-.035+(v.z+.035)*thickness
+			if not coach:
+				var torso := (1.-smoothstep(.15,.27,absf(v.x)))*exp(-pow((v.y-1.35)/.15,2.))
+				v.z*=lerpf(1.,factor,torso)
+				v.x*=1.+(.035+.065*(variant%4))*exp(-pow((v.y-1.06)/.14,2.))
+			verts[j]=v
+		arrays[Mesh.ARRAY_VERTEX]=verts
+		shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},original.surface_get_format(i))
+		shaped.surface_set_material(i,original.surface_get_material(i))
+	return shaped
+
+static var shorts_meshes := {}
+
+static func fit_shorts(hem:float) -> ArrayMesh:
 	var template := preload("res://assets/characters/volleyball/practice_shorts.res")
 	var arrays := template.surface_get_arrays(0)
 	var positions: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -337,7 +355,21 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 	arrays[Mesh.ARRAY_TEX_UV2]=pattern
 	var tailored := ArrayMesh.new()
 	tailored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},template.surface_get_format(0))
-	part.mesh=tailored
+	return tailored
+
+static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: Node3D,number: Texture2D) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = COURT_SHORT_SHADER
+	material.set_shader_parameter("knit_surface",preload("res://assets/gym/training_knit.png"))
+	actor.jersey_materials.append(material)
+	var hem := .69+.019*(variant%7)
+	material.set_shader_parameter("hem_y",hem)
+	material.set_shader_parameter("cloth",Color.from_hsv(fmod(.55+.147*variant,1.),.32,.24+.045*(variant%4)))
+	material.set_shader_parameter("accent",[Color("415565"),Color("713e32"),Color("42584c"),Color("555063")][variant%4])
+	var part := MeshInstance3D.new()
+	var hem_id := variant%7
+	if not shorts_meshes.has(hem_id): shorts_meshes[hem_id]=fit_shorts(hem)
+	part.mesh=shorts_meshes[hem_id]
 	material.set_shader_parameter("leg_number",number)
 	actor.shorts_fabric=material
 	actor.shirt_fabric.set_shader_parameter("waist_color",material.get_shader_parameter("cloth"))
@@ -348,7 +380,7 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 	outfit.set_surface_override_material(1,outfit.get_surface_override_material(0))
 	# Restore the underlying skinned legs from the source character.
 	var legs := MeshInstance3D.new()
-	legs.mesh = source_tailoring(false)
+	legs.mesh = LEG_BIND
 	legs.skin = outfit.skin
 	rig.add_child(legs)
 	legs.skeleton = legs.get_path_to(rig)
@@ -469,32 +501,43 @@ static func palm_tape(rig: Skeleton3D,body: MeshInstance3D,skin_surface: ArrayMe
 	var knuckles := (index+pinky)*.5
 	var material := ShaderMaterial.new()
 	material.shader=preload("res://assets/gym/palm_tape.gdshader")
-	material.set_shader_parameter("center",wrist-(knuckles-wrist).normalized()*.012 if wrist_wrap else wrist.lerp(knuckles,.59))
+	var center:=wrist-(knuckles-wrist).normalized()*.012 if wrist_wrap else wrist.lerp(knuckles,.59)
+	material.set_shader_parameter("center",center)
 	material.set_shader_parameter("wrist_wrap",wrist_wrap)
 	material.set_shader_parameter("axis",(knuckles-wrist).normalized())
 	material.set_shader_parameter("across",(index-pinky).slide((knuckles-wrist).normalized()).normalized())
 	var wrap := MeshInstance3D.new()
-	wrap.mesh=skin_surface
+	wrap.mesh=forearm_surface(skin_surface,center,center,.064)
 	wrap.skin=body.skin
 	wrap.material_override=material
 	rig.add_child(wrap)
 	wrap.skeleton=wrap.get_path_to(rig)
 	return wrap
 
+static func forearm_surface(full:ArrayMesh,start:Vector3,end:Vector3,radius:float) -> ArrayMesh:
+	# Custom rigs keep the full surface if their bind-space mask crosses the cut.
+	if full==JERSEY_BIND and minf(start.y,end.y)-radius>=1.1:
+		if minf(start.x,end.x)-radius>=.25 or maxf(start.x,end.x)+radius<=-.25: return FOREARM_BIND
+	return full
+
+static var tape_cylinder: CylinderMesh
+
 static func tape_band(rig: Skeleton3D,bone: String,center: Vector3,axis: Vector3,width: float,depth: float,height: float,cloth: Material,across := Vector3.ZERO,legacy:=true) -> BoneAttachment3D:
 	var mount := BoneAttachment3D.new()
 	mount.bone_name=bone
 	rig.add_child(mount)
 	if legacy: mount.add_to_group("finger_tape_"+bone.right(1))
-	var band := CylinderMesh.new()
-	band.top_radius=1.
-	band.bottom_radius=1.04
-	band.height=1.
-	band.cap_top=false
-	band.cap_bottom=false
-	band.radial_segments=36
+	if not tape_cylinder:
+		tape_cylinder=CylinderMesh.new()
+		tape_cylinder.top_radius=1.
+		tape_cylinder.bottom_radius=1.04
+		tape_cylinder.height=1.
+		tape_cylinder.cap_top=false
+		tape_cylinder.cap_bottom=false
+		tape_cylinder.radial_segments=36
+		tape_cylinder.rings=0
 	var part := MeshInstance3D.new()
-	part.mesh=band
+	part.mesh=tape_cylinder
 	part.material_override=cloth
 	mount.add_child(part)
 	var basis_ := Basis(Quaternion(Vector3.UP,axis)) if across.is_zero_approx() else Basis(across,axis,across.cross(axis))
@@ -509,7 +552,7 @@ static func compression(rig: Skeleton3D,body: MeshInstance3D,surface: ArrayMesh)
 	fabric.set_shader_parameter("elbow",elbow)
 	fabric.set_shader_parameter("forearm",wrist-elbow)
 	var part := MeshInstance3D.new()
-	part.mesh=surface
+	part.mesh=forearm_surface(surface,elbow,wrist,.086)
 	part.skin=body.skin
 	part.material_override=fabric
 	rig.add_child(part)

@@ -101,8 +101,7 @@ func step_whistle(actor: Node3D,dt: float) -> bool:
 	actor.animator.advance(dt)
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose := []
-	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.FINGERS)
 	var grip := smoothstep(0,.30,signal_time)*(1-smoothstep(1.44,1.76,signal_time))
 	raised = smoothstep(.30,.74,signal_time)*(1-smoothstep(1.12,1.44,signal_time))
 	update_whistle(rig)
@@ -125,8 +124,7 @@ func cross_arms(actor: Node3D, weight: float) -> void:
 	actor.animator.advance(0.)
 	var rig: Skeleton3D=actor.skeleton
 	var author: RefCounted=actor.get_pose_author()
-	var pose: Array=[]
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
 	var chest: Vector3=author.point(pose,"spine_03")
 	for side in ["l","r"]:
 		var sign_x:=signf(author.point(pose,"upperarm_"+side).x)

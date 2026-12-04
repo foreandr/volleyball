@@ -4114,6 +4114,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				if name_.begins_with("spine_") or name_.begins_with("clavicle_") or name_.begins_with("upperarm_") or name_.begins_with("lowerarm_") or name_.begins_with("hand_"):
 					serve_run_rotations[bone] = rig.get_bone_pose_rotation(bone)
 		serve.moved_after_contact = true
+	InteractionTrace.cpu_moves+=1
+	InteractionTrace.begin_work()
 	var side := team(index)
 	var frame := frames[side]
 	var local := frame.to_local(target)
@@ -4223,7 +4225,10 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	court_velocities[index]=velocity
 	var world_step := frame.global_basis*(velocity*delta).limit_length(distance)
 	var sweep_started := Time.get_ticks_usec() if measure_step_costs else 0
+	InteractionTrace.end_work("cpu_move_navigation")
+	InteractionTrace.begin_work()
 	var safe := gym_contacts.travel(self,actor.global_position,world_step,actor.height_cm*.01)
+	InteractionTrace.end_work("cpu_move_collision")
 	if measure_step_costs:
 		var sweep_finished := Time.get_ticks_usec()
 		movement_costs_us.x += sweep_started-movement_started
@@ -4245,14 +4250,18 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
 	var reverse: bool=not block_stance and (backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
+	InteractionTrace.begin_work()
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	actor.animator.advance(delta)
+	InteractionTrace.end_work("cpu_move_animation")
 	var steps := footwork[index]
 	if sprint or reverse:
 		steps.weight = 0.0
 	else:
+		InteractionTrace.begin_work()
 		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),delta,clampf(pace/2.06,0.65,2.25),true,block_stance,block_stance)
+		InteractionTrace.end_work("cpu_move_footwork")
 	if not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
 		var weight := 1.0-exp(-delta/0.066)
@@ -5149,8 +5158,7 @@ func try_foot_save(previous: float) -> void:
 func pose_kick_leg(actor: Node3D, side: String, world_shift: Vector3) -> void:
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose: Array[Transform3D] = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.LEGS)
 	var foot := "foot_"+side
 	var thigh := "thigh_"+side
 	var calf := "calf_"+side
@@ -5217,8 +5225,7 @@ func pose_fake_dump(actor: Node3D, lead: float) -> void:
 	if weight <= 0.001: return
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose: Array = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.RIGHT_ARM)
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var target := shoulder+Vector3(-0.23,0.35,0.14)/rig.global_basis.y.length()
 	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",target,Vector3(-0.85,0.10,0.30),weight)
@@ -6980,6 +6987,8 @@ func reflex_pace() -> float:
 	return .82 if reflex_flight==flight_number and match_clock<reflex_until else 1.
 
 func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool) -> void:
+	InteractionTrace.match_ticks+=1
+	if phase==Phase.LIVE: InteractionTrace.live_ticks+=1
 	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	var previous_rallies := rallies
 	var previous_flight:=flight_number

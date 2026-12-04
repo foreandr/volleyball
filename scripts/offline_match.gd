@@ -849,48 +849,21 @@ func refresh_prompts() -> void:
 			footer.get_parent().get_parent().hide()
 			last_prompt="spectator_hidden"
 		return
-	var entries:Array
-	var keys:String
+	var entries:Array=[]
+	var keys:=""
 	if cinematic_replay:
 		entries=[["A","Skip replay"]]
 		keys="Space  Skip replay"
 	elif game.replay.active:
 		entries=[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_LEFT_STICK,"Save"],[JOY_BUTTON_RIGHT_STICK,"Speed"],["View","Return"]]
 		keys="Space  Play / pause      ← / →  Frame      F5  Save      Tab  Speed      R  Return"
-	elif not game.is_human(0):
-		entries=[["View","Replay"],[JOY_BUTTON_START,"Pause"]]
-		keys="R  Replay      Esc  Pause"
-	else:
-		match game.manual.context():
-			"serve":
-				if game.serve_pending:
-					entries=[["Move","Aim"],[game.manual.service.Camp.FACE[3-game.serve_style],"Release to serve"]]
-					keys="Mouse  Aim     Release toss button to serve"
-				else:
-					entries=[["Move","Walk"],[JOY_BUTTON_A,"Spin"],[JOY_BUTTON_B,"Jump float"],[JOY_BUTTON_X,"Standing float"],[JOY_BUTTON_Y,"Underhand"],["Aim","Aim"],["D-pad Left/Right","Spin"]]
-					keys="WASD  Walk     Space  Spin     L  Jump float     J  Standing float     I  Underhand     Mouse  Aim     Arrows  Spin"
-			"set":
-				entries=[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Middle"],[JOY_BUTTON_B,"Back"],[JOY_BUTTON_LEFT_SHOULDER,"Jump set"],[JOY_BUTTON_RIGHT_SHOULDER,"Height"],["Aim","Bump set"],[JOY_BUTTON_LEFT_STICK,"Arc"]]
-				keys="Hold J / I / L  Set left / middle / back     Z  Jump set     C  Height     V  Arc"
-			"attack":
-				entries=[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Middle"],[JOY_BUTTON_B,"Right"],["Move","Aim"],[JOY_BUTTON_LEFT_SHOULDER,"Roll"],[JOY_BUTTON_RIGHT_SHOULDER,"Tip"]]
-				if game.flight_kind=="pass": entries.push_front([JOY_BUTTON_A,"Call for set"])
-				keys="Q  Call for set     Hold Space / Y / B  Attack left / middle / right     Release to time     Z  Roll     C  Tip"
-			"block":
-				entries=[[JOY_BUTTON_A,"Load / release to jump"],["Move","Move / air lean"],["LT","Left reach"],["RT","Right reach"]]
-				keys="Space  Load / release to block     WASD  Move"
-			"receive":
-				entries=[["Move","Move"],["LT","Shuffle"],["RT","Sprint"],[JOY_BUTTON_A,"Hold / release to pass or dig"],["View","Replay"]]
-				keys="WASD  Move     Ctrl  Shuffle     Shift  Sprint     Hold Space / release at contact     R  Replay"
-			_:
-				entries=[["View","Replay"],[JOY_BUTTON_START,"Pause"]]
-				keys="R  Replay     Esc  Pause"
 	if not game.replay.active and game.is_human(0):
-		if game.manual.context()=="serve":
+		var prompt_context:String=game.manual.context()
+		if prompt_context=="serve":
 			var spins:Array=[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"]]
 			entries=spins
 			keys="↑  Topspin     ←  Left spin     →  Right spin     ↓  Float"
-		elif game.manual.context()=="attack":
+		elif prompt_context=="attack":
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
 			var driver:Node3D=game.attackers[0]
 			var spin_label:String=driver.SpikeSpin.LABELS[driver.selected_spike_spin]
@@ -1183,7 +1156,10 @@ func step_match_view(delta: float) -> void:
 		setter_playbook.update_view(game,delta)
 		if card_was_visible!=setter_playbook.visible: refresh_prompts()
 	if sim_to_sub: skipped_greeting_rally=game.rallies
-	if greet_between_points(delta): return
+	InteractionTrace.begin_work()
+	var greeting:=greet_between_points(delta)
+	InteractionTrace.end_work("point_greeting")
+	if greeting: return
 	if club_calls and not game.replay.active and game.phase==game.Phase.READY and signaled_rally!=game.rallies:
 		if club_call_rally!=game.rallies:
 			club_call_rally=game.rallies

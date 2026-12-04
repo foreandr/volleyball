@@ -28,8 +28,8 @@ func _init(skeleton: Skeleton3D, starting_pose: Animation) -> void:
 		var foot := rig.find_bone("foot_"+side)
 		if foot>=0: feet[side] = world_pose(baseline,foot)
 
-enum PoseChains { LEGS, RIGHT_ARM, ARMS_AND_LEGS, ARMS, FINGERS }
-const CHAIN_ENDS := [["foot_l","foot_r"],["hand_r"],["hand_l","hand_r","foot_l","foot_r"],["hand_l","hand_r"],["middle_01_l","middle_01_r"]]
+enum PoseChains { LEGS, RIGHT_ARM, ARMS_AND_LEGS, ARMS, FINGERS, APPLAUSE, HAND_SET }
+const CHAIN_ENDS := [["foot_l","foot_r"],["hand_r"],["hand_l","hand_r","foot_l","foot_r"],["hand_l","hand_r"],["middle_01_l","middle_01_r"],["index_01_l","pinky_01_l","middle_01_l","index_01_r","pinky_01_r","middle_01_r"],["Head","thumb_03_l","index_03_l","middle_03_l","ring_03_l","pinky_03_l","thumb_03_r","index_03_r","middle_03_r","ring_03_r","pinky_03_r"]]
 var chain_ids:Dictionary={}
 
 # The limb solver only reads the target joints and their ancestors.
@@ -223,10 +223,12 @@ func aim_joint(pose: Array, joint: String, end: String, target: Vector3) -> void
 
 func limb(pose: Array, start: String, middle: String, end: String, target: Vector3, pole: Vector3, blend := 1.0, extension_limit := 180.0, preserve_twist := false) -> void:
 	var upper_id:=rig.find_bone(start)
-	var lower_id:=rig.find_bone(middle)
-	var tip_id:=rig.find_bone(end)
 	var parent:=rig.get_bone_parent(upper_id)
 	var parent_frame:=Transform3D.IDENTITY if parent<0 else world_pose(pose,parent)
+	solve_limb(pose,upper_id,rig.find_bone(middle),rig.find_bone(end),parent_frame,target,pole,blend,extension_limit,preserve_twist)
+
+# Footwork also needs the solved calf frame to orient the shoe.
+func solve_limb(pose: Array, upper_id: int, lower_id: int, tip_id: int, parent_frame: Transform3D, target: Vector3, pole: Vector3, blend := 1.0, extension_limit := 180.0, preserve_twist := false) -> Basis:
 	var upper_pose:Transform3D=parent_frame*pose[upper_id]
 	var direct_lower:=rig.get_bone_parent(lower_id)==upper_id
 	var lower_pose:Transform3D=upper_pose*pose[lower_id] if direct_lower else world_pose(pose,lower_id)
@@ -271,6 +273,8 @@ func limb(pose: Array, start: String, middle: String, end: String, target: Vecto
 	pose[upper_id].basis=(parent_frame.basis.inverse()*upper_goal).orthonormalized()
 	var lower_parent_basis:Basis=parent_frame.basis*pose[upper_id].basis if direct_lower else world_pose(pose,rig.get_bone_parent(lower_id)).basis
 	pose[lower_id].basis=(lower_parent_basis.inverse()*lower_goal).orthonormalized()
+
+	return lower_parent_basis*pose[lower_id].basis
 
 func limb_frame(direction: Vector3, normal: Vector3) -> Basis:
 	var x := direction.normalized()

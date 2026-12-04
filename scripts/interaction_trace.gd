@@ -107,7 +107,24 @@ var frame_work:={}
 var worst_frame_work:={}
 var bucket_worst_us:=0
 var frame_times:=PackedFloat64Array()
+# Counts distinguish extra catch-up work from a slower cost per operation.
+var live_ticks := 0
+var match_ticks := 0
+var cpu_moves := 0
+
+# A fixed amount of CPU work once per reporting interval. Wall time includes
+# preemption, so compare several intervals when interpreting a slowdown.
+func cpu_reference_us() -> int:
+	var started:=Time.get_ticks_usec()
+	var v:=Vector3(.3,.5,.7)
+	for i in 256:
+		v=v.cross(Vector3(.7,.4,.2))+Vector3(.6,.5,.1)
+	return Time.get_ticks_usec()-started if v.is_finite() else -1
+
 var work_us := {}
+# Opt-in match totals survive the rolling log reset.
+var benchmark_active := false
+var benchmark_work := {}
 var buckets: Array[Dictionary]=[]
 var bucket_start := 0
 var bucket_frames := 0
@@ -150,6 +167,7 @@ func end_work(label: String) -> void:
 	var used := Time.get_ticks_usec()-int(starts.pop_back())
 	var exclusive:=used-int(children_us.pop_back())
 	work_us[label]=int(work_us.get(label,0))+exclusive
+	if benchmark_active: benchmark_work[label]=int(benchmark_work.get(label,0))+exclusive
 	frame_work[label]=int(frame_work.get(label,0))+exclusive
 	if not starts.is_empty(): children_us[-1]+=used
 
@@ -183,10 +201,11 @@ func profile_frame(now: int,elapsed:int) -> void:
 	var scene:=get_tree().current_scene
 	frame_times.sort()
 	var record_ := {"unix_ms":roundi(Time.get_unix_time_from_system()*1000.),"pid":OS.get_process_id(),
+		"cpu_reference_us":cpu_reference_us(),"match_ticks":match_ticks,"live_ticks":live_ticks,"cpu_moves":cpu_moves,
 		"worst_frame":worst_details,"node_process_pass_us":node_pass_us,"after_nodes_before_draw_us":tail_to_draw_us,"node_pass_samples":tail_samples,
 		"frame_phase_samples":phase_samples,"process_to_pre_draw_us":before_draw_us,"pre_to_post_draw_us":drawing_us,"post_draw_to_process_us":after_draw_us,
 		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
-		"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"over_80fps_budget":frame_times.size()-frame_times.bsearch(12.5,false),"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"primitives":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),"focused":get_window().has_focus(),"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
 		"elapsed_ms":(now-bucket_start)*.001,"exclusive_script_us":work_us,"gpu_ms_sum":gpu_sum,"render_cpu_ms_sum":render_sum,
 		"engine_static_bytes":OS.get_static_memory_usage(),"video_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
@@ -206,6 +225,9 @@ func profile_frame(now: int,elapsed:int) -> void:
 	while not buckets.is_empty() and now-int(buckets[0].t)>300000000: buckets.pop_front()
 	bucket_start=now
 	bucket_frames=0
+	live_ticks=0
+	match_ticks=0
+	cpu_moves=0
 	work_us={}
 	gpu_sum=0.
 	render_sum=0.
@@ -215,6 +237,37 @@ func profile_frame(now: int,elapsed:int) -> void:
 		WorkerThreadPool.wait_for_task_completion(writer)
 	last_write=now
 	writer=WorkerThreadPool.add_task(write_report.bind(buckets.duplicate(),record_),false,"Write rolling frame profile")
+
+# Report slow windows separately so time spent in menus cannot dilute rally costs.
+static func slow_rally_report(samples:Array) -> Dictionary:
+	var frames:=0
+	var ticks:=0
+	var moves:=0
+	var elapsed_ms:=0.
+	var gpu_ms:=0.
+	var reference:=PackedInt32Array()
+	var work:={}
+	for sample in samples:
+		if sample.live_ticks<=0 or sample.elapsed_ms<=25.*sample.frames: continue
+		frames+=int(sample.frames)
+		ticks+=int(sample.live_ticks)
+		moves+=int(sample.cpu_moves)
+		elapsed_ms+=float(sample.elapsed_ms)
+		gpu_ms+=float(sample.gpu_ms_sum)
+		reference.append(sample.cpu_reference_us)
+		for label in sample.exclusive_script_us:
+			work[label]=int(work.get(label,0))+int(sample.exclusive_script_us[label])
+	if frames==0: return {"frames":0}
+	var per_move:={}
+	for label:String in work:
+		if moves>0 and label.begins_with("cpu_move_"):
+			per_move[label]=snappedf(float(work[label])/moves,.1)
+		work[label]=snappedf(float(work[label])/frames*.001,.001)
+	reference.sort()
+	return {"frames":frames,"windows":reference.size(),"fps":1000.*frames/elapsed_ms,
+		"gpu_ms_per_frame":gpu_ms/frames,"live_ticks_per_frame":float(ticks)/frames,
+		"median_cpu_reference_us":reference[reference.size()/2],"cpu_moves":moves,
+		"exclusive_script_ms_per_frame":work,"movement_stage_us_per_cpu_move":per_move}
 
 static func write_report(samples:Array,record_:Dictionary) -> void:
 	var totals:={}
@@ -235,6 +288,7 @@ static func write_report(samples:Array,record_:Dictionary) -> void:
 	var report:=FileAccess.open(tmp,FileAccess.WRITE)
 	if report:
 		report.store_string(JSON.stringify({"updated":Time.get_datetime_string_from_system(),"seconds":duration/1000.,
+			"slow_rally_windows_over_25ms":slow_rally_report(samples),
 			"fps":frame_count*1000./duration,"exclusive_script_ms_per_frame":totals,"gpu_ms_per_frame":gpu/frame_count,
 			"render_cpu_ms_per_frame":render_cpu/frame_count,"latest":record_,"samples":samples}))
 		report.close()

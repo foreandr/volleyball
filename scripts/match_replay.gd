@@ -221,11 +221,17 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		var mirrored:bool=a.get("mirrored",actor.mirror_animation)
 		if actor.mirror_animation!=mirrored: actor.set_animation_mirror(mirrored)
 		actor.transform = interpolate_actor_root(a.root,b.root,blend)
-		actor.global_position += Vector3(actor_offsets.get(i,Vector3.ZERO))
+		if actor_offsets.has(i): actor.global_position += Vector3(actor_offsets[i])
 		actor.model.transform = a.model.interpolate_with(b.model,blend)
-		for bone in actor.skeleton.get_bone_count():
-			var pose: Transform3D = a.bones[bone].interpolate_with(b.bones[bone],blend)
-			actor.skeleton.set_bone_pose(bone,pose)
+		var rig: Skeleton3D=actor.skeleton
+		var from_bones: Array=a.bones
+		var to_bones: Array=b.bones
+		for bone in rig.get_bone_count():
+			var pose: Transform3D=from_bones[bone]
+			var next_pose: Transform3D=to_bones[bone]
+			if pose!=next_pose and blend>0.:
+				pose=next_pose if blend>=1. else pose.interpolate_with(next_pose,blend)
+			rig.set_bone_pose(bone,pose)
 		var key: Label3D = match_.key_labels[i]
 		key.text = first.keys[i][0]
 		key.visible = first.keys[i][1]

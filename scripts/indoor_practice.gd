@@ -933,8 +933,7 @@ func reach_for_toss(lift: float) -> void:
 	if weight<=0. or distance<.045: return
 	var rig: Skeleton3D=setter.skeleton
 	var author: RefCounted=setter.get_pose_author()
-	var pose: Array=[]
-	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
 	var axis := (rig.global_basis.inverse()*Vector3.UP.cross(lateral.normalized())).normalized()
 	var bend := deg_to_rad(36.)*smoothstep(.08,.70,distance)*weight
 	for spine in ["spine_01","spine_02"]:
@@ -1011,8 +1010,7 @@ func standing_set_load(depth: float) -> void:
 	if depth<=0.: return
 	var rig: Skeleton3D=setter.skeleton
 	var author: RefCounted=setter.get_pose_author()
-	var pose: Array=[]
-	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var pose:Array=author.read_chains(author.PoseChains.LEGS)
 	var ankles := [author.point(pose,"foot_l"),author.point(pose,"foot_r")]
 	var hips := rig.find_bone("pelvis")
 	var parent: Transform3D=author.world_pose(pose,rig.get_bone_parent(hips))
@@ -1244,11 +1242,10 @@ func step_practice(delta: float) -> void:
 		elif phase=="set_contact":
 			standing_set_load(1.-smoothstep(SET_RECEIVE_TIME,SET_RECEIVE_TIME+push_time,elapsed))
 	coach.animator.advance(delta)
+	InteractionTrace.begin_work()
 	for seat in seats_in_use:
-		seat.actor.animator.advance(delta)
-		seat.update()
-		seat.watch(ball.position if ball.visible else coach.position+Vector3.UP*1.5,delta)
-		seat.applause(delta)
+		seat.advance_spectator(ball.position if ball.visible else coach.position+Vector3.UP*1.5,delta)
+	InteractionTrace.end_work("practice_seated_players")
 	for a in energy:
 		energy[a].recover(delta)
 		a.exertion_total=energy[a].spent_total

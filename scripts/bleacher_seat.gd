@@ -9,6 +9,8 @@ var gaze := Vector2.ZERO
 var head_rest := Quaternion.IDENTITY
 var torso_rest := Quaternion.IDENTITY
 var settle_clock := 0.
+var pose_elapsed := 0.
+var next_pose := 0.
 var actor: Node3D
 var bench: MeshInstance3D
 var side := 1
@@ -20,6 +22,7 @@ func configure(player: Node3D,seat: MeshInstance3D,below: MeshInstance3D,aisle_s
 	head_rest=actor.skeleton.get_bone_pose_rotation(actor.skeleton.find_bone("Head"))
 	torso_rest=actor.skeleton.get_bone_pose_rotation(actor.skeleton.find_bone("spine_01"))
 	settle_clock=fposmod(z*1.73+aisle_side,TAU)
+	next_pose=fposmod(z*1.73+aisle_side,1./24.)
 	bench = seat
 	side = aisle_side
 	court_z = z
@@ -28,6 +31,19 @@ func configure(player: Node3D,seat: MeshInstance3D,below: MeshInstance3D,aisle_s
 	for name_ in ["pelvis","thigh_l","thigh_r","calf_l","calf_r","foot_l","foot_r","upperarm_l","upperarm_r","lowerarm_l","lowerarm_r"]:
 		var i: int = actor.skeleton.find_bone(name_)
 		planted[i] = actor.skeleton.get_bone_pose(i)
+
+# Only seated spectators use this cadence. Accumulate simulation time so an
+# attack running several contact substeps still advances each spectator once.
+func advance_spectator(point:Vector3,delta:float) -> void:
+	pose_elapsed+=delta
+	if pose_elapsed<next_pose: return
+	var dt:=pose_elapsed
+	next_pose=maxf(0.,next_pose+1./24.-dt)
+	pose_elapsed=0.
+	actor.animator.advance(dt)
+	update()
+	watch(point,dt)
+	applause(dt)
 
 func update() -> void:
 	var rig: Skeleton3D = actor.skeleton
@@ -74,8 +90,9 @@ func watch(point: Vector3,dt: float) -> void:
 	var desired := Vector2(clampf(atan2(direction.x,direction.z),-.62,.62),clampf(atan2(direction.y,Vector2(direction.x,direction.z).length()),-.20,.27))
 	gaze=gaze.move_toward(desired,dt*1.6)
 	var parent := rig.get_bone_global_pose(rig.get_bone_parent(head)).basis.orthonormalized()
-	var yaw_axis := parent.inverse()*(rig.global_basis.orthonormalized().inverse()*Vector3.UP)
-	var pitch_axis := parent.inverse()*(rig.global_basis.orthonormalized().inverse()*actor.global_basis.x.normalized())
+	var to_parent := parent.inverse()*rig.global_basis.orthonormalized().inverse()
+	var yaw_axis := to_parent*Vector3.UP
+	var pitch_axis := to_parent*actor.global_basis.x.normalized()
 	rig.set_bone_pose_rotation(head,Quaternion(yaw_axis.normalized(),gaze.x)*Quaternion(pitch_axis.normalized(),-gaze.y)*head_rest)
 
 func celebrate(index: int,block_complete: bool) -> void:
@@ -95,8 +112,7 @@ func applause(delta: float) -> void:
 	var blend := smoothstep(0,.10,age)*(1.-smoothstep(duration-.12,duration,age))
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose: Array = []
-	for idx in rig.get_bone_count(): pose.append(rig.get_bone_pose(idx))
+	var pose:Array=author.read_chains(author.PoseChains.APPLAUSE)
 	var center: Vector3 = author.point(pose,"spine_03")+Vector3(0,.055,.29)
 	for side_ in ["l","r"]:
 		var sign_ := 1.0 if side_=="l" else -1.0

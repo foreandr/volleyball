@@ -25,7 +25,15 @@ $counters = @('\Processor(*)\% Processor Time','\Memory\Available MBytes','\Memo
  '\PhysicalDisk(_Total)\Disk Bytes/sec','\PhysicalDisk(_Total)\Avg. Disk sec/Transfer',
  '\Process(*)\% Processor Time','\Process(*)\ID Process','\Process(*)\Working Set - Private','\Process(*)\IO Data Bytes/sec')
 $clockCounters = @('\Processor Information(_Total)\% Processor Performance','\Processor Information(_Total)\Processor Frequency')
-if (Get-Counter -ListSet 'Processor Information' -ErrorAction SilentlyContinue) { $counters += $clockCounters }
+$clockSet = Get-Counter -ListSet 'Processor Information' -ErrorAction SilentlyContinue
+if ($clockSet) {
+ $counters += $clockCounters
+ foreach ($counter in '% Performance Limit','Performance Limit Flags','% DPC Time','% Interrupt Time') {
+  if ($clockSet.Counter -contains "\Processor Information(*)\$counter") {
+   $counters += "\Processor Information(_Total)\$counter"
+  }
+ }
+}
 $gpu = '\GPU Engine(*)\Utilization Percentage'
 if (Get-Counter -ListSet 'GPU Engine' -ErrorAction SilentlyContinue) { $counters += $gpu }
 Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction SilentlyContinue | ForEach-Object {
@@ -86,6 +94,10 @@ Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction Silent
    }
    '*processor information(_total)\% processor performance' { $system.processor_performance_pct = [math]::Round($value,1) }
    '*processor information(_total)\processor frequency' { $system.processor_frequency_mhz = [int]$value }
+   '*processor information(_total)\% performance limit' { $system.processor_limit_pct = [math]::Round($value,1) }
+   '*processor information(_total)\performance limit flags' { $system.processor_limit_flags = [int64]$value }
+   '*processor information(_total)\% dpc time' { $system.driver_dpc_pct = [math]::Round($value,2) }
+   '*processor information(_total)\% interrupt time' { $system.interrupt_pct = [math]::Round($value,2) }
    '*available mbytes' { $system.available_mb = [int]$value }
    '*pages input/sec' { $system.pages_in_s = [math]::Round($value,1) }
    '*disk bytes/sec' { $system.disk_mb_s = [math]::Round($value/1MB,2) }

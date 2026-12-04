@@ -114,8 +114,8 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 	if blend <= 0.0: return
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()
-	var pose: Array = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
+	var pose:Array=author.read_chains(author.PoseChains.HAND_SET)
+	var fixed_grip:bool=rig.get_meta("fixed_setting_hands",false)
 	var original := pose.duplicate()
 	var lean_weight := 0.0 if face_save or steady_torso else blend
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,-0.18*lean_weight)
@@ -244,6 +244,9 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 				if backset>.8 and set_extension>.9: break # Overhead extension already tracks the shoulder line.
 				wrist.x += sign_*deficit*1.4
 				author.limb(pose,upper,lower,hand,wrist,pole,1.0,elbow_limit)
+		# Fixed hands get their complete wrist and finger pose below. Only the
+		# optional front-set finish needs the intermediate orientation.
+		if fixed_grip and (wrist_finish==null or frontset<=0.): continue
 		for digit in ["thumb","index","middle","ring","pinky"]:
 			for joint in ["01","02","03"]:
 				var finger := rig.find_bone("%s_%s_%s" % [digit,joint,side])
@@ -310,15 +313,7 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 			author.set_world_basis(pose,hand,release_basis*hand_basis(fingers,across).inverse()*base.basis)
 			wrist_finish[hand_bone] = pose[hand_bone].basis.get_rotation_quaternion()
 			pose[hand_bone].basis = current_basis
-		if rig.get_meta("fixed_setting_hands",false):
-			var grip := setting_grip(rig)
-			var follow_weight: float=rig.get_meta("wrist_follow",0.)
-			pose[hand_bone].basis=Basis(grip[hand_bone][0].slerp(grip[hand_bone][1],follow_weight))
-			for digit in ["thumb","index","middle","ring","pinky"]:
-				for segment in range(1,4):
-					var id := rig.find_bone("%s_%02d_%s"%[digit,segment,side])
-					pose[id].basis=Basis(grip[id][0])
-			continue
+		if fixed_grip: continue
 		var index_tip := diamond+Vector3(sign_*0.032,0.077,0.025)
 		var thumb_tip := diamond+Vector3(sign_*0.009,-0.047,0.045)
 		var finger_cup := diamond+Vector3(0,0.075,0.07)
@@ -329,7 +324,14 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		shape_digit(author,pose,"index",side,index_tip)
 		shape_digit(author,pose,"thumb",side,thumb_tip)
 		shape_outer_fingers(author,pose,side,finger_cup)
-	for bone in rig.get_bone_count():
+	if fixed_grip:
+		var grip:=setting_grip(rig)
+		var follow_weight:float=rig.get_meta("wrist_follow",0.)
+		for id in grip:
+			var rotations:Array=grip[id]
+			pose[id].basis=Basis(rotations[0].slerp(rotations[1],follow_weight) if rotations[0]!=rotations[1] else rotations[0])
+	for bone:int in author.chain_ids[author.PoseChains.HAND_SET]:
+		if original[bone].basis==pose[bone].basis: continue
 		var before: Quaternion = original[bone].basis.orthonormalized().get_rotation_quaternion().normalized()
 		var after: Quaternion = pose[bone].basis.orthonormalized().get_rotation_quaternion().normalized()
 		var bone_name := rig.get_bone_name(bone)

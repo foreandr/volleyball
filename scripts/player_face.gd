@@ -2,6 +2,8 @@ extends RefCounted
 
 const Profile := preload("res://scripts/player_profile.gd")
 static var forehead: TriangleMesh
+const FACE_CACHE_LIMIT := 24
+static var face_variants := {}
 
 static func apply(actor: Node3D) -> void:
 	if not actor.has_meta("face_meshes"): return
@@ -24,15 +26,35 @@ static func apply(actor: Node3D) -> void:
 	material.albedo_color=Profile.HAIR_COLORS[values["Eyebrow color"]]
 
 static func shaped_mesh(source: ArrayMesh,part: int,eye_shape: Vector3,brow: String) -> ArrayMesh:
+	# Neutral meshes are immutable. A brow ignores eye settings and the eyeball
+	# uses only tilt, so roster swaps can share the exact same shaped surface.
+	var shape_key: Variant = brow if part==2 else (Vector3(0.,eye_shape.y,0.) if part==1 else eye_shape)
+	var key := [source,part,shape_key]
+	if face_variants.has(key): return face_variants[key]
 	var shaped := ArrayMesh.new()
 	for surface in source.get_surface_count():
 		var arrays := source.surface_get_arrays(surface)
 		var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-		for i in vertices.size():
-			vertices[i]=brow_point(vertices[i],brow) if part==2 else eye_point(vertices[i],eye_shape,part==1)
+		var indices: PackedInt32Array
+		if part==0:
+			var mask_name := "eyelid_vertices_%d"%surface
+			if not source.has_meta(mask_name):
+				for i in vertices.size():
+					var v := vertices[i]
+					var x := absf(v.x)
+					if x>.010 and x<.070 and v.z>.044 and absf(v.y-(1.695+.16*(x-.032)))<.026:
+						indices.append(i)
+				source.set_meta(mask_name,indices)
+			else:
+				indices=source.get_meta(mask_name)
+			for i in indices: vertices[i]=eye_point(vertices[i],eye_shape,false)
+		else:
+			for i in vertices.size(): vertices[i]=brow_point(vertices[i],brow) if part==2 else eye_point(vertices[i],eye_shape,part==1)
 		arrays[Mesh.ARRAY_VERTEX]=vertices
 		shaped.add_surface_from_arrays(source.surface_get_primitive_type(surface),arrays,[],{},source.surface_get_format(surface))
 		shaped.surface_set_material(surface,source.surface_get_material(surface))
+	if face_variants.size()>=FACE_CACHE_LIMIT: face_variants.erase(face_variants.keys()[0])
+	face_variants[key]=shaped
 	return shaped
 
 static func eye_point(p: Vector3,shape: Vector3,eyeball: bool) -> Vector3:
