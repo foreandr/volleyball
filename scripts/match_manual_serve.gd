@@ -12,6 +12,7 @@ var spin:=0
 var pending:=-1
 var hold_time:=0.
 var spike_hold := preload("res://scripts/spike_hold.gd").new()
+var preview_inputs:Array=[]
 var release_at:=INF
 var clock:=0.
 var contact_time:=INF
@@ -45,6 +46,7 @@ func _ready() -> void:
 	grip=StorySession.game_options.get_value("serving","grip_angle",0.)
 
 func reset(g) -> void:
+	preview_inputs.clear()
 	spike_hold.clear()
 	pending=-1
 	turning=0
@@ -121,6 +123,9 @@ func aim(g,dt:float) -> void:
 	var origin:Vector3=endpoint if airborne else driver.preview_origin
 	if g.serve_style>=2 and not airborne: origin=station+Vector3(0,g.human.height_cm*.0118+g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254,2.15)
 	var shot=prepare_curve(g,origin)
+	var inputs: Array=[driver.get_instance_id(),origin,target,spin,shot.test_speed_mps,shot.tape_clearance,shot.apex,g.serve_style]
+	if inputs==preview_inputs: return
+	preview_inputs=inputs
 	shot.preview_origin=origin
 	shot.path_preview=driver.path_preview
 	shot.update_path_preview()

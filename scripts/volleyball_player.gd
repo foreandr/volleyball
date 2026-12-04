@@ -583,7 +583,7 @@ func measured_player_visuals(dt: float) -> void:
 	fabric_time+=dt
 	var gust := .77+.23*sin(fabric_time*1.7+global_position.x*.6)
 	var air := fabric_airflow*gust
-	if detailed and hem_cloth: hem_cloth.update(skeleton,shirt_fabric,dt,air)
+	if detailed and hem_cloth and (not camera or camera.global_position.distance_squared_to(global_position+Vector3.UP)<20.): hem_cloth.update(skeleton,shirt_fabric,dt,air)
 	if detailed and shirt_fabric:
 		var tension := Vector2.ZERO
 		for i in 2:

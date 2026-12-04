@@ -103,6 +103,8 @@ func choose_serve(side: int, athlete: Node = null) -> int:
 		var wins := sample.y+(float(past[1])+float(demo[1]))*historical_weight
 		if option == 0 and count < 24.0: continue
 		var value := (wins+prior.x*prior.y)/(count+prior.y)
+		# Explore competitive serves; experience narrows the uncertainty.
+		if athlete and option!=0: value+=randf_range(-.12,.12)/sqrt(1.+count*.10)
 		if athlete:
 			var skill: float=athlete.effective_rating(["Underhand serve","Standing float","Jump float","Spin serve"][option])
 			value+=(skill-50.)*.003

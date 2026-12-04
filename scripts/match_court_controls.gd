@@ -80,6 +80,8 @@ var feedback_text:=""
 
 func configure(game) -> void:
 	g=game
+	height_requested=StorySession.game_options.has_section_key("match","incoming_set_tempo")
+	requested_tempo=clampi(int(StorySession.game_options.get_value("match","incoming_set_tempo",2)),0,3)
 	add_child(service)
 	add_child(reception)
 	load_block.configure(self)
@@ -101,7 +103,6 @@ func clear_input() -> void:
 	set_jump=false
 
 func new_point() -> void:
-	height_requested=false
 	net_block_stance.reset()
 	block_call=BlockCall.AUTO
 	call_until=-INF
@@ -257,6 +258,8 @@ func handle(event:InputEvent) -> bool:
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN] and (g.phase==g.Phase.READY or g.phase==g.Phase.LIVE):
 		requested_tempo=clampi(requested_tempo+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
 		height_requested=true
+		StorySession.game_options.set_value("match","incoming_set_tempo",requested_tempo)
+		StorySession.save_options()
 		preview_incoming_set()
 		return true
 	if g.phase==g.Phase.LIVE and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
@@ -440,9 +443,9 @@ func window_meter(error:float,early:float,late:float,green:float,released:bool) 
 	return {"value":clampf(inverse_lerp(lo,hi,error),0.,1.),"perfect":Vector2(inverse_lerp(lo,hi,-green),inverse_lerp(lo,hi,green)),"contact":Vector2(inverse_lerp(lo,hi,early),inverse_lerp(lo,hi,late)),"released":released,"grade":"Perfect" if absf(error)<=green else ("Early" if error<0. else "Late")}
 
 func timing() -> Dictionary:
-	if g.match_clock<feedback_until: return feedback
 	if g.phase==g.Phase.READY and g.serve_pending and g.is_human(g.server_index()):
 		return window_meter(service.error(),service.Camp.SERVE_EARLY,service.Camp.SERVE_LATE,service.Camp.SERVE_PERFECT,is_finite(service.release_at))
+	if g.match_clock<feedback_until: return feedback
 	if not reception.motion.is_empty():
 		var result:=reception.meter(g,g.ball.global_position).duplicate()
 		result.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":not reception.held})

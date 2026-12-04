@@ -290,7 +290,7 @@ func allow_video_readback(now: int, fps: int) -> bool:
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	if now>=next_clock_update:
-		next_clock_update=now+50
+		next_clock_update=now+100
 		if clock_label.visible: clock_label.text=local_clock()
 		var scene := get_tree().current_scene
 		var show_tools: bool=is_instance_valid(scene) and (not scene.has_method("show_match_debug_controls") or scene.show_match_debug_controls())

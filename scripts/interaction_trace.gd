@@ -50,7 +50,10 @@ func _process(_delta: float) -> void:
 func _ready() -> void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	set_process(DisplayServer.get_name()!="headless")
-	if is_processing(): RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+	if is_processing():
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+		RenderingServer.frame_pre_draw.connect(mark_draw_start)
+		RenderingServer.frame_post_draw.connect(mark_draw_end)
 	previous_frame_us=Time.get_ticks_usec()
 	var dir := "user://interaction_logs"
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -108,6 +111,21 @@ var gpu_sum := 0.
 var render_sum := 0.
 var last_write := 0
 
+var writer:=-1
+var process_mark:=0
+var draw_start:=0
+var draw_end:=0
+var before_draw_us:=0
+var drawing_us:=0
+var after_draw_us:=0
+var phase_samples:=0
+
+func mark_draw_start() -> void:
+	draw_start=Time.get_ticks_usec()
+
+func mark_draw_end() -> void:
+	draw_end=Time.get_ticks_usec()
+
 func begin_work() -> void:
 	starts.append(Time.get_ticks_usec())
 	children_us.append(0)
@@ -120,6 +138,12 @@ func end_work(label: String) -> void:
 	if not starts.is_empty(): children_us[-1]+=used
 
 func profile_frame(now: int,elapsed:int) -> void:
+	if process_mark>0 and process_mark<=draw_start and draw_start<=draw_end and draw_end<=now:
+		before_draw_us+=draw_start-process_mark
+		drawing_us+=draw_end-draw_start
+		after_draw_us+=now-draw_end
+		phase_samples+=1
+	process_mark=now
 	frame_times.append(elapsed*.001)
 	if elapsed>bucket_worst_us:
 		bucket_worst_us=elapsed
@@ -134,6 +158,7 @@ func profile_frame(now: int,elapsed:int) -> void:
 	var scene:=get_tree().current_scene
 	frame_times.sort()
 	var record_ := {"unix_ms":roundi(Time.get_unix_time_from_system()*1000.),"pid":OS.get_process_id(),
+		"frame_phase_samples":phase_samples,"process_to_pre_draw_us":before_draw_us,"pre_to_post_draw_us":drawing_us,"post_draw_to_process_us":after_draw_us,
 		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
 		"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"primitives":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),"focused":get_window().has_focus(),"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
@@ -142,6 +167,10 @@ func profile_frame(now: int,elapsed:int) -> void:
 		"texture_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
 		"buffer_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)}
 	frame_times.clear()
+	before_draw_us=0
+	drawing_us=0
+	after_draw_us=0
+	phase_samples=0
 	bucket_worst_us=0
 	worst_frame_work={}
 	buckets.append(record_)
@@ -152,13 +181,19 @@ func profile_frame(now: int,elapsed:int) -> void:
 	gpu_sum=0.
 	render_sum=0.
 	if now-last_write<5000000: return
+	if writer>=0:
+		if not WorkerThreadPool.is_task_completed(writer): return
+		WorkerThreadPool.wait_for_task_completion(writer)
 	last_write=now
+	writer=WorkerThreadPool.add_task(write_report.bind(buckets.duplicate(),record_),false,"Write rolling frame profile")
+
+static func write_report(samples:Array,record_:Dictionary) -> void:
 	var totals:={}
 	var frame_count:=0
 	var gpu:=0.
 	var render_cpu:=0.
 	var duration:=0.
-	for sample in buckets:
+	for sample in samples:
 		frame_count+=int(sample.frames)
 		duration+=float(sample.elapsed_ms)
 		gpu+=float(sample.gpu_ms_sum)
@@ -166,8 +201,16 @@ func profile_frame(now: int,elapsed:int) -> void:
 		for label in sample.exclusive_script_us:
 			totals[label]=float(totals.get(label,0.))+float(sample.exclusive_script_us[label])*.001
 	for label in totals: totals[label]=snappedf(float(totals[label])/frame_count,.001)
-	var report:=FileAccess.open("user://interaction_logs/performance_last_5_minutes.json",FileAccess.WRITE)
+	var path:="user://interaction_logs/performance_last_5_minutes.json"
+	var tmp:=path+".%d.tmp"%OS.get_process_id()
+	var report:=FileAccess.open(tmp,FileAccess.WRITE)
 	if report:
 		report.store_string(JSON.stringify({"updated":Time.get_datetime_string_from_system(),"seconds":duration/1000.,
 			"fps":frame_count*1000./duration,"exclusive_script_ms_per_frame":totals,"gpu_ms_per_frame":gpu/frame_count,
-			"render_cpu_ms_per_frame":render_cpu/frame_count,"latest":record_,"samples":buckets}))
+			"render_cpu_ms_per_frame":render_cpu/frame_count,"latest":record_,"samples":samples}))
+		report.close()
+		DirAccess.rename_absolute(tmp,path)
+
+func _exit_tree() -> void:
+	if writer >= 0:
+		WorkerThreadPool.wait_for_task_completion(writer)

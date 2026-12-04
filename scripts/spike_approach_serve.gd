@@ -10,7 +10,7 @@ const APPROACH_START := TOSS_STEP+0.36
 const SPIN_TAKEOFF := APPROACH_START+0.74
 const SPIN_CONTACT := SPIN_TAKEOFF+0.55
 const JUMP_HEIGHT := 1.12
-const APPROACH_SAMPLE_RATE := 120.0
+const APPROACH_SAMPLE_RATE := 60.0
 const PIKE_PEAK_DELAY := .14
 const FOLLOW_THROUGH_SCALE := .38
 const ARM_DROP_TIME := .045
@@ -32,6 +32,7 @@ var active_forward_lean_degrees := 0.0
 var approach := SetterJump.new()
 var spike_pose_driver := MatchAttack.new()
 var approach_positions: PackedVector3Array = []
+var cache_match_approach:=false
 var approach_sample_origin: Vector3
 var approach_sample_forward: Vector3
 var approach_poses: Array[Array] = []
@@ -85,6 +86,16 @@ func prepare_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 
 func prepare_serve_reset() -> void:
 	if not approach_poses.is_empty(): return
+	var cache_slot:=StringName("serve_approach_"+get_script().resource_path.get_file().get_basename())
+	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale]
+	if cache_match_approach and player.has_meta(cache_slot):
+		var saved:Dictionary=player.get_meta(cache_slot)
+		if saved.recipe==recipe:
+			approach_sample_origin=saved.origin
+			approach_sample_forward=forward
+			approach_positions=saved.positions
+			approach_poses=saved.poses
+			return
 	approach_sample_origin = serve_start
 	approach_sample_forward = forward
 	var rig: Skeleton3D = player.skeleton
@@ -133,6 +144,8 @@ func prepare_serve_reset() -> void:
 		for bone in rig.get_bone_count(): sample.append(rig.get_bone_pose(bone))
 		approach_poses.append(sample)
 	retime_hitting_arm(rig)
+	if cache_match_approach:
+		player.set_meta(cache_slot,{"recipe":recipe,"origin":serve_start,"positions":approach_positions,"poses":approach_poses})
 	player.position = serve_start
 
 func retime_hitting_arm(rig: Skeleton3D) -> void:
@@ -192,8 +205,8 @@ func serve_swing_rate(_launch_speed: float) -> float:
 
 func reset() -> void:
 	if active_jump_height != jump_height or active_jump_carry != jump_carry_enabled or active_forward_lean_degrees != forward_lean_degrees or approach_sample_forward != forward:
-		approach_poses.clear()
-		approach_positions.clear()
+		approach_poses=[]
+		approach_positions=PackedVector3Array()
 	active_forward_lean_degrees = forward_lean_degrees
 	active_jump_height = jump_height
 	active_jump_carry = jump_carry_enabled

@@ -808,7 +808,7 @@ func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	var side := team(setter)
 	match attack_route_for(hitter):
 		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
-		"pipe": return setter!=front_middle(side) and middle_showing_quick(side) \
+		"pipe": return setter!=front_middle(side) and (middle_showing_quick(side) or (is_human(hitter) and called_this_pass)) \
 			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
 	return true
 
@@ -1549,7 +1549,9 @@ func begin_point() -> void:
 	var service_marks := PackedVector2Array()
 	pending_pin_exchange.clear()
 	if six_on_six():
+		InteractionTrace.begin_work()
 		apply_receive_substitutions()
+		InteractionTrace.end_work("rotation_substitutions")
 		if measure_step_costs: point_started=measure_point_slice(1,point_started)
 		receive_marks.clear()
 		defense_marks.clear()
@@ -1663,9 +1665,13 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	serve.aim_preview_enabled = is_human(index)
 	frames[side].add_child(serve)
 	var x := 1.6*starting_lane(index)
+	if serve.has_method("set_jump_height"):
+		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
+		serve.cache_match_approach=true
+	InteractionTrace.begin_work()
 	serve.configure(players[index],station if station.is_finite() else Vector3(x,0.04,SERVICE_START[style]))
 	if style == TOPSPIN_SERVE: serve.set_serve_speed(1.12)
-	if serve.has_method("set_jump_height"): serve.set_jump_height(jump_inches(index,serve_vertical,"Serve jump")*0.0254)
+	InteractionTrace.end_work("serve_driver_setup")
 	var aim := Vector3(0.0,Flight.FLOOR,10.7)
 	if not is_human(index):
 		var placement := cpu_policy.choose(side,"serve lane",[0,-1,1],0)
@@ -3271,7 +3277,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
 func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
 	var route:=attack_route_for(hitter)
-	if route=="pipe": return requested_tempo if manual and is_human(hitter) and manual.height_requested else 1
+	if route=="pipe": return manual.requested_tempo if manual and is_human(hitter) else 1
 	if route not in ["left","right"]: return requested_tempo
 	var lane:=attack_lane_for(hitter)
 	var actor:=players[hitter]
@@ -3430,7 +3436,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		elif six_on_six() and not is_human(index):
 			choose_at_set_contact(index,point,forearm_outlet and not quick_platform)
 		var timed_read := setter_option_player==index and setter_option_flight==flight_number
-		var hitter := rally_hitter if emergency_pin or timed_read else hitter_for_set(index)
+		var hitter := rally_hitter if emergency_pin or timed_read or called_set else hitter_for_set(index)
 		var cpu_sixes := six_on_six() and not is_human(index)
 		var airborne: bool=players[index].position.y>PLAYER_GROUND_Y+.12
 		var carry: Vector3=set_jumps[index].horizontal_velocity() if airborne and set_jumps[index].active else Vector3.ZERO
@@ -3485,21 +3491,21 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			set_decision="middle approach" if hitter==front_middle(side) else "pipe approach"
 			tempo=pin_tempo(index,hitter,point,tempo)
 			if hitter==front_middle(side) and not is_human(hitter) and not set_jumps[hitter].active:
-				var runway_gap:float=(middle_set_lane(side,point)-players[hitter].position).slide(Vector3.UP).length()
-				tempo=1 if runway_gap<=1.8 else 2
-			if high_outlet:
+				tempo=1
+			if high_outlet and hitter!=front_middle(side) and not (is_human(hitter) and attack_route_for(hitter)=="pipe"):
 				tempo=3
 				set_decision="high pin outlet · quick window closed"
 			elif emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
+			if cpu_sixes and hitter==front_middle(side): tempo=mini(tempo,1)
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or planned_middle_tempo(side)>=0) and (tempo<=1 or point.z<2.55):
 				pin=middle_set_lane(side,point)
 			set_decision="%s · tempo %d · %s"%[attack_route_for(hitter).capitalize(),tempo,set_decision]
 			attack_decision=""
 		var apex: float = bump.height if is_human(index) and not emergency_pin else cpu_set_apex(index,point,pin,incoming.length(),tempo)
-		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and not set_jumps[hitter].active and tempo in [1,2]:
+		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and not set_jumps[hitter].active and tempo==1:
 			pin=middle_set_lane(side,point)
-			apex=driver.apex_for_set_time(point.y,apex,.94 if tempo==1 else 1.18)
+			apex=driver.apex_for_set_time(point.y,apex,.94)
 		if six_on_six() and is_human(index) and absf(pin.x)>2.5 and not emergency_pin:
 			apex=manual_pin_apex(index,point,apex)
 		apex = maxf(minimum,apex)
@@ -3576,6 +3582,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					minimum_flight+=.29*smoothstep(5.1,6.45,absf(players[hitter].position.x))
 			apex=driver.apex_for_set_time(point.y,apex,minimum_flight)
 		var custom_peak := requested_set_peak(index,hitter,tempo,point,pin)
+		if cpu_sixes and is_human(hitter) and attack_route_for(hitter)=="pipe" and not is_finite(custom_peak):
+			custom_peak=six_set_apex(point.y,driver.set_contact_height(),manual.requested_tempo)
 		if quick_feed.is_empty() and is_finite(custom_peak):
 			apex=maxf(point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)

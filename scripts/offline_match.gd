@@ -11,12 +11,20 @@ var montage_frames:Array[Image]=[]
 var montage_rally:=-1
 var montage_next_sample:=0
 var montage_read_pending:=false
+var montage_compat_read:=false
+
+class MontageRead extends "res://scripts/game_recording.gd".Capture:
+	var done:Callable
+	func start(image:Image) -> void:
+		if done.is_valid(): done.call(image)
+	func fallback() -> void:
+		if done.is_valid(): done.call(null)
 
 func sample_montage_camera() -> void:
 	if DisplayServer.get_name()=="headless" or not season_match or warmup or not GameRecording.capture_available: return
 	if game.replay.active or game.phase not in [game.Phase.LIVE,game.Phase.DEAD] or not game.is_human(0): return
 	var now:=Time.get_ticks_msec()
-	if now<montage_next_sample or montage_read_pending: return
+	if now<montage_next_sample or montage_read_pending or not GameRecording.allow_video_readback(now,InteractionTrace.display_fps): return
 	if game.phase==game.Phase.DEAD and game.dead_age>1.: return
 	if not montage_view:
 		montage_view=SubViewport.new()
@@ -36,11 +44,22 @@ func sample_montage_camera() -> void:
 	montage_camera.global_position=eye
 	montage_camera.look_at(focus)
 	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	montage_next_sample=now+100
+	montage_next_sample=now+(250 if montage_compat_read or not RenderingServer.get_rendering_device() else 100)
 	montage_read_pending=true
+	var job:=MontageRead.new()
+	job.done=finish_montage_read.bind(montage_rally)
 	await RenderingServer.frame_post_draw
-	var frame:=montage_view.get_texture().get_image()
-	if frame and not frame.is_empty():
+	if not is_inside_tree(): return
+	if montage_compat_read or not RenderingServer.get_rendering_device():
+		InteractionTrace.begin_work()
+		job.start(montage_view.get_texture().get_image())
+		InteractionTrace.end_work("montage_compat_readback")
+	else:
+		RenderingServer.call_on_render_thread(job.read_gpu.bind(montage_view.get_texture().get_rid()))
+
+func finish_montage_read(frame:Image,rally:int) -> void:
+	if not frame: montage_compat_read=true
+	if rally==montage_rally and frame and not frame.is_empty():
 		montage_frames.append(frame)
 		if montage_frames.size()>40: montage_frames.pop_front()
 	montage_read_pending=false
@@ -909,6 +928,9 @@ func greet_between_points(delta:float) -> bool:
 				game.players[i].position=point_end_spots[i]
 	if formation_spots.is_empty(): return false
 	if game.phase==game.Phase.READY and game.is_human(0) and ground.movement_input().length_squared()>.01:
+		skipped_greeting_rally=game.rallies
+	var pads:=Input.get_connected_joypads()
+	if not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)):
 		skipped_greeting_rally=game.rallies
 	if skipped_greeting_rally==game.rallies:
 		finish_greeting()
