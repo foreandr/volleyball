@@ -186,7 +186,10 @@ func run() -> void:
 			break
 	assert(swept and page.whistle.play_count==blows+1 and audio.point_music_fading)
 	print("PASS service whistle triggers PA fade and the referee sweeps his hand across his body")
-	audio.step_practice_music(.2)
+	var whistle_gain:float=audio.break_music_gain
+	audio.step_practice_music(.10)
+	assert(audio.point_music_active and audio.break_music_gain<whistle_gain)
+	audio.step_practice_music(.40)
 	assert(not audio.point_music_active and not page.is_in_group("point_break_soundtrack"))
 	for call in ["in","out","touch","serve","set"]:
 		page.point_signal=call

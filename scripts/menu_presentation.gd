@@ -17,6 +17,7 @@ const MENU_PLAYLIST := [
 const CROSSFADE_BEATS := 4.
 const PRACTICE_MUSIC_LEVEL := .60
 const PRACTICE_MUSIC_FADE := .65
+const SERVICE_WHISTLE_FADE := .50
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
@@ -294,7 +295,7 @@ func refresh_music() -> void:
 
 func step_practice_music(delta:float) -> void:
 	if point_music_fading:
-		break_music_gain=move_toward(break_music_gain,0.,delta/.18)
+		break_music_gain=move_toward(break_music_gain,0.,delta/SERVICE_WHISTLE_FADE)
 		if break_music_gain<=0.:
 			stop_point_music(get_tree().current_scene)
 			return
