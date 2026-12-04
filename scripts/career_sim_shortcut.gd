@@ -1,0 +1,56 @@
+extends CanvasLayer
+
+signal completed
+const HOLD_SECONDS:=.7
+var enabled:=false
+var inline_prompt:Control
+var floating:=preload("res://scripts/drill_entry_prompt.gd").new()
+var pad:=-1
+var elapsed:=0.
+
+func _ready() -> void:
+	get_window().focus_exited.connect(reset_hold)
+	layer=50
+	floating.glyph_override="Y"
+	add_child(floating)
+	floating.caption.text="Sim to match"
+	floating.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	floating.caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	floating.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	floating.offset_top=-86
+	floating.hide()
+	set_process(false)
+
+func _input(event:InputEvent) -> void:
+	if not event is InputEventJoypadButton or event.button_index!=JOY_BUTTON_Y: return
+	if not event.pressed:
+		if event.device==pad: reset_hold()
+		return
+	if pad>=0 or not enabled or is_instance_valid(MenuPresentation.loading_screen): return
+	if not CareerSession.league_started(): return
+	var world:=CareerSession.season_world()
+	if not CareerSession.off_day_available(world): return
+	if CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0: return
+	pad=event.device
+	floating.visible=not is_instance_valid(inline_prompt)
+	get_viewport().set_input_as_handled()
+	set_process(true)
+
+func _process(delta:float) -> void:
+	if not enabled or is_instance_valid(MenuPresentation.loading_screen):
+		reset_hold()
+		return
+	elapsed+=delta
+	var prompt:=inline_prompt if is_instance_valid(inline_prompt) else floating
+	prompt.set_fraction(elapsed/HOLD_SECONDS)
+	if elapsed>=HOLD_SECONDS:
+		reset_hold()
+		if CareerSession.sim_to_match(): completed.emit()
+
+func reset_hold() -> void:
+	pad=-1
+	elapsed=0.
+	if is_instance_valid(inline_prompt): inline_prompt.set_fraction(0.)
+	floating.set_fraction(0.)
+	floating.hide()
+	set_process(false)

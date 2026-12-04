@@ -32,6 +32,11 @@ var confirm_training_button: Button
 
 func _ready() -> void:
 	developing=CareerSession.developing
+	if developing or CareerSession.outfitting:
+		var shortcut:=preload("res://scripts/career_sim_shortcut.gd").new()
+		add_child(shortcut)
+		shortcut.enabled=true
+		if developing: shortcut.completed.connect(refresh_development)
 	profile = initial_profile()
 	MenuPresentation.backdrop(self,false)
 	var show_skills := not has_ball_controls() and not CareerSession.outfitting
@@ -935,10 +940,6 @@ func open_menu() -> void:
 	else: MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
-		open_menu()
-		get_viewport().set_input_as_handled()
-		return
 	if event is InputEventKey and event.pressed: handle_keyboard(event)
 
 func handle_keyboard(event: InputEventKey) -> void:
@@ -1027,6 +1028,10 @@ func edit_with_controller(field:LineEdit) -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(pad_keyboard): return
+	if event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
+		open_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
 		var field:=get_viewport().gui_get_focus_owner() as LineEdit
 		if field and creator_controls and creator_controls.is_ancestor_of(field) and not (field.get_parent() is SpinBox):

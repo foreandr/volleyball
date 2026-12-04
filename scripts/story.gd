@@ -12,12 +12,8 @@ var day_heading: Label
 var day_agenda: VBoxContainer
 var agenda_scroll: ScrollContainer
 var calendar_month: Dictionary
-var sim_match_button: Button
-var sim_prompt:Control
-var sim_wait_release:=false
-var sim_hold_time := 0.
-const SIM_HOLD_SECONDS := .7
-const Controls = preload("res://scripts/xbox_controls.gd")
+var back_action:Callable
+var sim_shortcut:=preload("res://scripts/career_sim_shortcut.gd").new()
 var selected_date: int
 var day_buttons: Dictionary
 const DAY_SECONDS := 86400
@@ -37,6 +33,8 @@ const TRYOUT_EVENTS := [
 ]
 
 func _ready() -> void:
+	add_child(sim_shortcut)
+	sim_shortcut.completed.connect(show_athlete)
 	column = VBoxContainer.new()
 	MenuPresentation.mount_menu(self,column)
 	if CareerSession.season_return and CareerSession.has_athlete():
@@ -57,9 +55,9 @@ func _ready() -> void:
 	else: show_home()
 
 func clear_menu(title: String, heading_text:="") -> void:
-	sim_prompt=null
-	sim_hold_time=0.
-	sim_match_button=null
+	back_action=Callable()
+	sim_shortcut.inline_prompt=null
+	sim_shortcut.enabled=title not in [ENTRY,LOAD,"LEGACY CAREERS"] and CareerSession.has_athlete()
 	screen = title
 	if is_instance_valid(calendar):
 		remove_child(calendar)
@@ -79,6 +77,7 @@ func add_button(text:String, action:Callable, symbol:="", host:Container=null) -
 	result.add_theme_font_size_override("font_size",19 if compact else 20)
 	result.custom_minimum_size.y=46 if compact else 52
 	if action.is_valid(): result.pressed.connect(action)
+	if symbol=="back": back_action=action
 	if not symbol.is_empty(): MenuPresentation.ActionIcons.apply(result,symbol)
 	(host if host else column).add_child(result)
 	return result
@@ -396,8 +395,8 @@ func show_calendar() -> void:
 			if CareerSession.sim_to_match(): show_athlete(),"forward",content)
 		sim.disabled=not CareerSession.off_day_available(world) or (CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0)
 		sim.tooltip_text="Rest each day until your next match"
-		sim_match_button=sim
-		sim_prompt=preload("res://scripts/drill_entry_prompt.gd").new()
+		var sim_prompt:Control=preload("res://scripts/drill_entry_prompt.gd").new()
+		sim_shortcut.inline_prompt=sim_prompt
 		sim_prompt.glyph_override="Y"
 		sim.add_child(sim_prompt)
 		sim_prompt.caption.text="Hold"
@@ -546,40 +545,10 @@ func development() -> void:
 	CareerSession.developing=true
 	MenuPresentation.load_scene("res://scenes/create.tscn")
 
-func can_hold_sim() -> bool:
-	return is_instance_valid(sim_match_button) and sim_match_button.is_visible_in_tree() and not sim_match_button.disabled and not is_instance_valid(MenuPresentation.loading_screen) and get_viewport().gui_get_focus_owner() is not LineEdit and get_window().get_exclusive_child()==null
-
-func _process(delta:float) -> void:
-	if not is_instance_valid(sim_prompt): return
-	var held:=false
-	for pad in Input.get_connected_joypads():
-		if Input.is_joy_button_pressed(pad,JOY_BUTTON_Y):
-			held=true
-			break
-	if not held: sim_wait_release=false
-	if not held or sim_wait_release or not can_hold_sim():
-		if sim_hold_time>0.:
-			sim_hold_time=0.
-			sim_prompt.set_fraction(0.)
-		return
-	sim_hold_time+=delta
-	sim_prompt.set_fraction(sim_hold_time/SIM_HOLD_SECONDS)
-	if sim_hold_time>=SIM_HOLD_SECONDS:
-		sim_wait_release=true
-		sim_match_button.pressed.emit()
-
 func _input(event:InputEvent) -> void:
-	if event is InputEventJoypadButton and event.button_index==JOY_BUTTON_Y and can_hold_sim():
+	if event.is_action_pressed("ui_cancel") and back_action.is_valid() and not is_instance_valid(MenuPresentation.loading_screen):
 		get_viewport().set_input_as_handled()
-		return
-	if event.is_action_pressed("ui_cancel") and not is_instance_valid(MenuPresentation.loading_screen):
-		get_viewport().set_input_as_handled()
-		match screen:
-			ENTRY: open_menu()
-			ATHLETE,LOAD: show_home()
-			"LEGACY CAREERS": choose_athlete()
-			_: show_athlete()
-		return
+		back_action.call()
 
 func choose_athlete() -> void:
 	clear_menu(LOAD)
