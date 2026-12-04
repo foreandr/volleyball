@@ -37,7 +37,8 @@ static func spread_block_fingers(pose: Array, rig: Skeleton3D, author: RefCounte
 static func maximum_block_lift(player: Node3D) -> float:
 	var rig:Skeleton3D=player.skeleton
 	var chest:=rig.to_global(rig.get_bone_global_rest(rig.find_bone("spine_03")).origin)
-	return maxf(0., Net.NET_TOP + MAX_CHEST_ABOVE_TAPE - chest.y)
+	var clearance := float(player.get_meta("block_chest_clearance_m",MAX_CHEST_ABOVE_TAPE))
+	return maxf(0., Net.NET_TOP + clearance - chest.y)
 
 static func loaded_height(full_height: float, depth: float) -> float:
 	return full_height*lerpf(.60,1.,clampf(depth,0.,1.))

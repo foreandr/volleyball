@@ -47,12 +47,14 @@ func start_drill() -> void:
 		readouts.append(height_readout)
 		for skill in (["vertical_in","Attack jump","Spike placement"] if index==0 else ["vertical_in","Block jump","Blocking"]):
 			add_rating(column,athlete_node,skill)
+		if index==1: add_rating(column,athlete_node,"Chest cap above net")
 		var factor:=Label.new()
 		column.add_child(factor)
 		factors.append(factor)
 	update_lifts()
 
 func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
+	var chest_cap := skill=="Chest cap above net"
 	var row:=HBoxContainer.new()
 	column.add_child(row)
 	var caption:=Label.new()
@@ -65,14 +67,18 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	slider.scrollable=false
 	slider.max_value=60 if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
-	slider.value=athlete_node.attributes[skill]
+	slider.value=PracticeBlock.MAX_CHEST_ABOVE_TAPE*100. if chest_cap else athlete_node.attributes[skill]
 	row.add_child(slider)
 	var number:=Label.new()
 	number.custom_minimum_size.x=48
 	row.add_child(number)
 	var apply:=func(value:float):
-		athlete_node.attributes[skill]=value
-		number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
+		if chest_cap:
+			athlete_node.set_meta("block_chest_clearance_m",value*.01)
+			number.text="%d cm"%value
+		else:
+			athlete_node.attributes[skill]=value
+			number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
 		update_lifts()
 	slider.value_changed.connect(apply)
 	apply.call(slider.value)
