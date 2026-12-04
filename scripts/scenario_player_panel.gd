@@ -98,7 +98,7 @@ func _ready() -> void:
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var body:=make_tab("Body")
 	add_number(body,"Height (in)","height_cm",60,84)
-	add_number(body,"Vertical (in)","vertical_in",30,60)
+	add_number(body,"Vertical (in)","vertical_in",Profile.MIN_VERTICAL,Profile.MAX_VERTICAL)
 	add_number(body,"Wingspan (in)","wingspan_in",48,96)
 	row_label(body,"Spike touch")
 	body.add_child(spike_reach)
@@ -186,8 +186,8 @@ func display(team_side:int,athlete:int,number:int,profile:Dictionary) -> void:
 		if effective_labels.has(field): continue
 		var spin:SpinBox=controls[field]
 		if field=="vertical_in":
-			spin.min_value=0 if profile.prestige.vertical_in else 30
-			spin.max_value=60+2*int(profile.prestige.vertical_in)
+			spin.min_value=0 if profile.prestige.vertical_in else Profile.MIN_VERTICAL
+			spin.max_value=Profile.MAX_VERTICAL
 			spin.tooltip_text=Profile.rating_note(field,profile)
 		spin.set_value_no_signal(float(profile.height_cm)/2.54 if field=="height_cm" else float(profile[field]))
 	hand.select(1 if profile.handedness=="Left" else 0)

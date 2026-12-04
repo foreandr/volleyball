@@ -139,7 +139,7 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	var jersey := slot+1
 	while taken.has(jersey): jersey+=1
 	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
-		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.),"handedness":"Left" if rng.randf()<.14 else "Right",
+		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.)*.8,"handedness":"Left" if rng.randf()<.14 else "Right",
 		"jersey_number":jersey,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
 	var baseline: float=TIER_RATING[tier]+rng.randfn(0.,5.)
 	if tier==2 and rng.randf()<.055: baseline=rng.randf_range(90.,94.)

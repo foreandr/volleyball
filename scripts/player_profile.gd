@@ -2,6 +2,9 @@ extends RefCounted
 const ImportedWardrobe := preload("res://scripts/imported_wardrobe.gd")
 const PATH := "user://player.cfg"
 const COURT_VERTICAL_SCALE := 4.0/3.0
+const MIN_VERTICAL := 24.0
+const MAX_VERTICAL := 48.0
+const VERTICAL_STEP := 0.20
 const ATTACK_JUMP_PER_POINT := .0025
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
@@ -206,7 +209,7 @@ const DEFENSIVE_SKILLS := ["Blocking","Block jump","Forearm reception","Hand rec
 const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma","Volleyball IQ", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
 
 static func generate() -> Dictionary:
-	var values := {"name":"%s %s" % [["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol"].pick_random(), ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera"].pick_random()], "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(30,60), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
+	var values := {"name":"%s %s" % [["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol"].pick_random(), ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera"].pick_random()], "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(int(MIN_VERTICAL),int(MAX_VERTICAL)), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
 	values.age = randi_range(14,18)
 	values.hometown = ["Hamilton","Burlington","Toronto","Oshawa","Kingston"].pick_random()
 	for rating in RATINGS:
@@ -281,7 +284,7 @@ static func clean(profile: Dictionary) -> Dictionary:
 	if not profile.has("weight_lb"): result.weight_lb=natural_weight(result.height_cm/2.54)
 	if not profile.has("reach_in"): result.reach_in=natural_reach(result.height_cm/2.54,profile.get("wingspan_in",result.height_cm/2.54))
 	result.position=natural_position(profile)
-	result.vertical_in = clampf(float(profile.get("vertical_in",30)),0 if result.prestige.vertical_in else 30,60+2*int(result.prestige.vertical_in))
+	result.vertical_in = clampf(float(profile.get("vertical_in",MIN_VERTICAL)),0 if result.prestige.vertical_in else MIN_VERTICAL,MAX_VERTICAL)
 	result.wingspan_in = clampf(float(profile.get("wingspan_in",result.height_cm / 2.54)),48,96)
 	for rating in RATINGS:
 		result[rating] = clampi(int(profile.get(rating,DEFAULT_VOLLEYBALL_IQ if rating=="Volleyball IQ" else 65)),0,100+2*int(result.prestige[rating]))

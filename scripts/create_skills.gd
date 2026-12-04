@@ -114,7 +114,7 @@ func adjustment(symbol: String, description: String, action: Callable) -> Button
 
 func skill_bounds(skill: String, rules: Dictionary) -> Vector2:
 	if skill=="vertical_in":
-		return Vector2(0. if profile.prestige.vertical_in else 30.,60.+profile.prestige.vertical_in*2.)
+		return Vector2(0. if profile.prestige.vertical_in else Profile.MIN_VERTICAL,Profile.MAX_VERTICAL)
 	var rule: Vector2i=rules.get(skill,Vector2i(100,0))
 	return Vector2(40. if uses_points else 0.,Profile.training_limit(rule)+profile.prestige[skill]*2.)
 
@@ -168,7 +168,7 @@ func change_skill(skill: String, direction: int) -> void:
 		if direction>0 and current>=bounds.y: request_prestige.call(skill)
 		else: request_upgrade.call(skill,direction)
 		return
-	var step:=.25 if skill=="vertical_in" else 1.
+	var step:=Profile.VERTICAL_STEP if skill=="vertical_in" else 1.
 	# Preserve points already invested when a body edit lowers the effective ceiling.
 	profile[skill]=minf(current+step,bounds.y) if direction>0 else maxf(current-step,bounds.x)
 	change_profile.call()

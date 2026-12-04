@@ -110,7 +110,7 @@ func release(actor: Node3D,jump: RefCounted, height_override := -1., ability := 
 	var quality := smoothstep(0,GREEN_START*lerpf(1.26,.86,ability/100.),depth)
 	charging = false
 	feedback_time = .65
-	var maximum := height_override if height_override>0. else clampf(actor.attributes.vertical_in,30,60)*.0254
+	var maximum := height_override if height_override>0. else clampf(actor.attributes.vertical_in,0.,preload("res://scripts/player_profile.gd").MAX_VERTICAL)*.0254
 	var height := maximum*lerpf(.28,1,quality)
 	jump.begin_set_jump(actor,.02,height)
 	jump.height = height

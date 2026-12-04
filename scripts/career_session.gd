@@ -25,8 +25,9 @@ var season_return := false
 
 func _ready() -> void:
 	data.load(store_path)
+	if not data.has_section("athletes"): data.set_value("schema","vertical_48",true)
 	if data.has_section("athletes"):
-		var changed := false
+		var changed := migrate_vertical_ratings()
 		for id in data.get_section_keys("athletes"):
 			var saved: Dictionary = data.get_value("athletes",id)
 			var clean := Profile.clean(saved)
@@ -68,6 +69,27 @@ func _ready() -> void:
 	prompt.visibility_changed.connect(func():
 		if not prompt.visible: get_tree().paused = paused_before)
 	add_child(prompt)
+
+# Career saves can contain roster, retired and fixture copies of the same athlete.
+func migrate_vertical_ratings() -> bool:
+	if data.get_value("schema","vertical_48",false): return false
+	for section in data.get_sections():
+		for entry in data.get_section_keys(section):
+			var value = data.get_value(section,entry)
+			if value is Dictionary or value is Array:
+				rescale_saved_vertical(value)
+				data.set_value(section,entry,value)
+	data.set_value("schema","vertical_48",true)
+	return true
+
+func rescale_saved_vertical(value:Variant) -> void:
+	if value is Dictionary:
+		if value.has("height_cm") and value.has("vertical_in"):
+			var rank := int(value.get("prestige",{}).get("vertical_in",0))
+			value.vertical_in=clampf(float(value.vertical_in)*Profile.MAX_VERTICAL/(60.+2.*rank),0.,Profile.MAX_VERTICAL)
+		for child in value.values(): rescale_saved_vertical(child)
+	elif value is Array:
+		for child in value: rescale_saved_vertical(child)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_QUOTELEFT:
@@ -122,15 +144,15 @@ func base_profile() -> Dictionary:
 const PRICES := {"Charisma":1,"Spike placement":3,"Arm swing":3,"Athleticism":3,"Strength":3,"Stamina":3,"Endurance":3,"Speed":6,"vertical_in":5}
 
 func price(key:String,value:float) -> int:
-	var levels:=maxf(0.,(value-30.)*4. if key=="vertical_in" else value-40.)
+	var levels:=maxf(0.,(value-Profile.MIN_VERTICAL)/Profile.VERTICAL_STEP+.00001 if key=="vertical_in" else value-40.)
 	return int(PRICES.get(key,2))*(1+floori(levels/15.))
 
 func creation_budgets(values:Dictionary) -> Vector2i:
 	var remaining:=Vector2i.ONE*CREATION_POOL_VP
 	for key in ["vertical_in"]+Profile.RATINGS:
 		var pool:=0 if key in Profile.ATTRIBUTES else 1
-		var base:=30. if key=="vertical_in" else 40.
-		var unit:=.25 if key=="vertical_in" else 1.
+		var base:=Profile.MIN_VERTICAL if key=="vertical_in" else 40.
+		var unit:=Profile.VERTICAL_STEP if key=="vertical_in" else 1.
 		for i in maxi(0,roundi((float(values.get(key,base))-base)/unit)):
 			remaining[pool]-=price(key,base+i*unit)
 	return remaining
@@ -689,12 +711,12 @@ func training_quote(upgrades: Dictionary) -> Dictionary:
 	for skill: String in upgrades:
 		if skill not in Profile.RATINGS+["vertical_in"] or int(upgrades[skill])<1: return {}
 		var rule: Vector2i=rules.get(skill,Vector2i(100,0))
-		var ceiling: float=(60. if skill=="vertical_in" else Profile.training_limit(rule))+2*int(athlete.prestige[skill])
+		var ceiling: float=Profile.MAX_VERTICAL if skill=="vertical_in" else Profile.training_limit(rule)+2*int(athlete.prestige[skill])
 		for point in int(upgrades[skill]):
 			if athlete[skill]>=ceiling: return {}
 			total+=price(skill,athlete[skill])
 			if total>balance(): return {}
-			athlete[skill]=minf(ceiling,float(athlete[skill])+(.25 if skill=="vertical_in" else 1.))
+			athlete[skill]=minf(ceiling,float(athlete[skill])+(Profile.VERTICAL_STEP if skill=="vertical_in" else 1.))
 	return {"profile":athlete,"cost":total}
 
 func confirm_training(upgrades: Dictionary) -> bool:
@@ -751,7 +773,7 @@ func apply_perk(skill: String, slot: int, id: String, action: String, reserved_v
 func prestige_skill(key_name:String) -> bool:
 	var p:=Profile.clean(profile())
 	var rank:=int(p.prestige[key_name])
-	var ceiling:float=(60 if key_name=="vertical_in" else Profile.training_limit(Profile.build_rules(p).get(key_name,Vector2i(100,0))))+2*rank
+	var ceiling:float=Profile.MAX_VERTICAL if key_name=="vertical_in" else Profile.training_limit(Profile.build_rules(p).get(key_name,Vector2i(100,0)))+2*rank
 	if rank>=Profile.Perks.MAX_PRESTIGE or p[key_name]<ceiling: return false
 	var before:=data.encode_to_text()
 	p.prestige[key_name]=rank+1

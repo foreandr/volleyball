@@ -86,7 +86,11 @@ func update_prompts(_next:String) -> void:
 	pass
 
 func start_drill() -> void:
-	slider_values.load(SLIDER_PATH)
+	if slider_values.load(SLIDER_PATH)==OK and not slider_values.has_section_key("court","vertical_48"):
+		for section in ["attacker","blockers"]:
+			if slider_values.has_section_key(section,"vertical_in"):
+				slider_values.set_value(section,"vertical_in",float(slider_values.get_value(section,"vertical_in"))*.8)
+	slider_values.set_value("court","vertical_48",true)
 	super.start_drill()
 	attack_blocker_count=clampi(int(slider_values.get_value("court","blockers",2)),1,practice_blocker_slots())
 	refresh_practice_blockers()
@@ -94,7 +98,7 @@ func start_drill() -> void:
 	hitter.attributes["Attack jump"]=100
 	hitter.attributes["Spike placement"]=100
 	var blocker:Node3D=practice_blockers[0]
-	blocker.attributes.vertical_in=60.0
+	blocker.attributes.vertical_in=JumpProfile.MAX_VERTICAL
 	blocker.attributes["Block jump"]=100
 	blocker.attributes.Blocking=100
 	for athlete_node in [hitter,setter]+practice_blockers:
@@ -174,7 +178,7 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	slider.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	slider.custom_minimum_size.x=80
 	slider.scrollable=false
-	slider.max_value=60 if skill=="vertical_in" else 100
+	slider.max_value=JumpProfile.MAX_VERTICAL if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
 	var section := "attacker" if athlete_node==hitter else "blockers"
 	slider.value=slider_values.get_value(section,skill,30.0 if chest_cap else athlete_node.attributes[skill])
