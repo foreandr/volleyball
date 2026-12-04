@@ -78,7 +78,7 @@ func button(down:bool,g) -> void:
 
 func eligible(g) -> bool:
 	var warmup_toss: bool=g.warmup_control and g.warmup_receiver==0 and g.flight_kind=="free"
-	return g.phase==g.Phase.LIVE and g.receiving_team==0 and g.last_player!=0 and (warmup_toss or g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
+	return g.phase==g.Phase.LIVE and not g.setter_waits_for_second(0) and g.receiving_team==0 and g.last_player!=0 and (warmup_toss or g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
 
 func meter(g,point:Vector3) -> Dictionary:
 	if not grade.is_empty(): return grade

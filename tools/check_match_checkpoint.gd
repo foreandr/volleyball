@@ -188,10 +188,35 @@ func run() -> void:
 	assert(saved.get_value("match","v1").sets_won==game.sets_won)
 	DirAccess.remove_absolute(path)
 	print("PASS career reload at timeout and set boundaries only; service, stamina, report, rotation card and middle commitment")
+	for side in 2:
+		var setter:int=game.first_on(side)+game.lineup_roles[side].find(0)
+		game.receiving_team=side
+		game.possession_team=1-side
+		game.last_player=game.first_on(1-side)
+		game.touches=0
+		game.last_was_block=false
+		game.touched_tape=false
+		for kind in ["serve","spike","free","dump","block"]:
+			game.flight_kind=kind
+			game.cpu_choice=setter
+			game.select_receiver()
+			assert(game.cpu_choice>=0 and game.cpu_choice!=setter)
+			game.receive_contact(setter,game.players[setter].global_position,Vector3.DOWN,0)
+			assert(game.touches==0)
+		game.possession_team=side
+		game.touches=1
+		game.flight_kind="pass"
+		game.last_player=game.cpu_choice
+		game.rally_setter=setter
+		game.select_receiver()
+		assert(game.cpu_choice==setter and not game.setter_waits_for_second(setter))
+	print("PASS both sixes setters release on first contact and take second contact")
 	# Three reception lanes, with a strong passer on the left, a weak passer
 	# on the right, and a libero in the middle with deliberately poor ratings.
+	var offset:=-1
 	for index:int in game.slots_for(1):
-		var offset:int=index-game.first_on(1)
+		if game.lineup_role(index)==0: continue
+		offset+=1
 		var actor=game.players[index]
 		var skill:=85 if offset==0 else (40 if offset==1 else 10)
 		actor.attributes["Forearm reception"]=skill
