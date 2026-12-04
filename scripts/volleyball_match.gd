@@ -89,6 +89,7 @@ var first_ball_source := ""
 var deflected_attack := -1
 var deflected_dump := false
 var previous_attacker := -1
+var last_strike_kmh := 0.
 var previous_attack_origin := Vector3.INF
 var pin_tool_reads := {}
 var attack_decision := ""
@@ -1993,10 +1994,10 @@ func career_player_id(index: int) -> String:
 	if id.begins_with("career-world:"): return id.get_slice(":",2)
 	return ""
 
-func career_count(index: int, key: String, simulated:=false) -> void:
+func career_count(index: int, key: String, simulated:=false, block_out_kill:=false) -> void:
 	if warmup_hitter>=0: return
 	if index<0 or index>=players.size(): return
-	if track_match_report: match_report.count(report_player(index),key)
+	if track_match_report: match_report.count(report_player(index),key,block_out_kill)
 	if CareerSession.season_fixture.is_empty() and not StorySession.career_scrimmage: return
 	var id := career_player_id(index)
 	if id.is_empty(): return
@@ -2006,9 +2007,7 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 		InteractionTrace.end_work("career_highlight_capture")
 	var stats: Dictionary = career_stat_lines.get_or_add(id,{})
 	var prior_notice:=grade_notice if is_equal_approx(grade_notice_until,match_clock+5.) else ""
-	var show_grade_gain := not simulated and id=="user" and key=="aces"
-	var before:float = CareerSession.Season.teammate_grade(stats) if show_grade_gain else 0.
-	stats[key]=int(stats.get(key,0))+1
+	CareerSession.Season.count_graded_event(stats,key,block_out_kill)
 	if id=="user": user_grade_revision+=1
 	if not simulated and id=="user" and not CareerSession.season_fixture.is_empty() and CareerSession.Season.Accolades.has(key):
 		var world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
@@ -2018,10 +2017,6 @@ func career_count(index: int, key: String, simulated:=false) -> void:
 	if not simulated and id=="user" and GRADE_PLAYS.has(key):
 		grade_notice=GRADE_PLAYS[key]
 		grade_notice_until=match_clock+5.
-		if show_grade_gain:
-			var gain:float = 100.*(CareerSession.Season.teammate_grade(stats)-before)
-			var play: String=GRADE_PLAYS[key].trim_prefix("+ ")
-			grade_notice="%s  +%.1f"%[play,gain] if gain>0. else "%s  (grade full)"%play
 		if not prior_notice.is_empty(): grade_notice=prior_notice+"\n"+grade_notice
 
 func credit_in_play() -> void:
@@ -2061,7 +2056,7 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		if winner==team(last_player): credit_in_play()
 	if reason in ["Out","Outside the antenna"] and flight_kind=="spike" and not last_was_block and winner!=team(last_player):
 		for blocker in pressure_blockers: career_count(blocker,"forced_attack_error")
-	var touched_kill := deflected_attack>=0 and team(deflected_attack)==winner and winner!=team(last_player) and reason in ["Ball down","Out","Wall","Into the net","Under the net","Outside the antenna","Block out"]
+	var touched_kill := is_deflected_kill(winner,reason)
 	var winning_attack := deflected_attack if touched_kill else (previous_attacker if reason=="Block out" else last_player)
 	if flight_kind=="serve" and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"aces")
@@ -2073,7 +2068,7 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 	if winning_attack>=0 and winner==team(winning_attack) and (touched_kill or flight_kind=="spike" and not last_was_block and reason=="Ball down" or reason=="Block out"):
 		if six_on_six() and attack_route_for(winning_attack) in ["left","right"] and pin_entry_angles.has(winning_attack):
 			productive_pin_angles[scouting_id(winning_attack)]=pin_entry_angles[winning_attack]
-		career_count(winning_attack,"kills")
+		career_count(winning_attack,"kills",false,reason=="Block out")
 		if touched_kill and deflected_dump: career_count(winning_attack,"second_kill")
 		if reason=="Block out":
 			career_count(winning_attack,"wipe")
@@ -2297,7 +2292,7 @@ func award(side: int, reason: String) -> void:
 	last_point.highlight_actor=deflected_attack if deflected_attack>=0 and team(deflected_attack)==side else (previous_attacker if reason=="Block out" else last_player)
 	if not highlight.is_empty():
 		last_point["highlight"]=highlight
-		last_point["speed_kmh"]=velocity.length()*3.6
+		last_point["speed_kmh"]=last_strike_kmh if last_strike_kmh>0. and highlight!="Stuff block" else velocity.length()*3.6
 		last_point["down_speed"]=maxf(0.,-velocity.y)
 		last_point["bounce_rise_speed"]=bounce_velocity.y
 	if exhibition and DisplayServer.get_name()!="headless":
@@ -2500,6 +2495,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	line_read_error=randf_range(-1.,1.)
 	origin = point
 	velocity = motion
+	if kind in ["spike","dump","serve"]: last_strike_kmh=motion.length()*3.6
 	elapsed = 0.0
 	ball_spin = angular_spin if angular_spin.is_finite() else Flight.spin_axis(motion,"Topspin")*spin_rate
 	spin = spin_rate
@@ -7080,12 +7076,17 @@ func pose_serve_receive_wait(delta: float, moving_human := false) -> void:
 		bump.knee_bend_depth = 0.0
 		actor.pose_hands_on_knees(weight)
 
+func is_deflected_kill(winner:int,reason:String) -> bool:
+	return last_player>=0 and deflected_attack>=0 and team(deflected_attack)==winner and winner!=team(last_player) and reason in ["Ball down","Out","Wall","Into the net","Under the net","Outside the antenna","Block out"]
+
 func highlight_kind(winner:int, reason:String) -> String:
 	if reason=="Block out" and previous_attacker>=0: return "Block out"
+	if is_deflected_kill(winner,reason): return "Deflected kill"
 	if reason!="Ball down" or last_player<0: return ""
 	if last_was_block and previous_attacker>=0 and velocity.y<=0. and winner==team(last_player) and absf(bounce_origin.z-Net.NET_Z)<=3.:
 		return "Stuff block"
-	if flight_kind=="serve" and winner==team(last_player) and ball_spin.length()>4.0: return "Spin serve ace"
+	if flight_kind=="serve" and winner==team(last_player):
+		return "Spin serve ace" if ball_spin.length()>4. else "Float serve ace"
 	if flight_kind=="spike" and winner==team(last_player) and net_hit.is_empty():
 		if velocity.length()>=18. and absf(bounce_origin.z-Net.NET_Z)<=3.5 and bounce_velocity.y>=3.8:
 			return "Bounce"

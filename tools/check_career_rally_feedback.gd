@@ -21,6 +21,12 @@ func run() -> void:
 	for play in ["set_win","set_loss","cover","fast_dig","set_block","forced_attack_error","cover_attempt"]:
 		assert(career.Season.teammate_grade({play:1})>base,play)
 	assert(career.Season.teammate_grade({"set_win":1})>career.Season.teammate_grade({"set_loss":1}))
+	var replay_policy:=load("res://scripts/offline_match.gd")
+	for title in ["Clean kill","Deflected kill","Float serve ace"]:
+		var point:={"highlight":title,"speed_kmh":68.}
+		assert(replay_policy.automatic_replay_qualifies(point,2))
+		assert(not replay_policy.automatic_replay_qualifies(point,0))
+	assert(not replay_policy.automatic_replay_qualifies({"highlight":"Clean kill","speed_kmh":30.},2))
 	var records:Dictionary={}
 	assert(career.Season.performance_awards(records,{"kills":4},"Set",1.,1).size()==2)
 	assert(career.Season.performance_awards(records,{"kills":4},"Set",1.,2).is_empty())
@@ -36,6 +42,17 @@ func run() -> void:
 	game.career_waiting_for_sub=false
 	game.spectator=false
 	game.service_team=1
+	game.phase=game.Phase.DEAD
+	game.dead_age=1.25
+	game.last_point={"highlight":"Float serve ace","speed_kmh":100.,"time":game.match_clock,"highlight_actor":0}
+	game.replay.current.clear()
+	assert(not page.try_cinematic_replay())
+	game.replay.record(game)
+	game.match_clock+=.25
+	game.replay.record(game)
+	assert(page.try_cinematic_replay() and page.cinematic_ace and game.replay.active)
+	page.finish_cinematic_replay()
+	assert(not page.try_cinematic_replay())
 	game.phase=game.Phase.READY
 	page.club_calls.open_call(game)
 	page.club_call_rally=game.rallies
@@ -134,6 +151,15 @@ func run() -> void:
 	game.career_setter=game.partner_of(0)
 	game.career_point(0,"Ball down","")
 	assert(game.grade_notice.contains("Kill") and "Pass to assist" in game.grade_notice.split("\n"))
+	for i in 50: game.career_count(0,"assists",true)
+	game.grade_notice_until=-1.
+	game.career_count(0,"aces")
+	assert(game.grade_notice=="+ Service ace")
+	assert(is_equal_approx(game.career_stat_lines.user.live_grade,1.))
+	game.career_count(0,"errors")
+	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.934))
+	game.career_count(0,"errors")
+	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.868))
 	for side in 2:
 		for index:int in game.slots_for(side):
 			if index==0: continue

@@ -365,11 +365,11 @@ func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if human_pipe_attack or cpu_middle_attack or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
+	if human_pipe_attack or human_middle_attack or cpu_middle_attack or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 func approach_jump_height() -> float:
-	if human_pipe_attack and pin_arrival>0.:
+	if (human_pipe_attack or human_middle_attack) and pin_arrival>0.:
 		var contact:=flight_point(pass_origin,pass_motion,pin_arrival)
 		var rise:=maxf(.12,contact.y-approach_hand_height())
 		var scale:=jump.COURT_VERTICAL_SCALE*maxf(.01,approach_jump_effectiveness())
@@ -436,7 +436,7 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func use_solid_drive_pad() -> bool:
-	return timed_human and rally_shot=="spike"
+	return rally_shot=="spike" and (timed_human or (cpu_middle_attack and not decoy_swing and not controlled_outlet and not off_net_shovel))
 
 func track_palm_edges() -> bool:
 	return timed_human or cpu_middle_attack

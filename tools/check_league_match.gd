@@ -188,12 +188,13 @@ func check_presentation(court:Node) -> bool:
 	game.phase=game.Phase.LIVE
 	game.flight_kind="serve"
 	game.last_player=0
+	game.last_strike_kmh=100.
 	game.ball_spin=Vector3.UP*20.
 	game.award(0,"Ball down")
 	assert(gym.board_values==Vector2i(18,12) and game.last_point.highlight=="Spin serve ace")
 	assert(game.highlight_kind(0,"Out")=="")
 	game.ball_spin=Vector3.ZERO
-	assert(game.highlight_kind(0,"Ball down")=="")
+	assert(game.highlight_kind(0,"Ball down")=="Float serve ace")
 	game.flight_kind="spike"
 	game.velocity=Vector3(0,-12,18)
 	game.bounce_velocity=Vector3(0,4,2)
@@ -204,7 +205,7 @@ func check_presentation(court:Node) -> bool:
 	game.previous_attacker=game.first_on(1)
 	assert(game.highlight_kind(0,"Ball down")=="Stuff block")
 	game.match_clock+=.30
-	game.dead_age=.60
+	game.dead_age=1.2
 	game.replay.record(game)
 	assert(court.try_cinematic_replay())
 	assert(game.replay.active and gym.board_values==Vector2i(17,12))

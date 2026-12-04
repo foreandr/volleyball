@@ -113,6 +113,8 @@ func run_case(page:Node,tempo:int,rep:int) -> Dictionary:
 			if game.flight_number!=attack_flight:
 				if game.flight_kind=="spike" and game.last_player==hitter and not attack.strike_sample.is_empty():
 					result.outcome="contact"
+					result.speed_kmh=game.velocity.length()*3.6
+					result.shot=attack.shot_plan
 					result.hand=attack.strike_sample.get("part",-1)
 					result.net=game.net_hit.get("kind","")
 					if not result.net.is_empty():

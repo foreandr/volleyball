@@ -575,17 +575,27 @@ static func grade_rank(points:float) -> int:
 static func grade_letter(points:float) -> String:
 	return GRADE_STEPS[grade_rank(points)]
 
+const GRADE_WEIGHTS := {
+	"kills":2., "blocks":2., "aces":2., "digs":1., "perfect_pass":1., "assists":1.,
+	"errors":-3., "missed_assignments":-2., "excess_calls":-1., "serves_in":.35, "attacks_in":.5,
+	"pass_assists":1., "cover":.75, "fast_dig":.5, "set_block":.4, "set_win":1., "set_loss":.25,
+	"forced_attack_error":1., "cover_attempt":.3, "in_system_pass":.75, "block_touch":.5,
+	"slowdown":.5, "triple_close":1., "tip_kill":.5, "roll_kill":.5, "second_kill":.5,
+	"nearby_drops":-1., "beaten_block":-1., "aced_against":-2., "shank":-1.
+}
+
 static func teammate_grade(stats: Dictionary) -> float:
-	var kills := int(stats.get("kills",0))
-	var block_outs := clampi(int(stats.get("wipe",0)),0,kills)
-	var positive := 2*(kills-block_outs)+block_outs+2*int(stats.get("blocks",0))+2*int(stats.get("aces",0))+int(stats.get("digs",0))+int(stats.get("perfect_pass",0))+int(stats.get("assists",0))
-	var mistakes := 3*int(stats.get("errors",0))+2*int(stats.get("missed_assignments",0))+int(stats.get("excess_calls",0))
-	var routine:=.35*int(stats.get("serves_in",0))+.5*int(stats.get("attacks_in",0))
-	var setup:=float(stats.get("pass_assists",0))+.75*int(stats.get("cover",0))+.5*int(stats.get("fast_dig",0))+.40*int(stats.get("set_block",0))+int(stats.get("set_win",0))+.25*int(stats.get("set_loss",0))
-	var execution:=int(stats.get("forced_attack_error",0))+.30*int(stats.get("cover_attempt",0))+.75*int(stats.get("in_system_pass",0))+.5*int(stats.get("block_touch",0))+.5*int(stats.get("slowdown",0))+int(stats.get("triple_close",0))
-	var shot_selection:=.5*(int(stats.get("tip_kill",0))+int(stats.get("roll_kill",0))+int(stats.get("second_kill",0)))
-	var losses:=int(stats.get("nearby_drops",0))+int(stats.get("beaten_block",0))+2*int(stats.get("aced_against",0))+int(stats.get("shank",0))
-	return clampf(.60+.022*(positive+routine+setup+execution+shot_selection-mistakes-losses),.05,1.)
+	if stats.has("live_grade"): return float(stats.live_grade)
+	var weight := -float(clampi(int(stats.get("wipe",0)),0,int(stats.get("kills",0))))
+	for key in stats:
+		if GRADE_WEIGHTS.has(key): weight+=float(GRADE_WEIGHTS[key])*float(stats[key])
+	return clampf(.60+.022*weight,.05,1.)
+
+static func count_graded_event(stats:Dictionary,event:String,block_out_kill:=false) -> void:
+	var weight:float=1. if event=="kills" and block_out_kill else GRADE_WEIGHTS.get(event,0.)
+	if weight!=0.:
+		stats.live_grade=clampf(teammate_grade(stats)+.022*weight,.05,1.)
+	stats[event]=int(stats.get(event,0))+1
 
 static func record_simulated_scouting(player:Dictionary,stats:Dictionary,rng:RandomNumberGenerator) -> void:
 	var group:String=RoleGroups[player.role]
@@ -658,6 +668,7 @@ static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scal
 	var player: Dictionary = world.players[id]
 	var reward := 0
 	for key in stats:
+		if key=="live_grade": continue
 		var value := int(stats[key])
 		if value<=0: continue
 		var before := int(player.career.get(key,0))

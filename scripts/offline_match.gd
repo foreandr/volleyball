@@ -1529,7 +1529,7 @@ func update_bench_fade(delta: float) -> void:
 func step_match_view(delta: float) -> void:
 	if club_calls: update_on_court_routes()
 	if not sim_to_sub and not cinematic_replay and not game.replay.active and game.last_point.get("set_winner",false) and replay_event_point!=game.rallies and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
-		if game.dead_age<1.2 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
+		if game.dead_age<1.0 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
 			game.hold_deciding_point=true
 			game.tick_match(delta,ground)
 			game.hold_deciding_point=false
@@ -1751,33 +1751,35 @@ static func automatic_replay_qualifies(point:Dictionary,frequency:int) -> bool:
 	var tier:=clampi(frequency-1,0,2)
 	var speed:float=point.get("speed_kmh",0.)
 	match point.get("highlight",""):
-		"Clean kill": return speed>=[115.,95.,75.][tier]
-		"Bounce": return speed>=[105.,85.,65.][tier] or float(point.get("bounce_rise_speed",0.))>=[6.5,5.,3.8][tier]
-		"Stuff block": return float(point.get("down_speed",0.))>=[10.,7.,4.5][tier]
-		"Block out": return speed>=[75.,55.,30.][tier]
-		"Spin serve ace": return speed>=[95.,80.,65.][tier]
+		"Clean kill","Deflected kill": return speed>=[95.,65.,40.][tier]
+		"Bounce": return speed>=[95.,65.,45.][tier] or float(point.get("bounce_rise_speed",0.))>=[6.5,5.,3.8][tier]
+		"Stuff block": return float(point.get("down_speed",0.))>=[8.,4.,0.][tier]
+		"Block out": return speed>=[75.,45.,0.][tier]
+		"Float serve ace": return speed>=[65.,40.,0.][tier]
+		"Spin serve ace": return speed>=[90.,60.,0.][tier]
 	return false
 
 func try_cinematic_replay() -> bool:
 	if game.external_point_reset or game.rallies==replay_event_point or game.phase not in [game.Phase.DEAD,game.Phase.FINISHED]: return false
-	if game.dead_age<1.2: return false
 	var title:String=game.last_point.get("highlight","")
 	var deciding:bool=game.last_point.get("set_winner",false)
+	if game.dead_age<(1.2 if deciding else 1.): return false
 	if deciding and title.is_empty(): title="Set point"
 	if not deciding and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
-	replay_event_point=game.rallies
 	var point_time:float=game.last_point.time
-	var cut_start:=point_time-(3.6 if title=="Spin serve ace" else 2.8)
+	var cut_start:=point_time-(3.6 if title in ["Spin serve ace","Float serve ace"] else 2.8)
 	var clip:Array[Dictionary]=[]
 	for sample:Dictionary in game.replay.current:
 		if sample.time>=cut_start and sample.time<=point_time+maxf(1.2,game.dead_age): clip.append(sample)
 	if clip.size()<2: return false
-	return start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding)
+	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding): return false
+	replay_event_point=game.rallies
+	return true
 
 func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, actor: int=-1, single_angle:=false) -> bool:
 	var landing:Vector3=clip.back().ball.origin
 	var start:Vector3=clip.front().ball.origin
-	if title!="Spin serve ace":
+	if title not in ["Spin serve ace","Float serve ace"]:
 		for sample in clip:
 			var ball_at:Vector3=sample.ball.origin
 			if ball_at.y>start.y and absf(ball_at.z-CourtDimensions.NET_Z)<4.: start=ball_at
@@ -1791,7 +1793,7 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, 
 	cinematic_focus=start.lerp(landing,.48)
 	cinematic_focus.y=maxf(1.35,cinematic_focus.y)
 	cinematic_point=point_time-float(clip.front().time)
-	cinematic_ace=title=="Spin serve ace"
+	cinematic_ace=title in ["Spin serve ace","Float serve ace"]
 	cinematic_actor=actor
 	cinematic_angle=2 if summary_replay or single_angle else 0
 	frame_cinematic_angle()

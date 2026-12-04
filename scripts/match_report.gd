@@ -17,9 +17,9 @@ func register(id: String, athlete: String, number: int, side: int) -> void:
 		players[id]={"name":athlete,"number":number,"side":side,"stats":{},"landings":[]}
 	current.stats.get_or_add(id,{})
 
-func count(id: String, event: String) -> void:
+func count(id: String, event: String, block_out_kill:=false) -> void:
 	for stats: Dictionary in [players[id].stats,current.stats[id]]:
-		stats[event]=int(stats.get(event,0))+1
+		Season.count_graded_event(stats,event,block_out_kill)
 
 func landing(id: String, point: Vector2, kind: String) -> void:
 	var mark := {"point":point,"kind":kind}
