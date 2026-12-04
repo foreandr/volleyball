@@ -38,6 +38,9 @@ func cpu_attack_button() -> int:
 	# Prefer the straighter swing when line offers comparable clearance.
 	var best := gaps[0]
 	for gap in gaps: best=maxf(best,gap)
+	if gaps[0]>=.60 and gaps[0]>=best-.12:
+		demo_target=0
+		return demo_target
 	var weights := PackedFloat32Array()
 	for slot in gaps.size():
 		var deficit := minf(best,.75)-minf(gaps[slot],.75)
@@ -46,6 +49,16 @@ func cpu_attack_button() -> int:
 		weights.append(weight*(1.6 if slot==0 else 1.))
 	demo_target=rotation_drill.random.rand_weighted(weights)
 	return demo_target
+
+func drive_cpu_attack() -> void:
+	# Re-read the formed wall just before the normal controller release.
+	if phase in ["set_contact","set"] and manual_shot>=0 and not is_finite(release_at) and button_timing_error()+GRADE_ADVANCE>=0.:
+		var previous := manual_shot
+		var decision := cpu_attack_button()
+		if decision!=previous:
+			cpu_pad_button(decision,true)
+			cpu_pad_button(previous,false)
+	super.drive_cpu_attack()
 
 func attack_target_cue() -> Dictionary:
 	return {}

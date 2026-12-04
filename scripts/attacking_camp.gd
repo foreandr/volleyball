@@ -1254,7 +1254,7 @@ func apply_attack_swing() -> void:
 	var show_clean_contact := tracks_driven_palm()
 	camp_swing.apply(hitter,attack_jump,phase,swing_time,contact_swing_time,ball.global_position,source,endpoint,strike_point,
 		shot_landing(origin),strike_shoulder_offset,effective_attack_height(),arm_speed_factor(),attack_speed(),
-		spike_pike_scale,strike_spin if phase=="spike" else attack_spin_choice(),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact)
+		spike_pike_scale,strike_spin if phase=="spike" else attack_spin_choice(),net_clear_time,roll_shot,tip_shot,roll_reach_fraction() if roll_shot else 0.,true,false,show_clean_contact,show_clean_contact,false,INF,0.,0.,false,Vector2.ZERO,{},show_clean_contact,INF,attack_reference_time()-elapsed if approach_started else INF)
 
 func tracks_driven_palm() -> bool:
 	return false
