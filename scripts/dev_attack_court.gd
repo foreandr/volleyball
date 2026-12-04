@@ -2,6 +2,8 @@ extends "res://scripts/career_hitting_lesson.gd"
 
 const JumpProfile = preload("res://scripts/player_profile.gd")
 var readouts: Array[Label] = []
+const SLIDER_PATH := "user://attack_lab_sliders.cfg"
+var slider_values := ConfigFile.new()
 var factors: Array[Label] = []
 var peak := [0.0,0.0]
 var in_air := [false,false]
@@ -25,6 +27,7 @@ func update_prompts(_next:String) -> void:
 	pass
 
 func start_drill() -> void:
+	slider_values.load(SLIDER_PATH)
 	super.start_drill()
 	attack_blocker_count=2
 	refresh_practice_blockers()
@@ -77,7 +80,8 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	slider.scrollable=false
 	slider.max_value=60 if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
-	slider.value=30.0 if chest_cap else athlete_node.attributes[skill]
+	var section := "attacker" if athlete_node==hitter else "blockers"
+	slider.value=slider_values.get_value(section,skill,30.0 if chest_cap else athlete_node.attributes[skill])
 	row.add_child(slider)
 	var number:=Label.new()
 	number.custom_minimum_size.x=48
@@ -92,6 +96,10 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 			number.text=("%.1f in" if skill=="vertical_in" else "%d")%value
 		update_lifts()
 	slider.value_changed.connect(apply)
+	slider.value_changed.connect(func(value:float): slider_values.set_value(section,skill,value))
+	slider.drag_ended.connect(func(changed:bool):
+		if changed: slider_values.save(SLIDER_PATH))
+	slider.focus_exited.connect(func(): slider_values.save(SLIDER_PATH))
 	apply.call(slider.value)
 
 func update_lifts() -> void:
