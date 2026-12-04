@@ -552,8 +552,7 @@ func start_club_match(controller:int) -> void:
 		var team:Dictionary=database.teams[club_ids[side]].duplicate(true)
 		team["id"]=club_ids[side]
 		var roster:Array[Dictionary]=database.profiles(club_ids[side])
-		StorySession.offline_clubs.append(team)
-		StorySession.kit_colors[side]=team.kit
+		StorySession.register_match_club(team)
 		for player in roster.slice(0,size_): StorySession.offline_roster.append(player)
 		if size_==6: team["libero"]=roster[6]
 		team["reserves"]=roster.slice(size_+int(size_==6))

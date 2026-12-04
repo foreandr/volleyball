@@ -473,3 +473,5 @@ Career matches credit a pressured attack out to the airborne blockers closing th
 The career calendar remembers the last completed off-day choice. Rotation selection shows portraits, surnames and positions. During live timeouts and between-set huddles, the soundtrack fades in over 1.5 seconds with the gym speaker mix. Play resumes with court sound. A stuff block counts as an attempt in the attacker’s projected destination zone, using the called target when the projection falls outside the court.
 
 On career match stoppages either coach can replace a struggling CPU with a reserve from the same position group. Grade events on the same contact stack, including the kill and pass-to-assist on a pass–set–attack sequence. A ball crossing under the net faults the last toucher before another player can take possession.
+
+In scheduled career and club quick-play fixtures, the home team wears its primary jersey and the visiting team wears a light team-tinted away jersey. Both lineups and their reserves follow the fixture assignment. Liberos contrast with their own team.

@@ -13,6 +13,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 	var runout:=Court.HALF_WIDTH+3.25
 	for side in 2:
 		var club:Dictionary=clubs[1-side if game.venue_home_side==1 else side]
+		var jersey:Color=club.get("match_jersey",club.kit)
 		var depth:=.8 if side==0 else 7.2
 		var box_depth:=-6.7 if side==0 else 14.7
 		var wood:Material=court.material("453d37")
@@ -44,13 +45,13 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		var entry:=Vector3(Court.HALF_WIDTH+.55,.045,depth-1.2)
 		var incoming:Node3D
 		if game.six_on_six():
-			incoming=actor(club.kit,false)
+			incoming=actor(jersey,false)
 			incoming.set_meta("bench_role","Next substitution")
 		teams.append({"coach":assistant,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
-			"entry":entry,"color":club.kit,"moving":false,"reserves":[]})
+			"entry":entry,"color":jersey,"moving":false,"reserves":[]})
 		var reserves:Array=club.get("reserves",[])
 		for i in reserves.size():
-			var standby:=actor(club.kit,false)
+			var standby:=actor(jersey,false)
 			teams[side].reserves.append(standby)
 			standby.set_meta("bench_role","Warm-up")
 			if i==0: teams[side]["reserve"]=standby
@@ -96,7 +97,7 @@ func update_lineup(initial:=false) -> void:
 		row.identity=identity
 		var player:Node3D=row.player
 		player.apply_profile(game.middle_profiles[side][identity])
-		player.shirt_fabric.set_shader_parameter("fabric",Color("f9f1cb") if identity==6 else row.color)
+		player.shirt_fabric.set_shader_parameter("fabric",(Color("f9f1cb") if row.color.get_luminance()<.52 else Color("172c48")) if identity==6 else row.color)
 		if initial:
 			sit(player,row.bench,row.target.z)
 		else:

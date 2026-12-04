@@ -524,8 +524,7 @@ func play_season_match() -> void:
 		team["libero"]=Season.match_profile(world,libero)
 		team["reserves"]=[]
 		for id: String in reserves: team.reserves.append(Season.match_profile(world,id))
-		StorySession.offline_clubs.append(team)
-		StorySession.kit_colors[StorySession.offline_clubs.size()-1]=team.kit
+		StorySession.register_match_club(team)
 	athlete_menu=true
 	StorySession.play_hand_contact(preload("res://assets/audio/tryout_made.wav"),-8.)
 	MenuPresentation.load_scene("res://scenes/offline_match.tscn")

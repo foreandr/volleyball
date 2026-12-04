@@ -130,6 +130,19 @@ var offline_away_size := 2
 var offline_controller := 0 # -1 watches, 0 controls home, 1 controls away.
 var offline_roster: Array[Dictionary] = []
 var offline_clubs: Array[Dictionary] = []
+
+# Fixture order is home, then away, regardless of which team uses the controller.
+func register_match_club(club:Dictionary) -> void:
+	var side:=offline_clubs.size()
+	var primary:Color=club.kit
+	var home:Color=club.get("home_jersey",primary)
+	var away:Color=club.get("away_jersey",primary.lerp(Color.WHITE,.84))
+	if side==1 and away.get_luminance()>.72 and kit_colors[0].get_luminance()>.72:
+		away=primary.darkened(.65)
+	var jersey:=home if side==0 else away
+	club["match_jersey"]=jersey
+	offline_clubs.append(club)
+	kit_colors[side]=jersey
 var club_match_points:=11
 var club_best_of:=3
 var kit_colors := [Color("287fda"),Color("d9874e")]

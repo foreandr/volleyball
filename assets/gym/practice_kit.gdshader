@@ -154,6 +154,7 @@ void fragment(){
 	}
 
 	float side=smoothstep(.18,.24,x)*(1.-smoothstep(1.29,1.43,y));
+	vec3 jersey_ink=dot(fabric.rgb,vec3(.2126,.7152,.0722))>.52 ? vec3(.018,.034,.047) : vec3(.95,.90,.77);
 	vec3 edge_colour=jacket ? trim.rgb : mix(fabric.rgb*.37,vec3(.023,.027,.029),.56);
 	vec3 base=mix(fabric.rgb,edge_colour,side*.28);
 	float print_coverage=0.;
@@ -279,7 +280,7 @@ void fragment(){
 		if(mirror_print) name_uv.x=1.-name_uv.x;
 		if(has_surname && rest.z<-.035 && all(greaterThanEqual(name_uv,vec2(0.))) && all(lessThanEqual(name_uv,vec2(1.)))){
 			float ink=texture(surname_print,name_uv).a;
-			base=mix(base,vec3(.95,.90,.77),ink);
+			base=mix(base,jersey_ink,ink);
 			print_coverage=max(print_coverage,ink);
 		}
 		float rear=1.-step(0.,rest.z);
@@ -293,7 +294,7 @@ void fragment(){
 		vec2 uv=vec2(.5+mix(rest.x,-rest.x,rear)/mix(.205,.262,rear),(1.425-y)/mix(.115,.144,rear));
 		if(mirror_print) uv.x=1.-uv.x;
 		if(captain && abs(rest.z)>.035 && abs(uv.x-.5)<.39 && uv.y>1.03 && uv.y<1.10){
-			base=vec3(.95,.90,.77);
+			base=jersey_ink;
 			print_coverage=1.;
 		}
 		if(x<.136 && abs(rest.z)>.035 && all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))){
@@ -303,7 +304,7 @@ void fragment(){
 			float border=max(max(texture(lettering,uv+vec2(inset.x,0.)).a,texture(lettering,uv-vec2(inset.x,0.)).a),
 				max(texture(lettering,uv+vec2(0.,inset.y)).a,texture(lettering,uv-vec2(0.,inset.y)).a));
 			base=mix(base,trim.rgb*.58,border);
-			base=mix(base,vec3(.95,.90,.77),ink.a);
+			base=mix(base,jersey_ink,ink.a);
 			print_coverage=max(ink.a,border);
 		}
 	}

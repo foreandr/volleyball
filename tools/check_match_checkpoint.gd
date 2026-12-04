@@ -27,6 +27,16 @@ func run() -> void:
 	while page.checkpoint_file.is_empty(): await process_frame
 	page.set_process(false)
 	var game=page.game
+	var story=root.get_node("StorySession")
+	assert(story.kit_colors[0]==story.offline_clubs[0].kit)
+	assert(story.kit_colors[1]!=story.offline_clubs[1].kit)
+	for side in 2:
+		var fixture_side:int=1-side if story.offline_controller==1 else side
+		var jersey:Color=story.kit_colors[fixture_side]
+		assert(page.team_benches.teams[side].color==jersey)
+		for index:int in game.slots_for(side):
+			assert(game.players[index].team_color==jersey)
+	print("PASS fixture jerseys on both lineups and benches")
 	page.opening_rotation_pending=false
 	game.phase=game.Phase.LIVE
 	game.award(1,"Out")

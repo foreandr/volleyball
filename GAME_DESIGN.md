@@ -539,3 +539,5 @@ Career season matches resume from the latest timeout or set ending. Timeouts pre
 During career matches the setter previews the airborne set paths. Timeouts use the shared controller hold ring. Between-point huddles and whistle waits play without center-screen narration.
 
 Career matches credit a pressured attack out to the airborne blockers closing the lane. Moving into cover during a teammate’s set-to-attack earns a smaller grade gain and one chemistry on match completion. The match summary itemizes career thresholds and first-time single-set and single-match achievements with individual VP awards. Set-winning rallies get one slow-motion view after landing. Incoming set-height requests carry into the setter’s route display.
+
+In scheduled career and club quick-play fixtures, the home team wears its primary jersey and the visiting team wears a light team-tinted away jersey. Both lineups and their reserves follow the fixture assignment. Liberos contrast with their own team.
