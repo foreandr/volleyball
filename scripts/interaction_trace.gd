@@ -51,9 +51,13 @@ func _ready() -> void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	set_process(DisplayServer.get_name()!="headless")
 	if is_processing():
+		process_priority=-1000000
+		process_tail.process_priority=1000000
+		add_child(process_tail)
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 		RenderingServer.frame_pre_draw.connect(mark_draw_start)
 		RenderingServer.frame_post_draw.connect(mark_draw_end)
+	if not is_processing(): process_tail.free()
 	previous_frame_us=Time.get_ticks_usec()
 	var dir := "user://interaction_logs"
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -120,6 +124,18 @@ var drawing_us:=0
 var after_draw_us:=0
 var phase_samples:=0
 
+# Bracket normal node processing separately from engine work before drawing.
+class ProcessTail extends Node:
+	var marked_us:=0
+	func _process(_delta:float) -> void:
+		marked_us=Time.get_ticks_usec()
+
+var process_tail:=ProcessTail.new()
+var node_pass_us:=0
+var tail_to_draw_us:=0
+var tail_samples:=0
+var worst_details:={}
+
 func mark_draw_start() -> void:
 	draw_start=Time.get_ticks_usec()
 
@@ -139,17 +155,26 @@ func end_work(label: String) -> void:
 
 func profile_frame(now: int,elapsed:int) -> void:
 	if process_mark>0 and process_mark<=draw_start and draw_start<=draw_end and draw_end<=now:
+		if process_mark<=process_tail.marked_us and process_tail.marked_us<=draw_start:
+			node_pass_us+=process_tail.marked_us-process_mark
+			tail_to_draw_us+=draw_start-process_tail.marked_us
+			tail_samples+=1
 		before_draw_us+=draw_start-process_mark
 		drawing_us+=draw_end-draw_start
 		after_draw_us+=now-draw_end
 		phase_samples+=1
-	process_mark=now
 	frame_times.append(elapsed*.001)
 	if elapsed>bucket_worst_us:
 		bucket_worst_us=elapsed
 		worst_frame_work=frame_work
+		var named_us:=0
+		for duration in frame_work.values(): named_us+=int(duration)
+		worst_details={"end_ticks_us":now,"wall_us":elapsed,"named_us":named_us,"unattributed_us":elapsed-named_us}
+		if process_mark>0 and process_mark<=process_tail.marked_us and process_tail.marked_us<=draw_start and draw_start<=draw_end and draw_end<=now:
+			worst_details.merge({"node_process_pass_us":process_tail.marked_us-process_mark,"after_nodes_before_draw_us":draw_start-process_tail.marked_us,"drawing_us":draw_end-draw_start,"after_draw_us":now-draw_end})
+	process_mark=now
 	frame_work={}
-	if bucket_start==0: bucket_start=now
+	if bucket_start==0: bucket_start=now-elapsed
 	bucket_frames+=1
 	var rid:=get_viewport().get_viewport_rid()
 	gpu_sum+=RenderingServer.viewport_get_measured_render_time_gpu(rid)
@@ -158,6 +183,7 @@ func profile_frame(now: int,elapsed:int) -> void:
 	var scene:=get_tree().current_scene
 	frame_times.sort()
 	var record_ := {"unix_ms":roundi(Time.get_unix_time_from_system()*1000.),"pid":OS.get_process_id(),
+		"worst_frame":worst_details,"node_process_pass_us":node_pass_us,"after_nodes_before_draw_us":tail_to_draw_us,"node_pass_samples":tail_samples,
 		"frame_phase_samples":phase_samples,"process_to_pre_draw_us":before_draw_us,"pre_to_post_draw_us":drawing_us,"post_draw_to_process_us":after_draw_us,
 		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
 		"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -167,6 +193,9 @@ func profile_frame(now: int,elapsed:int) -> void:
 		"texture_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
 		"buffer_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)}
 	frame_times.clear()
+	node_pass_us=0
+	tail_to_draw_us=0
+	tail_samples=0
 	before_draw_us=0
 	drawing_us=0
 	after_draw_us=0

@@ -14,6 +14,11 @@ $incidentSlot = 0
 $frameLog = Join-Path $dir "performance_last_5_minutes.json"
 if ($GameProcessId) {
  $gameProcess = Get-Process -Id $GameProcessId -ErrorAction Stop
+ # The initial Windows thread generally hosts the Godot main loop. Keep its identity explicit.
+ $gameProcess.Refresh()
+ $initialThreadId = ($gameProcess.Threads | Sort-Object StartTime | Select-Object -First 1).Id
+ $threadClock = [Diagnostics.Stopwatch]::StartNew()
+ $previousThreadCpu = $null
  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class VolleyballCycleCounter { [DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles); }'
 }
 $counters = @('\Processor(*)\% Processor Time','\Memory\Available MBytes','\Memory\Pages Input/sec',
@@ -29,6 +34,21 @@ Get-Counter -Counter $counters -SampleInterval 5 -Continuous -ErrorAction Silent
  $engines = @{}
  $system = @{}
  if ($gameProcess) {
+  $gameProcess.Refresh()
+  $thread = $gameProcess.Threads | Where-Object Id -eq $initialThreadId | Select-Object -First 1
+  if ($thread) {
+   try {
+    $cpu = $thread.TotalProcessorTime.TotalMilliseconds
+    $wall = $threadClock.Elapsed.TotalMilliseconds
+    if ($null -ne $previousThreadCpu -and $wall -gt $previousThreadWall) {
+     $system.initial_thread_id = $initialThreadId
+     $system.initial_thread_cpu_ms = [math]::Round($cpu-$previousThreadCpu,2)
+     $system.thread_sample_wall_ms = [math]::Round($wall-$previousThreadWall,2)
+    }
+    $previousThreadCpu = $cpu
+    $previousThreadWall = $wall
+   } catch [InvalidOperationException] { }
+  }
   [uint64]$cycles = 0
   if ([VolleyballCycleCounter]::QueryProcessCycleTime($gameProcess.Handle,[ref]$cycles)) {
    if ($null -ne $previousCycles) { $system.game_cpu_cycles_since_sample = $cycles - $previousCycles }
