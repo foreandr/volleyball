@@ -994,7 +994,7 @@ func enqueue_milestone(title:String,count:int,vp:int) -> void:
 		milestone_value=MenuPresentation.vp_amount(row,"",22)
 		milestone_card.hide()
 		milestone_sound=AudioStreamPlayer.new()
-		milestone_sound.stream=preload("res://assets/audio/drill_success.wav")
+		milestone_sound.stream=preload("res://assets/audio/achievement_chime.wav")
 		milestone_sound.volume_db=-6.
 		add_child(milestone_sound)
 	if not milestone_card.visible: next_milestone()
