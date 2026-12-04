@@ -212,6 +212,9 @@ func show_practice_grade(attempts:int) -> void:
 func feed_attack_lane() -> int:
 	return mini(2,(demo_rep if cpu_hitter else (graded_attempts if CareerSession.season_practice else makes))/3)
 
+func advance_demo_target() -> bool:
+	return demo_hit
+
 func reset_feed() -> void:
 	if closing: return
 	if CareerSession.season_practice and live_feed:
@@ -230,7 +233,7 @@ func reset_feed() -> void:
 			MenuPresentation.load_scene("res://scenes/story.tscn")
 			return
 	finish_reception()
-	if cpu_hitter and demo_hit:
+	if cpu_hitter and advance_demo_target():
 		demo_rep=(demo_rep+1)%9
 	demo_target=demo_rep%3
 	set_arc_percent=SET_HEIGHTS[2-demo_rep%2] if cpu_hitter else human_height

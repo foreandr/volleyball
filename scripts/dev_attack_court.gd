@@ -6,6 +6,9 @@ var factors: Array[Label] = []
 var peak := [0.0,0.0]
 var in_air := [false,false]
 
+func advance_demo_target() -> bool:
+	return feed_index>0
+
 func feed_attack_lane() -> int:
 	return 0 # Left pin, position 4.
 
@@ -25,6 +28,10 @@ func start_drill() -> void:
 	super.start_drill()
 	attack_blocker_count=1
 	refresh_practice_blockers()
+	var blocker:Node3D=practice_blockers[0]
+	blocker.attributes.vertical_in=60.0
+	blocker.attributes["Block jump"]=100
+	blocker.attributes.Blocking=100
 	for athlete_node in [hitter,practice_blockers[0],setter]:
 		athlete_node.stamina.enter_match(100.)
 		athlete_node.stamina.unlimited=true
@@ -67,7 +74,7 @@ func add_rating(column:VBoxContainer,athlete_node:Node3D,skill:String) -> void:
 	slider.scrollable=false
 	slider.max_value=60 if skill=="vertical_in" else 100
 	slider.step=0.01 if skill=="vertical_in" else 1
-	slider.value=PracticeBlock.MAX_CHEST_ABOVE_TAPE*100. if chest_cap else athlete_node.attributes[skill]
+	slider.value=30.0 if chest_cap else athlete_node.attributes[skill]
 	row.add_child(slider)
 	var number:=Label.new()
 	number.custom_minimum_size.x=48
