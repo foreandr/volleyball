@@ -195,11 +195,14 @@ func rotate_world(pose: Array, bone: String, axis: Vector3, angle: float) -> voi
 	pose[index].basis=(frame.basis.inverse()*(Basis(axis,angle)*original)).orthonormalized()
 
 func aim_joint(pose: Array, joint: String, end: String, target: Vector3) -> void:
-	var origin := point(pose,joint)
-	var from := (point(pose,end)-origin).normalized()
-	var to := (target-origin).normalized()
-	var rotation := Quaternion(from,to)
-	set_world_basis(pose,joint,Basis(rotation)*world_pose(pose,rig.find_bone(joint)).basis)
+	var joint_id := rig.find_bone(joint)
+	var end_id := rig.find_bone(end)
+	var parent := rig.get_bone_parent(joint_id)
+	var frame := Transform3D.IDENTITY if parent < 0 else world_pose(pose,parent)
+	var joint_pose:Transform3D = frame*pose[joint_id]
+	var endpoint:Vector3 = joint_pose*pose[end_id].origin if rig.get_bone_parent(end_id)==joint_id else world_pose(pose,end_id).origin
+	var rotation := Quaternion(joint_pose.origin.direction_to(endpoint),joint_pose.origin.direction_to(target))
+	pose[joint_id].basis=(frame.basis.inverse()*(Basis(rotation)*joint_pose.basis)).orthonormalized()
 
 func limb(pose: Array, start: String, middle: String, end: String, target: Vector3, pole: Vector3, blend := 1.0, extension_limit := 180.0, preserve_twist := false) -> void:
 	var upper_id:=rig.find_bone(start)
