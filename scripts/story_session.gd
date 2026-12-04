@@ -198,7 +198,7 @@ func _ready() -> void:
 		var previous := db_to_linear(float(game_options.get_value("audio","volume_db",0.0)))*100.
 		set_master_volume(game_options.get_value("audio","master_percent",previous))
 	if DisplayServer.get_name() != "headless":
-		Engine.max_fps = 60
+		Engine.max_fps = 80
 		apply_video_options()
 	match_preferences.load(MATCH_SETTINGS_PATH)
 	AudioServer.set_bus_mute(0,game_options.get_value("audio","muted",false))
