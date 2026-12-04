@@ -221,6 +221,39 @@ func set_animation_mirror(left:bool) -> void:
 	if shirt_fabric: shirt_fabric.set_shader_parameter("mirror_print",left)
 	if shorts_fabric: shorts_fabric.set_shader_parameter("mirror_print",left)
 
+var surname_print:SubViewport
+var surname_label:Label
+
+func refresh_surname_print() -> void:
+	var surname:=str(attributes.get("last_name","")).strip_edges()
+	if surname.is_empty():
+		var words:=str(attributes.get("name","")).split(" ",false)
+		if not words.is_empty(): surname=words[-1]
+	surname=surname.to_upper()
+	if surname.is_empty():
+		shirt_fabric.set_shader_parameter("has_surname",false)
+		return
+	if not surname_print:
+		surname_print=SubViewport.new()
+		surname_print.size=Vector2i(384,64)
+		surname_print.disable_3d=true
+		surname_print.transparent_bg=true
+		surname_print.gui_disable_input=true
+		add_child(surname_print)
+		surname_label=Label.new()
+		surname_print.add_child(surname_label)
+		surname_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		surname_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		surname_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	if surname_label.text!=surname:
+		var font:=surname_label.get_theme_font("font")
+		var width:=font.get_string_size(surname,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x
+		surname_label.add_theme_font_size_override("font_size",clampi(floori(48.*368./maxf(width,1.)),1,48))
+		surname_label.text=surname
+		surname_print.render_target_update_mode=SubViewport.UPDATE_ONCE
+	shirt_fabric.set_shader_parameter("surname_print",surname_print.get_texture())
+	shirt_fabric.set_shader_parameter("has_surname",true)
+
 func refresh_kit() -> void:
 	preload("res://scripts/player_face.gd").apply(self)
 	var tint:Color=Profile.SKIN_TONES[attributes.get("Skin tone","Light")]
@@ -243,6 +276,7 @@ func refresh_kit() -> void:
 		shirt_fabric.set_shader_parameter("lettering",print_number)
 		if shorts_fabric: shorts_fabric.set_shader_parameter("leg_number",print_number)
 	if shirt_fabric:
+		if not shirt_fabric.get_shader_parameter("jacket"): refresh_surname_print()
 		shirt_fabric.set_shader_parameter("hem_shift",{"Short":.052,"Long":-.065}.get(attributes["Jersey length"],0.))
 		shirt_fabric.set_shader_parameter("tucked",attributes["Jersey fit"]=="Tucked")
 		var sponsored := attributes.has("sponsor_mark")

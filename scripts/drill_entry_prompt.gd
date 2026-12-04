@@ -5,6 +5,7 @@ var fill:=0.
 var badge:=Control.new()
 var caption:=Label.new()
 var key_name:="Enter"
+var glyph_override: String=""
 
 func _ready() -> void:
 	badge.custom_minimum_size=Vector2(40,40)
@@ -22,10 +23,10 @@ func paint() -> void:
 	var c:=badge.size*.5
 	badge.draw_arc(c,18.,0.,TAU,64,Color("52616d"),3.,true)
 	if fill>0.: badge.draw_arc(c,18.,-PI/2.,-PI/2.+TAU*fill,64,Color("72efba"),3.,true)
-	if Xbox.keyboard_prompts():
+	if Xbox.keyboard_prompts() and glyph_override.is_empty():
 		badge.draw_string(ThemeDB.fallback_font,Vector2(0,c.y+4),key_name,HORIZONTAL_ALIGNMENT_CENTER,badge.size.x,11)
 	else:
-		var icon := Xbox.glyph(JOY_BUTTON_A)
+		var icon := Xbox.glyph(JOY_BUTTON_A) if glyph_override.is_empty() else Xbox.glyph(glyph_override)
 		var size := icon.get_size()*(28./icon.get_height())
 		badge.draw_texture_rect(icon,Rect2(c-size*.5,size),false)
 

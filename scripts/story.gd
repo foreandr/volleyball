@@ -13,7 +13,8 @@ var day_agenda: VBoxContainer
 var agenda_scroll: ScrollContainer
 var calendar_month: Dictionary
 var sim_match_button: Button
-var sim_hold_pad := -1
+var sim_prompt:Control
+var sim_wait_release:=false
 var sim_hold_time := 0.
 const SIM_HOLD_SECONDS := .7
 const Controls = preload("res://scripts/xbox_controls.gd")
@@ -56,7 +57,7 @@ func _ready() -> void:
 	else: show_home()
 
 func clear_menu(title: String, heading_text:="") -> void:
-	sim_hold_pad=-1
+	sim_prompt=null
 	sim_hold_time=0.
 	sim_match_button=null
 	screen = title
@@ -391,11 +392,22 @@ func show_calendar() -> void:
 
 	if CareerSession.league_started():
 		var world:=CareerSession.season_world()
-		var sim:=add_button("Sim to match   ·   Hold Y",func():
+		var sim:=add_button("Sim to match",func():
 			if CareerSession.sim_to_match(): show_athlete(),"forward",content)
 		sim.disabled=not CareerSession.off_day_available(world) or (CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0)
 		sim.tooltip_text="Rest each day until your next match"
 		sim_match_button=sim
+		sim_prompt=preload("res://scripts/drill_entry_prompt.gd").new()
+		sim_prompt.glyph_override="Y"
+		sim.add_child(sim_prompt)
+		sim_prompt.caption.text="Hold"
+		sim_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		sim_prompt.caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		sim_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		sim_prompt.offset_left=-92
+		sim_prompt.offset_right=-10
+		sim_prompt.offset_top=-20
+		sim_prompt.offset_bottom=20
 	selected_date=current_day()
 	set_calendar_month(selected_date)
 	render_month()
@@ -538,24 +550,26 @@ func can_hold_sim() -> bool:
 	return is_instance_valid(sim_match_button) and sim_match_button.is_visible_in_tree() and not sim_match_button.disabled and not is_instance_valid(MenuPresentation.loading_screen) and get_viewport().gui_get_focus_owner() is not LineEdit and get_window().get_exclusive_child()==null
 
 func _process(delta:float) -> void:
-	if sim_hold_pad<0: return
-	if not can_hold_sim() or not Input.is_joy_button_pressed(sim_hold_pad,Controls.physical(JOY_BUTTON_Y)):
-		sim_hold_pad=-1
-		sim_hold_time=0.
-		if is_instance_valid(sim_match_button): sim_match_button.text="Sim to match   ·   Hold Y"
+	if not is_instance_valid(sim_prompt): return
+	var held:=false
+	for pad in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(pad,JOY_BUTTON_Y):
+			held=true
+			break
+	if not held: sim_wait_release=false
+	if not held or sim_wait_release or not can_hold_sim():
+		if sim_hold_time>0.:
+			sim_hold_time=0.
+			sim_prompt.set_fraction(0.)
 		return
 	sim_hold_time+=delta
+	sim_prompt.set_fraction(sim_hold_time/SIM_HOLD_SECONDS)
 	if sim_hold_time>=SIM_HOLD_SECONDS:
-		sim_hold_pad=-1
-		sim_hold_time=0.
+		sim_wait_release=true
 		sim_match_button.pressed.emit()
-	else:
-		sim_match_button.text="Sim to match   ·   %d%%"%int(100.*sim_hold_time/SIM_HOLD_SECONDS)
 
 func _input(event:InputEvent) -> void:
-	if event is InputEventJoypadButton and event.button_index==Controls.physical(JOY_BUTTON_Y) and event.pressed and can_hold_sim():
-		sim_hold_pad=event.device
-		sim_hold_time=0.
+	if event is InputEventJoypadButton and event.button_index==JOY_BUTTON_Y and can_hold_sim():
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") and not is_instance_valid(MenuPresentation.loading_screen):

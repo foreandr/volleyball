@@ -3,6 +3,8 @@ render_mode cull_disabled;
 uniform vec4 fabric : source_color;
 uniform vec4 trim : source_color;
 uniform bool captain = false;
+uniform bool has_surname = false;
+uniform sampler2D surname_print : filter_linear,repeat_disable;
 uniform sampler2D lettering : source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D sponsor_crest : source_color,filter_linear_mipmap_anisotropic;
 uniform bool has_sponsor = false;
@@ -272,6 +274,13 @@ void fragment(){
 			vec4 crest=texture(team_crest,crest_uv);
 			base=mix(base,crest.rgb,crest.a);
 			print_coverage=crest.a;
+		}
+		vec2 name_uv=vec2(.5-rest.x/.28,(1.464-y)/.038);
+		if(mirror_print) name_uv.x=1.-name_uv.x;
+		if(has_surname && rest.z<-.035 && all(greaterThanEqual(name_uv,vec2(0.))) && all(lessThanEqual(name_uv,vec2(1.)))){
+			float ink=texture(surname_print,name_uv).a;
+			base=mix(base,vec3(.95,.90,.77),ink);
+			print_coverage=max(print_coverage,ink);
 		}
 		float rear=1.-step(0.,rest.z);
 		vec2 sponsor_uv=vec2(.5+(rest.x-(mirror_print ? -.075 : .075))/.055,(1.505-y)/.055);
