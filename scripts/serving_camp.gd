@@ -310,13 +310,15 @@ func apply_camera() -> void:
 
 func configure_flight(shot,origin: Vector3) -> void:
 	var maximum := serve_test_kmh if serve_test_kmh>0. else SwingSpeed.kmh(shot.player)
-	configure_serve_curve(shot,origin,maximum,toss_style,spin_selection,float_clearance,serve_arc_offset)
+	configure_serve_curve(shot,origin,maximum,toss_style,spin_selection,float_clearance,serve_arc_offset,ServeProfile.Perks.active(hitter.attributes,"Spin serve"))
 
-static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spin_mode:int,clearance:float,arc_offset:float) -> void:
+static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spin_mode:int,clearance:float,arc_offset:float,boosted := false) -> void:
 	shot.test_speed_mps=maximum*pow(TOSS_POWER_STEP,toss)/3.6
 	shot.tape_clearance=clearance
 	if spin_mode==3: shot.recover_jump_float_range=toss==1
-	if spin_mode!=3: shot.sidespin=[0.,.30,-.30][spin_mode]
+	if spin_mode!=3:
+		shot.boosted_spin=boosted and toss==0
+		shot.sidespin=[0.,.30,-.30][spin_mode]
 	shot.apex=maxf(origin.y+.03,(4.9 if spin_mode==3 else 4.3)+arc_offset)
 
 static func serve_skill(toss: int, spin: int, arc := 0.) -> String:
@@ -584,9 +586,11 @@ func serve_meter_error() -> float:
 func shot_landing(_origin: Vector3) -> Vector3:
 	return destination
 
-static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3) -> float:
+static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3,boosted := false) -> float:
 	var highest := maxf(source.y,endpoint.y)
-	return maxf(SPIN_TOSS_APEX,highest+.1) if style==0 else highest+TECHNIQUES[1].TOSS_CLEARANCE
+	if style!=0: return highest+TECHNIQUES[1].TOSS_CLEARANCE
+	var rise := maxf(SPIN_TOSS_APEX,highest+.1)-source.y
+	return source.y+rise*(2. if boosted else 1.)
 
 func self_set_step(motion, previous_time: float,delta: float) -> bool:
 	var release: float=motion.toss_release_time()
@@ -601,7 +605,7 @@ func self_set_step(motion, previous_time: float,delta: float) -> bool:
 		endpoint=hitter.position+hitter.basis.z.normalized()*2.15
 		endpoint.y=attack_contact_height()
 		active_set=endpoint
-		var apex := jump_toss_apex(toss_style,source,endpoint)
+		var apex := jump_toss_apex(toss_style,source,endpoint,spin_selection!=3 and ServeProfile.Perks.active(hitter.attributes,"Spin serve"))
 		flight_time=sqrt(2.*(apex-source.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 		set_arc_height=9.81*flight_time*flight_time/8.
 		manual_shot=1

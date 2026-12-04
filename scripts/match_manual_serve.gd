@@ -102,7 +102,7 @@ func error() -> float:
 
 func prepare_curve(g,origin:Vector3):
 	var shot=curve()
-	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.kmh(g.human)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc)
+	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.kmh(g.human)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
 	shot.target=target
 	return shot
 
@@ -195,7 +195,7 @@ func step(g,dt:float) -> void:
 			endpoint=g.human.position+Vector3.BACK*2.15
 			var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
 			endpoint.y=.04+g.human.height_cm*.0118+height
-			var apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint)
+			var apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint,spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 			contact_time=toss+toss_time
 			airborne=true

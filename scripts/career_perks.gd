@@ -17,6 +17,7 @@ const TRAINING := {
 	"Hybrid float to spin":["Late Break","serving"],"Sky ball":["Touch the Sky","serving"],
 }
 const SPECIAL := {
+	"Spin serve":["Cyclone Toss","Double your spin-serve toss height for heavier topspin and sharper left or right break.","serving"],
 	"Charisma":["Feed Me","Eligible calls for the ball are accepted by your CPU setter.","call_ball"],
 	"Athleticism":["Body Save","Play a legal chest dig off a ball that physically reaches your chest.","body_save"],
 	"Confidence":["Answer Back","Gain 4% swing pace per consecutive lost point, up to three.","answer_back"],

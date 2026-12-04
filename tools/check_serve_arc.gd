@@ -4,8 +4,31 @@ func _initialize(): run.call_deferred()
 func run():
 	seed(2400)
 	var Camp=load("res://scripts/serving_camp.gd")
+	var hand := Vector3.UP*1.8
+	var contact := Vector3.UP*3.45
+	var rise:float=Camp.jump_toss_apex(0,hand,contact)-hand.y
+	assert(is_equal_approx(Camp.jump_toss_apex(0,hand,contact,true)-hand.y,2.*rise))
+	assert(is_equal_approx(Camp.jump_toss_apex(1,hand,contact,true),Camp.jump_toss_apex(1,hand,contact)))
+	var spin=Camp.TECHNIQUES[0].new()
+	root.add_child(spin)
+	spin.velocity=Vector3.BACK*20.
+	for mode in [0,1,2]:
+		Camp.configure_serve_curve(spin,contact,80.,0,mode,.2,0.)
+		spin.begin_serve_curve()
+		var normal:Vector3=spin.serve_curve_offset(.5,1.)
+		Camp.configure_serve_curve(spin,contact,80.,0,mode,.2,0.,true)
+		spin.begin_serve_curve()
+		var boosted:Vector3=spin.serve_curve_offset(.5,1.)
+		assert(is_equal_approx(boosted.x,4.*normal.x))
+		assert(is_equal_approx(boosted.y,2.*normal.y))
+		assert(is_equal_approx(spin.reception_spin_rps(),spin.reception_spin_vector().length()))
+		assert(spin.serve_curve_offset(1.,1.).is_zero_approx())
+		assert(absf(boosted.x)>1. if mode!=0 else is_equal_approx(spin.reception_spin_rps(),16.))
+	spin.free()
+	print("PASS Cyclone Toss height, break and spin")
 	for mode in [0,3]:
 		var shot=Camp.TECHNIQUES[1 if mode==3 else 0].new()
+		root.add_child(shot)
 		var origin:=Vector3(-1.56,3.82,-7.89)
 		for speed in [45.,50.,60.,105.]:
 			for depth in [4.21,11.5]:

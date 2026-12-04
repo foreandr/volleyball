@@ -2,6 +2,11 @@ extends "res://scripts/spike_approach_serve.gd"
 
 const MAX_SERVE_SPEED := 1.55
 const MAX_SPIN_ARC := .16
+const PERK_SIDE_SCALE := 4.0
+const PERK_TOP_SCALE := 2.0
+var boosted_spin := false
+var released_spin_scale := 1.0
+var toss_wait := 0.0
 var serve_speed := MAX_SERVE_SPEED
 var sidespin := 0.0
 var released_sidespin := 0.0
@@ -10,6 +15,26 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	super.configure(actor,start,yaw)
 	apex = 3.70
 	update_path_preview()
+
+func reset() -> void:
+	toss_wait=0.
+	boosted_spin=preload("res://scripts/career_perks.gd").active(player.attributes,"Spin serve")
+	super.reset()
+	if boosted_spin:
+		var seconds := super.contact_time()-toss_release_time()
+		var release_speed := (preview_origin.y-toss_origin.y)/seconds+.5*Flight.GRAVITY*seconds
+		var doubled_rise := release_speed*release_speed/Flight.GRAVITY
+		var descent := maxf(0.,toss_origin.y+doubled_rise-preview_origin.y)
+		toss_wait=sqrt(2.*doubled_rise/Flight.GRAVITY)+sqrt(2.*descent/Flight.GRAVITY)-seconds
+
+func contact_time() -> float:
+	return super.contact_time()+toss_wait
+
+func takeoff_time() -> float:
+	return super.takeoff_time()+toss_wait
+
+func approach_start_time() -> float:
+	return super.approach_start_time()+toss_wait
 
 func set_serve_speed(value: float) -> void:
 	serve_speed = value
@@ -47,29 +72,33 @@ func launch_velocity(start: Vector3, duration: float) -> Vector3:
 
 func preview_lane_offset(_lane: int, progress: float, launch: Vector3) -> Vector3:
 	var duration := Flight.landing_time(preview_origin,launch)
-	return spin_offset(progress,launch,sidespin,duration)
+	return spin_offset(progress,launch,selected_curve(),duration,PERK_TOP_SCALE if boosted_spin else 1.)
+
+func selected_curve() -> float:
+	return sidespin*(PERK_SIDE_SCALE if boosted_spin else 1.)
 
 func begin_serve_curve() -> void:
-	released_sidespin = sidespin
+	released_sidespin = selected_curve()
+	released_spin_scale = PERK_TOP_SCALE if boosted_spin else 1.
 
 func advance_serve_curve(_time: float) -> void:
 	pass
 
 func serve_curve_offset(time: float, duration: float) -> Vector3:
-	return spin_offset(clampf(time/maxf(duration,0.001),0.0,1.0),velocity,released_sidespin,duration)
+	return spin_offset(clampf(time/maxf(duration,0.001),0.0,1.0),velocity,released_sidespin,duration,released_spin_scale)
 
-func spin_offset(progress: float, launch: Vector3, curve: float, duration: float) -> Vector3:
+func spin_offset(progress: float, launch: Vector3, curve: float, duration: float, spin_scale: float) -> Vector3:
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
 	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)
-	return (-side*curve*1.15+Vector3.UP*bend)*envelope
+	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope
 
 
 func reception_spin_rps() -> float:
-	return 8.0*Vector2(1.0,released_sidespin).length()
+	return 8.0*released_spin_scale*Vector2(1.0,released_sidespin).length()
 
 func reception_spin_vector() -> Vector3:
-	return (Vector3.UP.cross(velocity.slide(Vector3.UP).normalized())+Vector3.UP*released_sidespin)*8.0
+	return (Vector3.UP.cross(velocity.slide(Vector3.UP).normalized())+Vector3.UP*released_sidespin)*8.0*released_spin_scale
 
 func spin_serve_ball(delta: float) -> void:
 	var rotation_rate := reception_spin_vector()
