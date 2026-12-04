@@ -139,12 +139,19 @@ static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, rea
 	var outside: Vector3 = (shoulder-author.point(pose,"upperarm_r")).normalized()
 	var up: Vector3 = (author.point(pose,"neck_01")-author.point(pose,"spine_03")).normalized()
 	var forward := outside.cross(up).normalized()
-	# Draw the elbow down beside the ribs; fold the forearm toward the chest.
-	var tuck_pole := (-up+outside*.30-forward*.22).normalized()
-	var forearm := (forward*.55+up*.45-outside*.65).normalized()
-	var tuck := tuck_pole*shoulder.distance_to(elbow)+forearm*elbow.distance_to(wrist)
-	var target := shoulder+reach.lerp(tuck,drop).lerp(Vector3(0.12,-0.42,0.18),strike_reach)
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,drop)),weight,lerpf(reach_limit,90.0,drop))
+	# The guide hand stays on its own side as the elbow descends beside the ribs.
+	var tuck_pole := (-up+outside*.12).normalized()
+	var forearm := forward.slide(tuck_pole).normalized()
+	var upper_length:=shoulder.distance_to(elbow)
+	var lower_length:=elbow.distance_to(wrist)
+	var tuck:=tuck_pole*upper_length+forearm*lower_length
+	var lowering:=clampf(maxf(drop,strike_reach),0.,1.)
+	# Move around the shoulder on an arc. A straight wrist path through the
+	# shoulder collapses the elbow halfway through the swing.
+	var axis:=reach.normalized().slerp(tuck.normalized(),lowering) if reach.length_squared()>.00001 else tuck.normalized()
+	var radius:=lerpf(minf(reach.length(),upper_length+lower_length),tuck.length(),lowering)
+	var target:=shoulder+axis*radius
+	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,lowering)),weight,lerpf(reach_limit,90.0,lowering))
 
 static func blend_arm(base: Array, target: Array, author: RefCounted, weight: float, side := "r") -> void:
 	# Fade local joint rotations so the IK pole cannot twist the elbow as the wrist comes to rest.

@@ -33,8 +33,45 @@ func run() -> void:
 	var elbow:Vector3=author.point(pose,"lowerarm_l")
 	var wrist:Vector3=author.point(pose,"hand_l")
 	var outside:Vector3=shoulder-Vector3(author.point(pose,"upperarm_r"))
-	assert(elbow.y<shoulder.y and (wrist-elbow).dot(outside)<0.)
-	print("PASS descending guide elbow with forearm folding inward")
+	var angle:=rad_to_deg(elbow.direction_to(shoulder).angle_to(elbow.direction_to(wrist)))
+	assert(elbow.y<shoulder.y and absf(angle-90.)<1.)
+	assert(absf(elbow.direction_to(wrist).dot(outside.normalized()))<.20)
+	print("PASS guide elbow descends beside ribs at %.1f degrees"%angle)
+	# Sample the manual spin-serve pose through takeoff, contact and follow-through.
+	var actor:Node3D=g.human
+	var saved_transform:=actor.transform
+	var service=g.manual.service
+	service.spin=0
+	service.endpoint=actor.position+Vector3(0,3.1,1.9)
+	service.toss_origin=actor.position+Vector3.UP*1.6
+	service.target=actor.position+Vector3.BACK*17.
+	service.plant.begin(actor,Vector2.DOWN,service.endpoint,.282,.75,3,false,.94,false,.38)
+	service.plant.release()
+	var contact_time:float=service.plant.load_duration()+service.plant.flight_duration(.75,true)*.48
+	var samples:=0
+	for tick in ceili((contact_time+.11)*120.):
+		var age:float=tick/120.
+		if age>=contact_time-.20 and service.swing_age<0.: service.swing_age=0.
+		g.serve.ball.global_position=service.endpoint
+		var after:=age>=contact_time
+		if after and service.struck_point==Vector3.ZERO:
+			service.struck_phase=service.swing_age
+			service.struck_point=service.endpoint
+		service.jump_pose(g,1./120.,after)
+		if after and age-contact_time<=.10:
+			var upper:=rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin
+			var lower:=rig.get_bone_global_pose(rig.find_bone("lowerarm_l")).origin
+			var hand:=rig.get_bone_global_pose(rig.find_bone("hand_l")).origin
+			var right:=rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
+			var up:=rig.get_bone_global_pose(rig.find_bone("neck_01")).origin-rig.get_bone_global_pose(rig.find_bone("spine_03")).origin
+			assert(lower.direction_to(hand).dot((upper-right).cross(up).normalized())>.80)
+			assert(absf(rad_to_deg(lower.direction_to(hand).angle_to(lower.direction_to(upper)))-90.)<12.)
+			assert((lower-upper).dot(up)<0.)
+			samples+=1
+	assert(samples>=10)
+	print("PASS spin serve guide arm stays bent and faces forward through contact")
+	service.reset(g)
+	actor.transform=saved_transform
 	var tested:=0
 	var clean:=0
 	var playable:=0
