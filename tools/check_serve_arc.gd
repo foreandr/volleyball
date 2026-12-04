@@ -25,6 +25,16 @@ func run():
 		assert(spin.serve_curve_offset(1.,1.).is_zero_approx())
 		assert(absf(boosted.x)>1. if mode!=0 else is_equal_approx(spin.reception_spin_rps(),16.))
 	var serve_origin:=Vector3(0,3.3,-7.8)
+	var speeds:Array[float]=[]
+	for rating in [40.,92.]:
+		spin.apply_spin_rating(rating)
+		Camp.configure_serve_curve(spin,serve_origin,20.+.6*rating+.4*40.,0,0,.2,0.)
+		Camp.strike_serve(spin,serve_origin,Vector3(0,.145,12.),0.,true,true,100.)
+		speeds.append(spin.velocity.length()*3.6)
+		assert(spin.net_hit.is_empty())
+	assert(speeds[1]>speeds[0]+15.)
+	print("PASS jump-spin pace at 40/92, arm and strength 40: ",speeds)
+	spin.apply_spin_rating(0.)
 	for early in [true,false]:
 		for lane in [-3.,0.,3.]:
 			var destination:=Vector3(lane,.145,10.)

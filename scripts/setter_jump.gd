@@ -469,8 +469,8 @@ func pose_jump(actor: Node3D, first: float, second: float, load: float, impact: 
 		# Load over the long right step, then unfold through the closing left plant.
 		var plant_phase := (elapsed-lead_time)/(load_duration()-lead_time)
 		backswing_peak = smoothstep(.035,.53,plant_phase)*(1.-smoothstep(.53,1.,plant_phase))
-		author.rotate_world(pose,"spine_01",Vector3.RIGHT,deg_to_rad(24.)*backswing_peak)
-		author.rotate_world(pose,"spine_02",Vector3.RIGHT,deg_to_rad(14.)*backswing_peak)
+		author.rotate_world(pose,"spine_01",Vector3.RIGHT,deg_to_rad(10.)*backswing_peak)
+		author.rotate_world(pose,"spine_02",Vector3.RIGHT,deg_to_rad(6.)*backswing_peak)
 	var lead_plant_load := 0.0
 	if lead_time > 0.0:
 		lead_plant_load = smoothstep(lead_step_duration*0.38,lead_step_duration*0.82,lead_age)*(1.0-smoothstep(0.0,0.135,pose_time))
@@ -494,6 +494,12 @@ func pose_jump(actor: Node3D, first: float, second: float, load: float, impact: 
 	if body_entry > 0.0:
 		for bone in entry_body_pose:
 			pose[bone] = pose[bone].interpolate_with(entry_body_pose[bone],body_entry)
+	if approach_plant and attack_arm_lift and not setting_jump and elapsed<=load_duration():
+		# Limit the combined run-in, inherited reception pose and plant lean.
+		var trunk: Vector3=author.point(pose,"neck_01")-author.point(pose,"pelvis")
+		var excess:=atan2(trunk.z,trunk.y)-deg_to_rad(18.+8.*backswing_peak)
+		if excess>0.:
+			author.rotate_world(pose,"pelvis",Vector3.RIGHT,-excess)
 	var travel := actor.basis.inverse()*heading*stride/scale_
 	if actor.mirror_animation: travel.x = -travel.x
 	var stagger := 0.34*(first-second)

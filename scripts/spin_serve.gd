@@ -6,6 +6,16 @@ const PERK_SIDE_SCALE := 4.0
 const PERK_TOP_SCALE := 2.0
 var boosted_spin := false
 var released_spin_scale := 1.0
+var topspin_rise := 0.0
+
+func apply_spin_rating(rating:float) -> void:
+	topspin_rise=.90*smoothstep(45.,100.,rating)
+
+func minimum_aim_duration(start:Vector3) -> float:
+	var duration:=super.minimum_aim_duration(start)
+	# The topspin arc already lifts the path by 4*h*f*(1-f) at the tape.
+	return sqrt(maxf(0.,duration*duration-8.*topspin_rise/Flight.GRAVITY))
+
 var toss_wait := 0.0
 var serve_speed := MAX_SERVE_SPEED
 var sidespin := 0.0
@@ -90,7 +100,7 @@ func serve_curve_offset(time: float, duration: float) -> Vector3:
 func spin_offset(progress: float, launch: Vector3, curve: float, duration: float, spin_scale: float) -> Vector3:
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
-	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)
+	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise
 	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope
 
 

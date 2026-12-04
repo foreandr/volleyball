@@ -481,3 +481,5 @@ Serve reception placement depends on incoming speed and the applicable passing r
 Holding Y in Player Development confirms pending upgrades. With no edits it keeps the career sim shortcut. The calendar shows the club record, league rank and playoff standing alongside marked postseason dates. Matchday lineup status sits under the athlete’s team.
 Indoor venue equipment follows the host club. School galleries and upper-league arena bowls vary the end stands, banner banks, lighting, floor finish and courtside equipment without changing the legal court or net.
 Middle swings sweep both edges of the presented palm after wrist alignment. A closing palm contact registers even if it produces a poor rebound.
+
+Jump-spin pace in matches and serving practice weights serve technique at 60% and the arm-swing/strength blend at 40%, before fatigue. Higher technique also allows a faster topspin trajectory to clear the tape. On inside front-row wing sets the middle closes alongside the pin blocker.

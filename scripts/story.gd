@@ -339,10 +339,10 @@ func activity_dropdown(host:VBoxContainer,caption:String,amounts:Dictionary={}) 
 func show_calendar() -> void:
 	calendar=PanelContainer.new()
 	calendar.name="CareerCalendar"
-	calendar.anchor_left=.53
-	calendar.anchor_top=.11
+	calendar.anchor_left=.515
+	calendar.anchor_top=.055
 	calendar.anchor_right=.96
-	calendar.anchor_bottom=.89
+	calendar.anchor_bottom=.935
 	calendar.add_theme_stylebox_override("panel",MenuPresentation.box(Color("122330f5"),Color("73e1d2"),2))
 	add_child(calendar)
 	var padding:=MarginContainer.new()
@@ -520,7 +520,12 @@ func render_month() -> void:
 			for event:Dictionary in CareerSession.Season.games_on(world,date):
 				if event.get("tier",-1)!=world.teams[world.user_team].tier: continue
 				if event.type=="playoff_seed" or event.type=="playoff" and world.user_team in [event.home,event.away]:
-					cell.text="%d ◆"%data.day
+					var phase: String = "DRAW" if event.type=="playoff_seed" else ["QF","SF","FINAL"][int(event.round)]
+					month_heading.text="%s %d  ·  Playoffs"%[MONTHS[calendar_month.month-1],calendar_month.year]
+					cell.text="%d  %s"%[data.day,phase]
+					cell.add_theme_font_size_override("font_size",14)
+					var playoff_style:=MenuPresentation.box(Color("473827"),Color("efb659"),3)
+					cell.add_theme_stylebox_override("normal",playoff_style)
 					for state in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color"]:
 						cell.add_theme_color_override(state,Color("ffce82"))
 					cell.tooltip_text="Playoffs\n"+cell.tooltip_text
@@ -557,6 +562,7 @@ func render_agenda() -> void:
 		day_agenda.remove_child(child)
 		child.queue_free()
 	agenda_scroll.set_deferred("scroll_vertical",0)
+	day_heading.remove_theme_color_override("font_color")
 	var date:=Time.get_date_dict_from_unix_time(selected_date)
 	day_heading.text="%s, %s %d, %d"%[WEEKDAYS[date.weekday],MONTHS[date.month-1],date.day,date.year]
 	if screen=="LEAGUE" or CareerSession.league_started():
@@ -868,7 +874,9 @@ func render_season_agenda() -> void:
 		versus.add_child(divider)
 		var away := season_club_card(versus,world.teams[event.away],true,"AWAY")
 		away.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		if event.type=="playoff": season_text(day_agenda,["Quarterfinal","Semifinal","Final"][event.round])
+		if event.type=="playoff":
+			day_heading.text+="   ·   PLAYOFFS   /   "+["QUARTERFINAL","SEMIFINAL","FINAL"][event.round]
+			day_heading.add_theme_color_override("font_color",Color("ffce82"))
 		var result: Dictionary=world.results.get(event.id,{})
 		if not result.is_empty():
 			season_text(day_agenda,"%s wins %d–%d"%[world.teams[result.winner].name,maxi(result.sets.x,result.sets.y),mini(result.sets.x,result.sets.y)])
@@ -889,7 +897,7 @@ func season_club_card(host: Container, club: Dictionary, centered := false,venue
 		venue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var badge := TextureRect.new()
 	badge.texture=preload("res://scripts/club_emblem.gd").texture(club.mark,club.kit)
-	badge.custom_minimum_size=Vector2(48,48)
+	badge.custom_minimum_size=Vector2(34,34) if centered else Vector2(48,48)
 	badge.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if centered: badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER

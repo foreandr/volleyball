@@ -250,7 +250,8 @@ func configure_flight(shot,origin: Vector3) -> void:
 	var fraction := (BallNet.NET_Z-origin.z)/displacement.z
 	var rise := BallNet.NET_TOP+BallNet.RADIUS+.12-(origin.y+fraction*displacement.y)
 	if rise<=0. or fraction>=1.: return
-	var duration := sqrt(2.*rise/(9.81*fraction*(1.-fraction)))
+	var duration:=sqrt(maxf(0.,2.*rise/(9.81*fraction*(1.-fraction))-8.*float(shot.topspin_rise)/9.81))
+	if duration<=.001: return
 	var feasible := displacement/duration+Vector3.UP*4.905*duration
 	shot.test_speed_mps=minf(shot.test_speed_mps,feasible.length())
 

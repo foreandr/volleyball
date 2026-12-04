@@ -102,7 +102,8 @@ func error() -> float:
 
 func prepare_curve(g,origin:Vector3):
 	var shot=curve()
-	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.kmh(g.human)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
+	if spin!=3: shot.apply_spin_rating(g.human.effective_rating("Spin serve") if g.serve_style==3 else 0.)
+	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.serve_kmh(g.human,g.serve_style==3 and spin!=3)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
 	shot.target=target
 	return shot
 

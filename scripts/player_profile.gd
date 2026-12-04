@@ -186,6 +186,7 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 			return "High-arc underhand float\nOff-timing landing drift  ×%.2f"%serve_drift(score)
 		_:
 			var note := "Off-timing landing drift  ×%.2f\nHigher rating keeps the serve closer to your aim"%serve_drift(score)
+			if rating=="Spin serve": note+="\nContributes 60% of jump-spin pace ratings"
 			if rating in ["Standing float","Jump float","Hybrid spin to float"]: note+="\nFloat stays low-spin"
 			return note
 

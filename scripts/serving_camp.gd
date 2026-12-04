@@ -309,7 +309,8 @@ func apply_camera() -> void:
 	place_practice_camera(Vector3(0,1.5,-4.4),distance*.48+2.)
 
 func configure_flight(shot,origin: Vector3) -> void:
-	var maximum := serve_test_kmh if serve_test_kmh>0. else SwingSpeed.kmh(shot.player)
+	var maximum := serve_test_kmh if serve_test_kmh>0. else SwingSpeed.serve_kmh(shot.player,toss_style==0 and spin_selection!=3)
+	if spin_selection!=3: shot.apply_spin_rating(hitter.effective_rating("Spin serve") if toss_style==0 else 0.)
 	configure_serve_curve(shot,origin,maximum,toss_style,spin_selection,float_clearance,serve_arc_offset,ServeProfile.Perks.active(hitter.attributes,"Spin serve"))
 
 static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spin_mode:int,clearance:float,arc_offset:float,boosted := false) -> void:
@@ -332,9 +333,10 @@ static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.,ar
 	var skill := serve_skill(toss,spin,arc)
 	var rating: int=actor.effective_rating(skill)
 	var base: String="Test %.1f"%test_kmh if test_kmh>0. else SwingSpeed.rating_terms(actor)
+	if test_kmh<=0. and toss==0 and spin!=3: base="Jump spin × 60% + physical ratings × 40%, plus base pace, adjusted for stamina"
 	var result:float=shot.velocity.length()*3.6
 	var toss_factor := pow(TOSS_POWER_STEP,toss)
-	var power: float=shot.test_speed_mps*3.6/maxf(.001,(test_kmh if test_kmh>0. else SwingSpeed.kmh(actor))*toss_factor)
+	var power: float=shot.test_speed_mps*3.6/maxf(.001,(test_kmh if test_kmh>0. else SwingSpeed.serve_kmh(actor,toss==0 and spin!=3))*toss_factor)
 	var path_factor:float=shot.velocity.length()/maxf(.001,shot.test_speed_mps)
 	return "%s %d  ·  Off-timing aim drift ×%.2f\n(%s) × %.3f toss × %.3f poise × %.3f timing/flight = %.1f km/h"%[
 		ServeProfile.rating_label(skill),rating,ServeProfile.serve_drift(rating),base,toss_factor,power,path_factor,result]

@@ -9,6 +9,11 @@ static func arm(actor: Node3D) -> float:
 static func kmh(actor: Node3D) -> float:
 	return rested_kmh(actor)*fatigue(actor)
 
+static func serve_kmh(actor:Node3D, jump_spin:bool) -> float:
+	if not jump_spin: return kmh(actor)
+	var technique:=float(actor.attributes.get("Spin serve",65))
+	return (20.+.60*technique+.40*(rested_kmh(actor)-20.))*fatigue(actor)
+
 static func rested_kmh(actor:Node3D) -> float:
 	return 20.+.75*float(actor.attributes.get("Arm swing",65))+.25*float(actor.attributes.get("Strength",65))
 

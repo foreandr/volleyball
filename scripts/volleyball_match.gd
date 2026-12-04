@@ -1762,7 +1762,9 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		serve.cache_match_approach=true
 	InteractionTrace.begin_work()
 	serve.configure(players[index],station if station.is_finite() else Vector3(x,0.04,SERVICE_START[style]))
-	if style == TOPSPIN_SERVE: serve.set_serve_speed(1.12)
+	if style == TOPSPIN_SERVE:
+		serve.apply_spin_rating(players[index].effective_rating("Spin serve"))
+		serve.set_serve_speed(1.12)
 	InteractionTrace.end_work("serve_driver_setup")
 	var aim := Vector3(0.0,Flight.FLOOR,10.7)
 	if not is_human(index):
@@ -1771,7 +1773,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		if placement != 0: aim.x = clampf(aim.x*0.35+placement*2.45,-3.35,3.35)
 		aim.z = randf_range(9.2,12.4)
 		if not external_point_reset: aim=pick_serve_lane(index,aim,placement)
-	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").kmh(players[index])*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
+	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
 	serve.aim(aim)
 	serve.aim_ring.visible = is_human(index)
 	serve.path_preview.visible = is_human(index)
@@ -6427,6 +6429,8 @@ func scored_lane_for_set(side:int,hitter:int,attack_x:float) -> Vector3:
 var pin_defense_plans:Array[Dictionary]=[{},{}]
 
 func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
+	if is_zero_approx(attack_x):
+		attack_x=.001 if frames[side].to_local(players[expected_hitter].global_position).x>=0. else -.001
 	var outward:=signf(attack_x)
 	var frame:=frames[side]
 	var plan:Dictionary=pin_defense_plans[side]
@@ -6630,7 +6634,8 @@ func position_defense(delta: float) -> void:
 		defend_pipe(defense_side,frame.to_local(threat).x,driver,delta)
 		InteractionTrace.end_work("defense_pipe")
 		return
-	if six_on_six() and tracking_set and not middle_set and absf(frame.to_local(threat).x)>=2.5:
+	var front_wing := six_on_six() and tracking_set and Formation.zone(lineup_role(expected_hitter),setter_zones[hitter_side]) in [2,3,4]
+	if six_on_six() and tracking_set and not middle_set and (front_wing or absf(frame.to_local(threat).x)>=2.5):
 		InteractionTrace.begin_work()
 		defend_pin_set(defense_side,frame.to_local(threat).x,driver,delta)
 		InteractionTrace.end_work("defense_pin")
