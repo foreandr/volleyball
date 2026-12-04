@@ -292,7 +292,8 @@ func toggle() -> void:
 			control.hide()
 	game.world.add_child(camera)
 	camera.global_transform = game.camera.global_transform
-	camera.fov = game.camera.fov
+	ReplayControls.confine(camera)
+	camera.fov = minf(game.camera.fov,ReplayControls.MAX_FOV)
 	camera.make_current()
 	get_tree().paused = true
 	active = true

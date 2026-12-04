@@ -310,8 +310,14 @@ func restore_saved_view(match_: Node3D, evidence: Dictionary, camera: Camera3D) 
 	actor_offsets = evidence.get("actor_offsets",{}).duplicate()
 	speed = float(evidence.get("speed",speed))
 	camera.global_transform = evidence.get("camera",camera.global_transform)
-	preload("res://scripts/replay_controls.gd").keep_above_floor(camera)
-	camera.fov = float(evidence.get("fov",camera.fov))
+	var saved_eye:=camera.global_position
+	var controls:=preload("res://scripts/replay_controls.gd")
+	controls.confine(camera)
+	if not camera.global_position.is_equal_approx(saved_eye):
+		var target:=Vector3(0,1.6,4)
+		if (camera.global_position-target).slide(Vector3.UP).length_squared()<.01: target.z+=1.
+		camera.look_at(target)
+	camera.fov=clampf(float(evidence.get("fov",camera.fov)),12.,controls.MAX_FOV)
 	seek(match_,float(evidence.get("clock",0.0)))
 
 func drill_rep_count(history: Array) -> int:

@@ -959,6 +959,7 @@ func challenge_line() -> void:
 	replay_notice="Line challenge · %s · %.1f cm"%["OUT" if gap>0. else "IN",absf(gap)*100.]
 	replay_notice_until=Time.get_ticks_msec()+60000
 	camera.global_position=impact+Vector3(1.4,2.5,2.)
+	ReplayControls.confine(camera)
 	camera.look_at(impact)
 	game.replay.seek(game,maxf(0.,reviewed_point-float(game.replay.frames.front().time)-.65))
 	game.replay.playing=true
@@ -1852,22 +1853,38 @@ func clear_court_angle(eye:Vector3) -> bool:
 				if (sight-root_at).slide(Vector3.UP).length()<.55 and sight.y<root_at.y+2.1: return false
 	return true
 
-func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Array[Vector3],aspect:float) -> float:
-	view.global_position=eye
-	view.look_at(focus)
-	var inverse:=view.global_transform.affine_inverse()
-	var slope:=0.
-	var setback:=0.
+func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Array[Vector3],aspect:float,locked_low:=false) -> float:
 	var max_slope:=tan(deg_to_rad(ReplayControls.MAX_FOV*.5))
-	for point in subjects:
-		var local:=inverse*point
-		var extent:=maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))
-		setback=maxf(setback,local.z+maxf(.3,extent*1.07/max_slope))
-		slope=maxf(slope,extent/maxf(.001,-local.z))
-	if setback>0.: view.global_position+=view.global_basis.z*setback
-	var required:=rad_to_deg(2.*atan(slope*1.07))
-	view.fov=clampf(required,32.,ReplayControls.MAX_FOV)
-	return required
+	var best:=INF
+	var best_view:=Transform3D.IDENTITY
+	# Prefer the requested shot. If it runs out of room, try each elevated corner.
+	for candidate:Vector3 in [eye,Vector3(9.,6.5,-7.),Vector3(-9.,6.5,-7.),Vector3(9.,6.5,15.),Vector3(-9.,6.5,15.)]:
+		view.global_position=candidate.clamp(ReplayControls.MIN_EYE,ReplayControls.MAX_EYE)
+		view.look_at(focus)
+		var inverse:=view.global_transform.affine_inverse()
+		var setback:=0.
+		for point in subjects:
+			var local:=inverse*point
+			var extent:=maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))
+			setback=maxf(setback,local.z+maxf(.3,extent*1.07/max_slope))
+		# A low in-court shot is only eligible at its original, sightline-tested position.
+		if locked_low and setback>0.: return 179.
+		view.global_position+=view.global_basis.z*setback
+		ReplayControls.confine(view)
+		view.look_at(focus)
+		inverse=view.global_transform.affine_inverse()
+		var slope:=0.
+		for point in subjects:
+			var local:=inverse*point
+			slope=maxf(slope,maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))/maxf(.001,-local.z))
+		var required:=rad_to_deg(2.*atan(slope*1.07))
+		if required<best:
+			best=required
+			best_view=view.global_transform
+		if locked_low or best<=ReplayControls.MAX_FOV+.001: break
+	view.global_transform=best_view
+	view.fov=clampf(best,32.,ReplayControls.MAX_FOV)
+	return best
 
 func frame_cinematic_angle() -> void:
 	var net:=CourtDimensions.NET_Z
@@ -1878,7 +1895,7 @@ func frame_cinematic_angle() -> void:
 	if cinematic_angle==1:
 		for depth:float in [-7.5,7.5]:
 			var low:=Vector3(flank*3.7,2.2,net+depth)
-			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect)<=ReplayControls.MAX_FOV:
+			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect,true)<=ReplayControls.MAX_FOV:
 				framed=true
 				break
 	if not framed:

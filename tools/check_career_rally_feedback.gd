@@ -113,6 +113,17 @@ func run() -> void:
 	assert(page.camera.fov<=48.)
 	for point in wide_subjects:
 		assert(not page.camera.is_position_behind(point) and page.get_viewport_rect().has_point(page.camera.unproject_position(point)))
+	for start:Vector3 in [Vector3(35.,5.,4.),Vector3(-35.,4.,4.),Vector3(0.,5.,40.),Vector3(0.,5.,-30.),Vector3(0.,30.,6.)]:
+		page.camera.global_position=start
+		page.ReplayControls.move_camera(page.camera,-1,0.)
+		var bounded:Vector3=start.clamp(page.ReplayControls.MIN_EYE,page.ReplayControls.MAX_EYE)
+		assert(page.camera.global_position.is_equal_approx(bounded))
+		page.frame_replay_subjects(page.camera,start,Vector3(0,2,4),wide_subjects,page.get_viewport_rect().size.aspect())
+		var eye:Vector3=page.camera.global_position
+		assert(eye.is_equal_approx(eye.clamp(page.ReplayControls.MIN_EYE,page.ReplayControls.MAX_EYE)))
+		for point in wide_subjects:
+			assert(not page.camera.is_position_behind(point) and page.get_viewport_rect().has_point(page.camera.unproject_position(point)))
+	print("PASS replay cameras inside the gym at all four walls and the ceiling")
 	print("PASS replay subjects in frame and low cameras on court")
 	page.finish_cinematic_replay()
 	assert(not page.try_cinematic_replay())

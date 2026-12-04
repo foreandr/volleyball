@@ -498,7 +498,7 @@ func _process(delta:float) -> void:
 		note.visible=not note.text.is_empty()
 		panel.reset_size.call_deferred()
 	if (editing or not game.replay.active) and not get_viewport().gui_get_focus_owner() is LineEdit:
-		ReplayControls.move_camera(camera,-1,delta)
+		ReplayControls.move_camera(camera,-1,delta,game.replay.active)
 	var frame:int=game.replay.index if game.replay.active else -1
 	if frame<0 or frame!=hitbox_replay_frame:
 		if spike_hand_toggle.button_pressed: update_spike_hand_hitboxes()
