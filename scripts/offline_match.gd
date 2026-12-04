@@ -216,6 +216,7 @@ func _ready() -> void:
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
+	game.court_ends_changed.connect(set_court_ends)
 	build_officials(court)
 	MenuPresentation.court_load_stage(60,"Preparing teams")
 	var venue_ready:=Time.get_ticks_usec()
@@ -389,6 +390,20 @@ func restore_live_camera() -> void:
 		camera.global_transform=live_camera
 		camera.fov=live_fov
 
+var ends_reversed:=false
+
+func set_court_ends(reversed:bool) -> void:
+	if ends_reversed==reversed: return
+	ends_reversed=reversed
+	var turn:=Transform3D(Basis(Vector3.UP,PI),Vector3(0.,0.,2.*CourtDimensions.NET_Z))
+	var net:Node3D=crowd_court.get_node("DynamicNet")
+	var net_pose:=net.global_transform
+	crowd_court.transform=turn if reversed else Transform3D.IDENTITY
+	net.global_transform=net_pose
+	for node in world.get_children():
+		if node is Light3D: node.transform=turn*node.transform
+	if team_benches: team_benches.switch_ends(crowd_court.transform)
+
 func build_officials(court:Node3D) -> void:
 	var stand_x := CourtDimensions.HALF_WIDTH+1.16
 	var stand:=StandardMaterial3D.new()
@@ -427,7 +442,7 @@ func build_officials(court:Node3D) -> void:
 
 func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 	var person:=Player.new()
-	world.add_child(person)
+	crowd_court.add_child(person)
 	person.position=pos
 	person.rotation.y=yaw
 	Kit.apply_official(person,line_judge,variant)
@@ -720,6 +735,7 @@ func restore_checkpoint() -> void:
 	if state.finished:
 		game.phase=game.Phase.FINISHED
 		game.dead_age=1.25
+	set_court_ends(game.reversed_court_ends())
 	crowd_rally=game.rallies
 	replay_event_point=game.rallies
 	opening_rotation_pending=state.opening
@@ -1464,7 +1480,7 @@ func run_set_break(delta:float) -> bool:
 	var at_bench:=timeout or break_age>4.
 	for side in 2:
 		var bench: Vector3=team_benches.teams[side].bench.global_position
-		var coach:=bench+Vector3(-.6,-.42,1.1)
+		var coach:=bench+team_benches.basis*Vector3(-.6,-.42,1.1)
 		if at_bench: team_benches.gather(side,coach,delta,break_age)
 		for index in game.slots_for(side):
 			var actor:Node3D=game.players[index]
@@ -1472,8 +1488,8 @@ func run_set_break(delta:float) -> bool:
 			var target:=Vector3((slot-2.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
 			if at_bench:
 				var angle:=PI*(.24+.72*slot/5.)
-				var destination:=coach+Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6)
-				if timeout and actor.global_position.x<game.CourtDimensions.HALF_WIDTH+.25:
+				var destination:=coach+team_benches.basis*Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6)
+				if timeout and team_benches.to_local(actor.global_position).x<game.CourtDimensions.HALF_WIDTH+.25:
 					destination.z=actor.global_position.z
 				target=actor.get_parent_node_3d().to_local(destination)
 				target.y=.04
@@ -1489,8 +1505,8 @@ func run_set_break(delta:float) -> bool:
 			actor.animator.advance(delta)
 	if at_bench:
 		var bench: Vector3=team_benches.teams[timeout_side if timeout else 0].bench.global_position
-		camera.global_position=camera.global_position.lerp(bench+Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
-		camera.look_at(bench+Vector3(-.45,1.,0.))
+		camera.global_position=camera.global_position.lerp(bench+team_benches.basis*Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
+		camera.look_at(bench+team_benches.basis*Vector3(-.45,1.,0.))
 	banner.hide()
 	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
 	if choosing: show_rotation_card()
@@ -1719,10 +1735,10 @@ func update_bench_view(delta: float) -> void:
 		return
 	bench_camera_blend=move_toward(bench_camera_blend,1. if benched else 0.,delta*2.2)
 	var bench: Node3D=team_benches.teams[0].bench
-	var eye := bench.global_position+Vector3(-.60,1.10,-1.05)
+	var eye := bench.global_position+team_benches.basis*Vector3(-.60,1.10,-1.05)
 	var aim := Vector3(-.35,1.42,3.56)
 	if bench_exchange_live():
-		var entrance: Vector3=team_benches.teams[0].entry
+		var entrance: Vector3=team_benches.to_global(team_benches.teams[0].entry)
 		aim=aim.lerp(entrance+Vector3.UP*1.30,.40)
 	var view:=Transform3D(Basis.IDENTITY,eye).looking_at(aim)
 	var amount:=smoothstep(0.,1.,bench_camera_blend)
@@ -1841,12 +1857,16 @@ func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Arra
 	view.look_at(focus)
 	var inverse:=view.global_transform.affine_inverse()
 	var slope:=0.
+	var setback:=0.
+	var max_slope:=tan(deg_to_rad(ReplayControls.MAX_FOV*.5))
 	for point in subjects:
 		var local:=inverse*point
-		if local.z>=-.15: return 179.
-		slope=maxf(slope,maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))/-local.z)
+		var extent:=maxf(absf(local.x)/maxf(.1,aspect),absf(local.y))
+		setback=maxf(setback,local.z+maxf(.3,extent*1.07/max_slope))
+		slope=maxf(slope,extent/maxf(.001,-local.z))
+	if setback>0.: view.global_position+=view.global_basis.z*setback
 	var required:=rad_to_deg(2.*atan(slope*1.07))
-	view.fov=clampf(required,32.,150.)
+	view.fov=clampf(required,32.,ReplayControls.MAX_FOV)
 	return required
 
 func frame_cinematic_angle() -> void:
@@ -1858,7 +1878,7 @@ func frame_cinematic_angle() -> void:
 	if cinematic_angle==1:
 		for depth:float in [-7.5,7.5]:
 			var low:=Vector3(flank*3.7,2.2,net+depth)
-			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect)<=65.:
+			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect)<=ReplayControls.MAX_FOV:
 				framed=true
 				break
 	if not framed:

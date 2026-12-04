@@ -40,11 +40,13 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		label.rotation=Vector3(-PI*.5,0.,-PI*.5)
 		court.add_child(label)
 		var seat_z:=depth+1.10
+		var staff_trainer: Node3D
 		var assistant: Node3D
 		for role in ["Assistant coach","Trainer"]:
 			var staff:=actor(club.kit,true)
 			staff.display_name=club.staff[role].name
 			if role=="Assistant coach": assistant=staff
+			else: staff_trainer=staff
 			staff.set_meta("bench_role",role)
 			sit(staff,bench,seat_z)
 			seat_z-=1.10
@@ -53,7 +55,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		if game.six_on_six():
 			incoming=actor(jersey,false,accent)
 			incoming.set_meta("bench_role","Next substitution")
-		teams.append({"coach":assistant,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
+		teams.append({"coach":assistant,"trainer":staff_trainer,"box_label":label,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
 			"entry":entry,"accent":accent,"color":jersey,"moving":false,"reserves":[]})
 		var reserves:Array=club.get("reserves",[])
 		for i in reserves.size():
@@ -67,6 +69,25 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			standby.play_action("base/Idle",0.)
 			standby.animator.seek(.36+i*.62,true)
 	update_lineup(true)
+
+func switch_ends(venue_pose:Transform3D) -> void:
+	transform=venue_pose
+	for key in ["bench","target","entry"]:
+		var first:Variant=teams[0][key]
+		teams[0][key]=teams[1][key]
+		teams[1][key]=first
+	var box_z:float=teams[0].box_label.position.z
+	teams[0].box_label.position.z=teams[1].box_label.position.z
+	teams[1].box_label.position.z=box_z
+	for row in teams:
+		var bench:MeshInstance3D=row.bench
+		sit(row.coach,bench,bench.position.z+1.1)
+		sit(row.trainer,bench,bench.position.z)
+		if row.player:
+			row.moving=false
+			sit(row.player,bench,row.target.z)
+		for i in row.reserves.size():
+			row.reserves[i].position.z=row.box_label.position.z-.78+floori(i/2.)*.78
 
 func actor(kit_color:Color,staff:bool,accent:=Color.TRANSPARENT) -> Node3D:
 	var person:=Player.new()
@@ -89,7 +110,7 @@ func sit(person:Node3D,bench:MeshInstance3D,depth:float) -> void:
 	person.play_action("base/Sitting_Talking",0.)
 	person.animator.seek(.54,true)
 	var constraint:=Seat.new()
-	constraint.configure(person,bench,null,1,depth)
+	constraint.configure(person,bench,null,1 if global_basis.x.x>0. else -1,to_global(Vector3(0,0,depth)).z)
 
 func update_lineup(initial:=false) -> void:
 	if not game.six_on_six(): return
@@ -131,7 +152,7 @@ func start_exchange(outgoing: Node3D, profile: Dictionary) -> void:
 		reserve=actor(row.color,false,row.accent)
 		reserve.position=Vector3(Court.HALF_WIDTH+3.25,.045,-6.7)
 	reserve.apply_profile(profile)
-	var marker := Vector3(Court.HALF_WIDTH+.56,.045,Court.NET_Z-1.9)
+	var marker := to_global(Vector3(Court.HALF_WIDTH+.56,.045,row.entry.z))
 	exchange={"reserve":reserve,"vacating":outgoing,"profile":profile,"old_profile":outgoing.base_attributes.duplicate(true),
 		"formation":outgoing.global_position,"warmup":reserve.global_position,"marker":marker,"crossed":false,"elapsed":0.}
 
@@ -190,10 +211,10 @@ func gather(side:int, center:Vector3, delta:float, age:float) -> void:
 			huddle_origins[person]=person.transform
 			person.play_action("base/Idle",.16)
 		var angle:=lerpf(-1.5,1.5,float(i-1)/maxf(1.,members.size()-2))
-		var target:=center if i==0 else center+Vector3(-cos(angle)*2.55,0.,sin(angle)*2.55)
+		var target:=center if i==0 else center+global_basis*Vector3(-cos(angle)*2.55,0.,sin(angle)*2.55)
 		target.y=.045
 		if walk_exchange(person,target,delta):
-			var facing:=Vector3.LEFT if i==0 else center-person.global_position
+			var facing:=Vector3.LEFT if i==0 else global_basis.inverse()*(center-person.global_position)
 			person.rotation.y=rotate_toward(person.rotation.y,atan2(facing.x,facing.z),delta*6.)
 			person.animator.advance(delta)
 

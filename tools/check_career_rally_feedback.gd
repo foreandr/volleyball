@@ -39,6 +39,33 @@ func run() -> void:
 	while page.game.frames.size()<2 or page.club_calls==null: await process_frame
 	page.set_process(false)
 	var game=page.game
+	var original_sets:int=game.sets_to_win
+	var original_target:int=game.win_score
+	var net:Node3D=page.crowd_court.get_node("DynamicNet")
+	var original_net:Transform3D=net.global_transform
+	for needed:int in [2,3]:
+		game.sets_to_win=needed
+		game.win_score=11 if needed==2 else 15
+		game.phase=game.Phase.READY
+		for completed in 2*(needed-1)+1:
+			game.sets_won=Vector2i(ceili(completed*.5),floori(completed*.5))
+			game.between_sets=completed>0
+			game.begin_point()
+			assert(page.ends_reversed==(completed%2==1))
+		var threshold:=ceili(game.win_score*.5)
+		for points:int in [threshold-1,threshold,threshold+1]:
+			game.score=[0,points]
+			game.begin_point()
+			assert(page.ends_reversed==(points>=threshold))
+			assert(net.global_transform.is_equal_approx(original_net))
+			var row:Dictionary=page.team_benches.teams[0]
+			assert(row.bench.global_position.z<page.CourtDimensions.NET_Z)
+			assert(row.coach.global_position.distance_to(row.bench.global_position)<2.5)
+	game.sets_to_win=original_sets
+	game.win_score=original_target
+	game.reset_match()
+	assert(not page.ends_reversed)
+	print("PASS alternating set ends, deciding-set threshold, net and team bench")
 	game.career_waiting_for_sub=false
 	game.spectator=false
 	game.service_team=1
@@ -54,6 +81,7 @@ func run() -> void:
 	for angle in 3:
 		page.cinematic_angle=angle
 		page.frame_cinematic_angle()
+		assert(page.camera.fov<=48.)
 		var eye:Vector3=page.camera.global_position
 		assert(eye.y>=4. or (page.CourtDimensions.contains(eye,-.5) and page.clear_court_angle(eye)))
 		var viewport:Rect2=page.camera.get_viewport().get_visible_rect()
@@ -63,6 +91,11 @@ func run() -> void:
 		if angle==0 and "--camera-preview" in OS.get_cmdline_user_args():
 			await RenderingServer.frame_post_draw
 			page.get_viewport().get_texture().get_image().save_png(OS.get_temp_dir().path_join("volley-replay-broadcast.png"))
+	var wide_subjects:Array[Vector3]=[Vector3(-4.,4.,-5.),Vector3(4.,.2,13.)]
+	page.frame_replay_subjects(page.camera,Vector3(3.,2.,3.),Vector3(0.,2.,4.),wide_subjects,page.get_viewport_rect().size.aspect())
+	assert(page.camera.fov<=48.)
+	for point in wide_subjects:
+		assert(not page.camera.is_position_behind(point) and page.get_viewport_rect().has_point(page.camera.unproject_position(point)))
 	print("PASS replay subjects in frame and low cameras on court")
 	page.finish_cinematic_replay()
 	assert(not page.try_cinematic_replay())

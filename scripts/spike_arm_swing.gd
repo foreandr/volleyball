@@ -139,10 +139,12 @@ static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, rea
 	var outside: Vector3 = (shoulder-author.point(pose,"upperarm_r")).normalized()
 	var up: Vector3 = (author.point(pose,"neck_01")-author.point(pose,"spine_03")).normalized()
 	var forward := outside.cross(up).normalized()
-	var tuck_pole := (outside.cross(forward)+outside*0.10).normalized()
-	var tuck := tuck_pole*shoulder.distance_to(elbow)+forward*elbow.distance_to(wrist)
+	# Draw the elbow down beside the ribs; fold the forearm toward the chest.
+	var tuck_pole := (-up+outside*.30-forward*.22).normalized()
+	var forearm := (forward*.55+up*.45-outside*.65).normalized()
+	var tuck := tuck_pole*shoulder.distance_to(elbow)+forearm*elbow.distance_to(wrist)
 	var target := shoulder+reach.lerp(tuck,drop).lerp(Vector3(0.12,-0.42,0.18),strike_reach)
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,drop),weight,lerpf(reach_limit,90.0,drop))
+	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,drop)),weight,lerpf(reach_limit,90.0,drop))
 
 static func blend_arm(base: Array, target: Array, author: RefCounted, weight: float, side := "r") -> void:
 	# Fade local joint rotations so the IK pole cannot twist the elbow as the wrist comes to rest.

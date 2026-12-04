@@ -1,5 +1,6 @@
 extends RefCounted
 
+const MAX_FOV := 48.
 const Xbox = preload("res://scripts/xbox_controls.gd")
 
 # The lowest replay eye still leaves the camera near plane clear of the court.
@@ -23,7 +24,7 @@ static func move_camera(camera:Camera3D,pad_id:int,delta:float) -> void:
 		camera.rotation.y-=look.x*delta*2.
 		camera.rotation.x=clampf(camera.rotation.x-look.y*delta*2.,-1.54,1.54)
 		var zoom := float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_B))-float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_X))
-		camera.fov=clampf(camera.fov+zoom*delta*45.,12.,100.)
+		camera.fov=clampf(camera.fov+zoom*delta*45.,12.,MAX_FOV)
 	var rise := float(Input.is_physical_key_pressed(KEY_E))-float(Input.is_physical_key_pressed(KEY_Q))
 	if pad_id>=0: rise+=float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_RIGHT_SHOULDER))-float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_LEFT_SHOULDER))
 	camera.global_position += (camera.global_basis*direction+Vector3.UP*rise).limit_length(1)*delta*5.0
@@ -38,6 +39,6 @@ static func mouse_camera(camera:Camera3D,event:InputEvent) -> bool:
 		camera.rotation.y -= event.relative.x*0.004
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.004,-1.54,1.54)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		camera.fov = clampf(camera.fov+(-3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 3),12,100)
+		camera.fov = clampf(camera.fov+(-3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 3),12.,MAX_FOV)
 	else: return false
 	return true

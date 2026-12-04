@@ -24,6 +24,17 @@ func run() -> void:
 	page.set_process(false)
 	var g=page.game
 	g.external_point_reset=true
+	var rig:Skeleton3D=g.human.skeleton
+	var pose:Array=[]
+	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	var author:RefCounted=g.human.get_pose_author()
+	preload("res://scripts/spike_arm_swing.gd").apply_guide_arm(pose,author,Vector3.UP*.8,Vector3.RIGHT,1.,1.,165.)
+	var shoulder:Vector3=author.point(pose,"upperarm_l")
+	var elbow:Vector3=author.point(pose,"lowerarm_l")
+	var wrist:Vector3=author.point(pose,"hand_l")
+	var outside:Vector3=shoulder-Vector3(author.point(pose,"upperarm_r"))
+	assert(elbow.y<shoulder.y and (wrist-elbow).dot(outside)<0.)
+	print("PASS descending guide elbow with forearm folding inward")
 	var tested:=0
 	var clean:=0
 	var playable:=0

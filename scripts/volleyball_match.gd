@@ -164,7 +164,15 @@ var sets_won:=Vector2i.ZERO
 var sets_to_win:=1
 var sets_label:Label
 var hold_deciding_point:=false
+signal court_ends_changed(reversed:bool)
 var between_sets:=false
+
+func reversed_court_ends() -> bool:
+	var completed:=maxi(0,sets_won.x+sets_won.y-int(between_sets or phase==Phase.FINISHED))
+	var deciding:=sets_to_win>1 and completed==2*(sets_to_win-1)
+	var half_reached:=maxi(score[0],score[1])>=ceili(win_score*.5)
+	return posmod(completed+int(deciding and half_reached),2)==1
+
 var venue_scoreboard:Node3D
 var venue_home_side:=0
 var server_slot := [0,0]
@@ -1551,6 +1559,7 @@ func begin_point() -> void:
 		service_team=next_set_service_team()
 		server_slot=[0,0]
 		if six_on_six(): setter_zones.assign([opening_setter_zone,1])
+	court_ends_changed.emit(reversed_court_ends())
 	pin_depth_trial.clear()
 	attacking_31_side=-1
 	if manual: manual.reception.stop_pose()
