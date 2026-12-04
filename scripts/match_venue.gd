@@ -226,7 +226,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 			fan.shaded=true
 			# Seat the portrait ahead of the plank so it cannot slice through the torso.
 			fan.position=Vector3(side*(Gym.FRONT_BENCH_X+row*.69-.54),.74+row*.37,seat[2])
-			fan.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+			fan.rotation.y=-side*PI*.5
 			court.add_child(fan)
 			cards.append(fan)
 		return
@@ -239,7 +239,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var person := Sprite3D.new()
 		person.name = "Spectator%d" % i
 		person.texture=spectator_texture(i)
-		person.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+		person.rotation.y=-side*PI*.5
 		person.double_sided = true
 		person.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		person.pixel_size = .0064
@@ -269,7 +269,7 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	var cards:Array=court.get_meta("crowd_cards",[])
 	for i in range(group,cards.size(),group_count):
 		var fan:Sprite3D=cards[i]
-		# Billboard yaw follows the replay camera. Animate in the portrait plane, in pixels.
+		# Move within the seated portrait while keeping the row facing the court.
 		var cheer:=3.5*sin(reaction*16.+i*.80)*minf(1.,reaction) if i%3!=0 else 0.
 		fan.offset.y=.65*sin(idle*2.+i*.80)+cheer
 

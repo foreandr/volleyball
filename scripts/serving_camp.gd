@@ -349,7 +349,7 @@ static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spi
 		shot.target+=Vector3(scatter.x,0.,scatter.y)
 	shot.velocity=shot.aimed_velocity(origin,lerpf(.84,1.,quality) if spin_toss else 1.)
 	if error<SERVE_EARLY or error>SERVE_PERFECT:
-		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(origin,error<0.,9.81)
+		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(destination-origin,shot.velocity,shot.aimed_velocity(origin,1.).length(),error<0.)
 	shot.planned_duration=preload("res://scripts/pass_flight.gd").landing_time(origin,shot.velocity)
 	shot.begin_serve_curve()
 	if resolve_full_curve: shot.advance_serve_curve(shot.planned_duration)

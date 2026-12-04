@@ -157,6 +157,22 @@ func run() -> void:
 	assert(game.scrimmage_route_tempo(0)==3)
 	assert(game.manual_play_trajectory(0,Vector3(0,2.4,1)).tempo==3)
 
+	var audio=root.get_node("MenuPresentation")
+	audio.start_point_music(page)
+	assert(audio.point_music_active and audio.music.playing)
+	var cue:float=audio.music.get_playback_position()/audio.music_duration(audio.music_track)
+	assert(cue>=.24 and cue<=.76)
+	audio.step_practice_music(.4)
+	audio.fade_point_music()
+	audio.step_practice_music(.2)
+	assert(not audio.point_music_active and not page.is_in_group("point_break_soundtrack"))
+	for call in ["in","out","touch","serve","set"]:
+		page.point_signal=call
+		page.official_age=0.
+		page.step_official_signal(.45)
+		page.step_official_signal(2.)
+		assert(page.point_signal.is_empty())
+	print("PASS between-point cue, whistle fade and five official signals")
 	game.score=[10,1]
 	game.phase=game.Phase.LIVE
 	game.award(0,"Out")

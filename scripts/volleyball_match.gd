@@ -2850,7 +2850,9 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		if mistimed:
 			var frame:=frames[team(index)]
 			spin_rate=2.
-			motion=frame.global_basis*Flight.mistimed_velocity(frame.to_local(point),error<0.,Flight.spike_gravity(spin_rate))
+			var planned:=frame.global_basis.inverse()*motion
+			var swing:Vector3=attackers[0].strike_sample.get("hand_velocity",planned)
+			motion=frame.global_basis*Flight.mistimed_velocity(swing,planned,preload("res://scripts/swing_speed.gd").kmh(actor)/3.6,error<0.)
 	if drill_spike_target.is_finite():
 		play_touch(motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED)
 		observe_opponent_shot(1-team(index),point,motion,spin_rate,index)

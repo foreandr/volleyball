@@ -80,6 +80,10 @@ var ground: RefCounted
 var board := Label.new()
 var status := Label.new()
 var footer := HFlowContainer.new()
+var line_judges:Array[Node3D]=[]
+var point_signal:=""
+var official_age:=0.
+var official_side:=0
 var ref: Node3D
 var whistle := preload("res://scripts/official_whistle.gd").new()
 var authorized := false
@@ -426,6 +430,7 @@ func build_officials(court:Node3D) -> void:
 	var variant := 2
 	for pos in [Vector3(-CourtDimensions.HALF_WIDTH-.45,.045,-5.6),Vector3(CourtDimensions.HALF_WIDTH+.45,.045,13.6)]:
 		var judge=official(pos,atan2(-pos.x,4-pos.z),true,variant)
+		line_judges.append(judge)
 		variant+=1
 		var grip:=BoneAttachment3D.new()
 		judge.skeleton.add_child(grip)
@@ -439,6 +444,7 @@ func build_officials(court:Node3D) -> void:
 		flag.material_override=red
 		grip.add_child(flag)
 		flag.position=Vector3(.10,-.14,0)
+		judge.set_meta("flag_mesh",flag)
 
 func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 	var person:=Player.new()
@@ -1117,6 +1123,7 @@ func update_on_court_routes() -> void:
 	on_court_routes.mesh=mesh
 
 func open_match_summary() -> void:
+	MenuPresentation.stop_point_music(self)
 	if on_court_routes: on_court_routes.hide()
 	if grade_card: grade_card.hide()
 	if bench_card: bench_card.hide()
@@ -1466,6 +1473,7 @@ func show_break_prompt(timeout:bool) -> void:
 func run_set_break(delta:float) -> bool:
 	var timeout:=not timeout_formation.is_empty()
 	if break_age==0.:
+		MenuPresentation.stop_point_music(self)
 		add_to_group("gym_break_soundtrack")
 		MenuPresentation.refresh_music()
 		break_camera=camera.global_transform
@@ -1540,7 +1548,36 @@ func update_bench_fade(delta: float) -> void:
 	if sim_to_sub and bench_fade_amount>=1. and game.phase==game.Phase.FINISHED:
 		sim_to_sub=false
 
+func step_official_signal(delta:float) -> void:
+	if point_signal.is_empty() or game.replay.active: return
+	official_age+=delta
+	var finish:=.84 if point_signal=="serve" else 1.65
+	var weight:=smoothstep(0.,.15,official_age)*(1.-smoothstep(finish-.18,finish,official_age))
+	var toward:Vector3=game.frames[official_side].to_global(Vector3(0,0,-3))
+	var sx:=signf(ref.skeleton.to_local(toward).x)
+	if whistle.signal_time<0.: ref.animator.seek(0.,true)
+	if point_signal=="set":
+		whistle.cross_arms(ref,weight)
+	elif point_signal=="serve":
+		whistle.match_signal(ref,"serve",sx,official_age,weight)
+	else:
+		var call:="award"
+		if official_age>.62:
+			if point_signal=="in": call="down"
+			if point_signal=="touch": call="touch"
+		whistle.match_signal(ref,call,sx,official_age,weight)
+	for judge in line_judges:
+		judge.animator.seek(0.,true)
+		if point_signal in ["out","touch","in"]:
+			whistle.match_signal(judge,point_signal,0.,official_age,weight)
+			var flag:MeshInstance3D=judge.get_meta("flag_mesh")
+			# Keep the fabric beyond the hand, along the direction of the signal.
+			var direction:=Vector3.UP if point_signal!="in" else (judge.global_basis.z-Vector3.UP).normalized()
+			flag.global_position=flag.get_parent().global_position+direction*.16*weight+flag.get_parent().global_basis*Vector3(.10,-.14,0)*(1.-weight)
+	if official_age>=finish: point_signal=""
+
 func step_match_view(delta: float) -> void:
+	if point_signal!="serve": step_official_signal(delta)
 	if club_calls: update_on_court_routes()
 	if not sim_to_sub and not cinematic_replay and not game.replay.active and game.last_point.get("set_winner",false) and replay_event_point!=game.rallies and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		if game.dead_age<1.0 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
@@ -1612,8 +1649,13 @@ func step_match_view(delta: float) -> void:
 		var whistles_before:int=whistle.play_count
 		whistle.step_whistle(ref,delta)
 		if not authorized and whistle.play_count>whistles_before:
+			point_signal="serve"
+			official_age=0.
+			official_side=game.service_team
+			MenuPresentation.fade_point_music()
 			authorized=true
 			banner.hide()
+	if point_signal=="serve": step_official_signal(delta)
 	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		elif game.six_on_six(): game.pose_serve_receive_wait(delta)
@@ -1748,6 +1790,18 @@ func update_bench_view(delta: float) -> void:
 
 func react_to_point() -> void:
 	crowd_rally=game.rallies
+	if not sim_to_sub:
+		official_side=game.last_point.get("winner",0)
+		official_age=0.
+		match game.last_point.get("reason",""):
+			"Ball down": point_signal="in"
+			"Block out": point_signal="touch"
+			"Out","Outside the antenna": point_signal="out"
+			_: point_signal="award"
+		if point_signal=="out" and game.last_point.get("highlight","")=="Deflected kill": point_signal="touch"
+		if game.last_point.get("set_winner",false): point_signal="set"
+	if not sim_to_sub and not game.between_sets and game.phase!=game.Phase.FINISHED and not game.last_point.get("set_winner",false):
+		MenuPresentation.start_point_music(self)
 	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
 	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill")
 	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1

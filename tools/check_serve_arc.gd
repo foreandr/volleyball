@@ -25,20 +25,15 @@ func run():
 		assert(spin.serve_curve_offset(1.,1.).is_zero_approx())
 		assert(absf(boosted.x)>1. if mode!=0 else is_equal_approx(spin.reception_spin_rps(),16.))
 	var serve_origin:=Vector3(0,3.3,-7.8)
-	var wide:=0
-	var inside:=0
 	for early in [true,false]:
-		for trial in 120:
+		for lane in [-3.,0.,3.]:
+			var destination:=Vector3(lane,.145,10.)
 			Camp.configure_serve_curve(spin,serve_origin,80.,0,0,.2,0.)
-			Camp.strike_serve(spin,serve_origin,Vector3(0,.145,10.),-.35 if early else .16,true,true)
-			var landing:Vector3=spin.flight_point(spin.planned_duration)
-			assert(landing.z>Camp.BallNet.NET_Z)
-			assert(spin.net_hit.is_empty())
-			if early: assert(spin.velocity.y*spin.velocity.y/(2.*9.81)>=2.39)
-			elif absf(landing.x)>Camp.CourtDimensions.HALF_WIDTH: wide+=1
-			elif Camp.CourtDimensions.contains(landing): inside+=1
-	assert(wide>60 and inside>0)
-	print("PASS early mishits climb; late serves include wide and in-bounds landings")
+			Camp.strike_serve(spin,serve_origin,destination,-.35 if early else .16,true,true)
+			assert(is_equal_approx(spin.velocity.length(),spin.aimed_velocity(serve_origin,1.).length()))
+			assert(spin.velocity.slide(Vector3.UP).normalized().dot((destination-serve_origin).slide(Vector3.UP).normalized())>.999)
+			if early: assert(spin.velocity.normalized().y>.22)
+	print("PASS mistimed serves preserve full pace and swing lane")
 	spin.free()
 	print("PASS Cyclone Toss height, break and spin")
 	for mode in [0,3]:

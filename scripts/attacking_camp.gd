@@ -1051,7 +1051,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 				drop_velocity=attack_contact_velocity(contact,drop_velocity)
 			if driven and is_finite(contact_grade) and (contact_grade<EARLY_LIMIT or contact_grade>CLEAN_LATE):
 				spin_acceleration=Vector3.ZERO
-				drop_velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(ball.position,contact_grade<0.,9.81)
+				drop_velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(contact.get("hand_velocity",drop_velocity),drop_velocity,preload("res://scripts/swing_speed.gd").kmh(hitter)/3.6,contact_grade<0.)
 			strike_launch_speed=drop_velocity.length()
 			hard_spike_floor_pending=driven and strike_launch_speed>=Contact.HARD_SPIKE_SPEED
 			if not has_meta("live_sampler") and not has_meta("sampling_attack"):

@@ -82,9 +82,8 @@ func update() -> void:
 func watch(point: Vector3,dt: float) -> void:
 	var rig: Skeleton3D=actor.skeleton
 	settle_clock+=dt
-	var shift:=sin(settle_clock*1.45)*.025+sin(settle_clock*.71)*.022
 	var lean:=.04*gaze.y+.025*sin(settle_clock*2.3)
-	rig.set_bone_pose_rotation(rig.find_bone("spine_01"),torso_rest*Quaternion.from_euler(Vector3(lean,0.,shift)))
+	rig.set_bone_pose_rotation(rig.find_bone("spine_01"),torso_rest*Quaternion.from_euler(Vector3(lean,0.,0.)))
 	var head := rig.find_bone("Head")
 	var direction := actor.global_basis.orthonormalized().inverse()*(point-Contact.joint(actor,"Head"))
 	var desired := Vector2(clampf(atan2(direction.x,direction.z),-.62,.62),clampf(atan2(direction.y,Vector2(direction.x,direction.z).length()),-.20,.27))

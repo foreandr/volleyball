@@ -41,7 +41,9 @@ func run() -> void:
 	page.set_process(false)
 	var game=page.game
 	var crowd:Array=page.crowd_court.get_meta("crowd_cards",[])
-	for card:Sprite3D in crowd: assert(card.billboard==BaseMaterial3D.BILLBOARD_FIXED_Y)
+	for card:Sprite3D in crowd:
+		assert(card.billboard==BaseMaterial3D.BILLBOARD_DISABLED)
+		assert(card.basis.z.dot(Vector3.LEFT*signf(card.position.x))>.999)
 	for seat in page.crowd_court.spectator_seats: assert(seat.actor.get_parent()==page.crowd_court)
 	if "--crowd-preview" in OS.get_cmdline_user_args():
 		var view:Transform3D=page.camera.global_transform
@@ -231,9 +233,9 @@ func run() -> void:
 	assert(game.grade_notice=="+ Service ace")
 	assert(is_equal_approx(game.career_stat_lines.user.live_grade,1.))
 	game.career_count(0,"errors")
-	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.934))
+	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.901))
 	game.career_count(0,"errors")
-	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.868))
+	assert(is_equal_approx(game.career_stat_lines.user.live_grade,.802))
 	for side in 2:
 		for index:int in game.slots_for(side):
 			if index==0: continue

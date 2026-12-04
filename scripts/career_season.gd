@@ -578,11 +578,11 @@ static func grade_letter(points:float) -> String:
 
 const GRADE_WEIGHTS := {
 	"kills":2., "blocks":2., "aces":2., "digs":1., "perfect_pass":1., "assists":1.,
-	"errors":-3., "missed_assignments":-2., "excess_calls":-1., "serves_in":.35, "attacks_in":.5,
+	"errors":-4.5, "missed_assignments":-3., "excess_calls":-1.5, "serves_in":.35, "attacks_in":.5,
 	"pass_assists":1., "cover":.75, "fast_dig":.5, "set_block":.4, "set_win":1., "set_loss":.25,
 	"forced_attack_error":1., "cover_attempt":.3, "in_system_pass":.75, "block_touch":.5,
 	"slowdown":.5, "triple_close":1., "tip_kill":.5, "roll_kill":.5, "second_kill":.5,
-	"nearby_drops":-1., "beaten_block":-1., "aced_against":-2., "shank":-1.
+	"nearby_drops":-1.5, "beaten_block":-1.5, "aced_against":-3., "shank":-1.5
 }
 
 static func teammate_grade(stats: Dictionary) -> float:

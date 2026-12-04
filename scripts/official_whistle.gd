@@ -133,3 +133,30 @@ func cross_arms(actor: Node3D, weight: float) -> void:
 		for prefix in ["upperarm_","lowerarm_"]:
 			var i:=rig.find_bone(prefix+side)
 			rig.set_bone_pose_rotation(i,rig.get_bone_pose_rotation(i).slerp(pose[i].basis.orthonormalized().get_rotation_quaternion(),weight))
+
+# Targets are measured from the chest in the skeleton's court-facing frame.
+func match_signal(actor:Node3D,kind:String,side_x:float,age:float,weight:float) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	var author:RefCounted=actor.get_pose_author()
+	var pose:Array=author.read_chains(author.PoseChains.ARMS)
+	var chest:Vector3=author.point(pose,"spine_03")
+	for side in ["l","r"]:
+		var sx:=signf(author.point(pose,"upperarm_"+side).x)
+		var offset:Vector3
+		match kind:
+			"award","down","serve":
+				if sx!=side_x: continue
+				offset=Vector3(sx*.72,.09,.13)
+				if kind=="down": offset=Vector3(sx*.39,-.43,.31)
+				if kind=="serve": offset=offset.lerp(Vector3(-sx*.19,.10,.40),smoothstep(.12,.62,age))
+			"in","out","touch":
+				if side=="l" and kind!="touch": continue
+				if kind=="in": offset=Vector3(sx*.28,-.43,.35)
+				elif kind=="out": offset=Vector3(sx*.24,.67,.12)
+				elif side=="r": offset=Vector3(sx*.13,.39,.28)
+				else: offset=Vector3(-sx*.12,.46,.32)
+			_: return
+		author.limb(pose,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,chest+offset,Vector3(sx,-.4,.13))
+		for prefix in ["upperarm_","lowerarm_"]:
+			var i:=rig.find_bone(prefix+side)
+			rig.set_bone_pose_rotation(i,rig.get_bone_pose_rotation(i).slerp(pose[i].basis.orthonormalized().get_rotation_quaternion(),weight))
