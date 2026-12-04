@@ -1023,7 +1023,7 @@ func measured_match_controller(delta:float) -> void:
 		# Resolve the scorebook directly during bench simulation.
 		for point in 32:
 			if game.phase==game.Phase.FINISHED or game.is_human(0): break
-			if game.phase==game.Phase.READY and game.career_waiting_for_sub and game.rallies>=4 and (game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity):
+			if career_substitution_due():
 				step_career_substitution(2.)
 				break
 			game.simulate_bench_point()
@@ -1115,8 +1115,7 @@ func step_match_view(delta: float) -> void:
 			teammate_grade.text="Teammate grade   "+letter
 			teammate_grade.modulate=MenuPresentation.grade_color(letter.left(1)) if rank>0 else Color("dddddd")
 			grade_progress.value=inverse_lerp(GRADE_CUTOFFS[rank],GRADE_CUTOFFS[rank+1],displayed_grade)
-	var appropriate_rotation: bool = game.controlled_identity<0 or game.active_identities.get(0,-1)==game.controlled_identity
-	if game.career_waiting_for_sub and appropriate_rotation and not game.replay.active and game.phase==game.Phase.READY and game.rallies>=4 and team_benches:
+	if career_substitution_due():
 		if step_career_substitution(delta): return
 	if team_benches and game.phase==game.Phase.READY and benches_for_rally!=game.rallies:
 		benches_for_rally=game.rallies
@@ -1482,6 +1481,12 @@ func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_
 	var task_id := WorkerThreadPool.add_task(
 		game.review.store_incident.bind(record,incident_directory),false,"Save incident replay")
 	game.highlight_writes.append(task_id)
+
+func career_substitution_due() -> bool:
+	if not game.career_waiting_for_sub or game.phase!=game.Phase.READY or game.replay.active or not team_benches or game.rallies<4: return false
+	if game.controlled_identity>=0 and game.active_identities.get(0,-1)!=game.controlled_identity: return false
+	var zone:int=game.Formation.zone(game.lineup_role(0),game.setter_zones[0])
+	return zone in [1,5,6] if game.controlled_identity==6 else zone==4
 
 func step_career_substitution(delta: float) -> bool:
 	if not exchange_started:
