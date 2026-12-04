@@ -343,7 +343,7 @@ static func selection(player: Dictionary) -> float:
 			score=maxf(score,value) if duty=="Serve" else score+value
 		if duty!="Serve": score/=ratings.size()
 		ability+=score*float(weights[duty])*.01
-	return ability*.60+float(player.form)*.40
+	return lerpf(ability,float(player.form),.55)
 
 static func lineup_status(world: Dictionary, team_id: String) -> String:
 	var ids := lineup(world,team_id)
