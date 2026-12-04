@@ -118,10 +118,14 @@ func measured_joint_constraints() -> void:
 	var before_contact: Array[Quaternion] = []
 	if strike_center.is_finite(): before_contact.assign(previous)
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
+	var driven_arm := int(rig.get_meta("driven_arm_frame",-1))==Engine.get_process_frames()
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
 		var q := original.normalized()
+		if driven_arm and push_arm[j] and rig.get_bone_name(joints[j]).ends_with("_r"):
+			previous[j]=q
+			continue
 		var span := neutral[j].angle_to(q)
 		if span>excursion[j]: q=neutral[j].slerp(q,excursion[j]/span)
 		var change := previous[j].angle_to(q)

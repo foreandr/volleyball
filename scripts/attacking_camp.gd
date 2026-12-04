@@ -909,11 +909,13 @@ func roll_reach_fraction() -> float:
 	return smoothstep(2.,10.,distance)
 
 var strike_launch_speed := 0.0
+var contact_arm_speed := 1.0
 
 func arm_speed_factor() -> float:
 	if tip_shot: return .90
 	if roll_shot: return lerpf(.84,1.08,roll_reach_fraction())
-	var speed := strike_launch_speed if phase=="spike" else attack_speed()*attack_jump.spike_power_factor()
+	if phase=="spike": return contact_arm_speed
+	var speed := attack_speed()*attack_jump.spike_power_factor()
 	# Anchor the full-speed stroke at 135 km/h and scale back for lighter contact.
 	return clampf(3.50*speed/(135./3.6),.65,4.5)
 
@@ -998,6 +1000,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			if serve_toss:
 				if not valid_release: return elapsed>=contact_deadline()
 				contact_swing_time=swing_time
+				contact_arm_speed=arm_speed_factor()
 				strike_point=nearest
 				strike_shoulder_offset=hitter.skeleton.to_local(nearest)-hitter.skeleton.get_bone_global_pose(hitter.skeleton.find_bone("upperarm_r")).origin
 				phase="spike"
@@ -1014,6 +1017,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 				return miss_attack()
 			attack_floor_pending=true
 			contact_swing_time=swing_time
+			contact_arm_speed=arm_speed_factor()
 			if driven and tracks_driven_palm(): camp_swing.remember_drive_contact(hitter.skeleton)
 			ball.position=nearest
 			strike_point=ball.position

@@ -54,6 +54,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		return
 	var recovery := smoothstep(.36,.65,swing_time)
 	var rig: Skeleton3D=hitter.skeleton
+	# This chain already has its own swing and twist limits. Render the same
+	# chain that the swept palm contact test samples on this frame.
+	if track_contact and not (tip_shot or roll_shot or shovel) and swing_time>0.:
+		rig.set_meta("driven_arm_frame",Engine.get_process_frames())
 	var pose: Array=[]
 	for id in rig.get_bone_count(): pose.append(rig.get_bone_pose(id))
 	var reach := smoothstep(.025,.13,swing_time*speed_factor)
