@@ -39,6 +39,7 @@ var incoming_music_track := -1
 var disabled_music_tracks := PackedStringArray()
 var music_user_paused := false
 var music_cue := 0.
+var soundtrack_audible:=false
 var music_gain_db := -10.
 var music_blend := 0.
 var music_crossfading := false
@@ -262,16 +263,18 @@ func refresh_music() -> void:
 	var scene:=get_tree().current_scene
 	var practice:=scene!=null and scene.is_in_group("practice_soundtrack")
 	var gym_break:=scene!=null and scene.is_in_group("gym_break_soundtrack")
-	if gym_break!=break_music_active:
-		break_music_active=gym_break
-		break_music_gain=0. if gym_break else 1.
-		AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,break_music_gain)*lerpf(1.,PRACTICE_MUSIC_LEVEL,smoothstep(0.,1.,practice_music_mix))))
+	break_music_active=gym_break
+
 	practice_music_target=1. if practice or gym_break else 0.
 	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
 	var postmatch:bool=scene!=null and scene.has_method("open_match_summary") and is_instance_valid(scene.match_summary) and scene.match_summary.visible
 	match_court=match_court and not postmatch and not gym_break
 	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
 	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or gym_break or menu_music_requested or pause_music_requested)
+	if audible and (not soundtrack_audible or not music.playing):
+		break_music_gain=0.
+		AudioServer.set_bus_volume_db(music_bus,-80.)
+	soundtrack_audible=audible
 	music.stream_paused=not audible
 	incoming_music.stream_paused=not audible
 	if audible and not music.playing:
@@ -371,6 +374,8 @@ func seek_music(seconds:float) -> void:
 	clear_crossfade()
 	var target:=clampf(seconds,0.,maxf(0.,music_duration(music_track)-.05))
 	if music.playing and not music.stream_paused:
+		break_music_gain=0.
+		AudioServer.set_bus_volume_db(music_bus,-80.)
 		music.seek(target)
 	else:
 		music.stop()

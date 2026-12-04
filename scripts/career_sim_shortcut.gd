@@ -7,6 +7,9 @@ var inline_prompt:Control
 var floating:=preload("res://scripts/drill_entry_prompt.gd").new()
 var pad:=-1
 var elapsed:=0.
+var has_edits:Callable
+var confirm_edits:Callable
+var confirming:=false
 
 func _ready() -> void:
 	get_window().focus_exited.connect(reset_hold)
@@ -27,17 +30,21 @@ func _input(event:InputEvent) -> void:
 		if event.device==pad: reset_hold()
 		return
 	if pad>=0 or not enabled or is_instance_valid(MenuPresentation.loading_screen): return
-	if not CareerSession.league_started(): return
-	var world:=CareerSession.season_world()
-	if not CareerSession.off_day_available(world): return
-	if CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0: return
+	if not MenuPresentation.visible_dialogs.is_empty(): return
+	confirming=has_edits.is_valid() and has_edits.call()
+	if not confirming:
+		if not CareerSession.league_started(): return
+		var world:=CareerSession.season_world()
+		if not CareerSession.off_day_available(world): return
+		if CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0: return
+	floating.caption.text="Confirm changes" if confirming else "Sim to match"
 	pad=event.device
 	floating.visible=not is_instance_valid(inline_prompt)
 	get_viewport().set_input_as_handled()
 	set_process(true)
 
 func _process(delta:float) -> void:
-	if not enabled or is_instance_valid(MenuPresentation.loading_screen):
+	if not enabled or is_instance_valid(MenuPresentation.loading_screen) or not MenuPresentation.visible_dialogs.is_empty() or (confirming and not has_edits.call()):
 		reset_hold()
 		return
 	elapsed+=delta
@@ -45,7 +52,8 @@ func _process(delta:float) -> void:
 	prompt.set_fraction(elapsed/HOLD_SECONDS)
 	if elapsed>=HOLD_SECONDS:
 		reset_hold()
-		if CareerSession.sim_to_match(): completed.emit()
+		if confirming: confirm_edits.call()
+		elif CareerSession.sim_to_match(): completed.emit()
 
 func reset_hold() -> void:
 	pad=-1

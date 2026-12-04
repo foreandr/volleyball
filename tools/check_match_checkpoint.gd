@@ -34,9 +34,60 @@ func run() -> void:
 		var fixture_side:int=1-side if story.offline_controller==1 else side
 		var jersey:Color=story.kit_colors[fixture_side]
 		assert(page.team_benches.teams[side].color==jersey)
+		var accent:Color=story.offline_clubs[fixture_side].match_accent
+		assert(accent!=jersey and page.team_benches.teams[side].accent==accent)
 		for index:int in game.slots_for(side):
 			assert(game.players[index].team_color==jersey)
-	print("PASS fixture jerseys on both lineups and benches")
+			assert(game.players[index].shirt_fabric.get_shader_parameter("club_accent")==accent)
+	print("PASS fixture jerseys and team accents on both lineups and benches")
+	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
+	var shortcut=load("res://scripts/career_sim_shortcut.gd").new()
+	root.add_child(shortcut)
+	var confirms:=[0]
+	shortcut.enabled=true
+	shortcut.has_edits=func(): return true
+	shortcut.confirm_edits=func(): confirms[0]+=1
+	var input:=InputEventJoypadButton.new()
+	input.button_index=JOY_BUTTON_Y
+	input.pressed=true
+	shortcut._input(input)
+	shortcut._process(.35)
+	input.pressed=false
+	shortcut._input(input)
+	assert(confirms[0]==0)
+	input.pressed=true
+	shortcut._input(input)
+	shortcut._process(.71)
+	assert(confirms[0]==1)
+	shortcut.queue_free()
+	print("PASS Hold Y confirms pending edits once, tap cancels")
+	var controls=game.manual
+	for flight:String in ["set","spike"]:
+		controls.owners[JOY_BUTTON_A]="block"
+		controls.load_block.begin(game.human)
+		controls.flight_changed(flight,game.team_size,game.team_size,game.human.global_position+Vector3.RIGHT*3.)
+		assert(not controls.load_block.charging and controls.block_buffer<0.)
+		assert(controls.owners[JOY_BUTTON_A]=="cancelled")
+	controls.owners.erase(JOY_BUTTON_A)
+	print("PASS held block cancels on a distant set and an attack")
+	var accuracy=preload("res://scripts/reception_accuracy.gd")
+	assert(accuracy.serve_receive_radius(50./3.6,40.)>1.25)
+	assert(accuracy.serve_receive_radius(50./3.6,90.)<.5)
+	print("PASS 50 km/h serve scatter differentiates 40 and 90 reception")
+	var struck:int=game.team_size
+	game.flight_kind="spike"
+	game.last_player=struck
+	game.previous_attack_origin=game.players[struck].global_position
+	game.launch(game.human.global_position+Vector3.UP,Vector3(8.,4.,0.),"pass",0)
+	assert(game.deflected_attack==struck)
+	var attacker_id:String=game.career_player_id(struck)
+	var before_kills:int=game.career_stat_lines.get(attacker_id,{}).get("kills",0)
+	game.career_point(1,"Out","")
+	assert(game.career_stat_lines[attacker_id].kills==before_kills+1)
+	game.launch(game.human.global_position+Vector3.UP,Vector3(0.,4.,0.),"pass",1)
+	assert(game.deflected_attack<0)
+	game.begin_point()
+	print("PASS attack off a defender and out credits the attacker exactly once")
 	page.opening_rotation_pending=false
 	game.phase=game.Phase.LIVE
 	game.award(1,"Out")

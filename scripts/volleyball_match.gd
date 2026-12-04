@@ -86,6 +86,8 @@ var attack_aim_read_at := -INF
 var last_called_set_x := [INF,INF]
 var transition_possession := [false,false]
 var first_ball_source := ""
+var deflected_attack := -1
+var deflected_dump := false
 var previous_attacker := -1
 var previous_attack_origin := Vector3.INF
 var pin_tool_reads := {}
@@ -357,6 +359,8 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 			if not avatar.shirt_fabric:
 				preload("res://scripts/practice_kit.gd").apply(avatar,false,setup_side*6+slot if exhibition else first_on(side)+slot,false)
 			avatar.shirt_fabric.set_shader_parameter("fabric",avatar.team_color)
+			if exhibition and setup_side<StorySession.offline_clubs.size():
+				avatar.shirt_fabric.set_shader_parameter("club_accent",StorySession.offline_clubs[setup_side].get("match_accent",Color.TRANSPARENT))
 			if not avatar.skeleton.find_child("PracticeJointLimits",false,false):
 				var turn_steps := preload("res://scripts/ground_turn_steps.gd").new()
 				turn_steps.actor=avatar
@@ -1649,6 +1653,7 @@ func begin_point() -> void:
 	possession_team = -1
 	transition_possession = [false,false]
 	first_ball_source = ""
+	deflected_attack=-1
 	previous_attacker = -1
 	previous_attack_origin = Vector3.INF
 	attack_decision = ""
@@ -2035,7 +2040,8 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		if winner==team(last_player): credit_in_play()
 	if reason in ["Out","Outside the antenna"] and flight_kind=="spike" and not last_was_block and winner!=team(last_player):
 		for blocker in pressure_blockers: career_count(blocker,"forced_attack_error")
-	var winning_attack := previous_attacker if reason=="Block out" else last_player
+	var touched_kill := deflected_attack>=0 and team(deflected_attack)==winner and winner!=team(last_player) and reason in ["Ball down","Out","Wall","Into the net","Under the net","Outside the antenna","Block out"]
+	var winning_attack := deflected_attack if touched_kill else (previous_attacker if reason=="Block out" else last_player)
 	if flight_kind=="serve" and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"aces")
 		if serve_responsibility>=0 and team(serve_responsibility)!=winner: career_count(serve_responsibility,"aced_against")
@@ -2043,10 +2049,11 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		if track_match_report:
 			match_report.offer_highlight("Ace","Ace",players[last_player].display_name,match_clock,rallies,velocity.length())
 			report_point_landing(last_player,"Ace")
-	if winning_attack>=0 and winner==team(winning_attack) and (flight_kind=="spike" and not last_was_block and reason=="Ball down" or reason=="Block out"):
+	if winning_attack>=0 and winner==team(winning_attack) and (touched_kill or flight_kind=="spike" and not last_was_block and reason=="Ball down" or reason=="Block out"):
 		if six_on_six() and attack_route_for(winning_attack) in ["left","right"] and pin_entry_angles.has(winning_attack):
 			productive_pin_angles[scouting_id(winning_attack)]=pin_entry_angles[winning_attack]
 		career_count(winning_attack,"kills")
+		if touched_kill and deflected_dump: career_count(winning_attack,"second_kill")
 		if reason=="Block out":
 			career_count(winning_attack,"wipe")
 			career_count(last_player,"beaten_block")
@@ -2266,7 +2273,7 @@ func award(side: int, reason: String) -> void:
 			setter_zones[side]=posmod(setter_zones[side]-2,6)+1
 			server_slot[side]=rotation_server(side)
 		elif rallies > 0: server_slot[side] = (int(server_slot[side])+1)%count_for(side)
-	last_point.highlight_actor=previous_attacker if reason=="Block out" else last_player
+	last_point.highlight_actor=deflected_attack if deflected_attack>=0 and team(deflected_attack)==side else (previous_attacker if reason=="Block out" else last_player)
 	if not highlight.is_empty():
 		last_point["highlight"]=highlight
 		last_point["speed_kmh"]=velocity.length()*3.6
@@ -2368,7 +2375,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			if remaining<=3.5 and start.slide(Vector3.UP).distance_to(point.slide(Vector3.UP))-remaining>=.55:
 				career_count(teammate,"cover_attempt")
 	if kind!="set": cover_starts.clear()
-	track_assist_chain(kind,from)
+	# Keep the attacking touch through one opposing reception. A second play ends the claim.
+	var defensive_touch:=flight_kind in ["spike","dump"] and last_player>=0 and from>=0 and team(from)!=team(last_player) and kind in ["pass","free","block"]
+	deflected_attack=last_player if defensive_touch else -1
+	deflected_dump=defensive_touch and flight_kind=="dump"
+	if not defensive_touch: track_assist_chain(kind,from)
 	set_strike_pace.clear()
 	if kind in ["serve","pass","set"]: scouting_coverage={}
 	var pass_area := scouting_pass_area(team(from)) if kind=="spike" and from>=0 else 0
@@ -2447,7 +2458,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		and from>=0 and expected_hitter==from and from==front_middle(team(from))
 		and motion.length()<preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED
 	)
-	if manual: manual.flight_changed(kind,from,hitter)
+	if manual: manual.flight_changed(kind,from,hitter,set_pin)
 	if six_on_six() and kind=="serve":
 		var setting_side:=1-team(from)
 		clear_service_signal(setting_side)
@@ -3422,6 +3433,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			# A low pass already in the net plane cannot become a clean outlet to the pin.
 			trace.write("setter_net_contact",match_clock,{"setter":index,"contact":meet})
 			return
+	var perfect_serve_timing:=false
 	var timing := {}
 	var action := ""
 	if not is_human(index) and six_on_six():
@@ -3453,10 +3465,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					match_report.offer_highlight("Dig","Dig",players[index].display_name,match_clock,rallies+1,velocity.length()+(3. if perfect else 0.))
 			else:
 				career_count(index,"passes")
-				if perfect:
+				if perfect and flight_kind=="serve": perfect_serve_timing=true
+				elif perfect:
 					career_count(index,"perfect_pass")
 					if technique!=0: career_count(index,"perfect_hands")
-					if flight_kind=="serve" and absf(spin)>4. and velocity.length()*3.6>=90.: career_count(index,"perfect_spin_receive")
 		elif touches==2: career_count(index,"sets")
 	if six_on_six() and flight_kind=="serve" and last_player>=0:
 		scouting.record_serve(scouting_id(last_player),Vector3.ZERO,false)
@@ -3749,6 +3761,15 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		world_motion = drill_pass_motion(world_point,world_motion)
 	if send_free_ball or (not is_human(index) and touches == 3):
 		world_motion = frame.global_basis*free_ball_motion(point,frame.global_basis.inverse()*world_motion)
+	if touches==1 and flight_kind=="serve" and not drill_pass_target.is_finite() and warmup_hitter<0:
+		var dt:=minf(.01,elapsed)
+		var incoming_speed:float=path_point(elapsed).distance_to(path_point(elapsed-dt))/dt if dt>.00001 else velocity.length()
+		var skill:float=players[index].effective_rating("Forearm reception" if technique==0 else "Hand reception")
+		var radius:=Bump.Accuracy.serve_receive_radius(incoming_speed,skill)
+		var offset:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*radius
+		var drop_sq:=maxf(0.,world_motion.y*world_motion.y+2.*Flight.GRAVITY*(world_point.y-2.2))
+		var travel_time:=maxf(.25,(world_motion.y+sqrt(drop_sq))/Flight.GRAVITY)
+		world_motion+=Vector3(offset.x,0.,offset.y)/travel_time
 	var crossing := (Net.NET_Z-world_point.z)/world_motion.z if absf(world_motion.z)>0.001 else -1.0
 	var over := crossing > 0.0 and crossing < Flight.landing_time(world_point,world_motion)
 	if over:
@@ -3764,7 +3785,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			if seconds>0.:
 				var at:=frame.to_local(world_point+world_motion*seconds)
 				pass_gap=(at-SETTER_BASE).slide(Vector3.UP).length()
-		if pass_gap<=1.25: career_count(index,"in_system_pass")
+		if pass_gap<=1.25:
+			career_count(index,"in_system_pass")
+			if perfect_serve_timing:
+				career_count(index,"perfect_pass")
+				if technique!=0: career_count(index,"perfect_hands")
+				if absf(spin)>4. and velocity.length()*3.6>=90.: career_count(index,"perfect_spin_receive")
 		elif pass_gap>3.5: career_count(index,"shank")
 	var outgoing_spin := Flight.reception_backspin(world_motion,ball_spin.length(),technique!=0) if touches==1 or technique==0 else Vector3.ZERO
 	if technique == 0 and sample_after > sample_before:

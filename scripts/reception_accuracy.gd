@@ -25,6 +25,11 @@ static func spread(timing: float, speed: float, spin_rps: float, skill: float, s
 	var outside:=maxf(0.,timing-green_seconds(skill)/.21)
 	return Vector2(2.8,1.95)*minf(1.5,outside)*(1.+difficulty*.52)
 
+# Horizontal landing scatter at setter height, in metres.
+static func serve_receive_radius(speed_mps:float,skill:float) -> float:
+	var skill_gap:=1.-clampf(skill/100.,0.,1.)
+	return skill_gap*lerpf(.8,4.8,smoothstep(18.,75.,speed_mps*3.6))
+
 static func dig_spread(speed_mps:float,skill:float) -> Vector2:
 	var gap:=1.-clampf(skill/100.,0.,1.)
 	var pace_steps:=maxf(0.,(speed_mps*3.6-30.)/5.)

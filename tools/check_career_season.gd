@@ -6,7 +6,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var profile := {"name":"QA Hitter","position":"P1","country":"CA","age":17,"Arm swing":46,"Spike placement":49,"Forearm reception":45}
+	var profile := {"name":"QA Hitter","jersey_number":1,"position":"P1","country":"CA","age":17,"Arm swing":46,"Spike placement":49,"Forearm reception":45}
 	var world := Season.create(41238,profile,2027)
 	assert(world.teams.size()==66 and world.players.size()==793)
 	assert(world.agents.size()==72 and world.brands.size()==60)
@@ -20,6 +20,12 @@ func run() -> void:
 				schedule_count+=1
 		assert(schedule_count==Season.TeamCounts[tier]*(Season.TeamCounts[tier]-1))
 	assert(Season.sign(world))
+	var numbers:={}
+	for id:String in world.teams[world.user_team].roster:
+		var number:int=world.players[id].profile.jersey_number
+		assert(not numbers.has(number))
+		numbers[number]=true
+	assert(world.players.user.profile.jersey_number==1)
 	var first := Season.next_match_day(world)
 	var game := Season.user_match(world,first)
 	assert(not game.is_empty())

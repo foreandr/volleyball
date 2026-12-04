@@ -14,13 +14,19 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 	for side in 2:
 		var club:Dictionary=clubs[1-side if game.venue_home_side==1 else side]
 		var jersey:Color=club.get("match_jersey",club.kit)
+		var accent:Color=club.get("match_accent",Color.TRANSPARENT)
 		var depth:=.8 if side==0 else 7.2
 		var box_depth:=-6.7 if side==0 else 14.7
 		var wood:Material=court.material("453d37")
 		var steel:Material=court.material("29313c")
 		var paint:Material=court.material("e1dccf")
+		var padded:bool=court.get_meta("padded_equipment",false)
+		if padded: wood=court.material(jersey.darkened(.23).to_html(false))
 		var bench:MeshInstance3D=court.box("Team bench %d"%side,Vector3(.68,.11,3.9),Vector3(runout,.46,depth),wood)
 		court.box("Team bench back",Vector3(.10,.40,3.9),Vector3(runout+.31,.78,depth),wood)
+		if padded:
+			for seat in 3:
+				court.box("Upholstered seat back",Vector3(.13,.53,.94),Vector3(runout+.28,.78,depth+(seat-1)*1.10),wood)
 		for end in [-1.58,1.58]:
 			court.box("Team bench base",Vector3(.55,.44,.12),Vector3(runout,.219,depth+end),steel)
 		for offset in [-1.18,1.18]:
@@ -45,13 +51,13 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		var entry:=Vector3(Court.HALF_WIDTH+.55,.045,depth-1.2)
 		var incoming:Node3D
 		if game.six_on_six():
-			incoming=actor(jersey,false)
+			incoming=actor(jersey,false,accent)
 			incoming.set_meta("bench_role","Next substitution")
 		teams.append({"coach":assistant,"bench":bench,"player":incoming,"identity":-1,"target":Vector3(runout-.42,.04,seat_z),
-			"entry":entry,"color":jersey,"moving":false,"reserves":[]})
+			"entry":entry,"accent":accent,"color":jersey,"moving":false,"reserves":[]})
 		var reserves:Array=club.get("reserves",[])
 		for i in reserves.size():
-			var standby:=actor(jersey,false)
+			var standby:=actor(jersey,false,accent)
 			teams[side].reserves.append(standby)
 			standby.set_meta("bench_role","Warm-up")
 			if i==0: teams[side]["reserve"]=standby
@@ -62,7 +68,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			standby.animator.seek(.36+i*.62,true)
 	update_lineup(true)
 
-func actor(kit_color:Color,staff:bool) -> Node3D:
+func actor(kit_color:Color,staff:bool,accent:=Color.TRANSPARENT) -> Node3D:
 	var person:=Player.new()
 	person.team_color=kit_color
 	add_child(person)
@@ -73,6 +79,7 @@ func actor(kit_color:Color,staff:bool) -> Node3D:
 		person.shirt_fabric.set_shader_parameter("club_staff",true)
 	else:
 		Kit.apply(person,false,0,false)
+	person.shirt_fabric.set_shader_parameter("club_accent",accent)
 	person.shirt_fabric.set_shader_parameter("fabric",kit_color)
 	return person
 
@@ -121,7 +128,7 @@ func start_exchange(outgoing: Node3D, profile: Dictionary) -> void:
 	var row: Dictionary=teams[0]
 	var reserve: Node3D=row.get("reserve")
 	if not is_instance_valid(reserve):
-		reserve=actor(row.color,false)
+		reserve=actor(row.color,false,row.accent)
 		reserve.position=Vector3(Court.HALF_WIDTH+3.25,.045,-6.7)
 	reserve.apply_profile(profile)
 	var marker := Vector3(Court.HALF_WIDTH+.56,.045,Court.NET_Z-1.9)

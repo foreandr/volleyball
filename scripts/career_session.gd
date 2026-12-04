@@ -288,12 +288,14 @@ func season_world() -> Dictionary:
 	if world.is_empty() and has_athlete():
 		world=Season.create(athlete_id.hash(),profile(),Season.OPENING_YEAR)
 		save_season(world)
-	elif not world.is_empty() and (int(world.get("roster_version",0))<Season.ROSTER_VERSION or not world.get("pro_agents_only",false)):
+	elif not world.is_empty() and (int(world.get("roster_version",0))<Season.ROSTER_VERSION or not world.get("pro_agents_only",false) or not world.get("unique_numbers",false)):
 		world=world.duplicate(true)
 		if int(world.get("roster_version",0))<Season.ROSTER_VERSION: Season.upgrade_rosters(world)
 		for player:Dictionary in world.players.values():
 			var tier:int=world.teams.get(player.get("team",""),{}).get("tier",-1)
 			if tier in [-1,Season.HIGH_SCHOOL]: player.agent=""
+		for team_id:String in world.teams: Season.resolve_jersey_numbers(world,team_id)
+		world.unique_numbers=true
 		world.pro_agents_only=true
 		save_season(world)
 	return world
@@ -336,7 +338,9 @@ func sync_season_profile(world: Dictionary) -> void:
 	current.position=player.role
 	current.scouting_id="career:"+athlete_id
 	if str(current.get("country","")).is_empty(): current.country="CA"
+	var changed_number:=int(current.get("jersey_number",7))!=int(player.profile.get("jersey_number",7))
 	player.profile=current
+	if changed_number and world.teams.has(world.user_team): Season.resolve_jersey_numbers(world,world.user_team)
 
 func sign_season_offer() -> bool:
 	var world := season_world().duplicate(true)

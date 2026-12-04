@@ -36,7 +36,10 @@ func _ready() -> void:
 		var shortcut:=preload("res://scripts/career_sim_shortcut.gd").new()
 		add_child(shortcut)
 		shortcut.enabled=true
-		if developing: shortcut.completed.connect(refresh_development)
+		if developing:
+			shortcut.completed.connect(refresh_development)
+			shortcut.has_edits=func(): return not staged_training.is_empty()
+			shortcut.confirm_edits=commit_training
 	profile = initial_profile()
 	MenuPresentation.backdrop(self,false)
 	var show_skills := not has_ball_controls() and not CareerSession.outfitting
@@ -871,8 +874,8 @@ func refresh_skills() -> void:
 	for i in skill_budgets.size(): skill_budgets[i].text=str(wallet if developing else budgets[i])
 	if developing:
 		development_wallet.text=str(wallet)
-		confirm_training_button.text="Confirm  ·  %d"%training_cost if training_cost>0 else "Confirm"
-		confirm_training_button.icon=MenuPresentation.ActionIcons.texture("vp") if training_cost>0 else null
+		confirm_training_button.text="Hold to confirm  ·  %d"%training_cost if training_cost>0 else "Confirm"
+		confirm_training_button.icon=preload("res://scripts/xbox_controls.gd").glyph("Y") if training_cost>0 else null
 		confirm_training_button.add_theme_constant_override("icon_max_width",20)
 		confirm_training_button.disabled=staged_training.is_empty()
 

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec4 fabric : source_color;
 uniform vec4 trim : source_color;
+uniform vec4 club_accent : source_color = vec4(0.0);
 uniform bool captain = false;
 uniform bool has_surname = false;
 uniform sampler2D surname_print : filter_linear,repeat_disable;
@@ -231,7 +232,8 @@ void fragment(){
 		float loops=.70+.30*cos(y*1150.)*(1.-smoothstep(.001,.004,fwidth(y)));
 		base*=1.-.26*join+.095*stitch_line*loops;
 		float shoulder_panel=smoothstep(seam_x-aa,seam_x+aa,x)*span;
-		base*=1.-.065*shoulder_panel;
+		base=mix(base*(1.-.065*shoulder_panel),club_accent.rgb,shoulder_panel*club_accent.a);
+		edge_colour=mix(edge_colour,club_accent.rgb,club_accent.a);
 		// The breathable side insert follows the torso depth on either side.
 		float insert_width=mix(.048,.084,smoothstep(1.04,1.38,y));
 		float border=abs(rest.z+.023)-insert_width;
@@ -241,7 +243,7 @@ void fragment(){
 		float resolved=1.-smoothstep(.2,.7,max(fwidth(knit_cell.x),fwidth(knit_cell.y)));
 		knit_cell.x+=.5*mod(floor(knit_cell.y),2.);
 		float eyelet=1.-smoothstep(.12,.31,length(fract(knit_cell)-.5));
-		base=mix(base,base*.74, panel);
+		base=mix(base,mix(base*.74,club_accent.rgb,club_accent.a), panel);
 		base*=1.-panel*(.035+.20*(eyelet-.15)*resolved);
 		float binding=1.-smoothstep(.001,.003+fwidth(border),abs(border));
 		base*=1.-.18*insert*binding;

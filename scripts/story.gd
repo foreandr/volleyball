@@ -361,6 +361,9 @@ func show_calendar() -> void:
 	today_button.name="CurrentDay"
 	today_button.custom_minimum_size.y=32
 	today_button.add_theme_font_size_override("font_size",14)
+	if CareerSession.league_started():
+		var world:=CareerSession.season_world()
+		if world.teams.has(world.user_team): standings_strip(content,world)
 	var navigation:=HBoxContainer.new()
 	content.add_child(navigation)
 	var previous:=add_button("‹",move_month.bind(-1),"",navigation)
@@ -448,6 +451,37 @@ func move_month(direction: int) -> void:
 	render_month()
 	render_agenda()
 
+func standings_strip(host:Container,world:Dictionary) -> void:
+	var club:Dictionary=world.teams[world.user_team]
+	var tier:int=club.tier
+	var bracket:Dictionary=world.playoffs.get(tier,{})
+	var order:Array=bracket.standings if bracket.has("standings") else CareerSession.Season.standing(world,tier)
+	var rank:=order.find(world.user_team)+1
+	var status:="In playoff position" if rank<=CareerSession.Season.PLAYOFF_SPOTS else "Outside top 8"
+	if club.wins+club.losses==0: status="Top 8 qualify"
+	if not bracket.is_empty():
+		status="In playoffs" if rank<=CareerSession.Season.PLAYOFF_SPOTS else "Missed playoffs"
+		for series:Dictionary in bracket.stage:
+			if world.user_team in [series.home,series.away] and series.has("series_winner") and series.series_winner!=world.user_team: status="Eliminated"
+		if not str(bracket.get("eliminated_by","")).is_empty(): status="Eliminated"
+		if world.results.get("playoffs-%d"%tier,{}).get("champion","")==world.user_team: status="Champion"
+	var panel:=PanelContainer.new()
+	var skin:=MenuPresentation.box(Color("122d3a"),club.kit,0)
+	skin.border_width_left=3
+	skin.content_margin_left=10.
+	skin.content_margin_right=10.
+	panel.add_theme_stylebox_override("panel",skin)
+	host.add_child(panel)
+	var row:=HBoxContainer.new()
+	panel.add_child(row)
+	var team_label:=season_text(row,"%s   %d W  %d L"%[club.name,club.wins,club.losses])
+	team_label.add_theme_font_size_override("font_size",15)
+	var standing:=Label.new()
+	standing.text="#%d / %d   ·   %s"%[rank,order.size(),status]
+	standing.add_theme_font_size_override("font_size",14)
+	standing.add_theme_color_override("font_color",Color("ffce82"))
+	row.add_child(standing)
+
 func render_month() -> void:
 	for child in calendar_grid.get_children():
 		calendar_grid.remove_child(child)
@@ -459,6 +493,7 @@ func render_month() -> void:
 	var start:=first-posmod(weekday-1,7)*DAY_SECONDS
 	var group:=ButtonGroup.new()
 	var today:=current_day()
+	var world:=CareerSession.season_world() if CareerSession.league_started() else {}
 	for heading in ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:
 		var label:=MenuPresentation.section_label(calendar_grid,heading)
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -481,6 +516,15 @@ func render_month() -> void:
 			cell.text+=" ·"
 			cell.tooltip_text="\n".join(events)
 			cell.add_theme_color_override("font_color",Color("73e1d2"))
+		if not world.is_empty() and world.teams.has(world.user_team):
+			for event:Dictionary in CareerSession.Season.games_on(world,date):
+				if event.get("tier",-1)!=world.teams[world.user_team].tier: continue
+				if event.type=="playoff_seed" or event.type=="playoff" and world.user_team in [event.home,event.away]:
+					cell.text="%d ◆"%data.day
+					for state in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color"]:
+						cell.add_theme_color_override(state,Color("ffce82"))
+					cell.tooltip_text="Playoffs\n"+cell.tooltip_text
+					break
 		cell.accessibility_name="%s %s %d, %d"%[WEEKDAYS[data.weekday],MONTHS[data.month-1],data.day,data.year]
 		if date==today:
 			cell.accessibility_name+=" · Current day"
@@ -796,7 +840,7 @@ func season_event_title(world: Dictionary, event: Dictionary) -> String:
 				var game_number := "Game %d · "%event.game_number if event.has("game_number") else ""
 				return "%s%s%s · %s vs. %s · %s"%[round_title,game_number,location,world.teams[event.home].name,world.teams[event.away].name,world.teams[event.home].arena.name]
 		"all_star": return CareerSession.Season.LeagueNames[event.tier]+" All-Star Game"
-		"playoff_seed": return CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw"
+		"playoff_seed": return CareerSession.Season.LeagueNames[event.tier]+" Playoff Draw" if world.teams.get(world.user_team,{}).get("tier",-1)==event.tier else ""
 		"qualifiers": return "World Championship Qualifiers"
 		"worlds": return "World Championship"
 		"beach": return "Summer Beach Tour · Stop %d"%(event.round+1)
@@ -829,7 +873,9 @@ func render_season_agenda() -> void:
 		if not result.is_empty():
 			season_text(day_agenda,"%s wins %d–%d"%[world.teams[result.winner].name,maxi(result.sets.x,result.sets.y),mini(result.sets.x,result.sets.y)])
 		elif today and world.offer.is_empty():
-			season_text(day_agenda,CareerSession.Season.lineup_status(world,world.user_team))
+			var club_card:=home if event.home==world.user_team else away
+			var lineup:=MenuPresentation.section_label(club_card,"Starting" if "user" in CareerSession.Season.lineup(world,world.user_team) else "Off the bench")
+			lineup.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	if selected_date>world.day and world.offer.is_empty():
 		add_button("Sim to this date",simulate_to.bind(selected_date- DAY_SECONDS),"calendar",day_agenda)
 	elif today and season_events_on(world,selected_date).is_empty() and world.offer.is_empty():

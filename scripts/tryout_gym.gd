@@ -1,6 +1,7 @@
 extends "res://scripts/preview_court.gd"
 
 var club_name := "F A L C O N S"
+var league_tier:=-1
 var club_mark:Texture2D
 var club_color := Color("8b2035")
 
@@ -26,7 +27,7 @@ func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshI
 		var shape := BoxShape3D.new()
 		shape.size = size_
 		Contacts.solid(part,shape,Contacts.GYM|Contacts.GYM_WALL if is_wall else Contacts.GYM)
-	if label_ in ["Bleacher bench","Seat front lip","Seat underframe","Bleacher foot plate","Folding support","Fixture suspension","Daylight glazing","Clerestory frame","Roof steel","Truss lower chord","Truss chord","Wall pad","Fixture diffuser","Championship felt","Backboard square"]:
+	if label_ in ["Terrace riser","Tier seat back","Glulam ridge span","Glulam column","Bleacher bench","Seat front lip","Seat underframe","Bleacher foot plate","Folding support","Fixture suspension","Daylight glazing","Clerestory frame","Roof steel","Truss lower chord","Truss chord","Wall pad","Fixture diffuser","Championship felt","Backboard square"]:
 		var key := [label_,size_,signf(center.x),style.get_instance_id()]
 		if not static_batches.has(key): static_batches[key]=[]
 		static_batches[key].append(part)
@@ -66,11 +67,15 @@ func _ready() -> void:
 	wood.shader=preload("res://assets/gym/bleacher_wood.gdshader")
 	var summit:=club_name.to_lower().contains("summit")
 	var gallery_style:=2 if summit else (0 if club_name.to_lower().contains("falcon") else venue_key%4)
-	maple.set_shader_parameter("sport_surface",gallery_style==2)
+	var arena_bowl:=league_tier in [1,2]
+	if arena_bowl: gallery_style=3
+	maple.set_shader_parameter("sport_surface",gallery_style in [2,3])
+	maple.set_shader_parameter("seam_strength",.16 if gallery_style==2 else 0.)
 	var timber_tones := ["d8a870","b88756","e0c297","c6966c"]
 	wood.set_shader_parameter("timber",Color(timber_tones[gallery_style]))
 	var steel := material("779099" if summit else "666e70")
 	var white := material("e7dfc9")
+	var seats:Material=material(club_color.lightened(.23).to_html(false)) if arena_bowl else wood
 	box("North wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,19.8),block)
 	box("South wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,-16-rear_extension),block)
 	box("Ceiling",Vector3(34,0.2,36+rear_extension),Vector3(0,CEILING_HEIGHT,2-rear_extension*.5),white)
@@ -80,7 +85,10 @@ func _ready() -> void:
 			var x: float = side*(FRONT_BENCH_X+row*0.69)
 			var height := .48+row*.37
 			for center in [-6.,3.,12.]:
-				box("Bleacher bench",Vector3(.65,.15,bench_length),Vector3(x,height,center),wood)
+				box("Bleacher bench",Vector3(.65,.15,bench_length),Vector3(x,height,center),seats)
+				if arena_bowl:
+					box("Terrace riser",Vector3(.68,height-.10,bench_length),Vector3(x,(height-.10)*.5,center),steel)
+					box("Tier seat back",Vector3(.08,.29,bench_length),Vector3(x+side*.27,height+.20,center),seats)
 				box("Seat front lip",Vector3(.037,.036,bench_length-.02),Vector3(x-side*.312,height+.048,center),wood)
 				box("Seat underframe",Vector3(.06,.085,bench_length-.04),Vector3(x,height-.115,center),steel)
 			for z in [-9,-5,-1,3,7,11,15]:
@@ -92,13 +100,15 @@ func _ready() -> void:
 		box("Painted stripe",Vector3(32.5,0.42,0.08),Vector3(0,3.1,z),paint)
 		var banners := 5 - venue_key % 3
 		for i in banners:
-			var x := (i-(banners-1)*.5)*3.4
-			box("Championship felt",Vector3(1.5,2.3,0.07),Vector3(x,5.5,z-dir*0.10),paint)
+			var x := (i-(banners-1)*.5)*(3.4 if gallery_style==0 else 1.68)
+			if gallery_style!=0: x+=(-6.5 if i<banners/2 else 6.5)
+			var banner_y:=6.9 if gallery_style!=0 else 5.5
+			box("Championship felt",Vector3(1.5,2.3,0.07),Vector3(x,banner_y,z-dir*0.10),paint)
 			var label := Label3D.new()
 			label.text = "VARSITY\n\u25c6\n%d" % (2006+i*3-venue_key%11)
 			label.font_size = 40
 			label.pixel_size = 0.0068
-			label.position = Vector3(x,5.5,z-dir*0.16)
+			label.position = Vector3(x,banner_y,z-dir*0.16)
 			if dir==1: label.rotation.y = PI
 			add_child(label)
 	for z in [-13,-8,-3,2,7,12,17]:
@@ -106,6 +116,8 @@ func _ready() -> void:
 			for side in [-1,1]:
 				var rib:=box("Laminated haunch",Vector3(8.8,.58,.4),Vector3(side*12.25,9.7,z),wood)
 				rib.rotation.z=-side*.36
+				box("Glulam column",Vector3(.40,8.26,.40),Vector3(side*16.15,4.13,z),wood)
+			box("Glulam ridge span",Vector3(16.5,.50,.40),Vector3(0,11.20,z),wood)
 		box("Roof steel",Vector3(32.6,0.2,0.18),Vector3(0,11.55,z),steel)
 		box("Truss lower chord",Vector3(32.4,.09,.10),Vector3(0,10.91,z),steel)
 		for bay in 10:
@@ -126,9 +138,11 @@ func _ready() -> void:
 					box("Gallery balcony",Vector3(7,.32,1.2),Vector3(wing*10,4.6,face-end*.6),wood)
 					box("Gallery balustrade",Vector3(7,.84,.14),Vector3(wing*10,5.16,face-end*1.12),paint)
 				2:
+					box("Timber gallery plinth",Vector3(8.6,.35,1.8),Vector3(wing*10.4,3.35,face-end*.94),wood)
+					box("Gallery handrail",Vector3(8.6,.065,.065),Vector3(wing*10.4,4.45,face-end*1.78),steel)
 					for bay in 5:
-						var fin:=box("Folded acoustic panel",Vector3(.85,4.8,.22),Vector3(wing*(6.4+bay*1.6),5.6,face-end*.2),wood)
-						fin.rotation.z=wing*.21
+						box("Gallery baluster",Vector3(.055,1.08,.055),Vector3(wing*(6.3+bay*2.05),3.92,face-end*1.78),steel)
+					box("Gallery glazing",Vector3(8.6,1.60,.09),Vector3(wing*10.4,4.55,face),material("88a9b0"))
 				3:
 					for bay in 3:
 						box("Viewing suite glass",Vector3(2.4,1.75,.16),Vector3(wing*(7.+bay*2.7),5.7,face),material("7295a0"))
@@ -145,7 +159,20 @@ func _ready() -> void:
 		box("Gym exit",Vector3(2.1,2.4,0.14),Vector3(x,1.2,19.42),material("656f61"))
 		box("Door rail",Vector3(1.8,0.06,0.12),Vector3(x,1.1,19.3),steel)
 		wall_text("EXIT",Vector3(x,2.67,19.32),0.003,Color.PALE_GREEN)
-	build_gallery(steel,paint)
+	if arena_bowl:
+		var fascia:=material(club_color.darkened(.38).to_html(false))
+		var shell:=material("899297")
+		for end in [-1,1]:
+			for wing in [-1,1]:
+				for row in 4:
+					var h:=.4+row*.42
+					box("End terrace",Vector3(6.8,h,.73),Vector3(wing*10.8,h*.5,4.+end*(12.3+row*.74)),shell)
+				box("Suite ribbon",Vector3(7.4,.36,.16),Vector3(wing*10.8,4.62,4.+end*14.7),fascia)
+		box("Suspended arena display",Vector3(3.5,1.42,2.1),Vector3(0,9.87,4.),material("172e3b"))
+		box("Display ribbon",Vector3(3.56,.20,2.16),Vector3(0,9.17,4.),paint)
+		for end in [-1,1]:
+			wall_text(club_name.to_upper(),Vector3(0,9.85,4.+end*1.07),.004,Color.WHITE).rotation.y=PI if end<0 else 0.
+	build_gallery(steel,paint,gallery_style)
 	batch_static_geometry()
 	var steel_web := MultiMesh.new()
 	steel_web.transform_format=MultiMesh.TRANSFORM_3D
@@ -208,7 +235,7 @@ func brace(a: Vector3,b: Vector3,width: float,_style: Material) -> void:
 	var basis := Basis(Quaternion(Vector3.UP,(b-a).normalized()))*Basis.from_scale(Vector3(width,a.distance_to(b),width))
 	brace_transforms.append(Transform3D(basis,(a+b)*.5))
 
-func build_gallery(steel: Material,paint: Material) -> void:
+func build_gallery(steel: Material,paint: Material,gallery_style:int) -> void:
 	var glass := material("bacece")
 	glass.emission_enabled = true
 	glass.emission = Color("bbdde9")
@@ -230,7 +257,7 @@ func build_gallery(steel: Material,paint: Material) -> void:
 			brace(Vector3(x,10.85,z),Vector3(x+.9,11.55,z),.055,steel)
 			brace(Vector3(x+.9,11.55,z),Vector3(x+1.8,10.85,z),.055,steel)
 		for x in [-5,5]:
-			box("Fixture diffuser",Vector3(2.66,.045,.26),Vector3(x,11.30,z),tube)
+			box("Fixture diffuser",Vector3(.85,.075,.85) if gallery_style==3 else Vector3(2.66,.045,.26),Vector3(x,11.30,z),tube)
 	for i in 2:
 		var x := -6.4 if i==0 else 6.4
 		box("Backboard",Vector3(1.8,1.05,.12),Vector3(x,3.45,18.95),material("d7d3bd"))
@@ -252,7 +279,7 @@ static func light_gym(world: Node3D, match_lighting := false) -> void:
 	env.background_color = Color("34434c")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("d3deeb")
-	env.ambient_light_energy = .51
+	env.ambient_light_energy = .78
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var cinematic := RenderingServer.get_current_rendering_method()=="forward_plus"
 	if cinematic:

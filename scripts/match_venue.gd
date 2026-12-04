@@ -38,6 +38,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 				StorySession.apply_render_quality(viewport,original_scale,original_aa))
 		court = Gym.new()
 		if arena.has("club"):
+			court.league_tier=arena.get("tier",-1)
 			court.club_name=arena.club
 			court.club_color=arena.color
 			court.club_mark=preload("res://scripts/club_emblem.gd").texture(str(arena.get("mark",arena.club)),arena.color)
@@ -65,6 +66,15 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		else:
 			light_park(world,court.sand)
 	world.add_child(court)
+	if arena.has("color"):
+		var trim:Color=arena.color
+		court.set_meta("equipment_color",trim.darkened(.24))
+		court.set_meta("padded_equipment",venue==2 or int(arena.get("tier",-1)) in [1,2] or str(arena.get("club","")).hash()%2==0)
+		for pole_name in ["LeftPostPadding","RightPostPadding"]:
+			court.get_node(pole_name).material_override=court.material(trim.to_html(false))
+		var net=court.get_node("DynamicNet")
+		net.tape_node.material_override.set_shader_parameter("net_color",Color.WHITE.lerp(trim,.25))
+		net.mesh_node.material_override.set_shader_parameter("net_color",trim.darkened(.76))
 	if attendance > 0:
 		var budget:=NEAR_SPECTATORS if full_indoor_match or arena.has("club") else attendance
 		populate(court,venue,attendance,mini(budget,attendance))
@@ -108,7 +118,7 @@ static func outdoor_panorama(beach:bool) -> Texture2D:
 
 func build_enclosure() -> void:
 	if stadium:
-		var surface:=material("348087")
+		var surface:=material(accent.lerp(Color("408d96"),.62).to_html(false))
 		get_node("Runoff").material_override=material("364956")
 		for i in floorboard_count: get_node("Floorboard%d" % i).material_override=surface
 	else:
@@ -139,6 +149,7 @@ func build_enclosure() -> void:
 				box("Glulam portal",Vector3(.4,12.,.52),Vector3(side*16.5,6.,z),seat)
 				var beam:=box("Pitched roof beam",Vector3(17.,.5,.52),Vector3(side*8.25,12.7,z),seat)
 				beam.rotation.z=-side*.14
+				box("Pendant light bank",Vector3(2.4,.15,.46),Vector3(side*7.8,11.65,z),material("fff5d9"))
 			var roof:=box("Sand hall roof",Vector3(17.5,.24,39.),Vector3(side*8.5,13.15,4.),material("e1ded4"))
 			roof.rotation.z=-side*.14
 			box("Sand hall gable",Vector3(34.,12.,.24),Vector3(0,6.,4.+side*19.),material("bdb4a6"))
@@ -167,6 +178,10 @@ func build_enclosure() -> void:
 				lamp.emission=Color("fff4ce")
 				box("Floodlights",Vector3(2.4,.64,.3),Vector3(side*12.6,9,z),lamp)
 	if stadium:
+		for side in [-1,1]:
+			box("Club level fascia",Vector3(.20,.62,32.),Vector3(side*17.6,4.05,4.),trim)
+			for row in 3:
+				box("Upper deck",Vector3(.80,.32,31.),Vector3(side*(18.2+row*.82),4.65+row*.48,4.),seat)
 		for end in [-1,1]:
 			for row in 5:
 				var top := .6+row*.45

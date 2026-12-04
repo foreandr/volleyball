@@ -199,6 +199,7 @@ func _ready() -> void:
 		var home:Dictionary=StorySession.offline_clubs[0]
 		home_arena=home.arena.duplicate()
 		home_arena["club"]=home.name
+		home_arena["tier"]=home.get("tier",-1)
 		home_arena["color"]=home.kit
 		home_arena["mark"]=home.get("mark",home.name)
 		where=home.arena.venue
@@ -388,7 +389,14 @@ func restore_live_camera() -> void:
 func build_officials(court:Node3D) -> void:
 	var stand_x := CourtDimensions.HALF_WIDTH+1.16
 	var stand:=StandardMaterial3D.new()
-	stand.albedo_color=Color("395565")
+	var trim:Color=court.get_meta("equipment_color",Color("395565"))
+	stand.albedo_color=trim
+	for rung in 4:
+		court.box("Stand ladder rung",Vector3(.05,.035,.72),Vector3(stand_x+.42,.23+rung*.25,4.),stand)
+	if court.get_meta("padded_equipment",false):
+		court.box("Stand safety pad",Vector3(.14,1.18,.87),Vector3(stand_x-.48,.67,4.),court.material(trim.lightened(.16).to_html(false)))
+		court.box("Stand rear rail",Vector3(.055,.055,.85),Vector3(stand_x+.42,2.03,4.),stand)
+		for z in [3.6,4.4]: court.box("Rail upright",Vector3(.045,.77,.045),Vector3(stand_x+.42,1.66,z),stand)
 	court.box("Referee platform",Vector3(1.1,.14,1.05),Vector3(stand_x,1.28,4),stand)
 	for x in [stand_x-.42,stand_x+.42]:
 		for z in [3.62,4.38]:
@@ -862,7 +870,7 @@ func show_rotation_card() -> void:
 			if identity==6: position="L"
 		var kit:Color=actor.team_color
 		if position=="L": kit=Color("f9f1cb") if kit.get_luminance()<.52 else Color("172c48")
-		rotation_faces[slot].texture=SchoolHeadshots.request(profile,0,kit)
+		rotation_faces[slot].texture=SchoolHeadshots.request(profile,0,kit,false,actor.shirt_fabric.get_shader_parameter("club_accent"))
 		var label:=rotation_positions[slot]
 		var parts:=str(profile.get("name",actor.display_name)).split(" ",false)
 		label.text="%s\n%s · %d"%[parts[-1] if not parts.is_empty() else "",position,zone]

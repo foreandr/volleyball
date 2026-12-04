@@ -475,3 +475,8 @@ The career calendar remembers the last completed off-day choice. Rotation select
 On career match stoppages either coach can replace a struggling CPU with a reserve from the same position group. Grade events on the same contact stack, including the kill and pass-to-assist on a pass–set–attack sequence. A ball crossing under the net faults the last toucher before another player can take possession.
 
 In scheduled career and club quick-play fixtures, the home team wears its primary jersey and the visiting team wears a light team-tinted away jersey. Both lineups and their reserves follow the fixture assignment. Liberos contrast with their own team.
+
+Club jerseys carry team-color shoulders, side panels and binding on both kits. Career teammates wear unique numbers. The career athlete keeps their chosen number. A held block load expires when the opposing attack is struck or the set goes outside the blocker’s lane. A scoring attack off a defender earns kill credit, including a rebound out of bounds.
+Serve reception placement depends on incoming speed and the applicable passing rating even with perfect timing. A perfect serve pass also has to reach the setter’s zone. Menu and gym music fade in when playback starts or resumes.
+Holding Y in Player Development confirms pending upgrades. With no edits it keeps the career sim shortcut. The calendar shows the club record, league rank and playoff standing alongside marked postseason dates. Matchday lineup status sits under the athlete’s team.
+Indoor venue equipment follows the host club. School galleries and upper-league arena bowls vary the end stands, banner banks, lighting, floor finish and courtside equipment without changing the legal court or net.

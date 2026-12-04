@@ -11,6 +11,7 @@ const Months := [3,6,8,3]
 const TeamCounts := [18,22,26,8]
 const ROSTER_SIZE := 12
 const TIER_RATING := [59,69,78,59]
+const PLAYOFF_SPOTS := 8
 const ROSTER_VERSION := 1
 const Salaries := [24000,78000,230000]
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
@@ -97,7 +98,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"pro_agents_only":true}
+		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -202,6 +203,24 @@ static func seed_perks(profile: Dictionary, group: String, tier: int, rng: Rando
 	profile.owned_perks=owned
 	profile.perk_slots=equipped
 
+static func resolve_jersey_numbers(world:Dictionary,team_id:String) -> void:
+	var taken:={}
+	var duplicates:Array[Dictionary]=[]
+	var roster:Array=world.teams[team_id].roster
+	if "user" in roster:
+		taken[int(world.players.user.profile.get("jersey_number",7))]=true
+	for id:String in roster:
+		if id=="user": continue
+		var athlete:Dictionary=world.players[id].profile
+		var number:=int(athlete.get("jersey_number",0))
+		if taken.has(number): duplicates.append(athlete)
+		else: taken[number]=true
+	var available:=1
+	for athlete in duplicates:
+		while taken.has(available): available+=1
+		athlete.jersey_number=available
+		taken[available]=true
+
 static func balance_roster(world: Dictionary, team_id: String) -> void:
 	var team: Dictionary=world.teams[team_id]
 	var counts := {}
@@ -224,6 +243,7 @@ static func balance_roster(world: Dictionary, team_id: String) -> void:
 			if int(counts.get(candidate,0))<int(counts.get(role,0)): role=candidate
 		add_player(world,team_id,team.roster.size(),rng,role)
 		counts[role]=int(counts.get(role,0))+1
+	resolve_jersey_numbers(world,team_id)
 
 static func upgrade_rosters(world: Dictionary) -> void:
 	for team_id: String in world.teams:
@@ -750,7 +770,7 @@ static func special(world: Dictionary, event: Dictionary, rng: RandomNumberGener
 			pool.sort_custom(func(a,b): return season_rank(world.players[a])>season_rank(world.players[b]))
 			var mvp: String = pool[0]
 			award(world,mvp,"mvp")
-			var seeds := clubs.slice(0,8)
+			var seeds := clubs.slice(0,PLAYOFF_SPOTS)
 			seeds=[seeds[0],seeds[7],seeds[3],seeds[4],seeds[1],seeds[6],seeds[2],seeds[5]]
 			world.playoffs[event.tier]={"stage":[],"matches":[],"mvp":mvp,"standings":clubs}
 			schedule_playoff(world,event.tier,seeds,0,int(world.day)+Day)
@@ -883,6 +903,7 @@ static func rollover(world: Dictionary) -> void:
 			player.team=vacancy.team
 			player.profile.jersey_number=vacancy.slot+1
 			player.contract=contract_for(world,player,club.tier,rng.randi_range(1,3))
+	for team_id:String in world.teams: resolve_jersey_numbers(world,team_id)
 	var user: Dictionary=world.players.user
 	user.age+=1
 	user.season={}

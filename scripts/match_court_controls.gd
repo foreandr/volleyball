@@ -466,7 +466,12 @@ func release_feedback() -> void:
 		state.merge({"perfect":Vector2(.33,.67),"contact":Vector2(.08,.90),"released":true})
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
-func flight_changed(kind:String,from:int,hitter:int=-1) -> void:
+func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> void:
+	var set_away:=kind=="set" and set_pin.is_finite() and absf(set_pin.x-g.human.global_position.x)>1.65
+	if (owners.get(JOY_BUTTON_A)=="block" or block_buffer>=0.) and (kind!="pass" and kind!="set" or set_away or g.team(from)==0):
+		load_block.cancel()
+		block_buffer=-1.
+		if owners.get(JOY_BUTTON_A)=="block": owners[JOY_BUTTON_A]="cancelled"
 	reception.closest_receive_gap=INF
 	reception.miss_offset=INF
 	reception.miss_grade=""

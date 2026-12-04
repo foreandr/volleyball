@@ -1,5 +1,6 @@
 shader_type spatial;
 uniform bool sport_surface=false;
+uniform float seam_strength=.08;
 uniform vec4 perimeter : source_color = vec4(.59,.16,.22,1.);
 uniform sampler2D crest : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform vec2 court_half_size = vec2(5.,9.);
@@ -35,7 +36,7 @@ void fragment(){
 		vec2 tile_edge=abs(fract(p*2.)-.5);
 		float seam=smoothstep(.47,.50,max(tile_edge.x,tile_edge.y))*(1.-smoothstep(.01,.06,max(fwidth(p.x),fwidth(p.y))));
 		vec2 edge_dist=abs(p-vec2(0.,4.))-court_half_size;
-		ALBEDO=(max(edge_dist.x,edge_dist.y)<0.?mix(perimeter.rgb,vec3(.54,.48,.51),.64):mix(perimeter.rgb,vec3(.20,.23,.26),.66))*(1.-.08*seam);
+		ALBEDO=(max(edge_dist.x,edge_dist.y)<0.?mix(perimeter.rgb,vec3(.54,.48,.51),.64):mix(perimeter.rgb,vec3(.20,.23,.26),.66))*(1.-seam_strength*seam);
 	}
 	// Screen-printed school crest and perimeter paint sit beneath the varnish.
 	vec2 mark_uv=vec2(.5-p.x/3.6,.5+(p.y-6.25)/3.6);

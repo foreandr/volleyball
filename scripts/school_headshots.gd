@@ -10,9 +10,9 @@ var lineup_studio:SubViewport
 var lineup_actor:Node3D
 var lineup_camera:Camera3D
 
-func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false) -> Texture2D:
+func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false, accent:=Color.TRANSPARENT) -> Texture2D:
 	var profile := Profile.clean(values)
-	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
+	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + (accent.to_html() if accent.a>0. else "") + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
 	if textures.has(key): return textures[key]
 	var path := DIRECTORY.path_join(key + ".png")
 	var texture := ImageTexture.new()
@@ -23,7 +23,7 @@ func request(values: Dictionary, variant := 0, color := Color("e97937"), full_le
 			texture.set_image(saved)
 			return texture
 	if DisplayServer.get_name() != "headless":
-		jobs.append({"full_length":full_length,"profile":profile,"variant":variant,"color":color,"path":path,"texture":texture})
+		jobs.append({"accent":accent,"full_length":full_length,"profile":profile,"variant":variant,"color":color,"path":path,"texture":texture})
 		if not busy:
 			busy = true
 			render_queue.call_deferred()
@@ -53,6 +53,8 @@ func render_queue() -> void:
 		studio.add_child(actor)
 		actor.apply_profile(job.profile)
 		Kit.apply(actor,false,job.variant,true)
+		actor.shirt_fabric.set_shader_parameter("club_accent",job.accent)
+		if job.accent.a>0.: actor.shirt_fabric.set_shader_parameter("fabric",job.color)
 		actor.play_action("base/Idle",0)
 		actor.animator.advance(0)
 		actor.animator.pause()
@@ -128,6 +130,7 @@ func render_lineup(job:Dictionary) -> void:
 	lineup_actor.team_color=job.color
 	lineup_actor.apply_profile(job.profile)
 	lineup_actor.shirt_fabric.set_shader_parameter("fabric",job.color)
+	lineup_actor.shirt_fabric.set_shader_parameter("club_accent",job.accent)
 	lineup_actor.play_action("base/Idle",0)
 	lineup_actor.animator.advance(0)
 	lineup_actor.animator.pause()
