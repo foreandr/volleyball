@@ -100,6 +100,7 @@ func actor(kit_color:Color,staff:bool,accent:=Color.TRANSPARENT) -> Node3D:
 		person.shirt_fabric.set_shader_parameter("club_staff",true)
 	else:
 		Kit.apply(person,false,0,false)
+		Kit.match_uniform(person,kit_color,accent)
 	person.shirt_fabric.set_shader_parameter("club_accent",accent)
 	person.shirt_fabric.set_shader_parameter("fabric",kit_color)
 	return person

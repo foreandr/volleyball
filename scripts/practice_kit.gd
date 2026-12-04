@@ -357,6 +357,20 @@ static func fit_shorts(hem:float) -> ArrayMesh:
 	tailored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},template.surface_get_format(0))
 	return tailored
 
+static func match_uniform(actor:Node3D,jersey:Color,accent:Color) -> void:
+	actor.set_meta("match_uniform",true)
+	actor.shirt_fabric.set_shader_parameter("fabric",jersey)
+	actor.shirt_fabric.set_shader_parameter("club_accent",accent)
+	var trim:=accent if accent.a>0. else jersey.lightened(.42)
+	var cloth:=jersey.darkened(.38)
+	actor.shorts_fabric.set_shader_parameter("cloth",cloth)
+	actor.shorts_fabric.set_shader_parameter("accent",trim)
+	actor.shorts_fabric.set_shader_parameter("hem_y",.69)
+	if not shorts_meshes.has(0): shorts_meshes[0]=fit_shorts(.69)
+	actor.get_meta("kit_shorts").mesh=shorts_meshes[0]
+	actor.shirt_fabric.set_shader_parameter("waist_color",cloth)
+	actor.refresh_kit()
+
 static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: Node3D,number: Texture2D) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = COURT_SHORT_SHADER
@@ -370,6 +384,7 @@ static func shorts(rig: Skeleton3D,outfit: MeshInstance3D,variant: int,actor: No
 	var hem_id := variant%7
 	if not shorts_meshes.has(hem_id): shorts_meshes[hem_id]=fit_shorts(hem)
 	part.mesh=shorts_meshes[hem_id]
+	actor.set_meta("kit_shorts",part)
 	material.set_shader_parameter("leg_number",number)
 	actor.shorts_fabric=material
 	actor.shirt_fabric.set_shader_parameter("waist_color",material.get_shader_parameter("cloth"))

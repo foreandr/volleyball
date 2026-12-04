@@ -363,13 +363,15 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 				var roster_index := (0 if setup_side == 0 else StorySession.offline_size)+slot if exhibition else first_on(side)+slot
 				avatar.apply_profile(StorySession.offline_roster[roster_index])
 				avatar.stamina.enter_match(StorySession.offline_roster[roster_index].get("career_readiness",100))
+			if roster_active or exhibition:
 				avatar.team_color = StorySession.kit_colors[setup_side]
 				if avatar.kit_material: avatar.kit_material.albedo_color = avatar.team_color
 			if not avatar.shirt_fabric:
 				preload("res://scripts/practice_kit.gd").apply(avatar,false,setup_side*6+slot if exhibition else first_on(side)+slot,false)
 			avatar.shirt_fabric.set_shader_parameter("fabric",avatar.team_color)
-			if exhibition and setup_side<StorySession.offline_clubs.size():
-				avatar.shirt_fabric.set_shader_parameter("club_accent",StorySession.offline_clubs[setup_side].get("match_accent",Color.TRANSPARENT))
+			if exhibition:
+				var club:Dictionary=StorySession.offline_clubs[setup_side] if setup_side<StorySession.offline_clubs.size() else {}
+				preload("res://scripts/practice_kit.gd").match_uniform(avatar,avatar.team_color,club.get("match_accent",Color.TRANSPARENT))
 			if not avatar.skeleton.find_child("PracticeJointLimits",false,false):
 				var turn_steps := preload("res://scripts/ground_turn_steps.gd").new()
 				turn_steps.actor=avatar

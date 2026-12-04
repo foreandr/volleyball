@@ -56,8 +56,7 @@ func prepare(side: int, actor: Node3D, receiver: Node3D, setting_profile: Dictio
 	actor.hide()
 	for player: Node3D in [setter,hitter]:
 		player.team_color=actor.team_color
-		player.shirt_fabric.set_shader_parameter("club_accent",actor.shirt_fabric.get_shader_parameter("club_accent"))
-		player.shirt_fabric.set_shader_parameter("fabric",actor.team_color)
+		preload("res://scripts/practice_kit.gd").match_uniform(player,actor.team_color,actor.shirt_fabric.get_shader_parameter("club_accent"))
 	setter.apply_profile(setting_profile)
 	hitter.apply_profile(actor.base_attributes if hitter_profile.is_empty() else hitter_profile)
 	middle=middle_

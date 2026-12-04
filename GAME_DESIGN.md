@@ -343,6 +343,8 @@ Future feature: Arcade volleyball with a mini-net.
 
 Future feature: Ball doesn’t lie.
 
+Future feature: Stack meters and second-tempo plays.
+
 Future feature — Hard-pass recovery. A successful reception against a very fast ball can knock the passer onto their backside after contact. Use incoming ball speed to tune when the fall happens, and use Athleticism to tune how quickly the passer gets back to their feet and into ready position.
 
 Career generates fictional athletic brands with distinct marks and kit benefits. Sponsored match jerseys display the current sponsor. Dedicated shoe and equipment decals and a sponsorship wardrobe remain future work.

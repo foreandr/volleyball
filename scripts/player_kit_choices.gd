@@ -57,7 +57,7 @@ static func apply(actor: Node3D) -> void:
 		actor.leg_skin.set_shader_parameter("sock_color",Color(palette[v%8] if tint==0 else COLORS[tint-1]))
 		var sleeve := pick(actor,"Leg sleeves")
 		actor.leg_skin.set_shader_parameter("tights_hem",[2.,.30,.075,2.,.33,2.,.29][v%7] if sleeve==0 else [2.,.30,.075][sleeve-1])
-	if actor.shorts_fabric: actor.shorts_fabric.set_shader_parameter("print_style",pick(actor,"Shorts design"))
+	if actor.shorts_fabric: actor.shorts_fabric.set_shader_parameter("print_style",2 if actor.has_meta("match_uniform") else pick(actor,"Shorts design"))
 	if actor.has_meta("underlayer_material"):
 		var tips:=[-1.,0.,.42,.66]
 		var shirt := pick(actor,"Underlayer")
@@ -66,7 +66,7 @@ static func apply(actor: Node3D) -> void:
 		actor.get_meta("underlayer_material").set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][v%5] if shirt==0 else [0.,.42,.66,0.][shirt-1])
 
 	var top: MeshInstance3D=actor.get_meta("kit_top")
-	var is_tee: bool=actor.attributes.Top=="Training tee"
+	var is_tee: bool=not actor.has_meta("match_uniform") and actor.attributes.Top=="Training tee"
 	var top_mesh: Mesh=TRAINING_TEE if is_tee else actor.get_meta("kit_team_jersey")
 	if top.mesh!=top_mesh:
 		top.mesh=top_mesh
