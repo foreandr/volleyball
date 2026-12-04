@@ -13,6 +13,7 @@ var static_batches := {}
 var rear_extension := 0.0
 var brace_transforms: Array[Transform3D]=[]
 var digits: Array[Array] = []
+var suspended_scores:Array[Label3D]=[]
 var board_headings: Array[Label3D] = []
 var board_values := Vector2i(-1,-1)
 var stand_rows := 4
@@ -171,7 +172,10 @@ func _ready() -> void:
 		box("Suspended arena display",Vector3(3.5,1.42,2.1),Vector3(0,9.87,4.),material("172e3b"))
 		box("Display ribbon",Vector3(3.56,.20,2.16),Vector3(0,9.17,4.),paint)
 		for end in [-1,1]:
-			wall_text(club_name.to_upper(),Vector3(0,9.85,4.+end*1.07),.004,Color.WHITE).rotation.y=PI if end<0 else 0.
+			wall_text(club_name.to_upper(),Vector3(0,10.15,4.+end*1.07),.004,Color.WHITE).rotation.y=PI if end<0 else 0.
+			var panel:=wall_text("",Vector3(0,9.65,4.+end*1.07),.004,Color.FLORAL_WHITE)
+			panel.rotation.y=PI if end<0 else 0.
+			suspended_scores.append(panel)
 	build_gallery(steel,paint,gallery_style)
 	batch_static_geometry()
 	var steel_web := MultiMesh.new()
@@ -403,6 +407,8 @@ func update_board(made: int) -> void:
 func set_match_score(points:Vector2i) -> void:
 	board_headings[0].text="HOME"
 	board_headings[1].text="AWAY"
+	for panel in suspended_scores:
+		panel.text="HOME  %02d     %02d  AWAY"%[points.x,points.y]
 	display_board(points)
 
 func display_board(points:Vector2i) -> void:

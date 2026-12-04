@@ -401,7 +401,7 @@ const MEDIA_VP := 5
 const MEDIA_FANS := 3
 
 func media_readiness(world:Dictionary,maximum:int) -> int:
-	return maxi(25,Season.readiness(world)-roundi(1000./maxi(1,maximum)))
+	return maxi(0,Season.readiness(world)-roundi(1000./maxi(1,maximum)))
 
 func media_activity() -> bool:
 	var world:=season_world().duplicate(true)
@@ -465,7 +465,7 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	score["simulated"]=simulated
 	prior[drill]=score
 	world.practice[date_key]=prior
-	world.readiness=maxi(25,Season.readiness(world)-20)
+	world.readiness=maxi(0,Season.readiness(world)-20)
 	var vp:=roundi(15.*score.credited_hits/attempts)-roundi(15.*int(old.get("credited_hits",0))/attempts)
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp
@@ -501,6 +501,10 @@ func play_season_match() -> void:
 	season_substitute.clear()
 	for club_id: String in [fixture.home,fixture.away]:
 		var team: Dictionary = world.teams[club_id].duplicate(true)
+		var supporters := 0
+		for id: String in team.roster:
+			supporters+=fans() if id=="user" else maxi(0,int(world.players[id].get("fame",0)))
+		team["roster_fans"]=supporters
 		var selected := Season.lineup(world,club_id)
 		var libero: String = selected.pop_back()
 		var reserves: Array = team.roster.filter(func(id): return id not in selected and id!=libero)
@@ -549,7 +553,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	for sheet:Dictionary in summary.get("sets",[]):
 		set_lines.append(sheet.get("stats",{}).get("0:career:"+athlete_id,{}))
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
-		"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward,"user_set_stats":set_lines})
+		"end_readiness":summary.get("end_readiness",Season.readiness(world)-12),"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward,"user_set_stats":set_lines})
 	if not summary.is_empty():
 		var achievements:Array=world.milestones.slice(0,world.milestones.size()-previous_count)
 		achievements.reverse()

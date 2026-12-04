@@ -480,3 +480,4 @@ Club jerseys carry team-color shoulders, side panels and binding on both kits. C
 Serve reception placement depends on incoming speed and the applicable passing rating even with perfect timing. A perfect serve pass also has to reach the setter’s zone. Menu and gym music fade in when playback starts or resumes.
 Holding Y in Player Development confirms pending upgrades. With no edits it keeps the career sim shortcut. The calendar shows the club record, league rank and playoff standing alongside marked postseason dates. Matchday lineup status sits under the athlete’s team.
 Indoor venue equipment follows the host club. School galleries and upper-league arena bowls vary the end stands, banner banks, lighting, floor finish and courtside equipment without changing the legal court or net.
+Middle swings sweep both edges of the presented palm after wrist alignment. A closing palm contact registers even if it produces a poor rebound.

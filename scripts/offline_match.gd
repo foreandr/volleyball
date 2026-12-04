@@ -45,6 +45,7 @@ func sample_montage_camera() -> void:
 	var radius:=maxf(athlete.distance_to(focus)+1.55,ball_at.distance_to(focus)+.3)
 	var eye:=focus+direction*maxf(7.6,radius/sin(deg_to_rad(montage_camera.fov*.5)))
 	montage_camera.global_position=eye
+	ReplayControls.keep_above_floor(montage_camera)
 	montage_camera.look_at(focus)
 	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	montage_next_sample=now+(250 if montage_compat_read or not RenderingServer.get_rendering_device() else 100)
@@ -204,12 +205,17 @@ func _ready() -> void:
 		home_arena["mark"]=home.get("mark",home.name)
 		where=home.arena.venue
 		club_merch_id=home.get("id","")
-		club_attendance=mini(home.arena.capacity,home.fans)
-		club_seat_capacity=mini(Venue.CLUB_SEATS,int(home.arena.capacity))
-		crowd=clampi(roundi(float(club_attendance)/float(home.arena.capacity)*club_seat_capacity),0,club_seat_capacity)
-		club_attendance=crowd
+		var capacity:=maxi(1,int(home.arena.capacity))
+		var visible_seats:=mini(Venue.CLUB_SEATS,capacity)
+		var supporters:int=home.fans
+		if home.has("roster_fans"):
+			supporters=int(home.roster_fans)+int(StorySession.offline_clubs[1].roster_fans)
+		var attendance:=clampi(supporters,0,capacity)
+		crowd=roundi(float(attendance)/capacity*visible_seats)
+		club_attendance=attendance if home.has("roster_fans") else crowd
+		club_seat_capacity=capacity if home.has("roster_fans") else visible_seats
 	if StorySession.career_scrimmage: where=0
-	match_fans=crowd
+	match_fans=club_attendance if club_match else crowd
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
@@ -608,7 +614,7 @@ func build_match_debug_controls() -> void:
 
 var checkpoint_file:=""
 const MATCH_FIELDS := ["score","sets_won","rallies","opening_service_team","opening_setter_zone","setter_zones","service_team","server_slot","match_clock","last_point","lost_point_runs","between_sets","career_waiting_for_sub","career_stat_lines","rotation_stats","scored_31"]
-const ENERGY_FIELDS := ["value","rested_capacity","spent_total","exhausted","delay"]
+const ENERGY_FIELDS := ["match_capacity_fraction","value","rested_capacity","spent_total","exhausted","delay"]
 
 func capture_energy(energy) -> Dictionary:
 	var result:={}
@@ -706,10 +712,12 @@ func restore_checkpoint() -> void:
 	game.begin_point()
 	for i in game.players.size():
 		if game.active_identities.has(i): continue
-		for key in ENERGY_FIELDS: game.players[i].stamina.set(key,state.energy[i][key])
+		for key in ENERGY_FIELDS:
+			if state.energy[i].has(key): game.players[i].stamina.set(key,state.energy[i][key])
 	for side in game.middle_stamina.size():
 		for id in game.middle_stamina[side]:
-			for key in ENERGY_FIELDS: game.middle_stamina[side][id].set(key,state.middle_energy[side][id][key])
+			for key in ENERGY_FIELDS:
+				if state.middle_energy[side][id].has(key): game.middle_stamina[side][id].set(key,state.middle_energy[side][id][key])
 	game.between_sets=set_break
 	if set_break: game.phase=game.Phase.DEAD
 	if state.finished:
@@ -909,6 +917,8 @@ func build_score_rows(box: VBoxContainer) -> void:
 		point_labels[side].custom_minimum_size.x=36
 		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		point_labels[side].add_theme_font_size_override("font_size",26)
+	if game.venue_home_side==1:
+		box.move_child(score_rows[1],score_rows[0].get_index())
 
 const LineCourt=preload("res://scripts/court_dimensions.gd")
 var challenges_left:=2
@@ -1012,6 +1022,7 @@ func update_score_rows() -> void:
 	var counts: Vector2i=frame.get("timeout_counts",game.match_report.current.timeouts)
 	var show_counts:=not replaying or frame.has("timeout_counts")
 	if points!=shown_points or sets!=shown_sets or counts!=shown_timeouts or show_counts!=shown_timeout_visibility:
+		game.present_wall_score(points)
 		for side in 2:
 			point_labels[side].text=str(points[side])
 			set_labels[side].text="%d SET"%sets[side]
@@ -1134,6 +1145,20 @@ func open_match_summary() -> void:
 	match_summary.continue_button.grab_focus()
 	match_summary.continue_button.grab_focus.call_deferred()
 
+func career_end_readiness() -> int:
+	var starting:=CareerSession.Season.readiness(CareerSession.season_world())
+	if game.career_waiting_for_sub: return starting
+	for i in game.players.size():
+		if game.career_player_id(i)=="user":
+			return mini(starting,roundi(game.players[i].stamina.fraction()*100.))
+	for id in game.middle_profiles[0]:
+		if str(game.middle_profiles[0][id].get("scouting_id","")).begins_with("career:"):
+			return mini(starting,roundi(game.middle_stamina[0][id].fraction()*100.))
+	for reserve in team_benches.teams[0].reserves:
+		if str(reserve.base_attributes.get("scouting_id","")).begins_with("career:"):
+			return mini(starting,roundi(reserve.stamina.fraction()*100.))
+	return starting
+
 func save_finished_match() -> bool:
 	if result_saved or game.phase!=game.Phase.FINISHED: return true
 	if game.spectator or (not season_match and not StorySession.career_scrimmage): return true
@@ -1150,6 +1175,7 @@ func save_finished_match() -> bool:
 		vp_breakdown.total+=bonus
 	summary.vp=vp_breakdown
 	if season_match:
+		summary.end_readiness=career_end_readiness()
 		var fans_before: int=CareerSession.season_world().players.user.fame
 		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total,warmup_fans)
 
@@ -1813,6 +1839,7 @@ func step_cinematic_replay(delta:float) -> void:
 		var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
 		var distance:=radius/(sin(deg_to_rad(camera.fov*.5))*minf(1.,aspect))
 		camera.global_position=target+cinematic_direction*maxf(6.,distance)
+	ReplayControls.keep_above_floor(camera)
 	camera.look_at(target)
 	if cinematic_angle<2 and (review.clock>=cinematic_point+.35 or not review.playing):
 		cinematic_angle+=1

@@ -38,6 +38,7 @@ var cpu_c_attack := false
 var inherited_quick_jump := false
 var attack_contact_lean := Vector2.ZERO
 var cpu_middle_attack := false
+var human_middle_attack := false
 var middle_zero := false
 var set_pace: RefCounted
 var off_net_shovel := false
@@ -438,7 +439,7 @@ func use_solid_drive_pad() -> bool:
 	return timed_human and rally_shot=="spike"
 
 func track_palm_edges() -> bool:
-	return timed_human
+	return timed_human or cpu_middle_attack
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or contact.get("solid_player_drive",false) or not personalized_contact: return true
@@ -460,6 +461,8 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):
 			return false
 	if not cpu_middle_attack: return true
+	# A closing palm physically struck the ball, even if the rebound goes into the net.
+	if contact.part==StrikePalm.PALM and relative.dot(surface)>.18: return true
 	if inherited_quick_jump and contact.part==StrikePalm.PALM and clock-stage_start<pin_arrival and not off_net_shovel:
 		var hand:Vector3=contact.hand_velocity
 		var reach:Vector3=contact.reach
@@ -720,7 +723,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var bend:=axis.angle_to(fingers)
 		var limit:=deg_to_rad(28.)
 		if bend>limit:
-			if not hit: contact_hand_sample=StrikePalm.sample(rig,self,track_palm_edges())
+			if not hit and not (cpu_middle_attack or human_middle_attack): contact_hand_sample=StrikePalm.sample(rig,self,track_palm_edges())
 			var parent:=rig.get_bone_global_pose(rig.get_bone_parent(hand)).basis.orthonormalized()
 			var relax:=Quaternion((parent.inverse()*fingers).normalized(),(parent.inverse()*axis).normalized())
 			var amount:=smoothstep(.0,.055,swing_age)*(1.-limit/bend)

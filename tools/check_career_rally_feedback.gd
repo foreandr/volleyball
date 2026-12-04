@@ -133,7 +133,7 @@ func run() -> void:
 	game.career_passer=0
 	game.career_setter=game.partner_of(0)
 	game.career_point(0,"Ball down","")
-	assert(game.grade_notice.contains("Kill") and game.grade_notice.contains("Pass to assist"))
+	assert(game.grade_notice.contains("Kill") and "Pass to assist" in game.grade_notice.split("\n"))
 	for side in 2:
 		for index:int in game.slots_for(side):
 			if index==0: continue

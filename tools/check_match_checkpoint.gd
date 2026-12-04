@@ -39,6 +39,26 @@ func run() -> void:
 		for index:int in game.slots_for(side):
 			assert(game.players[index].team_color==jersey)
 			assert(game.players[index].shirt_fabric.get_shader_parameter("club_accent")==accent)
+	var supporters:=0
+	for club in story.offline_clubs:
+		for id in club.roster:
+			supporters+=career.fans() if id=="user" else int(career.season_world().players[id].fame)
+	assert(page.match_fans==mini(supporters,story.offline_clubs[0].arena.capacity))
+	var eye:Camera3D=page.camera
+	var original:=eye.global_transform
+	eye.global_position.y=-3.
+	load("res://scripts/replay_controls.gd").move_camera(eye,-1,0.)
+	assert(eye.global_position.y>.65)
+	eye.global_transform=original
+	game.score=[7,3]
+	page.update_score_rows()
+	var home:int=game.venue_home_side
+	assert(game.venue_scoreboard.board_values==Vector2i(game.score[home],game.score[1-home]))
+	assert(page.score_rows[home].get_index()<page.score_rows[1-home].get_index())
+	assert(page.point_labels[home].text==str(game.score[home]))
+	game.score=[0,0]
+	game.update_score()
+	print("PASS attendance, replay eye clearance and scoreboard team order")
 	print("PASS fixture jerseys and team accents on both lineups and benches")
 	while is_instance_valid(root.get_node("MenuPresentation").loading_screen): await process_frame
 	var shortcut=load("res://scripts/career_sim_shortcut.gd").new()
@@ -168,6 +188,29 @@ func run() -> void:
 	assert(saved.get_value("match","v1").sets_won==game.sets_won)
 	DirAccess.remove_absolute(path)
 	print("PASS career reload at timeout and set boundaries only; service, stamina, report, rotation card and middle commitment")
+	# Three reception lanes, with a strong passer on the left, a weak passer
+	# on the right, and a libero in the middle with deliberately poor ratings.
+	for index:int in game.slots_for(1):
+		var offset:int=index-game.first_on(1)
+		var actor=game.players[index]
+		var skill:=85 if offset==0 else (40 if offset==1 else 10)
+		actor.attributes["Forearm reception"]=skill
+		actor.attributes["Hand reception"]=skill
+		actor.attributes["position"]="Libero" if offset==2 else "P1"
+		game.active_identities.erase(index)
+		var marks:PackedVector2Array=game.receive_marks[1]
+		marks[game.lineup_role(index)]=Vector2([.1,.9,.5][offset] if offset<3 else .5,.75 if offset<3 else .01)
+		game.receive_marks[1]=marks
+	var weak:=0
+	var libero:=0
+	seed(442)
+	for trial in 300:
+		var aim:Vector3=game.pick_serve_lane(0,Vector3(0.,.1,10.75),0)
+		var local:Vector3=game.frames[1].to_local(game.frames[0].to_global(aim))
+		if local.x< -1.8: weak+=1
+		elif absf(local.x)<=1.8: libero+=1
+	assert(weak>=270 and libero>0 and libero<=30)
+	print("PASS serve targets over 300 decisions: weak passer ",weak,", libero ",libero)
 	page.queue_free()
 	await process_frame
 	await process_frame

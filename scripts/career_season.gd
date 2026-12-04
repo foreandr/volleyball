@@ -423,7 +423,7 @@ static func next_playoff_draw(world: Dictionary) -> int:
 const DAILY_RECOVERY := 5
 
 static func readiness(world:Dictionary) -> int:
-	return clampi(int(world.get("readiness",100)),25,100)
+	return clampi(int(world.get("readiness",100)),0,100)
 
 static func advance(world: Dictionary, until: int) -> int:
 	var awarded := 0
@@ -507,7 +507,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			if id=="user":
 				earned+=vp+pay
 				world.cash+=pay
-				world.readiness=maxi(25,readiness(world)-12)
+				world.readiness=clampi(int(live.get("end_readiness",readiness(world)-12)),0,readiness(world))
 				world.last_match={"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
 					"grade":roundi(grade*100.),"vp":vp,"pay":pay,"played":not live.is_empty(),"day":world.day}
 	if postseason: advance_playoff(world,event)

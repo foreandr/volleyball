@@ -310,6 +310,7 @@ func restore_saved_view(match_: Node3D, evidence: Dictionary, camera: Camera3D) 
 	actor_offsets = evidence.get("actor_offsets",{}).duplicate()
 	speed = float(evidence.get("speed",speed))
 	camera.global_transform = evidence.get("camera",camera.global_transform)
+	preload("res://scripts/replay_controls.gd").keep_above_floor(camera)
 	camera.fov = float(evidence.get("fov",camera.fov))
 	seek(match_,float(evidence.get("clock",0.0)))
 

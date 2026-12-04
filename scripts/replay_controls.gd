@@ -2,6 +2,10 @@ extends RefCounted
 
 const Xbox = preload("res://scripts/xbox_controls.gd")
 
+# The lowest replay eye still leaves the camera near plane clear of the court.
+static func keep_above_floor(camera:Camera3D) -> void:
+	camera.global_position.y=maxf(camera.global_position.y,.65+camera.near)
+
 static func is_zoom_input(event: InputEvent) -> bool:
 	return event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_X,JOY_BUTTON_B]
 
@@ -23,6 +27,7 @@ static func move_camera(camera:Camera3D,pad_id:int,delta:float) -> void:
 	var rise := float(Input.is_physical_key_pressed(KEY_E))-float(Input.is_physical_key_pressed(KEY_Q))
 	if pad_id>=0: rise+=float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_RIGHT_SHOULDER))-float(Input.is_joy_button_pressed(pad_id,JOY_BUTTON_LEFT_SHOULDER))
 	camera.global_position += (camera.global_basis*direction+Vector3.UP*rise).limit_length(1)*delta*5.0
+	keep_above_floor(camera)
 
 static func replay_stick(id: int,x: JoyAxis,y: JoyAxis) -> Vector2:
 	var stick := Vector2(Input.get_joy_axis(id,x),Input.get_joy_axis(id,y)).limit_length(1.)
