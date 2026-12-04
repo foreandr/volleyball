@@ -11,20 +11,40 @@ var in_air := [false,false]
 func advance_demo_target() -> bool:
 	return false
 
+func duel_target(slot:int) -> Vector3:
+	# Pull line outside the pin while leaving half a metre to the sideline.
+	return Vector3([4.,0.,-2.9][slot],.065,BallNet.NET_Z+5.8)
+
+func zone_center() -> Vector3:
+	return duel_target(shot_slot())
+
+func initial_attack_aim() -> Vector2:
+	var target := duel_target(manual_shot)
+	return Vector2(target.x,target.z)
+
 func cpu_attack_button() -> int:
 	# Read the wall once on the pass, when the CPU presses its attack button.
-	var best_clearance := -INF
+	var gaps := PackedFloat32Array()
 	for slot in 3:
-		var target_x := float([2.9,0.,-2.9][slot])
+		var target_x := duel_target(slot).x
 		var clearance := INF
 		for i in mini(attack_blocker_count,practice_blockers.size()):
 			var blocker := practice_blockers[i]
 			var depth := clampf((blocker.position.z-active_set.z)/(BallNet.NET_Z+5.8-active_set.z),0.,1.)
 			var crossing := lerpf(active_set.x,target_x,depth)
 			clearance=minf(clearance,absf(crossing-blocker.position.x))
-		if clearance>best_clearance:
-			best_clearance=clearance
-			demo_target=slot
+		gaps.append(clearance)
+	# Once a lane clears the hands, extra empty court adds little value.
+	# Prefer the straighter swing when line offers comparable clearance.
+	var best := gaps[0]
+	for gap in gaps: best=maxf(best,gap)
+	var weights := PackedFloat32Array()
+	for slot in gaps.size():
+		var deficit := minf(best,.75)-minf(gaps[slot],.75)
+		var viable := gaps[slot]>=.40 or best<.40
+		var weight := (1.-smoothstep(0.,.22,deficit)) if viable else 0.
+		weights.append(weight*(1.6 if slot==0 else 1.))
+	demo_target=rotation_drill.random.rand_weighted(weights)
 	return demo_target
 
 func attack_target_cue() -> Dictionary:
