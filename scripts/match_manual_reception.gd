@@ -189,6 +189,14 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*pose.basis
 	var travel := pose.origin-before
 	var max_speed:float=g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
+	if motion.kind=="overhead" and offset<=.09:
+		# Carry the hands to the read point within the first-touch movement limit.
+		actor.global_transform=pose
+		var hands:=mapper.platform_center(motion)
+		var target:Vector3=pose.origin+g.path_point(maxf(contact_at,g.elapsed))-hands
+		var stride:Vector3=(target-before).slide(Vector3.UP)
+		travel=Vector3(stride.x,travel.y,stride.z)
+		max_speed=g.FIRST_TOUCH_SPEED_LIMIT
 	var horizontal := travel.slide(Vector3.UP).limit_length(max_speed*step)
 	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose

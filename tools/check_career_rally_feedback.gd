@@ -37,6 +37,8 @@ func run() -> void:
 	page.club_call_rally=game.rallies
 	page.update_on_court_routes()
 	assert(page.on_court_routes.visible and page.on_court_routes.mesh.get_surface_count()==1)
+	var preview_vertices:PackedVector3Array=page.on_court_routes.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for vertex in preview_vertices: assert(vertex.y>1.)
 	game.phase=game.Phase.LIVE
 	page.update_on_court_routes()
 	assert(not page.on_court_routes.visible)

@@ -275,7 +275,8 @@ func _ready() -> void:
 	game.replay.speed=.25
 	game.set_ball_sound(true)
 	game.update_score()
-	game.held_input.row.offset_top=16
+	game.held_input.visible=show_match_debug_controls()
+	game.held_input.set_process(game.held_input.visible)
 	game.serve_style=3
 	game.set_serve_style(3)
 	if club_match:
@@ -465,6 +466,7 @@ func build_hud() -> void:
 		grade_progress.show_percentage=false
 		grade_stack.add_child(grade_progress)
 		grade_reason=MenuPresentation.section_label(grade_stack,"")
+		grade_reason.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		grade_reason.hide()
 		grade_card.hide()
 		fan_notice=MenuPresentation.section_label(box,"")
@@ -504,7 +506,7 @@ func build_hud() -> void:
 	banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_theme_font_size_override("font_size",28)
 	banner.add_theme_constant_override("outline_size",6)
-	banner.text=("Your position / "+str(StorySession.offline_roster[0].position)) if StorySession.career_scrimmage else "Waiting for the whistle"
+	banner.hide()
 	add_child(cinematic_caption)
 	cinematic_caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	cinematic_caption.offset_left=24
@@ -692,7 +694,7 @@ var rotation_positions:Array[Label]=[]
 var rotation_title:Label
 var rotation_service:Label
 var rotation_assignment:Label
-var rotation_progress:ProgressBar
+var rotation_hold:BreakPrompt
 var rotation_display_key:=Vector3i(-1,-1,-1)
 
 func rotation_label(parent:Control, caption:String, points:int, ink:Color) -> Label:
@@ -762,23 +764,16 @@ func build_rotation_card() -> void:
 	var footer:=HBoxContainer.new()
 	footer.alignment=BoxContainer.ALIGNMENT_CENTER
 	stack.add_child(footer)
-	if Xbox.keyboard_prompts(): rotation_label(footer,"Arrows to rotate    /    Hold Enter to start",15,Color.WHITE)
-	else: Xbox.prompts(footer,[["D-pad Left/Right","Rotate"],[JOY_BUTTON_A,"Hold to start"]])
-	rotation_progress=ProgressBar.new()
-	rotation_progress.show_percentage=false
-	rotation_progress.max_value=.55
-	for key in ["background","fill"]:
-		var bar:=StyleBoxFlat.new()
-		bar.bg_color=Color("304755") if key=="background" else Color("71e2ca")
-		bar.set_corner_radius_all(2)
-		rotation_progress.add_theme_stylebox_override(key,bar)
-	rotation_progress.custom_minimum_size.y=4
-	stack.add_child(rotation_progress)
+	if Xbox.keyboard_prompts(): rotation_label(footer,"Arrows to rotate",15,Color.WHITE)
+	else: Xbox.prompts(footer,[["D-pad Left/Right","Rotate"]])
+	rotation_hold=BreakPrompt.new()
+	footer.add_child(rotation_hold)
+	rotation_hold.caption.text="Hold to start"
 
 func show_rotation_card() -> void:
 	if not rotation_panel: build_rotation_card()
 	rotation_panel.show()
-	rotation_progress.value=break_hold
+	rotation_hold.set_fraction(break_hold/.55)
 	var set_number:int=1+game.sets_won.x+game.sets_won.y
 	var server:int=game.next_set_service_team() if game.between_sets else game.service_team
 	var key:=Vector3i(next_rotation,set_number,server)
@@ -999,10 +994,7 @@ func update_on_court_routes() -> void:
 			pin.y=plan.pin.y
 			var peak:float=game.six_set_apex(origin.y,pin.y,tempo)
 			duration=game.Attack.set_flight_time(origin.y,peak,pin.y)
-		var start:Vector3=game.players[index].position
 		mesh.surface_set_color(colors[route])
-		mesh.surface_add_vertex(Vector3(start.x,.09,start.z))
-		mesh.surface_add_vertex(Vector3(pin.x,.09,pin.z))
 		for j in 20:
 			for offset:float in [0.,.72]:
 				var t:float=(j+offset)/20.
@@ -1210,8 +1202,7 @@ func greet_between_points(delta:float) -> bool:
 	if returning and settled:
 		finish_greeting()
 		return false
-	banner.text="Team huddle"
-	banner.show()
+	banner.hide()
 	return true
 
 func finish_greeting() -> void:
@@ -1307,6 +1298,25 @@ func measured_match_controller(delta:float) -> void:
 		step_match_view(delta)
 	if break_age==0.: update_bench_view(delta)
 
+var break_prompt_card:PanelContainer
+const BreakPrompt=preload("res://scripts/drill_entry_prompt.gd")
+var break_prompt:BreakPrompt
+
+func show_break_prompt(timeout:bool) -> void:
+	if not break_prompt_card:
+		break_prompt_card=PanelContainer.new()
+		break_prompt_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("102331"),Color("67d8c6"),3))
+		add_child(break_prompt_card)
+		break_prompt_card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		break_prompt_card.offset_left=22
+		break_prompt_card.offset_top=-82
+		break_prompt_card.offset_bottom=-24
+		break_prompt=BreakPrompt.new()
+		break_prompt_card.add_child(break_prompt)
+	break_prompt_card.show()
+	break_prompt.caption.text=game.side_names[timeout_side]+" timeout  /  Hold to resume" if timeout else "Hold to start next set"
+	break_prompt.set_fraction(break_hold/.55)
+
 func run_set_break(delta:float) -> bool:
 	var timeout:=not timeout_formation.is_empty()
 	if break_age==0.:
@@ -1347,13 +1357,13 @@ func run_set_break(delta:float) -> bool:
 		var bench: Vector3=team_benches.teams[timeout_side if timeout else 0].bench.global_position
 		camera.global_position=camera.global_position.lerp(bench+Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
 		camera.look_at(bench+Vector3(-.45,1.,0.))
-	banner.text="Set break   ·   ◀  S%d  ▶   ·   Hold A to continue"%next_rotation
+	banner.hide()
 	var choosing:=season_match and game.six_on_six() and game.is_human(0) and not timeout
 	if choosing: show_rotation_card()
-	if timeout: banner.text="%s timeout   ·   Hold A to resume"%game.side_names[timeout_side]
-	banner.visible=not choosing
+	else: show_break_prompt(timeout)
 	if break_hold<.55 and (choosing or break_age<(30. if timeout else 15.)): return true
 	if rotation_panel: rotation_panel.hide()
+	if break_prompt_card: break_prompt_card.hide()
 	team_benches.dismiss_huddle()
 	if timeout:
 		for i in game.players.size():
@@ -1437,8 +1447,7 @@ func step_match_view(delta: float) -> void:
 		signaled_rally=game.rallies
 		authorized=false
 		whistle.signal_drill(ref,SERVE_WHISTLE_SPEED)
-		banner.text=("Your position / "+str(StorySession.offline_roster[0].position)) if StorySession.career_scrimmage else "Waiting for the whistle"
-		banner.show()
+		banner.hide()
 	if whistle.signal_time>=0 and not game.replay.active:
 		var whistles_before:int=whistle.play_count
 		whistle.step_whistle(ref,delta)
@@ -1470,9 +1479,7 @@ func step_match_view(delta: float) -> void:
 		banner.text="%s   ·   %sx   ·   Frame %d / %d"%[heading,game.replay.speed,game.replay.index+1,game.replay.frames.size()]
 		if frame.has("recorded_at"): banner.text+="   ·   "+str(frame.recorded_at)
 		banner.show()
-	elif game.manual and game.match_clock<game.manual.call_until:
-		banner.text=game.manual.call_notice
-		banner.show()
+
 	elif game.phase!=game.Phase.READY or game.serve_pending: banner.hide()
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
 		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]

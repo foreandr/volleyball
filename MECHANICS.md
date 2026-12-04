@@ -465,3 +465,5 @@ Score a kill against the rotation and route at contact. A legal cover of a retur
 Six-on-six CPU middles read by default. A middle quick can draw an early commit after at least three middle sets in that rotation, at least half of all sets going middle and at least half of those sets scoring. Three or more observed sets with a two-thirds pin preference draw a short pre-release step toward that pin. Explicit block calls take precedence. Pause > Options > Stats shows both teams' rotation samples for this match.
 
 The career starting-rotation card previews the upcoming set from the user's side. The diagram highlights the controlled player and shows whether their team serves or receives first.
+
+Match drives sample the swept striking hand before relaxing the displayed wrist toward the forearm. CPU overhead diggers continue moving toward their read within the first-touch speed limit until hand contact.

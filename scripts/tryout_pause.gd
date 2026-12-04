@@ -15,6 +15,8 @@ var section := "Camera"
 var panel_was_visible := false
 var tab_triggers := {}
 var match_confirmation: ConfirmationDialog
+var paused_court:TextureRect
+var frozen_viewport:Viewport
 
 func configure(host: Node, layer: Node = null) -> void:
 	game = host
@@ -115,9 +117,11 @@ func configure(host: Node, layer: Node = null) -> void:
 			if practice:
 				panel_was_visible = game.panel.visible
 				game.panel.hide()
+			freeze_paused_court()
 			get_tree().paused = true
 			show_home()
 		else:
+			restore_paused_court()
 			get_tree().paused = false
 			if practice:
 				game.panel.visible = panel_was_visible
@@ -126,6 +130,35 @@ func configure(host: Node, layer: Node = null) -> void:
 				if game.phase == "complete":
 					if game.finish.disabled: game.retry.grab_focus()
 					else: game.finish.grab_focus())
+
+# Keep the last court frame under the pause menu without redrawing the gym.
+func freeze_paused_court() -> void:
+	if practice or not game.has_method("leave_match") or DisplayServer.get_name()=="headless": return
+	var view:=get_viewport()
+	if view.disable_3d or not view.get_texture(): return
+	var frame:=view.get_texture().get_image()
+	if not frame or frame.is_empty(): return
+	paused_court=TextureRect.new()
+	paused_court.texture=ImageTexture.create_from_image(frame)
+	paused_court.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	paused_court.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	paused_court.modulate=Color.WHITE.lerp(Color.BLACK,color.a)
+	add_child(paused_court)
+	move_child(paused_court,0)
+	paused_court.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frozen_viewport=view
+	view.disable_3d=true
+
+func restore_paused_court() -> void:
+	if is_instance_valid(frozen_viewport): frozen_viewport.disable_3d=false
+	frozen_viewport=null
+	if is_instance_valid(paused_court):
+		paused_court.hide()
+		paused_court.queue_free()
+	paused_court=null
+
+func _exit_tree() -> void:
+	restore_paused_court()
 
 func bar(parent: Container, caption: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -247,6 +280,7 @@ func tuning_controls() -> void:
 	refresh.call()
 
 func open_options() -> void:
+	restore_paused_court()
 	home.hide()
 	options.show()
 	show_section("Camera")

@@ -618,6 +618,7 @@ func quick_crossing() -> float:
 	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
 
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
+	contact_hand_sample={}
 	var pose_frame: Node3D = self if frame==null else frame
 	var sampled_serve := frame!=null
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
@@ -708,6 +709,27 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		for bone:int in contact_arm:
 			rig.set_bone_pose_rotation(bone,Quaternion(contact_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))
 		if blend>=1.: contact_arm.clear()
+
+	# Keep the swept contact sample before relaxing the presentation pose.
+	if not sampled_serve and rally_shot=="spike" and not off_net_shovel and swing_age>0.:
+		var rig:Skeleton3D=setter.skeleton
+		var hand:=rig.find_bone("hand_r")
+		var wrist:=rig.get_bone_global_pose(hand).origin
+		var axis:=rig.get_bone_global_pose(rig.find_bone("lowerarm_r")).origin.direction_to(wrist)
+		var fingers:=wrist.direction_to(rig.get_bone_global_pose(rig.find_bone("middle_01_r")).origin)
+		var bend:=axis.angle_to(fingers)
+		var limit:=deg_to_rad(28.)
+		if bend>limit:
+			if not hit: contact_hand_sample=StrikePalm.sample(rig,self,track_palm_edges())
+			var parent:=rig.get_bone_global_pose(rig.get_bone_parent(hand)).basis.orthonormalized()
+			var relax:=Quaternion((parent.inverse()*fingers).normalized(),(parent.inverse()*axis).normalized())
+			var amount:=smoothstep(.0,.055,swing_age)*(1.-limit/bend)
+			rig.set_bone_pose_rotation(hand,Quaternion.IDENTITY.slerp(relax,amount)*rig.get_bone_pose_rotation(hand))
+
+var contact_hand_sample:Dictionary={}
+
+func sample_striking_hand() -> Dictionary:
+	return contact_hand_sample if not contact_hand_sample.is_empty() else super.sample_striking_hand()
 
 func spike_spin_for_contact() -> int:
 	return selected_spike_spin if rally_shot=="spike" else SpikeSpin.TOPSPIN

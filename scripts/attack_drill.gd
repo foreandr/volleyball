@@ -1027,7 +1027,7 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 			var contact_target := approach_point.lerp(ball.position,smoothstep(0.0,0.50,extension))
 			pose_bow_draw(delta,load,contact_target,extension,follow,draw_progress,arm_lift)
 		var tracked := keeps_strike_palm_presented()
-		var hand := StrikePalm.sample(setter.skeleton,self,track_palm_edges()) if tracked else {}
+		var hand := sample_striking_hand() if tracked else {}
 		var palm:Vector3 = hand.points[StrikePalm.PALM] if tracked else right_palm()
 		if airborne and drive > 0.0 and drive <= swing_drive_duration+0.12 and previous_palm.is_finite():
 			swing_impact_speed = palm.distance_to(previous_palm)/maxf(delta,0.001)
@@ -1071,6 +1071,9 @@ func play_pin_ball(time: float, previous: float, delta: float) -> void:
 		if uses_assisted_approach() and not is_finite(approach_pressed_at):
 			result = "Set went untouched"
 		miss(result)
+
+func sample_striking_hand() -> Dictionary:
+	return StrikePalm.sample(setter.skeleton,self,track_palm_edges())
 
 func use_solid_drive_pad() -> bool:
 	return false

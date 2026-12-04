@@ -16,7 +16,9 @@ func _ready() -> void:
 	badge.draw.connect(paint)
 
 func set_fraction(value:float) -> void:
-	fill=clampf(value,0.,1.)
+	var next:=clampf(value,0.,1.)
+	if next==fill: return
+	fill=next
 	badge.queue_redraw()
 
 func paint() -> void:

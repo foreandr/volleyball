@@ -34,6 +34,8 @@ func run() -> void:
 	game.begin_point()
 	page.authorized=true
 	page.take_timeout()
+	page.show_break_prompt(true)
+	assert(page.break_prompt_card.visible and page.break_prompt.caption.text.contains("resume"))
 	assert(FileAccess.file_exists(path))
 	var server:int=game.server_index()
 	var energy:float=game.players[0].stamina.value
