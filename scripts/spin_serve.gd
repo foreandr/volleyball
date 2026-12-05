@@ -9,12 +9,14 @@ var boosted_spin := false
 var released_spin_scale := 1.0
 var topspin_rise := 0.0
 var ball_spin_response := 1.0
+var spin_enabled:=true
 
 func apply_spin_rating(rating:float) -> void:
 	topspin_rise=.90*smoothstep(45.,100.,rating)
 
 func minimum_aim_duration(start:Vector3) -> float:
 	var duration:=super.minimum_aim_duration(start)
+	if not spin_enabled: return duration
 	# The topspin arc already lifts the path by 4*h*f*(1-f) at the tape.
 	return sqrt(maxf(0.,duration*duration-8.*topspin_rise*ball_spin_response/Flight.GRAVITY))
 
@@ -42,13 +44,13 @@ func reset() -> void:
 
 func contact_time() -> float:
 	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.48
-	return super.contact_time()+toss_wait
+	return super.contact_time()+toss_wait+toss_height_bonus*.16
 
 func takeoff_time() -> float:
-	return super.takeoff_time()+toss_wait+(.33 if cpu_match_serve else 0.)
+	return super.takeoff_time()+toss_wait+(.33 if cpu_match_serve else 0.)+toss_height_bonus*.16
 
 func approach_start_time() -> float:
-	return super.approach_start_time()+toss_wait+(.33 if cpu_match_serve else 0.)
+	return super.approach_start_time()+toss_wait+(.33 if cpu_match_serve else 0.)+toss_height_bonus*.16
 
 func set_serve_speed(value: float) -> void:
 	serve_speed = value
@@ -64,7 +66,7 @@ static func rotate_toss(ball_: Node3D, direction: Vector3, air_time: float) -> v
 	if not axis.is_zero_approx(): ball_.rotate(axis,TAU*TOSS_TOPSPIN_RPS*air_time)
 
 func spin_toss_ball(previous: float, time: float, rate: float) -> void:
-	rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
+	if spin_enabled: rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
 
 func spike_contact_forward_reach() -> float:
 	return .26
@@ -112,6 +114,7 @@ func serve_curve_offset(time: float, duration: float) -> Vector3:
 	return spin_offset(clampf(time/maxf(duration,0.001),0.0,1.0),velocity,released_sidespin,duration,released_spin_scale)
 
 func spin_offset(progress: float, launch: Vector3, curve: float, duration: float, spin_scale: float) -> Vector3:
+	if not spin_enabled: return Vector3.ZERO
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
 	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise
@@ -119,11 +122,12 @@ func spin_offset(progress: float, launch: Vector3, curve: float, duration: float
 
 
 func reception_spin_rps() -> float:
-	return 8.0*released_spin_scale*Vector2(1.0,released_sidespin).length()
+	return 8.0*released_spin_scale*Vector2(1.0,released_sidespin).length() if spin_enabled else 0.
 
 func reception_spin_vector() -> Vector3:
+	if not spin_enabled: return Vector3.ZERO
 	return (Vector3.UP.cross(velocity.slide(Vector3.UP).normalized())+Vector3.UP*released_sidespin)*8.0*released_spin_scale
 
 func spin_serve_ball(delta: float) -> void:
 	var rotation_rate := reception_spin_vector()
-	ball.rotate(rotation_rate.normalized(),TAU*rotation_rate.length()*delta)
+	if not rotation_rate.is_zero_approx(): ball.rotate(rotation_rate.normalized(),TAU*rotation_rate.length()*delta)

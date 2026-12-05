@@ -5,6 +5,7 @@ const SpikeArm = preload("res://scripts/spike_arm_swing.gd")
 const FLOAT_CONTACT := 0.79
 const TOSS_RELEASE := 0.34
 
+var toss_height_bonus:=0.0
 var toss_origin: Vector3
 var drift_segments: Array[Dictionary] = []
 var recover_jump_float_range := false
@@ -226,7 +227,7 @@ func shape_float_strike(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _ti
 	pass
 
 func toss_curve_height() -> float:
-	return 0.42
+	return 0.42+toss_height_bonus
 
 func prepare_toss_hands(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _time: float) -> void:
 	pass

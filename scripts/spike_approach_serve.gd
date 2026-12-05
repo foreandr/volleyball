@@ -89,7 +89,7 @@ func prepare_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 func prepare_serve_reset() -> void:
 	if not approach_poses.is_empty(): return
 	var cache_slot:=StringName("serve_approach_"+get_script().resource_path.get_file().get_basename())
-	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,approach_start_time(),takeoff_time(),contact_time()]
+	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,toss_height_bonus,approach_start_time(),takeoff_time(),contact_time()]
 	if cache_match_approach and player.has_meta(cache_slot):
 		var saved:Dictionary=player.get_meta(cache_slot)
 		if saved.recipe==recipe:
@@ -200,7 +200,7 @@ func float_step_pose(time: float) -> Array:
 
 func toss_curve_height() -> float:
 	var air_time := contact_time()-toss_release_time()
-	return Flight.GRAVITY*air_time*air_time/8.0
+	return Flight.GRAVITY*air_time*air_time/8.0+toss_height_bonus
 
 func serve_swing_rate(_launch_speed: float) -> float:
 	return lerpf(.78,1.14,preload("res://scripts/swing_speed.gd").arm(player))

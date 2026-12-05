@@ -590,11 +590,14 @@ func is_back_row_opposite(index: int) -> bool:
 	if index==warmup_hitter: return false
 	return six_on_six() and lineup_role(index)==3 and Formation.zone(3,setter_zones[team(index)]) in [1,5,6]
 
+func switches_setter_one_pins(side:int) -> bool:
+	return side==0 and not spectator
+
 func attack_route_for(index:int,preview_rotation:=0) -> String:
 	if index==warmup_hitter and not warmup_route.is_empty(): return warmup_route
 	var side:=team(index)
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
-	return Formation.attack_route(lineup_role(index),rotation,side==service_team and is_human(index))
+	return Formation.attack_route(lineup_role(index),rotation,switches_setter_one_pins(side))
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
@@ -1727,7 +1730,7 @@ func begin_point() -> void:
 			var defense:=Formation.layout(StorySession.game_options,setter_zones[side],true)
 			if setter_zones[side]==1:
 				var outside_on_left:=defense[1].x<defense[3].x
-				if outside_on_left:
+				if outside_on_left!=switches_setter_one_pins(side):
 					var outside_spot:=defense[1]
 					defense[1]=defense[3]
 					defense[3]=outside_spot
@@ -1738,7 +1741,7 @@ func begin_point() -> void:
 			defense_home_by_role.append(court_positions(defense_marks[side]))
 			receive_home_by_role.append(court_positions(receive_marks[side]))
 		service_marks=Formation.service_layout(defense_marks[service_team],setter_zones[service_team])
-		if setter_zones[service_team]==1:
+		if setter_zones[service_team]==1 and switches_setter_one_pins(service_team):
 			for role in [1,3]:
 				pending_pin_exchange[first_on(service_team)+lineup_roles[service_team].find(role)]=true
 		var serving_home:=service_team==0
@@ -4407,7 +4410,7 @@ func block_pin_switch_target(index: int) -> Vector3:
 	var home:=formation_home(index,true)
 	var middle_home:=formation_home(front_middle(side),true)
 	var center:=middle_home.x
-	var direction:=1. if role==3 else -1.
+	var direction:=1. if role==1 else -1.
 	var current:=players[index].position
 	if direction*(current.x-center)>=Formation.BLOCKER_SPACING:
 		pending_pin_exchange.erase(index)
