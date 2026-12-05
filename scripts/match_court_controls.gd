@@ -299,15 +299,25 @@ func handle(event:InputEvent) -> bool:
 		elif down and mode=="block": call_block(button)
 		return true
 	if mode=="serve":
-		var face:=service.Camp.FACE.find(button)
-		if face>=0:
+		if button==JOY_BUTTON_A:
 			var previous_release:float=service.release_at
-			service.button(g,3-face,down)
+			service.button(g,2 if service.spin==3 else 3,down)
 			if not is_finite(previous_release) and is_finite(service.release_at) and not down and is_finite(service.contact_time):
 				var error:=service.error()
 				report("Serve",error,window_meter(error,service.Camp.SERVE_EARLY,service.Camp.SERVE_LATE,service.Camp.SERVE_PERFECT,true))
-		var spin:=[JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN].find(button)
-		if spin>=0 and down: service.spin=spin
+		if down and not g.serve_pending:
+			var spin:int=service.Camp.flight_button(button)
+			if spin>=0:
+				service.spin=spin
+				g.serve_style=2 if spin==3 else 3
+				g.prepare_serve(g.serve_style,service.station)
+			var toss:int=service.Camp.toss_button(button)
+			if toss>=0:
+				service.toss_hands=toss
+				if g.serve_style>=2:
+					g.serve.toss_hand_override=2-toss if g.human.mirror_animation else toss
+					g.serve.serve_start=service.station
+					g.serve.reset()
 		if not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]: service.turn(1 if button==JOY_BUTTON_LEFT_SHOULDER else -1,down)
 		return true
 	if button==JOY_BUTTON_A:

@@ -5,6 +5,8 @@ const Player := preload("res://scripts/volleyball_player.gd")
 const Venue := preload("res://scripts/match_venue.gd")
 const Camp := preload("res://scripts/serving_camp.gd")
 const Profile := preload("res://scripts/player_profile.gd")
+const Xbox := preload("res://scripts/xbox_controls.gd")
+const Ground := preload("res://scripts/player_ground_controls.gd")
 const CameraControls := preload("res://scripts/replay_controls.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
@@ -42,6 +44,16 @@ var spin:=0
 var left_handed:=false
 var toss_hands:=-1
 var toss_picker:OptionButton
+var flight_picker:OptionButton
+var hand_picker:OptionButton
+var manual_toggle:CheckButton
+var timing_meter:ColorRect
+var timing_cursor:ColorRect
+var manual_mode:=false
+var rep_active:=false
+var serve_hold:=-1.
+var release_error:=INF
+var ready_station:=Vector3.ZERO
 var values:=Skills.duplicate()
 var toss_height:=0.0
 var approach_delay:=0.69
@@ -52,6 +64,7 @@ var toss_readout:Label
 var controls_panel:PanelContainer
 
 func _ready() -> void:
+	manual_mode=OS.get_cmdline_user_args().has("--manual-serve-lab")
 	restore_settings()
 	add_child(court_root)
 	Venue.build(court_root,0,0)
@@ -94,8 +107,8 @@ func build_controls() -> void:
 	panel.offset_left=16
 	panel.offset_top=50
 	panel.offset_right=324
-	panel.offset_bottom=minf(size.y-16.,490.)
-	resized.connect(func(): panel.offset_bottom=minf(size.y-16.,490.))
+	panel.offset_bottom=minf(size.y-16.,566.)
+	resized.connect(func(): panel.offset_bottom=minf(size.y-16.,566.))
 	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
 	add_child(panel)
 	var scroll:=ScrollContainer.new()
@@ -110,21 +123,27 @@ func build_controls() -> void:
 	column.theme=theme_
 	scroll.add_child(column)
 	MenuPresentation.section_label(column,"CPU SERVE LAB")
-	var flight_picker:=OptionButton.new()
+	manual_toggle=CheckButton.new()
+	manual_toggle.text="Controller serve"
+	manual_toggle.button_pressed=manual_mode
+	manual_toggle.toggled.connect(set_manual_mode)
+	column.add_child(manual_toggle)
+	flight_picker=OptionButton.new()
 	for label in ["Straight topspin","Left curve","Right curve","Float"]: flight_picker.add_item(label)
 	flight_picker.select(3 if style==1 else spin)
 	flight_picker.item_selected.connect(func(value:int):
 		spin=value if value<3 else 0
 		change_style(int(value==3)))
 	column.add_child(flight_picker)
-	var handedness:=OptionButton.new()
-	handedness.add_item("Right-handed")
-	handedness.add_item("Left-handed")
-	handedness.select(int(left_handed))
-	handedness.item_selected.connect(func(value:int):
+	hand_picker=OptionButton.new()
+	hand_picker.add_item("Right-handed")
+	hand_picker.add_item("Left-handed")
+	hand_picker.select(int(serve_left_handed()))
+	hand_picker.disabled=manual_mode
+	hand_picker.item_selected.connect(func(value:int):
 		left_handed=value==1
 		save_settings())
-	column.add_child(handedness)
+	column.add_child(hand_picker)
 	toss_picker=OptionButton.new()
 	for label in ["Toss: right hand","Toss: both hands","Toss: left hand"]: toss_picker.add_item(label)
 	toss_picker.item_selected.connect(func(value:int):
@@ -143,11 +162,36 @@ func build_controls() -> void:
 	column.add_child(toss_readout)
 	readout=Label.new()
 	column.add_child(readout)
+	timing_meter=ColorRect.new()
+	timing_meter.color=Color("2a4353")
+	timing_meter.custom_minimum_size.y=10
+	timing_meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	timing_meter.visible=manual_mode
+	column.add_child(timing_meter)
+	var green:=ColorRect.new()
+	green.color=Color("3aab78")
+	green.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	green.anchor_left=inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,-Camp.SERVE_PERFECT)
+	green.anchor_right=inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,Camp.SERVE_PERFECT)
+	green.anchor_bottom=1.
+	timing_meter.add_child(green)
+	timing_cursor=ColorRect.new()
+	timing_cursor.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	timing_cursor.anchor_bottom=1.
+	timing_cursor.offset_left=-1.
+	timing_cursor.offset_right=2.
+	timing_meter.add_child(timing_cursor)
+	var prompts:=HBoxContainer.new()
+	Xbox.prompts(prompts,[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_A,"Toss / hit"]])
+	column.add_child(prompts)
+	var help:=Label.new()
+	help.text="D-pad flight  |  LS move  |  RS aim"
+	column.add_child(help)
 	var back:=Button.new()
 	back.text="Main menu"
 	back.pressed.connect(func(): MenuPresentation.load_scene("res://scenes/main.tscn"))
 	column.add_child(back)
-	flight_picker.grab_focus()
+	if not manual_mode: flight_picker.grab_focus()
 
 func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimum:float,maximum:float,step_:float,initial:float) -> void:
 	var row:=HBoxContainer.new()
@@ -205,9 +249,12 @@ func change_style(value:int) -> void:
 	toss_picker.select(toss_hands)
 	update_server_marker()
 	save_settings()
-	start_rep()
+	start_rep(not manual_mode)
 
-func start_rep() -> void:
+func start_rep(launch_toss:=true) -> void:
+	rep_active=launch_toss
+	serve_hold=-1.
+	release_error=INF
 	serve_gaze.target=null
 	serve_gaze.angles=Vector2.ZERO
 	toss_live=false
@@ -218,14 +265,16 @@ func start_rep() -> void:
 	rep_delay=approach_delay
 	rep_spin=spin
 	driver.serve_start=server_start()
+	ready_station=driver.serve_start
 	driver.aim(serve_aim())
 	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
-	server.handedness="Left" if left_handed else "Right"
-	server.set_animation_mirror(left_handed)
+	var left:=serve_left_handed()
+	server.handedness="Left" if left else "Right"
+	server.set_animation_mirror(left)
 	server.stamina.restore_full()
 	driver.toss_height_bonus=toss_height
-	driver.toss_hand_override=2-toss_hands if left_handed else toss_hands
+	driver.toss_hand_override=2-toss_hands if left else toss_hands
 	driver.approach_delay_override=approach_delay
 	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
 	attack.camp_swing.leg_tuck_scale=float_scale
@@ -241,20 +290,90 @@ func start_rep() -> void:
 	driver.test_speed_mps=serve_speed_mps()
 	driver.reset()
 	driver.configure_independent_toss(1.816 if style==0 else 1.562)
-	driver.serve()
+	if launch_toss: driver.serve()
 	toss_readout.text="Toss apex   %.2f m"%driver.independent_toss_apex
 	wait=0.
-	readout.text="Serving..."
+	readout.text="Hold A, then release on green" if manual_mode and not launch_toss else "Serving..."
+	if manual_mode: set_serve_meter(Camp.SERVE_EARLY)
+
+func serve_left_handed() -> bool:
+	if manual_mode and CareerSession.has_athlete():
+		return CareerSession.profile().get("handedness","Right")=="Left"
+	return left_handed
+
+func set_manual_mode(enabled: bool) -> void:
+	if manual_mode==enabled: return
+	manual_mode=enabled
+	manual_toggle.set_pressed_no_signal(enabled)
+	hand_picker.disabled=enabled
+	hand_picker.select(int(serve_left_handed()))
+	timing_meter.visible=enabled
+	var focus:=get_viewport().gui_get_focus_owner()
+	if focus and enabled: focus.release_focus()
+	start_rep(not enabled)
 
 func _process(delta:float) -> void:
 	CameraControls.move_camera(camera,-1,delta,false)
 	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,-14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
+	var step:=minf(delta,.04)
 	if wait>0.:
 		wait-=delta
-		if wait<=0.: start_rep()
+		if wait<=0.:
+			var result:=readout.text
+			start_rep(not manual_mode)
+			if manual_mode: readout.text=result+" | Hold A"
 		return
-	step_jump_serve(minf(delta,.04))
+	if manual_mode:
+		move_or_aim(step)
+		if not rep_active:
+			if serve_hold>=0.:
+				serve_hold+=step
+				if serve_hold>=Camp.SERVE_HOLD_SECONDS:
+					start_rep()
+			return
+	step_jump_serve(step)
+	if manual_mode and rep_active and wait<=0. and strike_age<0.:
+		set_serve_meter(release_error if is_finite(release_error) else live_serve_error())
+
+func live_serve_error() -> float:
+	if not toss_live: return Camp.SERVE_EARLY
+	var expected:float=attack.approach_expected_hit_at
+	if not is_finite(expected): expected=attack.stage_start+attack.pin_arrival
+	return attack.clock-(expected-Camp.SERVE_LATE)
+
+func set_serve_meter(error: float) -> void:
+	var position_:=clampf(inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,error),0.,1.)
+	timing_cursor.anchor_left=position_
+	timing_cursor.anchor_right=position_
+	timing_cursor.color=Color.WHITE
+
+func move_or_aim(delta:float) -> void:
+	var pads:=Input.get_connected_joypads()
+	if pads.is_empty(): return
+	var id:=pads[0]
+	if not rep_active:
+		var move:=CameraControls.replay_stick(id,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
+		if move.length_squared()>0.:
+			var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
+			var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-4.4,.04,-12.),Vector3(4.4,.04,-5.5))
+			camera.position+=next-ready_station
+			server.position=next
+			ready_station=next
+			server_spot=Vector2(next.x,next.z)
+			server.play_ground_gait(velocity.length())
+			server.animator.advance(delta)
+			driver.ball.global_position=preload("res://scripts/gym_physics.gd").palm(server,server.animation_side("r"))+Vector3.UP*.1
+			update_server_marker()
+	elif strike_age>=0.:
+		return
+	var aim:=CameraControls.replay_stick(id,JOY_AXIS_LEFT_X if rep_active else JOY_AXIS_RIGHT_X,JOY_AXIS_LEFT_Y if rep_active else JOY_AXIS_RIGHT_Y)
+	if aim.length_squared()==0.: return
+	aim_x=clampf(aim_x-aim.x*5.*delta,-4.,4.)
+	aim_depth=clampf(aim_depth-aim.y*5.*delta,1.,8.7)
+	sliders.aim_x.set_value_no_signal(aim_x)
+	sliders.aim_depth.set_value_no_signal(aim_depth)
+	update_aim_marker()
 
 func step_jump_serve(delta:float) -> void:
 	if not toss_live:
@@ -279,7 +398,7 @@ func step_jump_serve(delta:float) -> void:
 		for joint in ["clavicle_l","upperarm_l","lowerarm_l","hand_l","clavicle_r","upperarm_r","lowerarm_r","hand_r"]:
 			var bone:=rig.find_bone(joint)
 			if bone>=0: toss_stride[bone]=rig.get_bone_pose(bone)
-		attack.start_set(server,origin,motion,driver.preview_origin,driver.target,toss_age,false)
+		attack.start_set(server,origin,motion,driver.preview_origin,serve_aim(),toss_age,false)
 		var early_contact:Vector3=attack.find_approach_intercept(false,0)
 		if early_contact.is_finite():
 			var rise:float=attack.jump.flight_duration(attack.approach_jump_height()*attack.approach_jump_effectiveness(),true)*.54+attack.approach_takeoff_lead()
@@ -349,21 +468,23 @@ func serve_speed_mps() -> float:
 	return Camp.SwingSpeed.jump_spin_launch_kmh(server)/3.6
 
 func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> void:
+	if manual_mode and not is_finite(release_error): return
+	var target:=serve_aim()
 	strike_age=0.
 	strike_point=point
 	var spinning:=style==0
 	var gravity:=Vector3.DOWN*Flight.GRAVITY
 	strike_acceleration=gravity
 	if spinning:
-		var bend:Vector3=attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity
+		var bend:Vector3=attack.spike_acceleration(target-point,attack.struck_spike_spin)-gravity
 		var arm_swing:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
 		var side_curve:=2.25*SERVE_CURVE*lerpf(.08,1.,arm_swing)
 		strike_acceleration+=Vector3(bend.x*side_curve,bend.y,bend.z*side_curve)
-	var offset:Vector3=driver.target-point
+	var offset:Vector3=target-point
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
-	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,driver.target.y,crossing_fraction))
+	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,target.y,crossing_fraction))
 	var net_factor:=crossing_fraction*(1.-crossing_fraction)
-	var pace:=float(driver.test_speed_mps)
+	var pace:=float(driver.test_speed_mps)*(Camp.serve_timing_power(release_error) if manual_mode else 1.)
 	var skill:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
 
 	var desired_time:=maxf(.3,Flight.strike_time(offset,strike_acceleration,pace))
@@ -380,6 +501,9 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
 	readout.text="%.0f km/h   |   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
+	if manual_mode:
+		var grade:="Perfect" if absf(release_error)<=Camp.SERVE_PERFECT else ("Early" if release_error<0. else "Late")
+		readout.text=grade+" | "+readout.text
 
 func serve_aim() -> Vector3:
 	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)
@@ -430,7 +554,44 @@ func drag_court_marker(mouse:Vector2) -> void:
 		sliders.aim_x.value_changed.emit(aim_x)
 		sliders.aim_depth.value_changed.emit(aim_depth)
 
+func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
+	var button:=event.button_index
+	for logical in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_START]:
+		if Xbox.physical(logical)==event.button_index:
+			button=logical
+			break
+	if button==JOY_BUTTON_START:
+		if event.pressed: set_manual_mode(not manual_mode)
+		return true
+	var flight:=Camp.flight_button(button)
+	var toss:=Camp.toss_button(button)
+	if flight<0 and toss<0 and button!=JOY_BUTTON_A: return false
+	if not manual_mode:
+		if not event.pressed: return false
+		set_manual_mode(true)
+	if button==JOY_BUTTON_A:
+		if event.pressed and not rep_active:
+			serve_hold=0.
+		elif not event.pressed:
+			serve_hold=-1.
+			if rep_active and strike_age<0. and not is_finite(release_error):
+				release_error=live_serve_error()
+		return true
+	if not event.pressed or rep_active: return true
+	if flight>=0:
+		flight_picker.select(flight)
+		spin=flight if flight<3 else 0
+		change_style(int(flight==3))
+	if toss>=0:
+		toss_hands=toss
+		toss_picker.select(toss)
+		save_settings()
+	return true
+
 func _input(event:InputEvent) -> void:
+	if event is InputEventJoypadButton and handle_serve_buttons(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and dragging!=0:
 			dragging=0

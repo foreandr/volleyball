@@ -1461,8 +1461,8 @@ func refresh_prompts() -> void:
 		var prompt_context:String=game.manual.context()
 		if prompt_context=="serve":
 			var spins:Array=[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"]]
-			entries=spins
-			keys="↑  Topspin     ←  Left spin     →  Right spin     ↓  Float"
+			entries=spins+[[JOY_BUTTON_X,"Left toss"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right toss"],[JOY_BUTTON_A,"Hold / release"],["LS","Move"],["RS","Aim"]]
+			keys="↑  Topspin   ←  Left spin   →  Right spin   ↓  Float   J / I / L  Toss hand   Space  Hold / release"
 		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
 			var driver:Node3D=game.attackers[0]

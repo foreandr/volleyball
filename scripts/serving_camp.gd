@@ -343,7 +343,17 @@ static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.,ar
 	return "%s %d  ·  Off-timing aim drift ×%.2f\n(%s) × %.3f toss × %.3f poise × %.3f timing/flight = %.1f km/h"%[
 		ServeProfile.rating_label(skill),rating,ServeProfile.serve_drift(rating),base,toss_factor,power,path_factor,result]
 
-static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false,control:=65.) -> void:
+static func flight_button(button: int) -> int:
+	return [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN].find(button)
+
+static func toss_button(button: int) -> int:
+	return [JOY_BUTTON_B,JOY_BUTTON_Y,JOY_BUTTON_X].find(button)
+
+static func serve_timing_power(error: float) -> float:
+	var edge:=absf(SERVE_EARLY) if error<0.0 else SERVE_LATE
+	return lerpf(1.0,.67,smoothstep(SERVE_PERFECT,edge,absf(error)))
+
+static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false,control:=65.,timed_power:=false) -> void:
 	shot.origin=origin
 	var drift := ServeProfile.serve_drift(control)
 	shot.target=destination+Vector3(0,0,-error*8.*drift)
@@ -351,9 +361,10 @@ static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spi
 	if spin_toss:
 		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)*drift
 		shot.target+=Vector3(scatter.x,0.,scatter.y)
-	shot.velocity=shot.aimed_velocity(origin,lerpf(.84,1.,quality) if spin_toss else 1.)
+	var power:=serve_timing_power(error) if timed_power else (lerpf(.84,1.,quality) if spin_toss else 1.)
+	shot.velocity=shot.aimed_velocity(origin,power)
 	if preload("res://scripts/pass_flight.gd").black_timing(error,SERVE_EARLY,SERVE_LATE):
-		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(destination-origin,shot.velocity,shot.aimed_velocity(origin,1.).length(),error<0.)
+		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(destination-origin,shot.velocity,shot.aimed_velocity(origin,power if timed_power else 1.).length(),error<0.)
 	shot.planned_duration=preload("res://scripts/pass_flight.gd").landing_time(origin,shot.velocity)
 	shot.begin_serve_curve()
 	if resolve_full_curve: shot.advance_serve_curve(shot.planned_duration)

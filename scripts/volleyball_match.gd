@@ -165,7 +165,7 @@ var wall_rebound_velocity := Vector3.ZERO
 var wall_rebound_until := 0.
 var wall_floor_pending := false
 var wall_contacts := preload("res://scripts/gym_physics.gd").new()
-var serve_style := 0
+var serve_style := TOPSPIN_SERVE
 var jump_serve_gaze: Node
 var cpu_serve_override := -1
 var score := [0,0]
@@ -1829,11 +1829,18 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	serve.aim_preview_enabled = is_human(index)
 	frames[side].add_child(serve)
 	var x := 1.6*starting_lane(index)
+	if six_on_six() and not is_human(index) and not external_point_reset:
+		# Local right back is zone 1, left back is zone 5.
+		var offset:=float(posmod(hash(scouting_id(index)),101)-50)*.014
+		x=[0.0,0.0,2.65,-2.65,0.0,2.65][lineup_role(index)]+offset
 	if serve.has_method("set_jump_height"):
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
 		serve.cpu_match_serve=not is_human(index) and not external_point_reset
 	var choice:Dictionary=cpu_policy.current_jump_serve
+	if style>=2 and is_human(index) and manual:
+		var toss:int=manual.service.toss_hands
+		serve.toss_hand_override=2-toss if players[index].mirror_animation else toss
 	if style>=2 and not choice.is_empty():
 		var actor:=players[index]
 		serve.toss_hand_override=choice.toss

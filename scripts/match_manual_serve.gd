@@ -10,6 +10,7 @@ const Ground=preload("res://scripts/player_ground_controls.gd")
 const Xbox=preload("res://scripts/xbox_controls.gd")
 var curves:Array=[]
 var spin:=0
+var toss_hands:=0
 var pending:=-1
 var hold_time:=0.
 var spike_hold := preload("res://scripts/spike_hold.gd").new()
@@ -106,7 +107,8 @@ func prepare_curve(g,origin:Vector3):
 	if spin!=3:
 		shot.ball_spin_response=g.ball_spin_response
 		shot.apply_spin_rating(g.human.effective_rating("Spin serve") if g.serve_style==3 else 0.)
-	Camp.configure_serve_curve(shot,origin,Camp.SwingSpeed.serve_kmh(g.human,g.serve_style==3 and spin!=3)*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
+	var maximum:=Camp.SwingSpeed.jump_spin_launch_kmh(g.human) if g.serve_style==3 and spin!=3 else Camp.SwingSpeed.serve_kmh(g.human,false)
+	Camp.configure_serve_curve(shot,origin,maximum*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
 	shot.target=target
 	return shot
 
@@ -166,6 +168,8 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	if turning: save_grip()
 	turning=0
 	g.serve.serve_start=station
+	if g.serve_style>=2:
+		g.serve.toss_hand_override=2-toss_hands if g.human.mirror_animation else toss_hands
 	g.serve.reset()
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	g.start_serve()
@@ -231,7 +235,7 @@ func step(g,dt:float) -> void:
 		return
 	var hit:Vector3=Contact.palm(g.human,"r") if airborne else driver.ball.position
 	var shot=prepare_curve(g,hit)
-	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(Camp.serve_skill(3-g.serve_style,spin,arc)))
+	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(Camp.serve_skill(3-g.serve_style,spin,arc)),true)
 	driver.contact_clock=clock
 	driver.external_rally=true
 	driver.hide()
