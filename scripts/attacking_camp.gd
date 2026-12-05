@@ -1011,7 +1011,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 				show_attack_timing(grade)
 				placement_offset=Vector2.from_angle(rotation_drill.random.randf()*TAU)*sqrt(rotation_drill.random.randf())*aim_radius()
 				var severity := smoothstep(CLEAN_LATE if grade>0. else CLEAN_EARLY,LATE_LIMIT if grade>0. else -EARLY_LIMIT,absf(grade))
-				depth_error=(-1. if grade>0. else 1.)*severity*rotation_drill.random.randf_range(3.,12. if grade>0. else 8.)
+				depth_error=(-1. if grade>0. else 1.)*severity*rotation_drill.random.randf_range(.35,1.25)
 			elif not has_meta("sampling_attack"):
 				if elapsed<contact_deadline(): return false
 				return miss_attack()
@@ -1049,7 +1049,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 				})
 				spin_acceleration*=lerpf(.20,1.,sqrt(transfer) if tracks_driven_palm() else transfer)
 				drop_velocity=attack_contact_velocity(contact,drop_velocity)
-			if driven and is_finite(contact_grade) and (contact_grade<EARLY_LIMIT or contact_grade>CLEAN_LATE):
+			if driven and preload("res://scripts/pass_flight.gd").black_timing(contact_grade,EARLY_LIMIT,LATE_LIMIT):
 				spin_acceleration=Vector3.ZERO
 				drop_velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(contact.get("hand_velocity",drop_velocity),drop_velocity,preload("res://scripts/swing_speed.gd").kmh(hitter)/3.6,contact_grade<0.)
 			strike_launch_speed=drop_velocity.length()

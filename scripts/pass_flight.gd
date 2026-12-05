@@ -5,6 +5,9 @@ const GRAVITY := 9.81
 const FLOOR := 0.145
 
 # Coordinates are in the hitter's court frame (+Z across the net).
+static func black_timing(offset:float,early:float,late:float) -> bool:
+	return is_finite(offset) and (offset<early or offset>late)
+
 static func mistimed_velocity(swing:Vector3,planned:Vector3,speed:float,early:bool) -> Vector3:
 	var lane:=swing.slide(Vector3.UP)
 	if lane.length_squared()<.01 or lane.z<=0.: lane=planned.slide(Vector3.UP)

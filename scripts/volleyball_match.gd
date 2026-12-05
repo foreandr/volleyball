@@ -2949,7 +2949,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 	var mistimed:=false
 	if manual and is_human(index) and attackers[0].rally_shot=="spike":
 		var error:float=manual.spike_error
-		mistimed=is_finite(error) and (error<manual.Attack.EARLY_LIMIT or error>manual.Attack.CLEAN_LATE)
+		mistimed=Flight.black_timing(error,manual.Attack.EARLY_LIMIT,manual.Attack.LATE_LIMIT)
 		if mistimed:
 			var frame:=frames[team(index)]
 			spin_rate=2.

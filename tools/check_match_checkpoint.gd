@@ -4,6 +4,15 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	var attack=load("res://scripts/attacking_camp.gd")
+	var serve_camp=load("res://scripts/serving_camp.gd")
+	var timing_flight:=preload("res://scripts/pass_flight.gd")
+	for window:Vector2 in [Vector2(attack.EARLY_LIMIT,attack.LATE_LIMIT),Vector2(serve_camp.SERVE_EARLY,serve_camp.SERVE_LATE)]:
+		assert(not timing_flight.black_timing(window.y-.001,window.x,window.y))
+		assert(not timing_flight.black_timing(window.x,window.x,window.y))
+		assert(not timing_flight.black_timing(window.y,window.x,window.y))
+		assert(timing_flight.black_timing(window.x-.001,window.x,window.y) and timing_flight.black_timing(window.y+.001,window.x,window.y))
+	print("PASS red contacts stay aimed and only black triggers wild contact on spikes and serves")
 	var career=root.get_node("CareerSession")
 	career.data=ConfigFile.new()
 	career.store_path="user://qa-checkpoint-feedback.cfg"
