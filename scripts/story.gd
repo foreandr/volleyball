@@ -1215,15 +1215,23 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	var header := HBoxContainer.new()
 	frame.add_child(header)
 	frame.move_child(scroll,-1)
-	fill_roster_cells(header,["PLAYER","POS","OVR","K","B","ACE","AST","DIG"],true)
+	fill_roster_cells(header,["PLAYER","POS","OVR","CM","ATTR","OFF","DEF","SALARY / YR"],true)
 	var group := ButtonGroup.new()
 	var first: Button
 	for member: String in team.roster:
 		var player: Dictionary = world.players[member]
 		var stats: Dictionary = player.season
-		var overall := 0.0
-		for skill: String in CareerSession.Profile.RATINGS: overall += float(player.profile.get(skill,40))
-		var ovr := roundi(overall/CareerSession.Profile.RATINGS.size())
+		var totals := Vector3.ZERO
+		var counts := Vector3.ZERO
+		var roster_profile := CareerSession.Profile.clean(player.profile)
+		var rules := CareerSession.Profile.build_rules(roster_profile)
+		for skill: String in CareerSession.Profile.RATINGS:
+			var group_index := 0 if skill in CareerSession.Profile.ATTRIBUTES else (2 if skill in CareerSession.Profile.DEFENSIVE_SKILLS else 1)
+			totals[group_index] += CareerSession.Profile.effective_skill(roster_profile,skill,rules)
+			counts[group_index] += 1
+		var averages := totals / counts
+		var ovr := roundi((totals.x+totals.y+totals.z)/CareerSession.Profile.RATINGS.size())
+		var salary := int(player.contract.get("annual",0))
 		var name_number := "#%d  %s" % [player.profile.jersey_number,player.profile.name]
 		var pick := add_button("",show_season_player.bind(id,member,from_hub),"",pane)
 		pick.accessibility_name = name_number
@@ -1235,7 +1243,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		var cells := HBoxContainer.new()
 		pick.add_child(cells)
 		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		fill_roster_cells(cells,[name_number,player.role,str(ovr),str(stats.get("kills",0)),str(stats.get("blocks",0)),str(stats.get("aces",0)),str(stats.get("assists",0)),str(stats.get("digs",0))])
+		fill_roster_cells(cells,[name_number,player.role,ovr,roundi(player.profile.get("height_cm",180)),roundi(averages.x),roundi(averages.y),roundi(averages.z),money(salary)+" "])
 		var preview := func():
 			pick.set_pressed_no_signal(true)
 			face.texture = SchoolHeadshots.request(player.profile,0,team.kit,true,team.kit.lightened(.25))
@@ -1264,7 +1272,7 @@ func fill_roster_cells(row: HBoxContainer, values: Array, heading := false) -> v
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		else:
-			cell.custom_minimum_size.x = 62 if index == 1 else 35
+			cell.custom_minimum_size.x = 62 if index == 1 else (100 if index == 7 else 38)
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(cell)
 
