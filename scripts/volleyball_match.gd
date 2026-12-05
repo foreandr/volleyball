@@ -2856,7 +2856,8 @@ func choose_shot(index: int, contact := Vector3.INF, block_at := Vector3.INF, pr
 		return Vector3(clampf(-backcourt.x,-3.8,3.8),Flight.FLOOR,10.7)
 	var best := Vector3(0.0,Flight.FLOOR,10.7)
 	var best_score := -INF
-	var depth_bias := cpu_policy.choose(side,"attack depth",[0,-1,1],0) if not is_human(index) else 0
+	var cpu_attacker := not is_human(index)
+	var depth_bias := cpu_policy.choose(side,"attack depth",[0,-1,1],0) if cpu_attacker else 0
 	var lanes: Array[float] = [-4.02,-2.55,0.0,2.55,4.02]
 	var line_x := clampf(contact.x,-4.02,4.02)
 	if absf(contact.x) > 2.4: lanes.append(line_x)
@@ -2898,6 +2899,9 @@ func choose_shot(index: int, contact := Vector3.INF, block_at := Vector3.INF, pr
 				var open_floor := smoothstep(1.3,2.8,defender_gap)
 				var closeness := 1.0-smoothstep(1.60,7.10,distance)
 				shot_score += (0.75+1.85*closeness)*clearance*clear_block*open_floor
+				if cpu_attacker:
+					var steepness := smoothstep(.25,.65,(contact.y-Flight.FLOOR)/maxf(distance,.01))
+					shot_score += 3.0*steepness*clearance*clear_block*open_floor
 			if depth_bias != 0:
 				shot_score += depth_bias*0.23*clampf((depth-8.0)/3.0,-1.0,1.0)
 			if shot_score > best_score:
@@ -6896,7 +6900,7 @@ func position_defense(delta: float) -> void:
 		var sideline := signf(attack.x) if absf(attack.x) > 0.20 else (1.0 if players[near].position.x >= 0.0 else -1.0)
 		var line_x := clampf(lane_at_depth(attack,line_goal,3.42)+sideline*0.25,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 		var cross_x := lerpf(lane_at_depth(attack,cross_goal,3.42),attack.x,0.44)
-		var emergency_line := six_on_six() and absf(attack.x)>2.25 and last_player>=0 \
+		var emergency_line: bool = six_on_six() and absf(attack.x)>2.25 and last_player>=0 \
 			and (lineup_role(last_player)!=0 or active_identities.get(last_player,-1)==6)
 		if block_lane_flight[defense_side] != flight_number:
 			var line_cost := absf(players[near].position.x-line_x)+0.35*absf(players[deep].position.x-cross_goal.x)

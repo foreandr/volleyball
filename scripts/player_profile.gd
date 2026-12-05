@@ -5,7 +5,7 @@ const COURT_VERTICAL_SCALE := 4.0/3.0
 const MIN_VERTICAL := 24.0
 const MAX_VERTICAL := 48.0
 const VERTICAL_STEP := 0.20
-const ATTACK_JUMP_PER_POINT := .0025
+const ATTACK_JUMP_PER_POINT := .0015
 const DEFAULTS := {"name":"Player","height_cm":195.58,"handedness":"Right"}
 
 static var KIT_CHOICES := {"Left hand": ["Team", "Bare", "Tape", "Custom tape"], "Left quad": ["Team", "Bare", "Compression"], "Left calf": ["Team", "Bare", "Compression"], "Left ankle": ["Team", "None", "Tape", "Brace"], "Right hand": ["Team", "Bare", "Tape", "Custom tape"], "Right quad": ["Team", "Bare", "Compression"], "Right calf": ["Team", "Bare", "Compression"], "Right ankle": ["Team", "None", "Tape", "Brace"],"Left shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Right shoulder":["Team","Bare","Short sleeve","Long sleeve"],"Left knee":["Team","None","Pad","Tape","Brace"],"Right knee":["Team","None","Pad","Tape","Brace"],"Beard":["None","Stubble","Goatee","Short beard"]+ImportedWardrobe.BEARDS.keys(),"Moustache":["None","Trimmed","Full"]+ImportedWardrobe.MOUSTACHES.keys(),"Eyebrows":["Natural","Fine","Full","Straight","Arched"],"Facial hair":["Clean-shaven","Stubble","Moustache","Goatee","Short beard"],"Jersey length":["Standard","Short","Long"],"Jersey fit":["Untucked","Tucked"],"Ankle support":["None","Tape","Brace"],"Knee support":["None","Tape","Brace"],

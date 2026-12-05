@@ -2,6 +2,7 @@ extends "res://scripts/spike_approach_serve.gd"
 
 const MAX_SERVE_SPEED := 1.55
 const MAX_SPIN_ARC := .16
+const TOSS_TOPSPIN_RPS := 6.0
 const PERK_SIDE_SCALE := 4.0
 const PERK_TOP_SCALE := 2.0
 var boosted_spin := false
@@ -54,10 +55,13 @@ func set_sidespin(value: float) -> void:
 	sidespin = value
 	update_path_preview()
 
+static func rotate_toss(ball_: Node3D, direction: Vector3, air_time: float) -> void:
+	if air_time <= 0.0: return
+	var axis := Flight.spin_axis(direction,"Topspin")
+	if not axis.is_zero_approx(): ball_.rotate(axis,TAU*TOSS_TOPSPIN_RPS*air_time)
+
 func spin_toss_ball(previous: float, time: float, rate: float) -> void:
-	var air_time := maxf(0.0,time-maxf(previous,TOSS_STEP))/rate
-	if air_time > 0.0:
-		ball.rotate(Vector3.UP.cross(forward).normalized(),TAU*3.5*air_time)
+	rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
 
 func preview_lane_count() -> int:
 	return 1

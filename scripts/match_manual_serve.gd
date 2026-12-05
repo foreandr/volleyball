@@ -3,6 +3,7 @@ extends Node3D
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
 const Camp=preload("res://scripts/serving_camp.gd")
+const SpinServe=preload("res://scripts/spin_serve.gd")
 const Contact=preload("res://scripts/gym_physics.gd")
 const Net=preload("res://scripts/net_collision.gd")
 const Ground=preload("res://scripts/player_ground_controls.gd")
@@ -203,6 +204,7 @@ func step(g,dt:float) -> void:
 			airborne=true
 		var t:=clock-toss
 		driver.ball.position=toss_origin.lerp(endpoint,t/toss_time)+Vector3.UP*4.905*t*(toss_time-t)
+		if g.serve_style==3: SpinServe.rotate_toss(driver.ball,endpoint-toss_origin,minf(dt,t))
 		var remaining:=contact_time-clock
 		var height:float=g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254
 		if not plant.active and swing_age<0. and remaining<=plant.flight_duration(g.human.stamina.jump_height(height),true)*.48+.94*(plant.LEAD_STEP_TIME+.30)+.025:

@@ -76,8 +76,9 @@ func run_case(page:Node,tempo:int,rep:int) -> Dictionary:
 	game.phase=game.Phase.LIVE
 	game.possession_team=1
 	game.touches=1
-	game.first_ball_source="block" if rep%3==0 else "spike"
-	game.transition_possession[1]=true
+	var serve_receive := "--serve-receive" in OS.get_cmdline_user_args()
+	game.first_ball_source="serve" if serve_receive else ("block" if rep%3==0 else "spike")
+	game.transition_possession[1]=not serve_receive
 	game.serve.moved_after_contact=true
 	game.feed_number=-1
 	game.planned_flight=game.flight_number+1
