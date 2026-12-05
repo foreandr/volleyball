@@ -1216,7 +1216,8 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	frame.add_child(header)
 	frame.move_child(scroll,-1)
 	fill_roster_cells(header,["PLAYER","POS","OVR","CM","ATTR","OFF","DEF","SALARY / YR"],true)
-	var group := ButtonGroup.new()
+	var captain := CareerSession.Season.club_captain(world,id)
+	var active_row: Array[Button] = []
 	var first: Button
 	for member: String in team.roster:
 		var player: Dictionary = world.players[member]
@@ -1232,12 +1233,11 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		var averages := totals / counts
 		var ovr := roundi((totals.x+totals.y+totals.z)/CareerSession.Profile.RATINGS.size())
 		var salary := int(player.contract.get("annual",0))
-		var name_number := "#%d  %s" % [player.profile.jersey_number,player.profile.name]
+		var name_number := "#%d  %s%s" % [player.profile.jersey_number,player.profile.name,"  [C]" if member == captain else ""]
 		var pick := add_button("",show_season_player.bind(id,member,from_hub),"",pane)
 		pick.accessibility_name = name_number
 		pick.custom_minimum_size.y = 30
 		pick.toggle_mode = true
-		pick.button_group = group
 		var stripe := Color("142736") if pick.get_index()%2 == 0 else Color("1c3544")
 		pick.add_theme_stylebox_override("normal",MenuPresentation.box(stripe,stripe,0))
 		var cells := HBoxContainer.new()
@@ -1245,11 +1245,13 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		fill_roster_cells(cells,[name_number,player.role,ovr,roundi(player.profile.get("height_cm",180)),roundi(averages.x),roundi(averages.y),roundi(averages.z),money(salary)+" "])
 		var preview := func():
+			if not active_row.is_empty() and is_instance_valid(active_row[0]): active_row[0].set_pressed_no_signal(false)
+			active_row.assign([pick])
 			pick.set_pressed_no_signal(true)
 			face.texture = SchoolHeadshots.request(player.profile,0,team.kit,true,team.kit.lightened(.25))
 			var hometown := str(player.profile.get("hometown",""))
 			if hometown.is_empty(): hometown = str(player.profile.get("country",""))
-			profile.text = "%s   /   %d OVR" % [name_number,ovr]
+			profile.text = "%s   /   %d OVR%s" % [name_number,ovr,"  ·  Captain" if member == captain else ""]
 			bio.text = "%s  ·  %s  ·  Age %d  ·  %.0f cm" % [player.role,hometown,player.age,player.profile.get("height_cm",180)]
 			season_line.text = "%d kills   ·   %d blocks   ·   %d aces   ·   %d digs" % [stats.get("kills",0),stats.get("blocks",0),stats.get("aces",0),stats.get("digs",0)]
 		pick.mouse_entered.connect(preview)

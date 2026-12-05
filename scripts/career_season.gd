@@ -15,7 +15,7 @@ const PLAYOFF_SPOTS := 8
 const ROSTER_VERSION := 1
 const Salaries := [3600,9000,18000]
 const LegacySalaryBases := [24000,78000,230000]
-const SALARY_VERSION := 4
+const SALARY_VERSION := 5
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
 const Ratings := {
@@ -303,6 +303,7 @@ static func migrate_salaries(world: Dictionary) -> void:
 	match int(world.get("salary_version",1)):
 		2: previous_bases = [120,300,600]
 		3: previous_bases = [1200,3000,6000]
+		4: previous_bases = Salaries
 	for team: Dictionary in world.teams.values():
 		if team.tier == HIGH_SCHOOL: continue
 		var ratio: float = float(Salaries[team.tier]) / previous_bases[team.tier]
@@ -316,7 +317,37 @@ static func migrate_salaries(world: Dictionary) -> void:
 		if deal.has("cap_room"):
 			var tier: int = world.teams[deal.team].tier
 			deal.cap_room = roundi(float(deal.cap_room)*Salaries[tier]/previous_bases[tier])
+		deal.contract.annual = limit_recruit_salary(world,deal.team,deal.contract.annual)
+	var user: Dictionary = world.players.user
+	if user.contract.has("annual"):
+		user.contract.annual = limit_recruit_salary(world,world.user_team,user.contract.annual)
 	world.salary_version = SALARY_VERSION
+
+static func overall_rating(player: Dictionary) -> int:
+	var profile := Profile.clean(player.profile)
+	var rules := Profile.build_rules(profile)
+	var total := 0
+	for skill: String in Profile.RATINGS:
+		total += Profile.effective_skill(profile,skill,rules)
+	return roundi(float(total)/Profile.RATINGS.size())
+
+static func limit_recruit_salary(world: Dictionary, team_id: String, annual: int) -> int:
+	if not world.teams.has(team_id) or annual <= 0: return annual
+	var overall := overall_rating(world.players.user)
+	var salary := annual
+	for member: String in world.teams[team_id].roster:
+		if member == "user": continue
+		var teammate: Dictionary = world.players[member]
+		var pay := int(teammate.contract.get("annual",0))
+		var teammate_overall := overall_rating(teammate)
+		if pay > 0 and teammate_overall > overall:
+			salary = mini(salary,floori(float(pay)*overall/teammate_overall))
+	return salary
+
+static func club_captain(world: Dictionary, team_id: String) -> String:
+	var starters := lineup(world,team_id)
+	starters.sort_custom(func(a,b): return selection(world.players[a]) > selection(world.players[b]))
+	return starters[0] if not starters.is_empty() else ""
 
 static func rescale_contract(world: Dictionary, team_id: String, contract: Dictionary, previous_bases: Array) -> void:
 	if not contract.has("annual") or not world.teams.has(team_id): return
@@ -350,6 +381,7 @@ static func sign_club_contract(world: Dictionary) -> bool:
 	player.team=world.user_team
 	if world.teams[player.team].tier!=HIGH_SCHOOL and player.agent=="": player.agent="0"
 	player.contract=world.offer.contract
+	player.contract.annual = limit_recruit_salary(world,world.user_team,player.contract.annual)
 	world.teams[world.user_team].roster.append("user")
 	balance_roster(world,world.user_team)
 	if previous!=world.user_team and world.teams.has(previous): balance_roster(world,previous)
@@ -440,7 +472,7 @@ static func interested_clubs(world: Dictionary) -> Array:
 			if room == 0: continue
 			var contract := contract_for(world,player,tier,2)
 			var premium := clampf(1. + float(candidate.interest)*.006 + .35*room/float(club.payroll_budget),.88,1.35)
-			contract.annual = mini(room,roundi(contract.annual*premium))
+			contract.annual = limit_recruit_salary(world,candidate.team,mini(room,roundi(contract.annual*premium)))
 			offers.append({"team":candidate.team,"contract":contract,"cap_room":room})
 			issued += 1
 			if issued == 2: break
