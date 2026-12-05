@@ -144,7 +144,7 @@ func show_offseason(world: Dictionary) -> void:
 		var cards := VBoxContainer.new()
 		cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.add_child(cards)
-		var thresholds := [0,65,75,85,95,105]
+		var thresholds := [0,60,65,75,85,95,105]
 		var refresh := func(index: int):
 			list.scroll_vertical = 0
 			for child in cards.get_children():
@@ -168,9 +168,9 @@ func show_offseason(world: Dictionary) -> void:
 				season_text(cards,"Fans +%d%%   ·   Match  +%d%%   ·   Negotiation %d   ·   Fee %.1f%%" % [agent.fan_bonus,agent.vp_bonus,agent.negotiation,agent.commission*100])
 		var group := ButtonGroup.new()
 		var current := 0
-		for index in 5:
+		for index in thresholds.size()-1:
 			var tab := Button.new()
-			tab.text = "%s tier" % ["D","C","B","A","S"][index]
+			tab.text = "%s tier" % ["Entry","D","C","B","A","S"][index]
 			tab.disabled = options.back().level < thresholds[index]
 			if tab.disabled:
 				tab.text += "\n%d OVR" % thresholds[index]
