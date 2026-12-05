@@ -1601,39 +1601,31 @@ func shade_serve_receive(side:int, marks:PackedVector2Array) -> void:
 		target=Vector3(recent.pressure.x,.04,recent.pressure.y)
 	else:
 		target=frames[side].to_local(frames[service_team].to_global(Vector3(report.x,.04,report.z)))
-	var edges:=Formation.receive_edges(setter_zones[side])
-	var base:=marks.duplicate()
 	var closest:=-1
 	var best_gap:=INF
 	for index in slots_for(side):
 		var role:=lineup_role(index)
-		if role==0 or (role not in [1,4] and base[role].y<3./CourtDimensions.HALF_LENGTH): continue
-		if is_human(index): continue
-		var bounds:=Formation.receive_bounds(base,role,edges)
-		var reachable:=Formation.from_court(Formation.on_court(base[role]).move_toward(target,2.8)).clamp(bounds.position,bounds.end)
-		var gap:=Formation.on_court(reachable).distance_squared_to(target)
+		if role==0 or (role not in [1,4] and marks[role].y<3./CourtDimensions.HALF_LENGTH): continue
+		var gap:=Formation.on_court(marks[role]).distance_squared_to(target)
 		if gap<best_gap:
 			best_gap=gap
 			closest=role
-	# Move the supporting passers first so their legal rotation gaps open up.
-	var order:Array[int]=[]
-	for index in slots_for(side):
-		var role:=lineup_role(index)
-		if role==0 or is_human(index) or (role not in [1,4] and base[role].y<3./CourtDimensions.HALF_LENGTH): continue
-		if role!=closest: order.append(role)
-	if closest>=0: order.append(closest)
-	for role in order:
-		var step:=.65*report.y
-		var home:=Formation.on_court(base[role])
-		var moved:Vector3
-		if recent.confidence>.01 and role!=closest:
-			step=1.25*float(recent.confidence)
-			moved=Vector3(move_toward(home.x,target.x,step),home.y,move_toward(home.z,target.z,step))
-		else:
-			if recent.confidence>.01: step=2.8*float(recent.confidence)
-			moved=home.move_toward(target,step)
-		var bounds:=Formation.receive_bounds(marks,role,edges)
-		marks[role]=Formation.from_court(moved).clamp(bounds.position,bounds.end)
+	if closest<0: return
+	var home:=Formation.on_court(marks[closest])
+	var step:=2.8*float(recent.confidence) if recent.confidence>.01 else .65*report.y
+	var anchor:=marks[closest]
+	# Leave room beyond the passer for teammates stacked toward the sideline.
+	var destination:=Formation.from_court(home.move_toward(target,step)).clamp(
+		anchor.lerp(Vector2.ONE*.035,.65),anchor.lerp(Vector2.ONE*.965,.65))
+	# Shift each axis around the passer. The ordered mapping keeps teammates
+	# on their legal side of one another, even in a stacked rotation.
+	for role in marks.size():
+		var mark:=marks[role]
+		for axis in 2:
+			var edge:=.035 if mark[axis]<anchor[axis] else .965
+			var weight:=1. if is_equal_approx(mark[axis],anchor[axis]) else clampf((edge-mark[axis])/(edge-anchor[axis]),0.,1.)
+			mark[axis]+=(destination[axis]-anchor[axis])*weight
+		marks[role]=mark
 
 func next_set_service_team() -> int:
 	return (opening_service_team+sets_won.x+sets_won.y)%2
@@ -3409,6 +3401,7 @@ func pass_support_receiver(index: int) -> int:
 func cpu_pass_target(index: int) -> Vector3:
 	if warmup_set_target.is_finite(): return warmup_set_target
 	if drill_pass_target.is_finite(): return frames[team(index)].to_local(drill_pass_target)
+	if six_on_six() and flight_kind in ["spike","dump"] and possession_team!=team(index): return DIG_TARGET
 	var setter := setter_for_pass(index)
 	var first_ball := possession_team!=team(index) or touches==0 or last_was_block
 	if six_on_six() and first_ball and flight_kind in ["serve","free"] and lineup_role(setter)==0 and not is_human(setter):
@@ -3933,12 +3926,12 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var skill:float=players[index].effective_rating("Forearm defense" if technique==0 else "Hand defense")
 		var spread:=Bump.Accuracy.dig_spread(incoming_speed,skill)
 		var offset:=Bump.Accuracy.sample_offset(spread)
-		var pot:=Vector2(0.,Net.NET_Z-3.)
-		var aim:=pot+Vector2(offset.x,offset.z)
+		var center:=Vector2(DIG_TARGET.x,DIG_TARGET.z)
+		var aim:=center+Vector2(offset.x,offset.z)
 		var apex:=maxf(point.y+.18,4.6+offset.y)
 		var motion:=Flight.target_velocity(point,{"position":aim,"fit":"height","height":apex,"end_y":minf(2.15,apex-.15)},0.)
 		world_motion=frame.global_basis*motion
-		trace.write("dig_outlet",match_clock,{"player":index,"speed_kmh":incoming_speed*3.6,"pot":pot,"target":aim,"apex":apex,"spread":spread})
+		trace.write("dig_outlet",match_clock,{"player":index,"speed_kmh":incoming_speed*3.6,"center":center,"target":aim,"apex":apex,"spread":spread})
 	if drill_pass_target.is_finite():
 		world_motion = drill_pass_motion(world_point,world_motion)
 	if send_free_ball or (not is_human(index) and touches == 3):
@@ -5989,7 +5982,9 @@ func clear_setter_lane(side:int,delta:float) -> void:
 		var facing := Vector3.BACK if i==front_middle(side) and not is_human(i) else players[i].basis.z
 		move_cpu(i,frames[side].to_global(target),delta,5.,facing,false,false,9.,false,0.,4.4)
 
+const DIG_POT:=Vector3(0.,PLAYER_GROUND_Y,Net.NET_Z-3.)
 const SETTER_BASE := Vector3(-1.4,PLAYER_GROUND_Y,2.8)
+const DIG_TARGET:=(DIG_POT+SETTER_BASE)*.5
 
 static var cover_offsets: Array[Vector3] = []
 

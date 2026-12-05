@@ -76,7 +76,7 @@ func run() -> void:
 	var dig:Dictionary={}
 	for event:Dictionary in game.trace.recent_events:
 		if event.event=="dig_outlet": dig=event.data
-	if dig.is_empty() or not is_equal_approx(float(dig.speed_kmh),100.) or dig.pot!=[0.,game.Net.NET_Z-3.]: failures+=1
+	if dig.is_empty() or not is_equal_approx(float(dig.speed_kmh),100.) or not Vector2(dig.center[0],dig.center[1]).is_equal_approx(Vector2(-.7,1.9)): failures+=1
 	print("DIG actual ",dig)
 	print("ZONE FOUR failures ",failures)
 	quit(1 if failures else 0)

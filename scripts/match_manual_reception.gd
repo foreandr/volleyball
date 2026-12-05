@@ -125,7 +125,10 @@ func plan(g,previous:float,index:=0) -> void:
 				mapper.feed_kmh=velocity.length()*3.6
 				mapper.pass_goal=g.frames[g.team(index)].to_global(g.SETTER_BASE)
 				if g.six_on_six():
-					mapper.pass_goal=g.players[g.choose_setter(g.team(index),index)].global_position
+					if g.flight_kind in ["spike","dump"]:
+						mapper.pass_goal=g.frames[g.team(index)].to_global(g.DIG_TARGET)
+					else:
+						mapper.pass_goal=g.players[g.choose_setter(g.team(index),index)].global_position
 				mapper.pass_rise=3.4 if g.defensive_ball() else 3.05
 				landing_actor=null
 				motion=mapper.begin_mapped_motion(anchor,actor,home,source,best,.12 if g.defensive_ball() else 0.)
