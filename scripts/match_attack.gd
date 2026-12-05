@@ -86,6 +86,7 @@ func queue_run_plant(velocity: Vector3) -> void:
 	trace.write("approach_run_plant",clock,{"foot":setter.animation_side("l"),"remaining_steps":2,"position":setter.position,"velocity":velocity},true)
 
 func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.0, tempo := 1.0, contact_air_time := -1.) -> void:
+	if jump_height<=0.: jump_height=approach_jump_height()
 	if chase_late_sets and setter.has_meta("approach_velocity"):
 		capture_ground_stride()
 	if cpu_long_left_outlet() and approach_intercept.is_finite():
@@ -369,12 +370,18 @@ func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
 	return super.approach_contact_time(ball_target,jump_height)
 
 func approach_jump_height() -> float:
+	var scale := jump.COURT_VERTICAL_SCALE*maxf(.01,approach_jump_effectiveness())
+	var rig: Skeleton3D = setter.skeleton
+	var waist := rig.to_global(rig.get_bone_global_rest(rig.find_bone("pelvis")).origin)
+	var waist_limit := maxf(.12,Net.NET_TOP-waist.y-.04)
+	var block_limit := preload("res://scripts/match_block.gd").maximum_block_lift(setter)+.19
+	var cap := minf(waist_limit,block_limit)/scale
 	if (human_pipe_attack or human_middle_attack) and pin_arrival>0.:
 		var contact:=flight_point(pass_origin,pass_motion,pin_arrival)
 		var rise:=maxf(.12,contact.y-approach_hand_height())
-		var scale:=jump.COURT_VERTICAL_SCALE*maxf(.01,approach_jump_effectiveness())
-		return minf(super.approach_jump_height(),rise/scale)
-	return super.approach_jump_height()*(.91 if cpu_c_attack else (.97 if cpu_long_left_outlet() else 1.))
+		return minf(super.approach_jump_height(),minf(rise/scale,cap))
+	var height := super.approach_jump_height()*(.91 if cpu_c_attack else (.97 if cpu_long_left_outlet() else 1.))
+	return minf(height,cap)
 
 func cpu_long_left_outlet() -> bool:
 	return not timed_human and rally_set_target.x>2.5 and feed_origin.z<1.45

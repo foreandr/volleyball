@@ -119,6 +119,37 @@ func show_category(name_: String) -> void:
 	heading.text = name_+" Drills"
 	clear_list()
 	var drills: Array = CATEGORIES[name_]
+	if name_=="Attacking":
+		drills=drills.duplicate()
+		for count in range(4):
+			var title: String = "Open-net hitting" if count == 0 else ["","Hit against a single block","Hit against a double block","Hit against a triple block"][count]
+			drills.append({"title":title,"scene":"res://scenes/attacking_camp.tscn","blockers":count})
+		for preset in [["Fast set from 4",3.9,3.1,40.,2],["High set from 4",3.9,3.1,130.,3],
+			["Fast set from 2",-3.9,3.1,40.,2],["High set from 2",-3.9,3.1,130.,3],
+			["Out-of-system set from 4",3.65,1.9,130.,2],["Out-of-system set from 2",-3.65,1.9,130.,2]]:
+			drills.append({"title":preset[0],"scene":"res://scenes/attacking_camp.tscn","pin":preset})
+	if name_=="Passing":
+		drills=drills.duplicate()
+		for speed in [45,60,75,90,105]:
+			drills.append({"title":"Serve receive · %d km/h"%speed,"scene":"res://scenes/receive_cpu_serves.tscn","serve_speed":speed})
+	if name_=="Setting":
+		drills=drills.duplicate()
+		for preset in [["Set the left pin",0,0.],["Run the middle",1,0.],["Back set the right pin",2,0.],
+			["Chase the pass and set left",0,2.],["Chase the pass and back set",2,2.]]:
+			drills.append({"title":preset[0],"scene":"res://scenes/setting_camp.tscn","set_target":preset[1],"set_drift":preset[2]})
+	if name_=="Blocking":
+		drills=drills.duplicate()
+		for preset in [["Read the quick",1,0],["Block the back-row attack",2,1],["Close on a fast left pin",0,1],["Close on a high right pin",3,2],["Read mixed tempos",-1,-1]]:
+			drills.append({"title":preset[0],"scene":"res://scenes/blocking_camp.tscn","block_route":preset[1],"block_tempo":preset[2]})
+	if name_=="Serving":
+		drills=drills.duplicate()
+		for style in 4:
+			var title: String = ["Jump topspin","Jump float","Standing float","Underhand accuracy"][style]
+			drills.append({"title":title,"scene":"res://scenes/serving_camp.tscn","serve_style":style})
+	if name_=="Digging":
+		drills=drills.duplicate()
+		for preset in [["Dig the quick",2.5,0],["Dig the fast pin",2.5,1],["Read a high line ball",2.8,3],["Read a high cross-court ball",-2.8,3],["Defend deep middle",0.,2]]:
+			drills.append({"title":preset[0],"scene":"res://scenes/digging_camp.tscn","dig":preset})
 	if name_=="Attacking" and StorySession.dev_mode():
 		drills=drills+[{"title":"Pass-to-attack lab","scene":"res://scenes/dev_attack_court.tscn"}]
 	if drills.is_empty():
@@ -136,6 +167,7 @@ func show_category(name_: String) -> void:
 				MenuPresentation.load_stage(title,open_setting_stage.bind(title))
 				return
 			StorySession.open_passing_drill = name_ == "Passing"
+			StorySession.drill_preset = drill.duplicate()
 			MenuPresentation.load_scene(scene_path))
 	list.get_child(0).grab_focus()
 

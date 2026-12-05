@@ -5839,8 +5839,10 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		var runway := (stage-lane).slide(Vector3.UP).limit_length(runway_length)
 		stage.x=lane.x+runway.x
 		stage.z=lane.z+runway.z
-	if front and not is_human(index) and absf(lane.x)>2.5 and pin_entry_angles.has(index):
-		var runway:=(stage-lane).slide(Vector3.UP).rotated(Vector3.UP,float(pin_entry_angles[index])*signf(lane.x))
+	if front and not is_human(index) and absf(lane.x)>2.5:
+		var bias := sin(float(rallies*11+index*7))*.22
+		var angle := float(pin_entry_angles.get(index,0.))+bias
+		var runway:=(stage-lane).slide(Vector3.UP).rotated(Vector3.UP,angle*signf(lane.x))
 		stage=lane+runway
 	if front and team(index)==1 and not opponent_pattern.is_empty() and flight_kind in ["serve","pass"]:
 		var route:=opponent_route_slot(attack_route_for(index))

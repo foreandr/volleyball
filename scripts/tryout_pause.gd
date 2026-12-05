@@ -26,6 +26,31 @@ func configure(host: Node, layer: Node = null) -> void:
 	z_index = 110
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	color = MenuPresentation.Dialogs.SCRIM
+	var song := Label.new()
+	add_child(song)
+	song.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	song.offset_left = -360
+	song.offset_right = -24
+	song.offset_top = 24
+	song.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	song.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	song.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	song.add_theme_color_override("font_color",Color("a8eee1"))
+	song.add_theme_constant_override("outline_size",5)
+	song.add_theme_color_override("font_outline_color",Color("09161f"))
+	var update_song := func():
+		if not visible: return
+		var index := MenuPresentation.music_track
+		song.visible = MenuPresentation.music_enabled and index >= 0
+		if song.visible:
+			var track: Dictionary = MenuPresentation.MENU_PLAYLIST[index]
+			song.text = track.title + ("\n"+track.artist if not str(track.artist).is_empty() else "")
+	visibility_changed.connect(update_song)
+	var song_refresh := Timer.new()
+	song_refresh.wait_time = .5
+	song_refresh.autostart = true
+	add_child(song_refresh)
+	song_refresh.timeout.connect(update_song)
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -162,6 +162,8 @@ func _ready() -> void:
 	super()
 
 func start_drill() -> void:
+	toss_style=int(StorySession.drill_preset.get("serve_style",toss_style))
+	if toss_style in [1,2]: spin_selection=3
 	grip_angle=StorySession.game_options.get_value("serving","grip_angle",0.)
 	spike_pike_scale=1.45
 	jump_height=JUMP_SERVE_VERTICAL

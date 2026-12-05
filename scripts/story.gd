@@ -230,6 +230,9 @@ func show_offseason(world: Dictionary) -> void:
 				var appeal := CareerSession.Season.recruiting_score(world.players.user,agent)
 				var cutoff := "Open recruiting" if tier == 0 else "Recruiting cutoff %d" % CareerSession.Season.recruiting_cutoff(tier)
 				details.text = "%s   ·   Your recruiting score %.1f\nRegular-season pay after %.1f%% agent fee   ·   %d games per season" % [cutoff,appeal,100.*deal.contract.commission,games]
+				details.text += "\nSigning bonus  %s " % money(CareerSession.Season.signing_bonus(deal.contract))
+				var role := CareerSession.Season.available_role(world,deal.team,world.players.user.role)
+				details.text += "   ·   Roster role  %s" % role
 				if deal.has("cap_room"): details.text += "\nClub cap room  %s " % money(deal.cap_room)
 			pick.focus_entered.connect(explain)
 			pick.mouse_entered.connect(explain)
@@ -255,6 +258,7 @@ func offseason_choice(stage: String, id: String) -> void:
 			reward = await advance_offseason_calendar(world,CareerSession.Season.date(world.year+1,9)-DAY_SECONDS)
 			resolving_offseason = false
 			if not CareerSession.Season.sign_offseason_club(world,id): return
+			reward += CareerSession.Season.signing_bonus(world.players.user.contract)
 		"beach":
 			var stop := 0
 			for n in 9:
@@ -472,6 +476,10 @@ func show_athlete() -> void:
 	league.disabled=not CareerSession.league_available()
 	if league.disabled: league.tooltip_text="Available after joining a league"
 	league.add_theme_stylebox_override("disabled",MenuPresentation.box(Color("0a111c"),Color("1c2b38"),2))
+	if pro and not career_world.get("history",[]).is_empty():
+		var latest: Dictionary = career_world.history[0]
+		if latest.has("retirements"):
+			add_button("Season roster changes",show_season_archive.bind(latest),"team")
 	var honors := add_button("Honors & milestones",show_honors,"growth")
 	honors.disabled=not pro
 	add_button("Back",show_home,"back")
@@ -995,8 +1003,11 @@ func show_league() -> void:
 		var club: Dictionary = world.teams[offer.team]
 		season_club_card(column,club)
 		MenuPresentation.section_label(column,"%s  ·  %s"%["Recruitment" if world.user_team.is_empty() else "Contract offer",CareerSession.Season.LeagueNames[club.tier]])
-		var take_home := roundi(offer.contract.annual*(1.-float(offer.contract.commission)))
-		season_text(column,"%s  / year  ·  %s  after agent commission"%[money(offer.contract.annual),money(take_home)])
+		var displayed_contract: Dictionary = offer.contract.duplicate()
+		displayed_contract.annual=CareerSession.Season.limit_recruit_salary(world,offer.team,offer.contract.annual)
+		var take_home := roundi(displayed_contract.annual*(1.-float(displayed_contract.commission)))
+		season_text(column,"%s  / year  ·  %s  after agent commission"%[money(displayed_contract.annual),money(take_home)])
+		season_text(column,"Signing bonus  %s " % money(CareerSession.Season.signing_bonus(displayed_contract)))
 		add_button("Sign for %d seasons"%offer.contract.years,func():
 			if CareerSession.sign_season_offer(): show_league(),"check").grab_focus()
 	else:
@@ -1326,6 +1337,12 @@ func show_season_archive(season: Dictionary) -> void:
 	clear_menu("SEASON HISTORY","%d–%d"%[season.year,season.year+1])
 	add_button("Back",show_honors,"back").grab_focus()
 	var pane := league_pane("Results")
+	for category in [["retirements","Season-end retirements"],["recruits","New season recruits"],["selections","New season signings"]]:
+		var entries: Array = season.get(category[0],[])
+		if entries.is_empty(): continue
+		MenuPresentation.section_label(pane,category[1])
+		for entry: Dictionary in entries:
+			season_text(pane,"%s  ·  %s" % [entry.name,entry.club])
 	for event: Dictionary in season.events:
 		add_button("%s  ·  %s"%[event.title,event.winner],show_honor.bind(event),"court",pane)
 

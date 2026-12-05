@@ -274,11 +274,12 @@ func refresh_music() -> void:
 
 	practice_music_target=1. if practice or gym_break or point_music_active else 0.
 	var match_court:=scene!=null and scene.is_in_group("match_soundtrack_off")
+	var replay_music := scene!=null and scene.is_in_group("replay_soundtrack")
 	var postmatch:bool=scene!=null and scene.has_method("open_match_summary") and is_instance_valid(scene.match_summary) and scene.match_summary.visible
-	match_court=match_court and not pause_music_requested and not postmatch and not gym_break and not point_music_active
+	match_court=match_court and not pause_music_requested and not postmatch and not replay_music and not gym_break and not point_music_active
 	if music_bus>=0: AudioServer.set_bus_mute(music_bus,match_court)
-	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or practice or gym_break or point_music_active or menu_music_requested or pause_music_requested)
-	if audible and (not soundtrack_audible or not music.playing):
+	var audible:=not match_court and music_enabled and not music_user_paused and music_track>=0 and (postmatch or replay_music or practice or gym_break or point_music_active or menu_music_requested or pause_music_requested)
+	if audible and (not soundtrack_audible or not music.playing or replay_music):
 		break_music_gain=0.
 		AudioServer.set_bus_volume_db(music_bus,-80.)
 	soundtrack_audible=audible
@@ -303,10 +304,11 @@ func step_practice_music(delta:float) -> void:
 	var was_filtered:=practice_music_mix>0.
 	practice_music_mix=move_toward(practice_music_mix,practice_music_target,delta/PRACTICE_MUSIC_FADE)
 	var mix:=smoothstep(0.,1.,practice_music_mix)
+	var replay_music:=get_tree().current_scene!=null and get_tree().current_scene.is_in_group("replay_soundtrack")
 	var filtered:=practice_music_mix>0.
 	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
 	speaker_bass_cut.cutoff_hz=lerpf(20.,115.,mix)
-	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.35 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.78 if replay_music else (.35 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix)))))
 	if filtered!=was_filtered:
 		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
 		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)
@@ -1098,6 +1100,7 @@ func prepare_development() -> void:
 		development_requested=ResourceLoader.load_threaded_request(DEVELOPMENT_SCENE,"PackedScene")==OK
 
 func load_scene(path: String) -> void:
+	if StorySession.drill_preset.get("scene","") != path: StorySession.drill_preset.clear()
 	if is_instance_valid(loading_screen): return
 	if not CareerSession.practice_stage.is_empty():
 		var lesson_path:="res://scenes/"+str(CareerSession.LESSON_SCENES[CareerSession.practice_stage])+".tscn"

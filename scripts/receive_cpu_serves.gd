@@ -174,7 +174,8 @@ func start_drill() -> void:
 	title.text="PASSING  /  RECEIVE CPU SERVES"
 
 func build_rally_sliders() -> void:
-	add_rally_sliders("serving",[["Serve speed","serve_kmh",0,300,0," km/h"]])
+	add_rally_sliders("serving",[["Serve speed","serve_kmh",0,300,int(StorySession.drill_preset.get("serve_speed",0))," km/h"]])
+	if StorySession.drill_preset.has("serve_speed"): serve_test_kmh=float(StorySession.drill_preset.serve_speed)
 
 func reception_home(slot: int) -> Vector3:
 	if slot==1 and not control_digger: return HOMES[slot]

@@ -365,6 +365,9 @@ static func rescale_contract(world: Dictionary, team_id: String, contract: Dicti
 	if tier < 0 or tier >= HIGH_SCHOOL: return
 	contract.annual = roundi(float(contract.annual) * Salaries[tier] / previous_bases[tier])
 
+static func signing_bonus(contract: Dictionary) -> int:
+	return roundi(float(contract.get("annual",0))*.05*(1.-float(contract.get("commission",0.))))
+
 static func contract_for(world: Dictionary, player: Dictionary, tier: int, years: int) -> Dictionary:
 	if tier==HIGH_SCHOOL: return {"annual":0,"years":years,"commission":0.}
 	var agent: Dictionary = world.agents.get(player.agent,world.agents["0"])
@@ -382,6 +385,17 @@ static func offer(world: Dictionary, preferred_tier := -1) -> void:
 static func sign(world: Dictionary) -> bool:
 	return sign_club_contract(world)
 
+static func available_role(world: Dictionary, team_id: String, preferred: String) -> String:
+	var partner := str({"P1":"P2","P2":"P1","M1":"M2","M2":"M1"}.get(preferred,""))
+	if partner.is_empty(): return preferred
+	var strength := {preferred:0.,partner:0.}
+	for member: String in world.teams[team_id].roster:
+		if member == "user": continue
+		var athlete: Dictionary = world.players[member]
+		if strength.has(athlete.role):
+			strength[athlete.role]=maxf(strength[athlete.role],selection(athlete))
+	return partner if strength[partner]<strength[preferred] else preferred
+
 static func sign_club_contract(world: Dictionary) -> bool:
 	if world.offer.is_empty(): return false
 	var player: Dictionary = world.players.user
@@ -389,6 +403,8 @@ static func sign_club_contract(world: Dictionary) -> bool:
 	if world.teams.has(previous): world.teams[previous].roster.erase("user")
 	world.user_team=world.offer.team
 	player.team=world.user_team
+	player.role=available_role(world,world.user_team,player.role)
+	player.profile.position=player.role
 	if world.teams[player.team].tier!=HIGH_SCHOOL and player.agent=="": player.agent="0"
 	player.contract=world.offer.contract
 	player.contract.annual = limit_recruit_salary(world,world.user_team,player.contract.annual)
@@ -1080,7 +1096,7 @@ static func national_lineup(world: Dictionary, pool: Array) -> Array:
 	return result
 
 static func rollover(world: Dictionary) -> void:
-	var summary := {"year":world.year,"champions":[],"events":[]}
+	var summary := {"year":world.year,"champions":[],"events":[],"retirements":[],"recruits":[],"selections":[]}
 	for tier in LeagueNames.size():
 		var result: Dictionary = world.results.get("playoffs-%d"%tier,{})
 		if not result.is_empty(): summary.champions.append(result)
@@ -1103,11 +1119,13 @@ static func rollover(world: Dictionary) -> void:
 			var school: bool=team.tier==HIGH_SCHOOL
 			if (school and player.age>18) or player.age>=39 or (player.age>=34 and rng.randf()<.19):
 				world.retired[id]={"name":player.profile.name,"career":player.career,"country":player.profile.country,"role":player.role,"year":world.year}
+				if not school: summary.retirements.append({"name":player.profile.name,"club":team.name})
 				team.roster[slot]=""
 				world.players.erase(id)
 				var size: int=team.roster.size()
 				add_player(world,team_id,slot,rng,player.role)
 				team.roster[slot]=team.roster.pop_at(size)
+				summary.recruits.append({"name":world.players[team.roster[slot]].profile.name,"club":team.name})
 			else:
 				var rank := selection(player)
 				player.season={}
@@ -1126,6 +1144,7 @@ static func rollover(world: Dictionary) -> void:
 			var id: String=available[i].id
 			var player: Dictionary=world.players[id]
 			var club: Dictionary=world.teams[vacancy.team]
+			summary.selections.append({"name":player.profile.name,"club":club.name})
 			club.roster[vacancy.slot]=id
 			player.team=vacancy.team
 			player.profile.jersey_number=vacancy.slot+1

@@ -208,6 +208,8 @@ func allow_cpu_soft_attack() -> bool:
 	return false
 
 func next_attack_route() -> int:
+	var preset := int(StorySession.drill_preset.get("block_route",-1))
+	if preset >= 0 and preset < attackers.size(): return preset
 	return rotation_drill.random.randi_range(0,attackers.size()-1)
 
 func reset_feed() -> void:
@@ -223,6 +225,8 @@ func reset_feed() -> void:
 		route_tempos[lane]=rotation_drill.random.randi_range(0,highest) if random_heights else mini(attack_tempo,highest)
 	route_tempos[1]=0
 	route_tempos[2]=1
+	var preset_tempo := int(StorySession.drill_preset.get("block_tempo",-1))
+	if preset_tempo >= 0: route_tempos[route]=preset_tempo
 	drawn_height=route_tempos[route]
 	jump_height=(preload("res://scripts/player_profile.gd").trained_jump_inches(hitter.attributes,"Attack jump") if tutorial_pin else attack_vertical)*.0254
 	read_delay=rotation_drill.random.randf_range(0.,.018)

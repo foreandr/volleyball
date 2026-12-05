@@ -514,13 +514,16 @@ func jump_rep() -> bool:
 	return demo_index%2==1 if demonstration else rotation_drill.round_index==1
 
 func called() -> int:
-	if solo_setting: return camp_call
+	if solo_setting: return int(StorySession.drill_preset.get("set_target",camp_call))
 	return ORDER[demo_index if demonstration else rotation_drill.attempts]
 
 func middle_available() -> bool:
 	return camp_receive_spot.z>1. and absf(camp_receive_spot.x)<CourtDimensions.HALF_WIDTH
 
 func choose_camp_toss() -> Vector3:
+	if solo_setting and StorySession.drill_preset.has("set_drift"):
+		var drift := float(StorySession.drill_preset.set_drift)
+		return BASE+Vector3(drift*(1. if rep%2==0 else -1.),0.,-drift)
 	var rng = rotation_drill.random
 	var start := Vector3(setter.position.x,BASE.y,setter.position.z)
 	for attempt in 64+23*18:
@@ -547,11 +550,27 @@ func choose_camp_toss() -> Vector3:
 	return Vector3.INF
 
 var drill_result_played := false
+var drill_grade_label: Label
+var drill_grade_hits := 0
+var drill_grade_reps := 0
 
 func play_drill_result(made:bool) -> void:
 	if drill_result_played or replay_inspector.active or has_meta("live_sampler") or has_meta("sampling_attack"): return
 	drill_result_played=true
 	ContactTiming.drill_result(made)
+	if not CareerSession.season_practice and StorySession.drill_preset.size()>2:
+		drill_grade_reps+=1
+		if made: drill_grade_hits+=1
+		if not is_instance_valid(drill_grade_label):
+			drill_grade_label=Label.new()
+			add_child(drill_grade_label)
+			drill_grade_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+			drill_grade_label.offset_left=-280
+			drill_grade_label.offset_right=-22
+			drill_grade_label.offset_top=44
+			drill_grade_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+			drill_grade_label.add_theme_constant_override("outline_size",6)
+		drill_grade_label.text="Teammate grade  %s   ·   %d/%d" % [CareerSession.practice_grade(drill_grade_hits,drill_grade_reps),drill_grade_hits,drill_grade_reps]
 	if not CareerSession.season_practice:
 		ContactTiming.drill_indicator(made)
 

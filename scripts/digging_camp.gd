@@ -20,6 +20,12 @@ func start_drill() -> void:
 	for i in homes.size():
 		homes[i]=StorySession.game_options.get_value("digging","defender_home_"+str(i),homes[i])
 	floor_target=StorySession.game_options.get_value("digging","floor_target",floor_target)
+	var preset: Array = StorySession.drill_preset.get("dig",[])
+	if not preset.is_empty():
+		cpu_defense=false
+		homes[0]=Vector3(preset[1],FIVE.y,-2.8)
+		floor_target=Vector3(preset[1],.145,-2.5)
+		set_tempo=int(preset[2])
 	super.start_drill()
 	title.text="DIGGING  /  DIG FROM FIVE"
 	for actor in passers+[receiving_middle,wall[2]]:
@@ -38,7 +44,7 @@ func build_rally_sliders() -> void:
 	add_rally_sliders("digging",[
 		["Attack speed","attack_kmh",15,180,105," km/h"],
 		["Attack vertical","attack_vertical",1,60,46," in"],
-		["Set tempo","set_tempo",0,3,1,""],
+		["Set tempo","set_tempo",0,3,set_tempo,""],
 		["Block vertical","block_vertical",1,60,34," in"],
 	])
 

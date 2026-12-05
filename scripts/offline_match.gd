@@ -107,6 +107,7 @@ var crowd_silent:=false
 var point_audio_fading:=false
 var crowd_fade_delay:=0.
 var crowd_cheer:AudioStreamPlayer
+var crowd_roar:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
 var cheer_hold:=0.
@@ -202,6 +203,9 @@ var exchange_profile: Dictionary = {}
 const SchoolGradeMark:=preload("res://scripts/school_grade_mark.gd")
 var teammate_grade:SchoolGradeMark
 var grade_reason:Label
+var clap_pose_blend := 0.0
+var last_clap_closure := 0.0
+var grade_vp_multiplier:Label
 var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
@@ -357,6 +361,7 @@ func _ready() -> void:
 		team_benches.name="TeamBenches"
 		world.add_child(team_benches)
 		team_benches.configure(court,game,StorySession.offline_clubs)
+		if int(home_arena.get("tier",-1)) in [1,2]: team_benches.add_commentary_desk(court)
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
 		stands_level_db=clampf(-43.+7.*log(float(match_fans))/log(10.),-43.,-14.)
@@ -375,6 +380,7 @@ func _ready() -> void:
 		game.crowd_contact.connect(on_crowd_contact)
 		opening_applause_pending=true
 		crowd_cheer=make_crowd_player(BIG_CHEER)
+		crowd_roar=make_crowd_player(CELEBRATION)
 		crowd_bed=make_crowd_player(DISTANT_STANDS)
 		crowd_bed.volume_db=-60.
 		crowd_sound_rally=game.rallies
@@ -460,6 +466,9 @@ func match_camera_transform() -> Transform3D:
 	return transform
 
 func restore_live_camera() -> void:
+	if team_benches: team_benches.end_challenge_stand()
+	if is_in_group("replay_soundtrack"): remove_from_group("replay_soundtrack")
+	MenuPresentation.refresh_music()
 	if camera_changed_in_replay:
 		camera_changed_in_replay=false
 		apply_match_camera()
@@ -562,7 +571,7 @@ func build_hud() -> void:
 		grade_card=PanelContainer.new()
 		add_child(grade_card)
 		grade_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		grade_card.offset_left=-206
+		grade_card.offset_left=-220
 		grade_card.offset_right=-18
 		grade_card.offset_top=46
 		grade_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112433ed"),Color("5fb9ad"),2))
@@ -579,6 +588,9 @@ func build_hud() -> void:
 		grade_progress.step=.001
 		grade_progress.show_percentage=false
 		grade_stack.add_child(grade_progress)
+		var vp_row := HBoxContainer.new()
+		grade_stack.add_child(vp_row)
+		grade_vp_multiplier=MenuPresentation.vp_amount(vp_row,"",14)
 		grade_reason=MenuPresentation.section_label(grade_stack,"")
 		grade_reason.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		grade_reason.hide()
@@ -1039,6 +1051,7 @@ func challenge_line() -> void:
 	toggle_match_replay()
 	if not game.replay.active: return
 	reviewed_point=game.last_point.time
+	if team_benches: team_benches.stand_for_challenge(0)
 	if crowd_loop and game.venue_home_side==0:
 		challenge_boo=true
 		set_crowd_silent(false)
@@ -1726,6 +1739,7 @@ func step_match_view(delta: float) -> void:
 			if grade_revision!=game.user_grade_revision:
 				var next_grade:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
 				target_grade=next_grade
+				grade_vp_multiplier.text="×%.2f" % preload("res://scripts/match_vp.gd").grade_multiplier(next_grade*.01)
 				grade_revision=game.user_grade_revision
 			displayed_grade=target_grade if displayed_grade<0. else move_toward(displayed_grade,target_grade,delta*7.5)
 			var rank:=CareerSession.Season.grade_rank(displayed_grade)
@@ -1847,10 +1861,14 @@ func update_spectators(delta:float) -> void:
 		if closure<0.: closure=clap_hand_closure(crowd_clap)
 		if closure<0. and crowd_loop.stream==TEMPO_CLAP and game.phase==game.Phase.READY and not game.serve_pending:
 			closure=0.
-	if closure>=0.:
+	clap_pose_blend=move_toward(clap_pose_blend,1. if closure>=0. else 0.,delta/(.28 if closure>=0. else .42))
+	if closure>=0.: last_clap_closure=closure
+	if clap_pose_blend>0.:
+		closure=last_clap_closure
 		for roof:bool in [false,true]:
 			var material:=preload("res://scripts/seated_fan_mesh.gd").reaction_material(roof,6)
 			material.set_shader_parameter("hand_closure",closure)
+			material.set_shader_parameter("applause_blend",smoothstep(0.,1.,clap_pose_blend))
 	crowd_clock+=delta
 	if crowd_clock+.000001<crowd_next_update: return
 	var target:Vector3=game.ball.global_position if game.ball.visible else (game.serve.ball.global_position if game.serve.ball.visible else Vector3(0.,1.6,game.Net.NET_Z))
@@ -1994,13 +2012,17 @@ func update_crowd_sound(delta:float) -> void:
 			var big:bool=highlight in CROWD_HIGHLIGHTS or highlight=="Float serve ace" or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
 			var home_point:bool=game.last_point.get("winner",game.venue_home_side)==game.venue_home_side
-			var peak:=crowd_base_volume-3.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
+			var turnout := smoothstep(300.,5000.,float(match_fans))
+			var peak:=crowd_base_volume-3.+3.*turnout+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
 			cheer_hold=4.5 if big or late else 2.4
 			var supporter_gain:=minf(-4.,peak-3.)-(0. if home_point else 6.)
 			if home_point or not highlight.is_empty():
 				crowd_cheer.stream=BIG_CHEER if big else CROWD_YES
 				crowd_cheer.volume_db=supporter_gain
 				crowd_cheer.play()
+				if big and turnout>.25:
+					crowd_roar.volume_db=lerpf(-23.,-10.,turnout) - (0. if home_point else 4.)
+					crowd_roar.play()
 			else:
 				crowd_cheer.stop()
 			var clearance:float=game.last_point.get("line_clearance",INF)
@@ -2079,7 +2101,7 @@ func set_crowd_silent(quiet:bool) -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),quiet)
 	if quiet:
 		section_delay=-1.
-		for player:AudioStreamPlayer in [crowd_loop,crowd_section,crowd_vocal,crowd_cheer,crowd_clap,crowd_bed]:
+		for player:AudioStreamPlayer in [crowd_loop,crowd_section,crowd_vocal,crowd_cheer,crowd_clap,crowd_bed,crowd_roar]:
 			player.stop()
 		crowd_bed.volume_db=-60.
 
@@ -2206,6 +2228,8 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, 
 	if game.manual: game.manual.clear_input()
 	game.replay.toggle(game,true,clip)
 	if not game.replay.active: return false
+	add_to_group("replay_soundtrack")
+	MenuPresentation.refresh_music()
 	cinematic_replay=true
 	cinematic_point=point_time-float(clip.front().time)
 	cinematic_ace=title in ["Spin serve ace","Float serve ace"]
@@ -2453,6 +2477,8 @@ func toggle_match_replay() -> void:
 	if game.manual: game.manual.clear_input()
 	game.replay.freeze_here(game)
 	if game.replay.active:
+		add_to_group("replay_soundtrack")
+		MenuPresentation.refresh_music()
 		get_viewport().gui_release_focus()
 		cinematic_actor=int(game.last_point.get("highlight_actor",-1)) if game.phase in [game.Phase.DEAD,game.Phase.FINISHED] else game.last_player
 		collect_replay_subjects(game.replay.frames)

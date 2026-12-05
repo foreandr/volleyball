@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform float applause_blend = 1.0;
 uniform float hand_closure = -1.0;
 uniform bool roof = false;
 uniform float offset = 0.0;
@@ -11,6 +12,8 @@ vec3 turn(vec3 v, vec3 from, vec3 to) {
 }
 
 void vertex() {
+	vec3 rest_position = VERTEX;
+	vec3 rest_normal = NORMAL;
 	float side = UV.x;
 	if (UV.y > 0.5) {
 		vec3 shoulder = vec3(side*.157,.55,.03);
@@ -29,6 +32,8 @@ void vertex() {
 			VERTEX += palm-wrist;
 		}
 	}
+	VERTEX = mix(rest_position, VERTEX, applause_blend);
+	NORMAL = normalize(mix(rest_normal, NORMAL, applause_blend));
 }
 
 void fragment() {

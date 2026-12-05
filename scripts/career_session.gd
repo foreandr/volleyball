@@ -368,7 +368,8 @@ func sign_season_offer() -> bool:
 	var world := season_world().duplicate(true)
 	if world.is_empty(): return false
 	sync_season_profile(world)
-	return Season.sign(world) and save_season(world)
+	if not Season.sign(world): return false
+	return save_season(world,Season.signing_bonus(world.players.user.contract))
 
 func simulate_season(until: int) -> bool:
 	var world := season_world().duplicate(true)

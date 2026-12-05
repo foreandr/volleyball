@@ -70,6 +70,33 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			standby.animator.seek(.36+i*.62,true)
 	update_lineup(true)
 
+func add_commentary_desk(court: Node3D) -> void:
+	var material: Material = court.material("161b22")
+	var x := -Court.HALF_WIDTH-3.2
+	court.box("Commentary desk",Vector3(.85,1.02,3.0),Vector3(x,.51,4.),material)
+	court.box("Commentary desk top",Vector3(1.03,.09,3.2),Vector3(x,1.06,4.),material)
+	for index in 2:
+		var z := 3.35+index*1.3
+		var seat: MeshInstance3D = court.box("Commentator chair",Vector3(.48,.11,.48),Vector3(x-.85,.46,z),material)
+		court.box("Broadcast monitor",Vector3(.07,.24,.36),Vector3(x-.18,1.22,z),material)
+		var announcer := actor(Color("252c39"),true)
+		sit(announcer,seat,z)
+		announcer.rotation.y = PI*.5
+		var head := BoneAttachment3D.new()
+		head.bone_idx = announcer.skeleton.find_bone("Head")
+		if head.bone_idx < 0: continue
+		announcer.skeleton.add_child(head)
+		for ear in [-1.,1.]:
+			var earpiece := MeshInstance3D.new()
+			var pad := SphereMesh.new()
+			pad.radius = .035
+			pad.height = .065
+			earpiece.mesh = pad
+			earpiece.material_override = material
+			earpiece.position = Vector3(ear*.087,.045,0.)
+			head.add_child(earpiece)
+
+
 func switch_ends(venue_pose:Transform3D) -> void:
 	transform=venue_pose
 	for key in ["bench","target","entry"]:
@@ -134,6 +161,24 @@ func update_lineup(initial:=false) -> void:
 			player.rotation.y=PI*.5
 			player.play_action("run",.10)
 			row.moving=true
+
+var challenging_side := -1
+
+func stand_for_challenge(side: int) -> void:
+	if side >= teams.size(): return
+	challenging_side = side
+	var row: Dictionary = teams[side]
+	var coach: Node3D = row.coach
+	coach.position = Vector3(row.bench.position.x-.75,.04,row.bench.position.z+1.1)
+	coach.play_action("base/Idle",.18)
+	coach.animator.advance(.2)
+	gesture_to_huddle(coach,.6)
+
+func end_challenge_stand() -> void:
+	if challenging_side < 0: return
+	var row: Dictionary = teams[challenging_side]
+	challenging_side = -1
+	sit(row.coach,row.bench,row.bench.position.z+1.1)
 
 func advance(delta:float) -> void:
 	for row in teams:

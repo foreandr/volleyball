@@ -431,11 +431,16 @@ func start_drill() -> void:
 	coach_station=positions.get("coach",coach_station)
 	setter_station=positions.get("setter",setter_station)
 	next_set=positions.get("target",next_set)
+	var preset: Array = StorySession.drill_preset.get("pin",[])
+	if not preset.is_empty():
+		next_set=Vector3(preset[1],2.65,preset[2])
+		set_arc_percent=preset[3]
 	attack_lane=0 if next_set.x>1.5 else (2 if next_set.x < -1.5 else 1)
 	hitter_start=positions.get("hitter_start",Vector3(START.x*[1.,0.,-1.][attack_lane],START.y,START.z))
 	hand_impact.stream=preload("res://assets/audio/hand_gym_01.wav")
 	hand_impact.max_polyphony=2
 	add_child(hand_impact)
+	if not preset.is_empty(): hitter_start=Vector3(next_set.x,START.y,next_set.z-2.5)
 	hitter=athlete(START,"e97937")
 	hitter.apply_profile(setter.attributes.duplicate())
 	hitter.set_height_cm(193.04)
@@ -455,6 +460,10 @@ func start_drill() -> void:
 	super.start_drill()
 	if practice_blocker_slots()>0 and not has_meta("live_sampler"):
 		attack_blocker_count=clampi(int(StorySession.game_options.get_value("attack","blockers",1)),0,practice_blocker_slots())
+		var preset_blockers := int(StorySession.drill_preset.get("blockers",-1)) if preset.is_empty() else int(preset[4])
+		if preset_blockers >= 0:
+			attack_blocker_count=clampi(preset_blockers,0,practice_blocker_slots())
+			cpu_hitter=false
 		for i in practice_blocker_slots():
 			var actor := athlete(Vector3((1-i)*2.15,START.y,BallNet.NET_Z+.38),"286881")
 			register_student(actor,7-i)

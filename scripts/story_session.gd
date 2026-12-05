@@ -198,6 +198,7 @@ func save_options() -> void:
 
 var open_home_play := false
 var play_launch_consumed := false
+var drill_preset: Dictionary = {}
 var open_passing_drill := false
 var frame_editor_origin := ""
 var return_to_drill := ""

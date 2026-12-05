@@ -6,6 +6,9 @@ const ACTIONS := [
 	["assists","Assists",2],["excess_calls","Extra calls",-1],["digs","Digs",2],["perfect_pass","Perfect passes",2],
 ]
 
+static func grade_multiplier(grade: float) -> float:
+	return lerpf(.80,1.25,clampf(grade,0.,1.))
+
 static func breakdown(stats: Dictionary, grade: float, fans: int, sets: int, won: bool) -> Dictionary:
 	var rows: Array[Dictionary]=[]
 	var total := 16+clampi(sets-1,0,4)*6
@@ -29,7 +32,7 @@ static func breakdown(stats: Dictionary, grade: float, fans: int, sets: int, won
 	if total<10:
 		rows.append({"label":"Participation minimum","change":10-total})
 		total=10
-	var grade_factor := lerpf(.80,1.25,clampf(grade,0.,1.))
+	var grade_factor := grade_multiplier(grade)
 	var graded := roundi(total*grade_factor)
 	rows.append({"label":"Teammate grade  %s  ·  ×%.2f"%[preload("res://scripts/career_season.gd").grade_letter(grade*100.),grade_factor],"change":graded-total})
 	var crowd_factor := 1.+.10*clampf(fans/96.,0.,1.)
