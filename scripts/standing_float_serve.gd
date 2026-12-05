@@ -220,6 +220,8 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 	if weight <= 0.0: return
 	var load := smoothstep(release-.62,release-.36,time)
 	var lift := smoothstep(release-.38,release+.02,time)
+	var lean := smoothstep(release-.45,release-.16,time)*(1.0-smoothstep(release-.12,release+.12,time))
+	author.rotate_world(bones,"spine_01",Vector3.RIGHT,deg_to_rad(30.)*lean)
 	var follow := smoothstep(release-.025,release+.13,time)
 	var cup := 1.0-smoothstep(release-.13,release+.04,time)
 	var pitch := deg_to_rad(-32.*load*(1.-lift)+28.*follow)
@@ -238,8 +240,16 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 				lerpf(-.38-.09*load,.13,lift)+.14*follow,
 				lerpf(.23-.34*load,.43,lift)+.06*follow)
 		var target:=shoulder+wrist/scale_
-		if active and toss_hand_override==1:
-			target=middle+Vector3(outward*.075,wrist.y,wrist.z)/scale_
+		if active:
+			var elbow:Vector3=author.point(bones,"lowerarm_"+side)
+			var hand:Vector3=author.point(bones,"hand_"+side)
+			var reach:=shoulder.distance_to(elbow)+elbow.distance_to(hand)
+			var x:=wrist.x/scale_
+			if toss_hand_override==1:
+				x=middle.x+outward*.075/scale_-shoulder.x
+			var arc_radius:=sqrt(maxf(0.,reach*reach-x*x))
+			var arm_pitch:=atan2(wrist.z,-wrist.y)
+			target=shoulder+Vector3(x,-cos(arm_pitch)*arc_radius,sin(arm_pitch)*arc_radius)
 		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight)
 		if active:
 			var normal:=Vector3.UP
