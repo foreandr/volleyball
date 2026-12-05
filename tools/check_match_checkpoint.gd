@@ -205,6 +205,11 @@ func run() -> void:
 	game.phase=game.Phase.LIVE
 	page.update_crowd_sound(2.)
 	assert(page.crowd_silent)
+	page.on_crowd_contact(true)
+	page.on_crowd_contact(true)
+	assert(page.contact_voice.playing and page.contact_voice.stream.resource_path.ends_with("rally_spike.mp3"))
+	page.on_crowd_contact(false)
+	assert(page.contact_voice.stream.resource_path.ends_with("rally_bump.mp3") and page.crowd_silent)
 	page.update_crowd_sound(18.)
 	assert(not page.crowd_bed.playing and not page.crowd_vocal.playing and not page.crowd_cheer.playing and not page.crowd_clap.playing)
 	game.phase=game.Phase.DEAD
@@ -219,7 +224,9 @@ func run() -> void:
 	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
 	page.update_crowd_sound(.016)
 	assert(page.crowd_cheer.playing and page.crowd_cheer.volume_db>normal_cheer)
-	assert(not page.crowd_vocal.playing)
+	assert(not page.crowd_vocal.playing and page.crowd_clap.stream==page.SET_CLAP)
+	page.update_crowd_sound(.5)
+	assert(page.crowd_section.playing and page.crowd_cheer.stream==page.BIG_CHEER and page.crowd_clap.playing)
 	game.rallies+=1
 	game.last_point={"winner":1-game.venue_home_side,"reason":"Ball down","highlight":"Stuff block"}
 	page.update_crowd_sound(.016)
@@ -228,6 +235,31 @@ func run() -> void:
 	game.last_point={"winner":1-game.venue_home_side,"reason":"Under the net"}
 	page.update_crowd_sound(.016)
 	assert(page.crowd_vocal.playing and not page.crowd_cheer.playing)
+	game.rallies+=1
+	game.last_point={"winner":game.venue_home_side,"reason":"Out","hard_attack_out":true}
+	page.update_crowd_sound(.016)
+	assert(page.crowd_vocal.playing and page.crowd_vocal.stream==page.GASP)
+	game.rallies+=1
+	game.last_point={"winner":1-game.venue_home_side,"reason":"Out","line_clearance":-.04}
+	page.update_crowd_sound(.016)
+	assert(page.crowd_vocal.stream==page.BOO)
+	game.rallies+=1
+	game.last_point={"winner":game.venue_home_side,"reason":"Ball down","long_set":true}
+	page.update_crowd_sound(.016)
+	page.update_crowd_sound(.6)
+	assert(page.crowd_section.stream==page.COOL_PLAY and page.crowd_section.playing)
+	var previous_count:int=page.fast_aces_until_flyby
+	page.fast_aces_until_flyby=1
+	game.rallies+=1
+	game.last_point={"reason":"Ball down","highlight":"Float serve ace"}
+	page.update_crowd_sound(.016)
+	assert(page.fast_aces_until_flyby==1)
+	game.rallies+=1
+	game.last_point={"reason":"Ball down","highlight":"Spin serve ace","fast_spin_ace":true}
+	page.update_crowd_sound(.016)
+	page.update_crowd_sound(.6)
+	assert(page.crowd_section.stream in page.ACE_FLYBYS and page.crowd_section.playing)
+	page.fast_aces_until_flyby=previous_count
 	game.last_point=previous_point
 	game.phase=previous_phase
 	game.rallies=crowd_rally

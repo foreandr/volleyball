@@ -915,7 +915,14 @@ func confirm_prestige(skill: String) -> void:
 	dialog.ok_button_text="Prestige"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
-		if CareerSession.prestige_skill(skill): refresh_development()
+		if CareerSession.prestige_skill(skill):
+			refresh_development()
+			var sound:=AudioStreamPlayer.new()
+			sound.stream=preload("res://assets/audio/prestige_bounce.mp3")
+			sound.volume_db=-8.
+			add_child(sound)
+			sound.finished.connect(sound.queue_free)
+			sound.play()
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()

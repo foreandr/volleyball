@@ -100,12 +100,44 @@ var club_call_rally := -1
 var crowd_rally := 0
 var crowd_bed:AudioStreamPlayer
 var crowd_vocal:AudioStreamPlayer
+const MATCH_APPLAUSE:=preload("res://assets/audio/medium_crowd_clapping.mp3")
+const GASP:=preload("res://assets/audio/crowd_gasp.mp3")
+const LAYERED_APPLAUSE:=preload("res://assets/audio/bleacher_clap.wav")
+var opening_applause_pending:=false
 var crowd_silent:=false
 var crowd_cheer:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
 var cheer_hold:=0.
 const CROWD_BUS := &"Gym Crowd"
+const BIG_CHEER:=preload("res://assets/audio/crowd_big_cheer.mp3")
+const CROWD_YES:=preload("res://assets/audio/crowd_yes.mp3")
+const COOL_PLAY:=preload("res://assets/audio/cool_play.mp3")
+const OPEN_NET:=preload("res://assets/audio/open_net_gasp.mp3")
+const SOFT_GASP:=preload("res://assets/audio/soft_group_gasp.mp3")
+const HORN:=preload("res://assets/audio/serve_ambience.mp3")
+const CHANT:=preload("res://assets/audio/crowd_chant.mp3")
+const PRE_SERVE_LOOPS:=[HORN,preload("res://assets/audio/serve_chant.mp3"),preload("res://assets/audio/crowd_repeat.mp3"),preload("res://assets/audio/stands_crowd.mp3")]
+const BOO:=preload("res://assets/audio/home_boo.mp3")
+const LAUGH:=preload("res://assets/audio/crowd_laugh.mp3")
+const ACE_FLYBYS:=[preload("res://assets/audio/rare_spin_ace.mp3"),preload("res://assets/audio/rare_spin_ace_alt.mp3")]
+const CELEBRATION:=preload("res://assets/audio/celebration.mp3")
+static var fast_aces_until_flyby:=randi_range(6,10)
+const BLOCK_VOICE:=preload("res://assets/audio/stuff_block_cheer.mp3")
+const SET_CLAP:=preload("res://assets/audio/set_clapper.mp3")
+var contact_voice:AudioStreamPlayer
+var chant_rally:=-1
+var chant_attacks:=0
+var crowd_loop:AudioStreamPlayer
+var crowd_loop_rally:=-1
+var distract_serve:=false
+var loop_gap:=0.
+var title_chants:=0
+var challenge_boo:=false
+var intro_home_delay:=-1.
+var crowd_section:AudioStreamPlayer
+var section_delay:=-1.
+var toss_gasp_rally:=-1
 var crowd_clap: AudioStreamPlayer
 var pause_menu:Control
 var crowd_court:Node3D
@@ -314,7 +346,14 @@ func _ready() -> void:
 		prepare_crowd_bus()
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),false)
 		crowd_vocal=make_crowd_player(preload("res://assets/audio/crowd_ooh.wav"))
-		crowd_clap=make_crowd_player(preload("res://assets/audio/bleacher_clap.wav"))
+		crowd_clap=make_crowd_player(MATCH_APPLAUSE)
+		crowd_section=make_crowd_player(CROWD_YES)
+		crowd_loop=make_crowd_player(HORN)
+		prepare_crowd_bus(&"Rally Voices")
+		contact_voice=make_crowd_player(preload("res://assets/audio/rally_bump.mp3"))
+		contact_voice.bus=&"Rally Voices"
+		game.crowd_contact.connect(on_crowd_contact)
+		opening_applause_pending=true
 		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
 		crowd_bed=make_crowd_player(preload("res://assets/audio/crowd_murmur.ogg"))
 		crowd_bed.volume_db=-60.
@@ -733,6 +772,7 @@ func restore_checkpoint() -> void:
 	if not FileAccess.file_exists(checkpoint_file) or config.load(checkpoint_file)!=OK: return
 	var state:Dictionary=config.get_value("match","v1",{})
 	if state.is_empty(): return
+	opening_applause_pending=false
 	for key in MATCH_FIELDS: game.set(key,state[key])
 	for key in state.report: game.match_report.set(key,state.report[key])
 	game.report_portraits=state.get("portraits",{})
@@ -978,6 +1018,12 @@ func challenge_line() -> void:
 	toggle_match_replay()
 	if not game.replay.active: return
 	reviewed_point=game.last_point.time
+	if crowd_loop and game.venue_home_side==0:
+		challenge_boo=true
+		set_crowd_silent(false)
+		crowd_loop.stream=BOO
+		crowd_loop.volume_db=crowd_base_volume-5.
+		crowd_loop.play()
 	challenges_left-=1
 	shown_timeouts=Vector2i(-1,-1)
 	var edge:=Vector2(absf(impact.x)-LineCourt.HALF_WIDTH,absf(impact.z-LineCourt.NET_Z)-LineCourt.HALF_LENGTH)-Vector2.ONE*LineCourt.LINE_MARGIN
@@ -1225,10 +1271,17 @@ func save_finished_match() -> bool:
 	summary.vp=vp_breakdown
 	if season_match:
 		summary.end_readiness=career_end_readiness()
+		var fixture:=CareerSession.season_fixture.duplicate()
+		var played_day:int=CareerSession.season_world().day
 		var fans_before: int=CareerSession.season_world().players.user.fame
 		earned_vp=CareerSession.finish_season_match(won,game.sets_won,grade,game.career_stat_lines,summary,vp_breakdown.total,warmup_fans)
 
 		result_saved=CareerSession.season_fixture.is_empty()
+		if result_saved and crowd_loop and fixture.get("type","")=="playoff":
+			var title:Dictionary=CareerSession.season_world().results.get("playoffs-%d"%fixture.tier,{})
+			if title.get("day",-1)==played_day:
+				title_chants=2
+				crowd_loop.stop()
 		if result_saved: match_fan_gain=int(CareerSession.season_world().players.user.fame)-fans_before
 	else:
 		var role:=str(StorySession.offline_roster[0].get("position",""))
@@ -1697,7 +1750,9 @@ func step_match_view(delta: float) -> void:
 		whistle.step_whistle(ref,delta)
 		if not authorized and whistle.play_count>whistles_before:
 			MenuPresentation.fade_point_music()
-			if crowd_bed: set_crowd_silent(true)
+			if crowd_bed:
+				for layer in [crowd_section,crowd_cheer,crowd_clap,crowd_vocal]: layer.stop()
+				section_delay=-1.
 			authorized=true
 			banner.hide()
 	if point_signal=="serve": step_official_signal(delta)
@@ -1772,11 +1827,24 @@ func sim_to_end() -> void:
 func skip_warmup() -> void:
 	if warmup: warmup.finish_warmup()
 
-func prepare_crowd_bus() -> void:
-	if AudioServer.get_bus_index(CROWD_BUS)>=0: return
+func on_crowd_contact(spike:bool) -> void:
+	if running_sim or sim_to_sub or warmup or game.replay.active or game.phase!=game.Phase.LIVE: return
+	if chant_rally!=game.rallies:
+		chant_rally=game.rallies
+		chant_attacks=0
+	if spike: chant_attacks+=1
+	var tight_finish:=maxi(game.score[0],game.score[1])>=game.win_score-2 and absi(game.score[0]-game.score[1])<=2
+	if chant_attacks<2 and not (tight_finish and rally_noise_age>=3.): return
+	contact_voice.stream=preload("res://assets/audio/rally_spike.mp3") if spike else preload("res://assets/audio/rally_bump.mp3")
+	contact_voice.volume_db=crowd_base_volume+randf_range(-11.,-8.)
+	contact_voice.pitch_scale=randf_range(.98,1.02)
+	contact_voice.play()
+
+func prepare_crowd_bus(bus_name:StringName=CROWD_BUS) -> void:
+	if AudioServer.get_bus_index(bus_name)>=0: return
 	AudioServer.add_bus()
 	var bus:=AudioServer.bus_count-1
-	AudioServer.set_bus_name(bus,CROWD_BUS)
+	AudioServer.set_bus_name(bus,bus_name)
 	var distance_filter:=AudioEffectLowPassFilter.new()
 	distance_filter.cutoff_hz=3600.
 	AudioServer.add_bus_effect(bus,distance_filter)
@@ -1799,35 +1867,133 @@ func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
 func update_crowd_sound(delta:float) -> void:
 	var viewing:=not running_sim and not sim_to_sub and (not game.replay.active or cinematic_replay) and not warmup and not (match_summary and match_summary.visible)
 	var live:=viewing and game.phase==game.Phase.LIVE
+	if contact_voice and contact_voice.playing and (not live or game.replay.active): contact_voice.stop()
 	var quiet:=not viewing or live or (game.phase==game.Phase.READY and authorized)
+	if title_chants>0 and game.phase==game.Phase.FINISHED:
+		set_crowd_silent(false)
+		if not crowd_loop.playing:
+			crowd_loop.stream=CHANT
+			crowd_loop.volume_db=crowd_base_volume-5.
+			crowd_loop.play()
+			title_chants-=1
+		return
+	if title_chants==0 and game.phase==game.Phase.FINISHED and crowd_loop.stream==CHANT and crowd_loop.playing: return
+	if challenge_boo and game.replay.active and crowd_loop.playing: return
+	challenge_boo=false
+	if viewing and game.phase==game.Phase.READY:
+		quiet=false
+		if crowd_loop_rally!=game.rallies:
+			crowd_loop_rally=game.rallies
+			distract_serve=game.service_team!=game.venue_home_side and randf()<.35
+			crowd_loop.stream=CHANT if distract_serve else PRE_SERVE_LOOPS.pick_random()
+			loop_gap=randf_range(.7,2.)
+			crowd_loop.volume_db=crowd_base_volume-12.
+		var tossing:bool=game.serve_pending and (not game.serve.has_method("toss_release_time") or game.serve.swing_time>=game.serve.toss_release_time())
+		if tossing:
+			camera.h_offset=.005*sin(game.match_clock*21.) if distract_serve and crowd_loop.playing else 0.
+			crowd_loop.volume_db=move_toward(crowd_loop.volume_db,-60.,delta*28.)
+			crowd_bed.volume_db=move_toward(crowd_bed.volume_db,-60.,delta*22.)
+			if game.serve.get_script()==game.SERVES[game.TOPSPIN_SERVE] and toss_gasp_rally!=game.rallies:
+				toss_gasp_rally=game.rallies
+				crowd_vocal.stream=SOFT_GASP
+				crowd_vocal.volume_db=crowd_base_volume-18.
+				crowd_vocal.play()
+			return
+		if not crowd_loop.playing and not crowd_section.playing and not crowd_clap.playing:
+			loop_gap-=delta
+			if loop_gap<=0.:
+				crowd_loop.play()
+				loop_gap=randf_range(.6,2.4)
+		if distract_serve and crowd_loop.playing:
+			camera.h_offset=.008*sin(game.match_clock*21.)
+	else:
+		camera.h_offset=0.
+		if crowd_loop.playing: crowd_loop.stop()
 	set_crowd_silent(quiet)
+	if opening_applause_pending and not quiet:
+		opening_applause_pending=false
+		if game.rallies==0 and game.phase==game.Phase.READY:
+			crowd_section.stream=preload("res://assets/audio/away_intro.mp3")
+			crowd_section.volume_db=crowd_base_volume-12.
+			crowd_section.play()
+			intro_home_delay=minf(3.,crowd_section.stream.get_length())
+			crowd_clap.volume_db=crowd_base_volume-8.
+			crowd_clap.play()
+	if intro_home_delay>=0.:
+		intro_home_delay-=delta
+		if intro_home_delay<0. and game.rallies==0 and not authorized and not quiet:
+			crowd_section.stream=preload("res://assets/audio/player_intro.mp3")
+			crowd_section.play()
 	if game.rallies!=crowd_sound_rally:
 		if not quiet and game.rallies>crowd_sound_rally and game.last_point.get("reason","")!="Simulated rally":
 			var highlight:String=game.last_point.get("highlight","")
-			var big:bool=highlight in CROWD_HIGHLIGHTS or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
+			var big:bool=highlight in CROWD_HIGHLIGHTS or highlight=="Float serve ace" or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
 			var home_point:bool=game.last_point.get("winner",game.venue_home_side)==game.venue_home_side
 			var peak:=crowd_base_volume-5.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
 			cheer_hold=4.5 if big or late else 2.4
 			var supporter_gain:=minf(-6.,peak-3.)-(0. if home_point else 6.)
 			if home_point or not highlight.is_empty():
+				crowd_cheer.stream=BIG_CHEER if big else preload("res://assets/audio/point_cheer.ogg")
 				crowd_cheer.volume_db=supporter_gain
 				crowd_cheer.pitch_scale=randf_range(.97,1.03)
 				crowd_cheer.play()
 			else:
 				crowd_cheer.stop()
-			if home_point:
+			var clearance:float=game.last_point.get("line_clearance",INF)
+			if not home_point and absf(clearance)<=.15:
+				crowd_vocal.stream=BOO
+				crowd_vocal.volume_db=peak-5.
+				crowd_vocal.play()
+			elif (game.last_point.get("head_hit",false) or game.last_point.get("tip_kill",false) or (game.last_point.get("hard_attack_out",false) and clearance < -1.5)) and randf()<.65:
+				crowd_vocal.stream=LAUGH
+				crowd_vocal.volume_db=peak-8.
+				crowd_vocal.play()
+			elif game.last_point.get("hard_attack_out",false):
+				crowd_vocal.stream=GASP
+				crowd_vocal.pitch_scale=1.
+				crowd_vocal.volume_db=minf(-9.,peak-5.)
+				crowd_vocal.play()
+			elif game.last_point.get("unblocked_attack",false):
+				crowd_vocal.stream=OPEN_NET if randf()<.5 else SOFT_GASP
+				crowd_vocal.volume_db=peak-(11. if crowd_vocal.stream==SOFT_GASP else 5.)
+				crowd_vocal.play()
+			elif home_point:
 				crowd_vocal.stop()
 			else:
 				play_crowd_vowel(highlight=="Stuff block" or randf()<.5,peak-5.)
+			section_delay=-1.
+			if game.last_point.get("long_set",false) or (not highlight.is_empty() and (big or randf()<.42)):
+				crowd_section.stream=CROWD_YES if randf()<.5 else COOL_PLAY
+				if game.last_point.get("long_set",false): crowd_section.stream=COOL_PLAY
+				elif highlight=="Stuff block": crowd_section.stream=BLOCK_VOICE
+				if big and late and crowd_section.stream!=BLOCK_VOICE and not game.last_point.get("long_set",false) and randf()<.4:
+					crowd_section.stream=CELEBRATION
+				if game.last_point.get("fast_spin_ace",false):
+					fast_aces_until_flyby-=1
+					if fast_aces_until_flyby<=0:
+						crowd_section.stream=ACE_FLYBYS.pick_random()
+						fast_aces_until_flyby=randi_range(6,10)
+				crowd_section.pitch_scale=randf_range(.96,1.04)
+				crowd_section.volume_db=supporter_gain-randf_range(5.,9.)
+				section_delay=randf_range(.09,.48)
+			crowd_clap.stream=MATCH_APPLAUSE if big or randf()<.5 else LAYERED_APPLAUSE
+			if game.last_point.get("set_winner",false): crowd_clap.stream=SET_CLAP
+			if crowd_vocal.playing:
+				if crowd_section.stream in ACE_FLYBYS and section_delay>=0.: crowd_vocal.stop()
+				else: section_delay=-1.
+			if section_delay>=0.: crowd_section.volume_db-=2.
 			crowd_clap.volume_db=supporter_gain-3.
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
 	if live: rally_noise_age+=delta
 	if quiet: return
+	if section_delay>=0.:
+		section_delay-=delta
+		if section_delay<0.: crowd_section.play()
 	if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
-	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,crowd_base_volume-12.,delta*24.)
+	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,crowd_base_volume-(21. if crowd_clap.playing or crowd_loop.playing else 12.),delta*24.)
 	cheer_hold=maxf(0.,cheer_hold-delta)
 	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
 		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
@@ -1838,7 +2004,8 @@ func set_crowd_silent(quiet:bool) -> void:
 	crowd_silent=quiet
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),quiet)
 	if quiet:
-		for player:AudioStreamPlayer in [crowd_vocal,crowd_cheer,crowd_clap,crowd_bed]:
+		section_delay=-1.
+		for player:AudioStreamPlayer in [crowd_loop,crowd_section,crowd_vocal,crowd_cheer,crowd_clap,crowd_bed]:
 			player.stop()
 		crowd_bed.volume_db=-60.
 

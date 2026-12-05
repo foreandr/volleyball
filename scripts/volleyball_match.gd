@@ -9,6 +9,7 @@ const ReceiveAnimations = preload("res://scripts/volleyball_animations.gd")
 const Trace = preload("res://scripts/setting_trace.gd")
 const Replay = preload("res://scripts/match_replay.gd")
 const Review = preload("res://scripts/match_review.gd")
+signal crowd_contact(spike:bool)
 signal review_flagged(caption: String)
 signal incident_detected(details: Dictionary)
 const Player = preload("res://scripts/volleyball_player.gd")
@@ -149,6 +150,7 @@ var cpu_dig_attempts := {}
 var indicators: Control
 var serve: Node3D
 var ball_sound_enabled := true
+var forearm_audio:AudioStreamPlayer
 var touch_audio: AudioStreamPlayer
 var spike_audio: AudioStreamPlayer
 var net_audio: AudioStreamPlayer
@@ -467,6 +469,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	add_child(flight_guide)
 	flight_guide.hide()
 	show_pass_trajectory=StorySession.game_options.get_value("match","pass_trajectory",true)
+	forearm_audio=make_ball_audio(preload("res://assets/audio/forearm_contact.wav"),-3.)
 	touch_audio = make_ball_audio(CONTACT_SOUND,3.0)
 	spike_audio = make_ball_audio(SPIKE_SOUND,2.0)
 	floor_audio = make_ball_audio(preload("res://assets/audio/floor_impacts.tres"),1.5)
@@ -1680,6 +1683,9 @@ func begin_point() -> void:
 	rally_hitter = -1
 	deep_defenders.fill(-1)
 	defender_assignment = [-1,-1]
+	long_set_this_rally=false
+	head_hit_this_rally=false
+	unblocked_attack_this_rally=false
 	pressure_blockers.clear()
 	cover_starts.clear()
 	missed_blocker_at_swing = -1
@@ -2078,6 +2084,9 @@ func update_score() -> void:
 var lost_point_runs := Vector2i.ZERO
 var assigned_at_swing := -1
 var serve_responsibility := -1
+var long_set_this_rally:=false
+var head_hit_this_rally:=false
+var unblocked_attack_this_rally:=false
 var pressure_blockers:Array[int]=[]
 var cover_starts:Dictionary={}
 var missed_blocker_at_swing := -1
@@ -2187,6 +2196,7 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		elif assigned_at_swing>=0 and assigned_at_swing!=missed_blocker_at_swing:
 			career_count(assigned_at_swing,"beaten_block")
 		var shot:String=attackers[winner].rally_shot
+		if shot=="tip": last_point.tip_kill=true
 		if shot in ["tip","roll"]: career_count(winning_attack,shot+"_kill")
 		if highlight=="Bounce": career_count(winning_attack,"bounce")
 		if career_setter>=0 and career_setter!=winning_attack and team(career_setter)==winner:
@@ -2391,7 +2401,13 @@ func award(side: int, reason: String) -> void:
 	if bounce_end <= 0.0 and elapsed < flight_end(): dead_flight_from = elapsed
 	last_point = {"reason":reason,"ball":Trace.json_value(ball.global_position),"flight":flight_kind,
 		"net":net_hit.get("kind",""),"winner":side,"time":match_clock}
+	if long_set_this_rally: last_point.long_set=true
+	if head_hit_this_rally: last_point.head_hit=true
+	if unblocked_attack_this_rally: last_point.unblocked_attack=true
+	if flight_kind=="spike" and reason in ["Out","Outside the antenna"] and not last_was_block and last_strike_kmh>=70.:
+		last_point.hard_attack_out=true
 	var highlight := highlight_kind(side,reason)
+	if highlight=="Spin serve ace" and serve.get_script()==SERVES[TOPSPIN_SERVE] and last_strike_kmh>=90.: last_point.fast_spin_ace=true
 	InteractionTrace.begin_work()
 	career_point(side,reason,highlight)
 	InteractionTrace.end_work("point_career_credit")
@@ -2492,6 +2508,7 @@ func track_assist_chain(kind: String, from: int) -> void:
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false, quick_contact_time := -1.) -> void:
 	if kind=="set" and from>=0:
+		if hitter>=0 and set_pin!=Vector3.ZERO and (set_pin-point).slide(Vector3.UP).length()>=7.: long_set_this_rally=true
 		cover_starts.clear()
 		for teammate:int in slots_for(team(from)):
 			cover_starts[teammate]=players[teammate].global_position
@@ -2536,6 +2553,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			for blocker:int in blocks:
 				if team(blocker)==defense and players[blocker].position.y>=.14 and absf(players[blocker].global_position.x-point.x)<=1.65:
 					pressure_blockers.append(blocker)
+			if pressure_blockers.is_empty(): unblocked_attack_this_rally=true
 			if assigned_at_swing>=0:
 				if not blocks.has(assigned) or players[assigned].position.y<.14:
 					missed_blocker_at_swing=assigned
@@ -2610,6 +2628,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	line_read_error=randf_range(-1.,1.)
 	origin = point
 	velocity = motion
+	if kind=="spike": crowd_contact.emit(true)
 	if kind in ["spike","dump","serve"]: last_strike_kmh=motion.length()*3.6
 	elapsed = 0.0
 	ball_spin = angular_spin if angular_spin.is_finite() else Flight.spin_axis(motion,"Topspin")*spin_rate
@@ -3272,7 +3291,7 @@ func make_ball_audio(stream: AudioStream, gain: float) -> AudioStreamPlayer:
 func set_ball_sound(enabled: bool) -> void:
 	ball_sound_enabled = enabled
 	if not enabled:
-		for player in [touch_audio,spike_audio,floor_audio,net_audio,wall_audio]: player.stop()
+		for player in [forearm_audio,touch_audio,spike_audio,floor_audio,net_audio,wall_audio]: player.stop()
 
 func play_touch(strong := false) -> void:
 	play_ball_impact(&"spike" if strong else &"touch")
@@ -3281,6 +3300,7 @@ func play_ball_impact(kind: StringName, gain := INF) -> void:
 	if not ball_sound_enabled: return
 	var player: AudioStreamPlayer
 	match kind:
+		&"forearm": player=forearm_audio
 		&"touch": player=touch_audio
 		&"spike": player=spike_audio
 		&"floor": player=floor_audio
@@ -3641,6 +3661,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	var emergency_pin := diving_set or (touches==2 and index==middle_set_takeover)
 	var quick_platform := forearm_outlet and not emergency_pin and lineup_role(index)==0 and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and Player.Profile.Perks.active(players[index].attributes,"Forearm setting")
 	stroke = ["Forearm","Hands","Jump set"][technique]
+	if technique==0: play_ball_impact(&"forearm")
+	if touches==1: crowd_contact.emit(false)
 	if touches == 1 and not is_human(index):
 		cpu_policy.used(side,"pass depth")
 		cpu_policy.used(side,"pass height")
@@ -5491,6 +5513,7 @@ func deflect_defender_body(previous: float) -> void:
 	var incoming := travel/maxf(0.001,minf(elapsed,flight_end())-previous)
 	if surface.is_zero_approx(): surface = -incoming.normalized()
 	var rebound := incoming.slide(surface)*0.48-surface*incoming.dot(surface)*0.46
+	if body_part.to_lower()=="head": head_hit_this_rally=true
 	trace.write("body_contact",match_clock,{"player":player,"body_part":body_part,"point":contact,"rebound":rebound})
 	if is_finite(platforms[player].pose_started_at) and not platforms[player].low_save.active and not owns_action(player):
 		begin_recovery(player)
@@ -7173,6 +7196,7 @@ func check_floor(previous: float) -> void:
 		award(1-team(last_player),"Out")
 	if last_point.get("reason","") in ["Out","Block out","Ball down"] and is_equal_approx(last_point.get("time",-1.),match_clock):
 		last_point.line_landing=point
+		last_point.line_clearance=line_clearance
 
 func defense_contact_shapes() -> Array[Vector4]:
 	if not defensive_ball() or cpu_choice<0: return []
