@@ -763,7 +763,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 		move_cpu_to_approach(i,plant,delta,6.4)
 		return
 	if remaining<-.05 or separation<MIDDLE_RUNWAY_DISTANCE: return
-	var height:=jump_inches(i,attack_vertical,"Attack jump")*.0254
+	var height:=minf(jump_inches(i,attack_vertical,"Attack jump")*.0254,Attack.maximum_attack_lift(actor)/Jump.COURT_VERTICAL_SCALE)
 	# Set jump intent before the plant. Longer runways and higher feeds use more of the athlete's reach.
 	var runway_load := smoothstep(1.85,2.65,separation)
 	var feed_load := smoothstep(2.55,3.12,meet.y)
@@ -774,7 +774,7 @@ func prepare_middle_quick(side:int,delta:float) -> void:
 
 func prepare_planned_middle_zero(hitter:int,meet:Vector3,lane:Vector3,remaining:float,peak:float,delta:float) -> void:
 	var actor := players[hitter]
-	var height := jump_inches(hitter,attack_vertical,"Attack jump")*.0254
+	var height := minf(jump_inches(hitter,attack_vertical,"Attack jump")*.0254,Attack.maximum_attack_lift(actor)/Jump.COURT_VERTICAL_SCALE)
 	var apex := maxf(peak if is_finite(peak) else meet.y+.24,meet.y+.18)
 	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
 	var effectiveness: float = actor.stamina.jump_effectiveness(height)
@@ -1891,7 +1891,11 @@ func jump_inches(index:int,fallback:float,skill:="") -> float:
 
 func size_attack_jump(driver:Node3D,hitter:int) -> void:
 	# AttackDrill reserves eight inches in max_height and subtracts them at takeoff.
-	driver.jump.max_height=jump_inches(hitter,attack_vertical,"Attack jump")*.0254+.2032
+	var base := jump_inches(hitter,attack_vertical,"Attack jump")*.0254
+	if six_on_six() and not is_human(hitter) and hitter==front_middle(team(hitter)):
+		# Set height and the middle's takeoff must use the same playable reach.
+		base=minf(base,Attack.maximum_attack_lift(players[hitter])/Jump.COURT_VERTICAL_SCALE)
+	driver.jump.max_height=base+.2032
 	driver.personalized_contact=six_on_six()
 	driver.standing_contact=maxf(1.75,Player.Profile.attack_standing_reach(players[hitter].attributes)-.14) if driver.personalized_contact else clampf(float(players[hitter].attributes.reach_in)*.0254-.14,1.75,2.75)
 	driver.planned_jump_effectiveness=players[hitter].stamina.jump_effectiveness(driver.jump.max_height-.2032)
@@ -6892,6 +6896,8 @@ func position_defense(delta: float) -> void:
 		var sideline := signf(attack.x) if absf(attack.x) > 0.20 else (1.0 if players[near].position.x >= 0.0 else -1.0)
 		var line_x := clampf(lane_at_depth(attack,line_goal,3.42)+sideline*0.25,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
 		var cross_x := lerpf(lane_at_depth(attack,cross_goal,3.42),attack.x,0.44)
+		var emergency_line := six_on_six() and absf(attack.x)>2.25 and last_player>=0 \
+			and (lineup_role(last_player)!=0 or active_identities.get(last_player,-1)==6)
 		if block_lane_flight[defense_side] != flight_number:
 			var line_cost := absf(players[near].position.x-line_x)+0.35*absf(players[deep].position.x-cross_goal.x)
 			var cross_cost := absf(players[near].position.x-cross_x)+0.35*absf(players[deep].position.x-line_goal.x)
@@ -6901,9 +6907,10 @@ func position_defense(delta: float) -> void:
 				if lane != 0: prefer_line = lane > 0
 				if defense_read_strength(near,repeated.y)>=.45:
 					prefer_line = absf(repeated.x-line_goal.x) < absf(repeated.x-cross_goal.x)
+			if emergency_line: prefer_line=true
 			var preferred_cost := line_cost if prefer_line else cross_cost
 			var alternate_cost := cross_cost if prefer_line else line_cost
-			block_line[defense_side] = prefer_line if preferred_cost <= alternate_cost+1.8 else not prefer_line
+			block_line[defense_side] = prefer_line if preferred_cost <= alternate_cost+(2.45 if emergency_line else 1.8) else not prefer_line
 			block_calls[defense_side] += 1
 			block_lane_flight[defense_side] = flight_number
 		var shoulder_call:bool=ordered and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]
@@ -6918,6 +6925,8 @@ func position_defense(delta: float) -> void:
 			if not pattern.history.is_empty():
 				var shade: float = pattern.shade(attack.z-Net.NET_Z,driver.approach_expected_hit_at-driver.clock)
 				x+=clampf(attack.x+shade-x,-1.55,1.55)*defense_read_strength(near,lerpf(.45,1.,pattern.confidence))
+		if emergency_line and take_line and not shoulder_call:
+			x=sideline*maxf(sideline*x,sideline*line_x-.22)
 		cover = cross_goal.x if take_line else line_goal.x
 		if not six_on_six() and not is_human(deep):
 			cover = learned_cover(defense_side,attack.x,cover,deep)

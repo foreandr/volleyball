@@ -369,13 +369,17 @@ func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
 	if human_pipe_attack or human_middle_attack or cpu_middle_attack or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
+static func maximum_attack_lift(actor: Node3D) -> float:
+	var rig: Skeleton3D = actor.skeleton
+	var waist := rig.to_global(rig.get_bone_global_rest(rig.find_bone("pelvis")).origin)
+	var elevation := maxf(0.,actor.position.y-.04)
+	var waist_limit := maxf(.12,Net.NET_TOP-waist.y+elevation-.04)
+	var block_limit := preload("res://scripts/match_block.gd").maximum_block_lift(actor)+elevation+.19
+	return minf(waist_limit,block_limit)
+
 func approach_jump_height() -> float:
 	var scale := jump.COURT_VERTICAL_SCALE*maxf(.01,approach_jump_effectiveness())
-	var rig: Skeleton3D = setter.skeleton
-	var waist := rig.to_global(rig.get_bone_global_rest(rig.find_bone("pelvis")).origin)
-	var waist_limit := maxf(.12,Net.NET_TOP-waist.y-.04)
-	var block_limit := preload("res://scripts/match_block.gd").maximum_block_lift(setter)+.19
-	var cap := minf(waist_limit,block_limit)/scale
+	var cap := maximum_attack_lift(setter)/scale
 	if (human_pipe_attack or human_middle_attack) and pin_arrival>0.:
 		var contact:=flight_point(pass_origin,pass_motion,pin_arrival)
 		var rise:=maxf(.12,contact.y-approach_hand_height())
