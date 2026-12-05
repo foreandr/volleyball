@@ -249,7 +249,7 @@ func start_rep() -> void:
 	server.stamina.restore_full()
 	if style!=3:
 		driver.toss_height_bonus=toss_height
-		driver.toss_hand_override=toss_hands
+		driver.toss_hand_override=toss_hands if toss_hands>=0 else [0,1,2,2][style]
 	if style in [0,1]:
 		driver.approach_delay_override=approach_delay
 		driver.toss_distance_override=toss_distance
@@ -353,6 +353,11 @@ func step_set_attack(delta:float) -> void:
 		server.animator.advance(delta)
 		if attack.stage==attack.Stage.SET:
 			for bone:int in toss_plant_pose: rig.set_bone_pose(bone,toss_plant_pose[bone])
+			if toss_age<.27 and not attack.approach_space_held:
+				var bones:Array=[]
+				for bone in rig.get_bone_count(): bones.append(rig.get_bone_pose(bone))
+				driver.apply_toss_hand_override(bones,rig,server.get_pose_author(),driver.toss_release_time()+toss_age)
+				for bone in rig.get_bone_count(): rig.set_bone_pose_rotation(bone,bones[bone].basis.get_rotation_quaternion())
 	attack.tick_attack(delta)
 	if not attack.jump.active and strike_age<0.: return
 	for index in arms.size():

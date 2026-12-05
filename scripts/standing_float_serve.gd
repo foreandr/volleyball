@@ -213,9 +213,15 @@ func pose(time: float) -> void:
 
 func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
 	var release := toss_release_time()
-	var weight := 1.0-smoothstep(release,release+0.18,time)
+	var weight := 1.0-smoothstep(release+.06,release+.27,time)
 	if weight <= 0.0: return
-	var lift := smoothstep(release-0.38,release,time)
+	var load := smoothstep(release-.62,release-.36,time)
+	var lift := smoothstep(release-.38,release+.02,time)
+	var follow := smoothstep(release-.025,release+.13,time)
+	var cup := 1.0-smoothstep(release-.13,release+.04,time)
+	var pitch := deg_to_rad(-32.*load*(1.-lift)+28.*follow)
+	var fingers := Vector3(0.,sin(pitch),cos(pitch))
+	var across := fingers.cross(Vector3.UP).normalized()
 	var scale_: float = rig.global_basis.y.length()
 	for side in ["r","l"]:
 		var outward := 1.0 if side=="l" else -1.0
@@ -224,9 +230,17 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 		var wrist:=Vector3(outward*.08,-.50,.07)
 		if active:
 			var lateral := -outward*.10 if toss_hand_override==1 else outward*.03
-			wrist=Vector3(lateral,lerpf(-.39,.13,lift),lerpf(.20,.43,lift))
+			wrist=Vector3(
+				lateral+outward*.08*load*(1.-lift),
+				lerpf(-.38-.09*load,.13,lift)+.14*follow,
+				lerpf(.23-.34*load,.43,lift)+.06*follow)
 		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,shoulder+wrist/scale_,Vector3(outward,-.65,.1),weight)
-		if active: orient_palm(bones,rig,author,side,Vector3.BACK,Vector3.LEFT,weight)
+		if active:
+			orient_palm(bones,rig,author,side,fingers,across,weight)
+			for digit in ["index","middle","ring","pinky"]:
+				author.rotate_world(bones,digit+"_01_"+side,across,deg_to_rad(20.)*cup*weight)
+				author.rotate_world(bones,digit+"_02_"+side,across,deg_to_rad(25.)*cup*weight)
+				author.rotate_world(bones,digit+"_03_"+side,across,deg_to_rad(12.)*cup*weight)
 
 func overridden_toss_palm(bones: Array, author: RefCounted) -> Vector3:
 	var right:Vector3=author.point(bones,"hand_r").lerp(author.point(bones,"middle_01_r"),.75)
