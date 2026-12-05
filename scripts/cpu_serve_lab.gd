@@ -4,11 +4,13 @@ const Player := preload("res://scripts/volleyball_player.gd")
 const Venue := preload("res://scripts/match_venue.gd")
 const Camp := preload("res://scripts/serving_camp.gd")
 const Profile := preload("res://scripts/player_profile.gd")
+const CameraControls := preload("res://scripts/replay_controls.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 const Styles := ["Jump spin","Jump float","Standing float","Underhand"]
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
 var court_root := Node3D.new()
+var camera := Camera3D.new()
 var server:Node3D
 var driver:Node3D
 var style:=0
@@ -21,6 +23,7 @@ var wait:=0.0
 var readout:Label
 var toss_readout:Label
 var spin_picker:OptionButton
+var controls_panel:PanelContainer
 var rows:Dictionary={}
 
 func _ready() -> void:
@@ -29,17 +32,17 @@ func _ready() -> void:
 	server=Player.new()
 	court_root.add_child(server)
 	preload("res://scripts/practice_kit.gd").apply(server,false,0,false)
-	var camera:=Camera3D.new()
 	court_root.add_child(camera)
 	camera.position=Vector3(6.7,3.8,-10.1)
 	camera.look_at(Vector3(-.4,2.35,-4.95))
-	camera.fov=52.
+	camera.fov=48.
 	camera.current=true
 	build_controls()
 	change_style(0)
 
 func build_controls() -> void:
 	var panel:=PanelContainer.new()
+	controls_panel=panel
 	panel.position=Vector2(24,34)
 	panel.custom_minimum_size.x=315
 	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
@@ -149,6 +152,8 @@ func start_rep() -> void:
 	readout.text="Serving…"
 
 func _process(delta:float) -> void:
+	CameraControls.move_camera(camera,-1,delta,false)
+	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,-14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
 	if wait>0.:
 		wait-=delta
@@ -160,6 +165,11 @@ func _process(delta:float) -> void:
 		readout.text="%.0f km/h   ·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
 	if style in [0,1] and driver.missed_toss: readout.text="Missed toss"
 	if driver.elapsed<0.: wait=.65
+
+func _input(event:InputEvent) -> void:
+	if event is InputEventMouseButton and is_instance_valid(controls_panel):
+		if controls_panel.get_global_rect().has_point(event.position): return
+	if CameraControls.mouse_camera(camera,event): get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

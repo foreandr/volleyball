@@ -12,12 +12,8 @@ const SPIN_CONTACT := SPIN_TAKEOFF+0.55
 const JUMP_HEIGHT := 1.12
 const APPROACH_SAMPLE_RATE := 60.0
 const PIKE_PEAK_DELAY := .14
-const FOLLOW_THROUGH_SCALE := .38
-const ARM_DROP_TIME := .045
-const ARM_FINISH_SAMPLE := .28
 const LANDING_FINISH_HOLD := .32
 const LANDING_RECOVERY_TIME := .45
-const ARM_BONES := ["clavicle_r","upperarm_r","lowerarm_r","hand_r"]
 const LEG_BONES := ["thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"]
 const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
@@ -39,7 +35,7 @@ var jump_height := JUMP_HEIGHT
 var jump_carry_enabled := true
 var active_jump_height := JUMP_HEIGHT
 var active_jump_carry := true
-const DEFAULT_FORWARD_LEAN := -15.0
+const DEFAULT_FORWARD_LEAN := -21.0
 var forward_lean_degrees := DEFAULT_FORWARD_LEAN
 var active_forward_lean_degrees := 0.0
 var approach := SetterJump.new()
@@ -159,29 +155,9 @@ func prepare_serve_reset() -> void:
 		var sample: Array[Transform3D] = []
 		for bone in rig.get_bone_count(): sample.append(rig.get_bone_pose(bone))
 		approach_poses.append(sample)
-	retime_hitting_arm(rig)
 	if cache_match_approach:
 		player.set_meta(cache_slot,{"recipe":recipe,"origin":serve_start,"positions":approach_positions,"poses":approach_poses})
 	player.position = serve_start
-
-func retime_hitting_arm(rig: Skeleton3D) -> void:
-	var bones := PackedInt32Array()
-	for joint in ARM_BONES: bones.append(rig.find_bone(joint))
-	var poses := approach_poses.duplicate()
-	var contact_frame := ceili((contact_time()-approach_start_time())*APPROACH_SAMPLE_RATE)
-	var finish := jump_landing_time()+LANDING_FINISH_HOLD
-	for index in range(contact_frame+1,poses.size()):
-		var time := approach_start_time()+index/APPROACH_SAMPLE_RATE
-		var drop := clampf((index-contact_frame)/(ARM_DROP_TIME*APPROACH_SAMPLE_RATE),0.,1.)
-		var source := lerpf(contact_frame,(contact_time()-approach_start_time()+ARM_FINISH_SAMPLE)*APPROACH_SAMPLE_RATE,drop)
-		var before := floori(source)
-		var next := mini(before+1,poses.size()-1)
-		var ready := smoothstep(finish,recovery_end(),time)
-		approach_poses[index]=poses[index].duplicate()
-		for bone in bones:
-			var arm: Transform3D = poses[before][bone].interpolate_with(poses[next][bone],source-before)
-			var recovery: Transform3D = poses[index][bone]
-			approach_poses[index][bone]=recovery.interpolate_with(arm,1.-ready)
 
 func float_step_pose(time: float) -> Array:
 	if time < approach_start_time() or approach_poses.is_empty():
@@ -319,13 +295,17 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",off_hand,Vector3(0.60,-0.20,0.25),weight)
 
 func prepare_spike_driver() -> void:
-	spike_pose_driver.camp_swing.follow_through_scale=FOLLOW_THROUGH_SCALE
 	spike_pose_driver.setter = player
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
-	spike_pose_driver.approach_steps = SPIKE_APPROACH_STEPS
+	spike_pose_driver.approach_steps = serve_approach_steps
 	spike_pose_driver.force_contact_tilt = true
 	spike_pose_driver.torso_forward_bias_degrees = active_forward_lean_degrees
+	spike_pose_driver.attack_contact_lean=Vector2(0.,deg_to_rad(active_forward_lean_degrees))
+	spike_pose_driver.first_air_pose=-INF
+	spike_pose_driver.air_pose_rate=1.
+	spike_pose_driver.live_swing_phase=0.
+	spike_pose_driver.contact_phase=0.
 	spike_pose_driver.swing_started = takeoff_time()
 	spike_pose_driver.swing_charge_started = takeoff_time()
 	spike_pose_driver.swing_drive_started = -INF
@@ -359,13 +339,14 @@ func sample_spike_swing(time: float) -> void:
 	var extension := spike_pose_driver.smootherstep(0.08,1.0,drive)
 	var follow := 1.0-(1.0-clampf(age/0.19,0.0,1.0))**2
 	var shoulder := rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-	var reach := Vector3(-0.05,0.67,spike_contact_forward_reach())/rig.global_basis.y.length()
+	var reach := Vector3(-0.05,0.78,spike_contact_forward_reach())/rig.global_basis.y.length()
 	var contact := to_local(rig.to_global(shoulder+reach))
 	spike_pose_driver.clock = time
 	spike_pose_driver.stage_start = contact_time()
 	spike_pose_driver.stage = MatchAttack.Stage.HIT if age > 0.0 else MatchAttack.Stage.SET
 	spike_pose_driver.swing_drive_started = drive_start if time >= drive_start else -INF
 	if age > 0.0 and not spike_pose_driver.swing_contact.is_finite():
+		spike_pose_driver.contact_phase=spike_pose_driver.live_swing_phase
 		spike_pose_driver.approach_arm_transition.assign(approach_poses.back())
 		spike_pose_driver.swing_contact = contact
 	if age > 0.0: contact = spike_pose_driver.swing_contact
@@ -376,9 +357,19 @@ func shape_float_strike(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _ti
 	# The spike strike is already included in the sampled approach poses.
 	pass
 
-func finish_float_wrist(pose: Array, _rig: Skeleton3D, author: RefCounted, time: float) -> void:
+func finish_float_wrist(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
 	var weight := smoothstep(toss_release_time()+0.09,toss_release_time()+0.25,time)*(1.0-smoothstep(toss_release_time()+0.22,approach_start_time(),time))
 	SpikeArm.align_wrist_to_forearm(pose,author,0.82*weight)
+	var contact:=contact_time()
+	var settle:=smoothstep(contact-.12,contact-.015,time)*(1.-smoothstep(contact+.22,contact+.47,time))
+	if settle<=0.: return
+	var thigh:Vector3=author.point(pose,"thigh_l")
+	var outward:Vector3=(thigh-author.point(pose,"thigh_r")).slide(Vector3.UP).normalized()
+	var scale_:float=rig.global_basis.y.length()
+	var wrist:=thigh+(outward*.135+Vector3.DOWN*.24)/scale_
+	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",wrist,outward+Vector3.BACK*.20,settle)
+	var fingers:=Vector3.DOWN
+	orient_palm(pose,rig,author,"l",fingers,fingers.cross(-outward),settle)
 
 func set_forward_lean(value: float) -> void:
 	forward_lean_degrees = value

@@ -71,10 +71,6 @@ func spin_toss_ball(previous: float, time: float, rate: float) -> void:
 func spike_contact_forward_reach() -> float:
 	return .26
 
-func retime_hitting_arm(_rig: Skeleton3D) -> void:
-	# Keep the normal spike follow-through and let the sampled landing pose take over.
-	pass
-
 func preview_lane_count() -> int:
 	return 1
 
