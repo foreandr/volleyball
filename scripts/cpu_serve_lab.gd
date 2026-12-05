@@ -92,7 +92,7 @@ func build_controls() -> void:
 	var panel:=PanelContainer.new()
 	controls_panel=panel
 	panel.offset_left=16
-	panel.offset_top=16
+	panel.offset_top=50
 	panel.offset_right=324
 	panel.offset_bottom=minf(size.y-16.,490.)
 	resized.connect(func(): panel.offset_bottom=minf(size.y-16.,490.))
@@ -121,6 +121,7 @@ func build_controls() -> void:
 	spin_picker.select(spin)
 	spin_picker.item_selected.connect(func(value:int):
 		spin=value
+		update_curve_control()
 		save_settings())
 	column.add_child(spin_picker)
 	var handedness:=OptionButton.new()
@@ -219,9 +220,16 @@ func change_style(value:int) -> void:
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
 	rows.curve.visible=style==0
+	update_curve_control()
 	update_server_marker()
 	save_settings()
 	start_rep()
+
+func update_curve_control() -> void:
+	var has_side_spin:=spin in [1,2]
+	sliders.curve.editable=has_side_spin
+	rows.curve.get_child(0).text="Curve strength" if has_side_spin else "Curve (side spin)"
+	rows.curve.tooltip_text="" if has_side_spin else "Select left or right curve in the spin menu."
 
 func start_rep() -> void:
 	toss_live=false
@@ -266,7 +274,7 @@ func start_rep() -> void:
 		var apex_at:=clampf(.5+(contact-release)/maxf(.001,8.*arc),0.,1.)
 		toss_readout.text="Toss apex   %.2f m"%[lerpf(release,contact,apex_at)+4.*arc*apex_at*(1.-apex_at)]
 	wait=0.
-	readout.text="Servingâ€¦"
+	readout.text="Serving..."
 
 func _process(delta:float) -> void:
 	CameraControls.move_camera(camera,-1,delta,false)
@@ -283,7 +291,7 @@ func _process(delta:float) -> void:
 	var before:float=driver.contact_clock
 	driver.step(step)
 	if not is_finite(before) and is_finite(driver.contact_clock):
-		readout.text="%.0f km/h   Â·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
+		readout.text="%.0f km/h   |   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
 	if driver.elapsed<0.: wait=.65
 
 func step_jump_serve(delta:float) -> void:
@@ -365,7 +373,8 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	strike_acceleration=gravity
 	if spinning:
 		var bend:Vector3=attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity
-		strike_acceleration+=Vector3(bend.x*rep_curve,bend.y,bend.z*rep_curve)
+		var side_curve:=2.25*rep_curve
+		strike_acceleration+=Vector3(bend.x*side_curve,bend.y,bend.z*side_curve)
 	var offset:Vector3=driver.target-point
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
 	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,driver.target.y,crossing_fraction))
@@ -383,12 +392,13 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*net_factor))
 	var travel_time:=maxf(desired_time,clearance_time)
 	strike_motion=offset/travel_time-strike_acceleration*.5*travel_time
-	strike_spin=attack.strike_angular_velocity(strike_motion) if spinning else Vector3.ZERO
+	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
+	strike_spin=attack.strike_angular_velocity(strike_motion)*spin_gain if spinning else Vector3.ZERO
 	strike_floor=travel_time
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
-	readout.text="%.0f km/h   Â·   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
+	readout.text="%.0f km/h   |   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
 
 func serve_aim() -> Vector3:
 	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)
