@@ -68,6 +68,11 @@ func pulse_stamina(actor: Node3D) -> void:
 	pulse_actor=actor
 	pulse_at=Time.get_ticks_msec()
 
+static func window_meter(error:float,early:float,late:float,green:float,released:bool) -> Dictionary:
+	var lo:=early-.08
+	var hi:=late+.025
+	return {"value":clampf(inverse_lerp(lo,hi,error),0.,1.),"perfect":Vector2(inverse_lerp(lo,hi,-green),inverse_lerp(lo,hi,green)),"contact":Vector2(inverse_lerp(lo,hi,early),inverse_lerp(lo,hi,late)),"released":released,"grade":"Perfect" if absf(error)<=green else ("Early" if error<0. else "Late")}
+
 static func action_opacity(age: float, held := false) -> float:
 	var fade_in := smoothstep(0.,.12,age)
 	return fade_in if held else fade_in*(1.-smoothstep(1.55,2.15,age))

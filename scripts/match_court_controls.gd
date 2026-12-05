@@ -478,9 +478,7 @@ func attack_meter(error:float,released:bool) -> Dictionary:
 	return {"value":clampf(inverse_lerp(Attack.METER_START,Attack.METER_END,error),0.,1.),"perfect":Vector2(inverse_lerp(Attack.METER_START,Attack.METER_END,-Attack.CLEAN_EARLY),inverse_lerp(Attack.METER_START,Attack.METER_END,Attack.CLEAN_LATE)),"contact":Vector2(inverse_lerp(Attack.METER_START,Attack.METER_END,Attack.EARLY_LIMIT),inverse_lerp(Attack.METER_START,Attack.METER_END,Attack.LATE_LIMIT)),"released":released,"grade":"Perfect" if clean else ("Early" if error<0. else "Late")}
 
 func window_meter(error:float,early:float,late:float,green:float,released:bool) -> Dictionary:
-	var lo:=early-.08
-	var hi:=late+.025
-	return {"value":clampf(inverse_lerp(lo,hi,error),0.,1.),"perfect":Vector2(inverse_lerp(lo,hi,-green),inverse_lerp(lo,hi,green)),"contact":Vector2(inverse_lerp(lo,hi,early),inverse_lerp(lo,hi,late)),"released":released,"grade":"Perfect" if absf(error)<=green else ("Early" if error<0. else "Late")}
+	return preload("res://scripts/tryout_player_ring.gd").window_meter(error,early,late,green,released)
 
 func timing() -> Dictionary:
 	if g.phase==g.Phase.READY and g.serve_pending and g.is_human(g.server_index()):

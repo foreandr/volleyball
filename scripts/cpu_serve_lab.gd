@@ -6,6 +6,7 @@ const Venue := preload("res://scripts/match_venue.gd")
 const Camp := preload("res://scripts/serving_camp.gd")
 const Profile := preload("res://scripts/player_profile.gd")
 const Xbox := preload("res://scripts/xbox_controls.gd")
+const PlayerRing := preload("res://scripts/tryout_player_ring.gd")
 const Ground := preload("res://scripts/player_ground_controls.gd")
 const CameraControls := preload("res://scripts/replay_controls.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
@@ -48,8 +49,7 @@ var toss_picker:OptionButton
 var flight_picker:OptionButton
 var hand_picker:OptionButton
 var manual_toggle:CheckButton
-var timing_meter:ColorRect
-var timing_cursor:ColorRect
+var serve_indicators:Control
 var manual_mode:=false
 var rep_active:=false
 var serve_hold:=-1.
@@ -97,6 +97,10 @@ func _ready() -> void:
 	attack.approach_radius_bonus=.55
 	attack.minimum_serve_plant=SERVE_PLANT_TIME
 	attack.struck.connect(on_set_attack)
+	serve_indicators=PlayerRing.new()
+	serve_indicators.participants=[server] if manual_mode else []
+	serve_indicators.match_meter=serve_meter
+	add_child(serve_indicators)
 	change_style(style)
 
 func frame_serve_camera() -> void:
@@ -171,25 +175,6 @@ func build_controls() -> void:
 	column.add_child(toss_readout)
 	readout=Label.new()
 	column.add_child(readout)
-	timing_meter=ColorRect.new()
-	timing_meter.color=Color("2a4353")
-	timing_meter.custom_minimum_size.y=10
-	timing_meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	timing_meter.visible=manual_mode
-	column.add_child(timing_meter)
-	var green:=ColorRect.new()
-	green.color=Color("3aab78")
-	green.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	green.anchor_left=inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,-Camp.SERVE_PERFECT)
-	green.anchor_right=inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,Camp.SERVE_PERFECT)
-	green.anchor_bottom=1.
-	timing_meter.add_child(green)
-	timing_cursor=ColorRect.new()
-	timing_cursor.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	timing_cursor.anchor_bottom=1.
-	timing_cursor.offset_left=-1.
-	timing_cursor.offset_right=2.
-	timing_meter.add_child(timing_cursor)
 	var prompts:=HBoxContainer.new()
 	Xbox.prompts(prompts,[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_A,"Toss / hit"]])
 	column.add_child(prompts)
@@ -303,7 +288,6 @@ func start_rep(launch_toss:=true) -> void:
 	toss_readout.text="Toss apex   %.2f m"%driver.independent_toss_apex
 	wait=0.
 	readout.text="Hold A, then release on green" if manual_mode and not launch_toss else "Serving..."
-	if manual_mode: set_serve_meter(Camp.SERVE_EARLY)
 
 func serve_left_handed() -> bool:
 	if manual_mode and CareerSession.has_athlete():
@@ -317,7 +301,7 @@ func set_manual_mode(enabled: bool) -> void:
 	manual_toggle.set_pressed_no_signal(enabled)
 	hand_picker.disabled=enabled
 	hand_picker.select(int(serve_left_handed()))
-	timing_meter.visible=enabled
+	serve_indicators.participants=[server] if enabled else []
 	var focus:=get_viewport().gui_get_focus_owner()
 	if focus and enabled: focus.release_focus()
 	start_rep(not enabled)
@@ -343,20 +327,18 @@ func _process(delta:float) -> void:
 					start_rep()
 			return
 	step_jump_serve(step)
-	if manual_mode and rep_active and wait<=0. and strike_age<0.:
-		set_serve_meter(release_error if is_finite(release_error) else live_serve_error())
 
 func live_serve_error() -> float:
-	if not toss_live: return Camp.SERVE_EARLY
+	if not toss_live: return Camp.SERVE_EARLY-.08
 	var expected:float=attack.approach_expected_hit_at
 	if not is_finite(expected): expected=attack.stage_start+attack.pin_arrival
 	return attack.clock-(expected-Camp.SERVE_LATE)
 
-func set_serve_meter(error: float) -> void:
-	var position_:=clampf(inverse_lerp(Camp.SERVE_EARLY,Camp.SERVE_LATE,error),0.,1.)
-	timing_cursor.anchor_left=position_
-	timing_cursor.anchor_right=position_
-	timing_cursor.color=Color.WHITE
+func serve_meter() -> Dictionary:
+	if not manual_mode or not rep_active: return {}
+	var released:=is_finite(release_error)
+	var error:=release_error if released else live_serve_error()
+	return PlayerRing.window_meter(error,Camp.SERVE_EARLY,Camp.SERVE_LATE,Camp.SERVE_PERFECT,released)
 
 func move_or_aim(delta:float) -> void:
 	var pads:=Input.get_connected_joypads()
