@@ -70,15 +70,30 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			standby.animator.seek(.36+i*.62,true)
 	update_lineup(true)
 
-func add_commentary_desk(court: Node3D) -> void:
-	var material: Material = court.material("161b22")
-	var x := -Court.HALF_WIDTH-3.2
+static func build_commentary_desk(court:Node3D) -> Array[MeshInstance3D]:
+	var material:Material=court.material("161b22")
+	var x:=-Court.HALF_WIDTH-3.2
 	court.box("Commentary desk",Vector3(.85,1.02,3.0),Vector3(x,.51,4.),material)
 	court.box("Commentary desk top",Vector3(1.03,.09,3.2),Vector3(x,1.06,4.),material)
+	var sign_:=Label3D.new()
+	sign_.text="BROADCAST"
+	sign_.font_size=48
+	sign_.pixel_size=.006
+	sign_.modulate=Color("deeff6")
+	sign_.position=Vector3(x+.435,.70,4.)
+	sign_.rotation.y=PI*.5
+	court.add_child(sign_)
+	var seats:Array[MeshInstance3D]=[]
 	for index in 2:
-		var z := 3.35+index*1.3
-		var seat: MeshInstance3D = court.box("Commentator chair",Vector3(.48,.11,.48),Vector3(x-.85,.46,z),material)
+		var z:=3.35+index*1.3
+		seats.append(court.box("Commentator chair",Vector3(.48,.11,.48),Vector3(x-.85,.46,z),material))
 		court.box("Broadcast monitor",Vector3(.07,.24,.36),Vector3(x-.18,1.22,z),material)
+	return seats
+
+func add_commentary_desk(court: Node3D) -> void:
+	var material:Material=court.material("161b22")
+	for seat in build_commentary_desk(court):
+		var z:=seat.position.z
 		var announcer := actor(Color("252c39"),true)
 		sit(announcer,seat,z)
 		announcer.rotation.y = PI*.5

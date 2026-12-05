@@ -3,6 +3,7 @@ extends RefCounted
 const Coach := preload("res://scripts/tryout_coach.gd")
 const Routes := preload("res://scripts/six_rotations.gd")
 const TOSS_TIME := .65
+const Contact := preload("res://scripts/gym_physics.gd")
 const LANE_MARKS := [-1.4,1.0]
 
 var match_view
@@ -34,6 +35,7 @@ var yielding_actor: Node3D
 var yielding_target := Vector3.ZERO
 const USER_TURN := 0
 var user_struck:=false
+var coach_bonk_claimed:=false
 var leaving_lane := false
 var floor_label: Label3D
 var line_targets := {}
@@ -60,6 +62,7 @@ var second_finished := false
 func start(view: Control, skip: bool) -> void:
 	match_view=view
 	game=view.game
+	coach_bonk_claimed=CareerSession.coach_bonk_unlocked()
 	previous_report=game.track_match_report
 	previous_waiting=game.career_waiting_for_sub
 	previous_spectator=game.spectator
@@ -358,7 +361,12 @@ func advance(delta: float) -> bool:
 			game.manual.owners[JOY_BUTTON_A]="receive"
 		tossed=true
 		return true
-	if not main_finished: game.tick_match(delta,match_view.ground)
+	if not main_finished:
+		var before:Vector3=game.ball.global_position
+		var flight:int=game.flight_number
+		game.tick_match(delta,match_view.ground)
+		if not coach_bonk_claimed and user_claimed and game.flight_kind=="spike" and game.last_player==0:
+			check_coach_bonk(before if flight==game.flight_number else game.origin)
 	else: record_between_touches(delta)
 	if not main_finished and game.phase==game.Phase.DEAD and game.dead_age>=.8:
 		main_finished=true
@@ -386,6 +394,18 @@ func advance(delta: float) -> bool:
 		if attempt>=reps.size(): finish_warmup()
 		else: prepare_rep()
 	return true
+
+func check_coach_bonk(from:Vector3) -> void:
+	var ball_at:Vector3=game.ball.global_position
+	for coach:Node3D in coaches:
+		if not coach.visible: continue
+		var head:=Contact.joint(coach,"Head")+Vector3.UP*.085
+		var closest:=Geometry3D.get_closest_point_to_segment(head,from,ball_at)
+		if head.distance_squared_to(closest)>.21*.21: continue
+		if CareerSession.unlock_coach_bonk():
+			coach_bonk_claimed=true
+			match_view.show_coach_bonk()
+		return
 
 func finish_warmup() -> void:
 	if finished: return

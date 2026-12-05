@@ -141,12 +141,13 @@ func register_match_club(club:Dictionary) -> void:
 		away=primary.darkened(.65)
 	var jersey:=home if side==0 else away
 	club["match_jersey"]=jersey
-	var accent:=primary
-	if absf(primary.get_luminance()-jersey.get_luminance())<.22:
-		accent=primary.darkened(.65) if jersey.get_luminance()>.38 else primary.lightened(.50)
-	club["match_accent"]=accent
+	club["match_accent"]=club_kit_accent(primary,jersey)
 	offline_clubs.append(club)
 	kit_colors[side]=jersey
+static func club_kit_accent(primary:Color, jersey:Color) -> Color:
+	if absf(primary.get_luminance()-jersey.get_luminance())>=.22: return primary
+	return primary.darkened(.65) if jersey.get_luminance()>.38 else primary.lightened(.50)
+
 var club_match_points:=11
 var club_best_of:=3
 var kit_colors := [Color("287fda"),Color("d9874e")]

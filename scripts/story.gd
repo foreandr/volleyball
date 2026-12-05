@@ -36,7 +36,7 @@ const TRYOUT_EVENTS := [
 
 func _ready() -> void:
 	add_child(sim_shortcut)
-	sim_shortcut.completed.connect(show_athlete)
+	sim_shortcut.completed.connect(show_sim_match_summary)
 	column = VBoxContainer.new()
 	MenuPresentation.mount_menu(self,column)
 	if CareerSession.season_return and CareerSession.has_athlete():
@@ -606,9 +606,9 @@ func show_calendar() -> void:
 	if CareerSession.league_started():
 		var world:=CareerSession.season_world()
 		var sim:=add_button("Sim to match",func():
-			if CareerSession.sim_to_match(): show_athlete(),"forward",content)
+			if CareerSession.sim_to_match(): show_sim_match_summary(),"forward",content)
 		sim.disabled=not CareerSession.off_day_available(world) or (CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0)
-		sim.tooltip_text="Rest each day until your next match"
+		sim.tooltip_text="Schedule practice, media and rest until your next match"
 		var sim_prompt:Control=preload("res://scripts/drill_entry_prompt.gd").new()
 		sim_shortcut.inline_prompt=sim_prompt
 		sim_prompt.glyph_override="Y"
@@ -1032,6 +1032,19 @@ func show_league() -> void:
 	var directory := add_button("League directory",show_competitions.bind(team_tier),"team")
 	if world.offer.is_empty(): directory.grab_focus()
 	add_button("Back",show_athlete,"back")
+
+func show_sim_match_summary() -> void:
+	show_athlete()
+	var tally:=CareerSession.sim_match_summary
+	if tally.is_empty() or not is_instance_valid(day_agenda): return
+	CareerSession.sim_match_summary={}
+	var summary:=VBoxContainer.new()
+	day_agenda.add_child(summary)
+	day_agenda.move_child(summary,0)
+	MenuPresentation.section_label(summary,"SIM TO MATCH")
+	season_text(summary,"%d interviews  |  %d other media  |  %d drills  |  %d rest days"%[tally.interviews,tally.other_media,tally.drills,tally.rest])
+	season_text(summary,"+%d fans  |  %d%% stamina recovered across rest days"%[tally.fans,tally.stamina])
+	season_vp(summary,"Points earned","+%d"%tally.vp)
 
 func simulate_to(day: int) -> void:
 	var before := CareerSession.fans()

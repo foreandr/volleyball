@@ -217,7 +217,7 @@ func delete_athlete(id: String) -> bool:
 	if not data.has_section_key("athletes",id): return false
 	var snapshot := data.encode_to_text()
 	var previous := athlete_id
-	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed","circuits","perk_xp","seasons","league_unlocked"]:
+	for section in ["athletes","badges","points","team_chemistry","gear","fans","signed","circuits","perk_xp","seasons","league_unlocked","warmup_secrets"]:
 		if data.has_section_key(section,id): data.erase_section_key(section,id)
 	var chapter := "indoor_setter_6v6_"+id
 	if data.has_section(chapter): data.erase_section(chapter)
@@ -410,6 +410,8 @@ func advance_completed_off_day() -> void:
 	if world.practice.has(str(world.day)) and world.offer.is_empty() and Season.user_match(world,world.day).is_empty():
 		finish_off_day(world.duplicate(true))
 
+var sim_match_summary:Dictionary={}
+
 func sim_to_match() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
@@ -418,11 +420,38 @@ func sim_to_match() -> bool:
 	if target==0: return false
 	sync_season_profile(world)
 	var reward:=0
+	var tally:={"interviews":0,"other_media":0,"drills":0,"rest":0,"stamina":0,"vp":0,"fans":0}
+	var fans_before:int=world.players.user.fame
 	while world.day<=target and off_day_available(world):
-		apply_rest(world)
+		var date_key:=str(world.day)
+		tally.vp+=simulate_off_day(world)
+		var activity:Dictionary=world.practice[date_key]
+		if activity.has("media"):
+			if activity.media.activity=="Interview": tally.interviews+=1
+			else: tally.other_media+=1
+		elif activity.has("rest"):
+			tally.rest+=1
+			tally.stamina+=int(activity.rest.gain)
+		else: tally.drills+=1
 		reward+=Season.advance(world,world.day)
 		if world.day>target: target=Season.next_match_day(world)
-	return save_season(world,reward)
+	tally.fans=int(world.players.user.fame)-fans_before
+	if not save_season(world,reward+tally.vp): return false
+	sim_match_summary=tally
+	return true
+
+func coach_bonk_unlocked() -> bool:
+	return bool(data.get_value("warmup_secrets",athlete_id,false))
+
+func unlock_coach_bonk() -> bool:
+	if not has_athlete() or coach_bonk_unlocked(): return false
+	var points:=balance()
+	data.set_value("warmup_secrets",athlete_id,true)
+	data.set_value("points",athlete_id,points+1000)
+	if persist(): return true
+	data.erase_section_key("warmup_secrets",athlete_id)
+	data.set_value("points",athlete_id,points)
+	return false
 
 func apply_rest(world:Dictionary) -> void:
 	var before:=Season.readiness(world)
@@ -478,10 +507,11 @@ func simulate_off_day(world:Dictionary) -> int:
 		apply_rest(world)
 		return 0
 	var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
-	var media_day:=posmod(floori(float(world.day)/Season.Day),3)==0
+	var cycle:=posmod(floori(float(world.day)/Season.Day),6)
+	var media_day:=cycle%3==0
 	if readiness>=75 and not best.is_empty() and not media_day:
 		return record_practice_score(world,"hitting_lesson",best.hits,best.attempts,true,int(best.get("special",0))).vp
-	return record_media(world,"Fan Q&A" if media_day else "Club promo")
+	return record_media(world,"Interview" if cycle==0 else ("Fan Q&A" if media_day else "Club promo"))
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return

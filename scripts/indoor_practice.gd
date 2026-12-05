@@ -100,6 +100,7 @@ var squat := preload("res://scripts/tryout_squat.gd").new()
 const Contact = preload("res://scripts/gym_physics.gd")
 var rotation_drill := preload("res://scripts/tryout_rotation.gd").new()
 var contacts := Contact.new()
+var training_club:Dictionary={}
 var gym := preload("res://scripts/tryout_gym.gd").new()
 var seats_in_use: Array[RefCounted] = []
 var last_contact := -100.0
@@ -264,11 +265,14 @@ func _ready() -> void:
 		var career := CareerSession.season_world()
 		var club: Dictionary = career.teams.get(career.user_team,{})
 		if not club.is_empty():
+			training_club=club
 			gym.club_name = club.training_gym
 			gym.league_tier = CareerSession.club_tier(career)
 			gym.club_color = club.kit
 			gym.club_mark = preload("res://scripts/club_emblem.gd").texture(str(club.mark),club.kit)
 	world.add_child(gym)
+	if gym.league_tier in [1,2]:
+		preload("res://scripts/team_benches.gd").build_commentary_desk(gym)
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
 	StorySession.apply_render_quality(get_viewport(),.90 if get_viewport().get_window().size.y>900 else 1.,Viewport.MSAA_2X)
 	camera.fov = 52
@@ -337,6 +341,21 @@ func _ready() -> void:
 		var ambience := preload("res://scripts/practice_ambience.gd").new()
 		add_child(ambience)
 		ambience.populate(self)
+
+	if not training_club.is_empty():
+		var kit:=preload("res://scripts/practice_kit.gd")
+		var color:Color=training_club.get("home_jersey",training_club.kit)
+		var accent:=StorySession.club_kit_accent(training_club.kit,color)
+		var crest:Texture2D=gym.club_mark
+		for actor in world.get_children():
+			if not actor is Player or not actor.shirt_fabric: continue
+			actor.team_color=color
+			if actor.shorts_fabric:
+				kit.match_uniform(actor,color,accent)
+			else:
+				actor.shirt_fabric.set_shader_parameter("fabric",color.darkened(.30))
+				actor.shirt_fabric.set_shader_parameter("club_staff",true)
+			actor.shirt_fabric.set_shader_parameter("team_crest",crest)
 
 func finish_intro() -> bool:
 	return true

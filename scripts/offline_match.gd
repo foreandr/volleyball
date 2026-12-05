@@ -1119,7 +1119,31 @@ var milestone_value:Label
 var milestone_sound:AudioStreamPlayer
 
 func enqueue_milestone(title:String,count:int,vp:int) -> void:
-	milestone_queue.append({"title":"Milestone   ·   %d %s"%[count,title.to_lower()],"vp":vp})
+	enqueue_award({"title":"Milestone   ·   %d %s"%[count,title.to_lower()],"vp":vp})
+func show_coach_bonk() -> void:
+	enqueue_award({"title":"Secret achievement | Heads Up, Coach!","vp":1000,"sound":coach_bonk_jingle()})
+
+func coach_bonk_jingle() -> AudioStreamWAV:
+	const RATE := 22050
+	var samples:=PackedByteArray()
+	samples.resize(RATE*2)
+	for i in RATE:
+		var time:=float(i)/RATE
+		var note:=mini(3,floori(time/.145))
+		var age:=time-float(note)*.145
+		var pitch:float=[587.33,739.99,880.0,392.0][note]
+		var wave:=sin(TAU*(pitch*age+(145.*age*age*sin(48.*age) if note==3 else 0.)))
+		var length:=.143 if note<3 else .49
+		var envelope:=smoothstep(0.,.006,age)*(1.-smoothstep(.028,length,age))
+		samples.encode_s16(i*2,roundi(10500.*wave*envelope))
+	var sound:=AudioStreamWAV.new()
+	sound.format=AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate=RATE
+	sound.data=samples
+	return sound
+
+func enqueue_award(award:Dictionary) -> void:
+	milestone_queue.append(award)
 	if not is_instance_valid(milestone_card):
 		var layer:=CanvasLayer.new()
 		layer.layer=75
@@ -1142,7 +1166,6 @@ func enqueue_milestone(title:String,count:int,vp:int) -> void:
 		milestone_value=MenuPresentation.vp_amount(row,"",22)
 		milestone_card.hide()
 		milestone_sound=AudioStreamPlayer.new()
-		milestone_sound.stream=preload("res://assets/audio/achievement_chime.wav")
 		milestone_sound.volume_db=-6.
 		add_child(milestone_sound)
 	if not milestone_card.visible: next_milestone()
@@ -1157,6 +1180,7 @@ func next_milestone() -> void:
 	milestone_card.reset_size()
 	milestone_card.modulate.a=0.
 	milestone_card.show()
+	milestone_sound.stream=award.get("sound",preload("res://assets/audio/achievement_chime.wav"))
 	milestone_sound.play()
 	var tween:=create_tween()
 	tween.tween_property(milestone_card,"modulate:a",1.,.18)
