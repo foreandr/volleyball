@@ -207,9 +207,11 @@ func show_offseason(world: Dictionary) -> void:
 			if tier != last_tier:
 				MenuPresentation.section_label(offers,"★".repeat(tier+1)+"  "+CareerSession.Season.LeagueNames[tier])
 				last_tier = tier
-			var terms := "%d years   ·   %s  / year" % [deal.contract.years,money(deal.contract.annual)]
+			var games: int = (CareerSession.Season.TeamCounts[tier]-1)*2
+			var per_game := roundi(float(deal.contract.annual)/games*(1.-float(deal.contract.commission)))
+			var terms := "%d years   ·   %s  / game" % [deal.contract.years,money(per_game)]
 			var pick := add_button("",func(): offseason_choice("teams",deal.team),"",offers)
-			pick.accessibility_name = "%s, %s, %d years, %s VP per year" % [team.name,CareerSession.Season.LeagueNames[tier],deal.contract.years,money(deal.contract.annual)]
+			pick.accessibility_name = "%s, %s, %d years, %s VP per regular-season game after agent fee" % [team.name,CareerSession.Season.LeagueNames[tier],deal.contract.years,money(per_game)]
 			var row := HBoxContainer.new()
 			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pick.add_child(row)
@@ -227,7 +229,7 @@ func show_offseason(world: Dictionary) -> void:
 			var explain := func():
 				var appeal := CareerSession.Season.recruiting_score(world.players.user,agent)
 				var cutoff := "Open recruiting" if tier == 0 else "Recruiting cutoff %d" % CareerSession.Season.recruiting_cutoff(tier)
-				details.text = "%s   ·   Your recruiting score %.1f\nLeague base %s  / year   ·   Agent fee %.1f%%" % [cutoff,appeal,money(CareerSession.Season.Salaries[tier]),100.*deal.contract.commission]
+				details.text = "%s   ·   Your recruiting score %.1f\nRegular-season pay after %.1f%% agent fee   ·   %d games per season" % [cutoff,appeal,100.*deal.contract.commission,games]
 			pick.focus_entered.connect(explain)
 			pick.mouse_entered.connect(explain)
 			if not first: first = pick
