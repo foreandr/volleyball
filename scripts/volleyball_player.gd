@@ -189,6 +189,7 @@ func play_action(action: String, blend := 0.15) -> void:
 		if platform != null: install_custom(platform,action,false)
 		return
 	var clip: String = animation_slots.get(action,action)
+	if animator.current_animation==clip and animator.is_playing(): return
 	if animator.has_animation(clip): animator.play(clip,blend)
 
 func install_custom(resource: Resource, slot := "idle", save := true) -> bool:

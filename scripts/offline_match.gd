@@ -544,14 +544,14 @@ func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 func build_hud() -> void:
 	if show_match_debug_controls(): build_match_debug_controls()
 	var plate:=PanelContainer.new()
-	plate.position=Vector2(22,48)
+	plate.position=Vector2(22,55)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	plate.add_theme_stylebox_override("panel",MenuPresentation.box(Color("0d1c2cec"),Color("68d7bd"),4))
+	plate.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091522f7"),Color("54cbb8"),3))
 	add_child(plate)
 	var box:=VBoxContainer.new()
 	plate.add_child(box)
-	var format:="%dv%d   /   %d points   /   Win by two"%[StorySession.offline_size,StorySession.offline_away_size,game.win_score]
-	if game.sets_to_win>1: format+="   /   Best of %d"%(2*game.sets_to_win-1)
+	var format:="MATCH   ·   %dv%d   ·   FIRST TO %d"%[StorySession.offline_size,StorySession.offline_away_size,game.win_score]
+	if game.sets_to_win>1: format+="   ·   BEST OF %d"%(2*game.sets_to_win-1)
 	MenuPresentation.section_label(box,format)
 	box.add_child(board)
 	if not game.external_point_reset:
@@ -1015,20 +1015,30 @@ func build_score_rows(box: VBoxContainer) -> void:
 		box.add_child(row)
 		score_rows.append(row)
 		var strip:=HBoxContainer.new()
-		strip.add_theme_constant_override("separation",10)
+		strip.add_theme_constant_override("separation",12)
 		row.add_child(strip)
 		strip.add_child(preload("res://scripts/editor_art.gd").logo(club,28.))
 		var nameplate:=Label.new()
 		nameplate.text=game.side_names[side]
+		nameplate.custom_minimum_size.x=145
+		nameplate.add_theme_font_size_override("font_size",18)
 		nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		strip.add_child(nameplate)
 		for group in [timeout_labels,set_labels,point_labels]:
 			var label:=Label.new()
 			strip.add_child(label)
 			group.append(label)
-		point_labels[side].custom_minimum_size.x=36
+		timeout_labels[side].add_theme_font_size_override("font_size",13)
+		timeout_labels[side].modulate=Color("9ab9c8")
+		set_labels[side].add_theme_font_size_override("font_size",14)
+		set_labels[side].modulate=Color("a8d9d7")
+		var score_tile:=PanelContainer.new()
+		score_tile.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091723"),Color("091723"),0))
+		strip.add_child(score_tile)
+		point_labels[side].reparent(score_tile)
+		point_labels[side].custom_minimum_size.x=47
 		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		point_labels[side].add_theme_font_size_override("font_size",26)
+		point_labels[side].add_theme_font_size_override("font_size",30)
 	if game.venue_home_side==1:
 		box.move_child(score_rows[1],score_rows[0].get_index())
 
@@ -1145,7 +1155,7 @@ func update_score_rows() -> void:
 		game.present_wall_score(points)
 		for side in 2:
 			point_labels[side].text=str(points[side])
-			set_labels[side].text="%d SET"%sets[side]
+			set_labels[side].text="%d sets"%sets[side]
 			timeout_labels[side].visible=show_counts
 			timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
 			if side==0 and challenges_enabled(): timeout_labels[side].text+="  CH %d"%challenges_left
@@ -1156,9 +1166,9 @@ func update_score_rows() -> void:
 	if score_rally!=game.rallies:
 		score_rally=game.rallies
 		if game.rallies>0 and not replaying:
-			var row:=score_rows[int(game.last_point.get("winner",0))]
-			row.self_modulate=Color(1.7,2.2,1.6)
-			create_tween().tween_property(row,"self_modulate",Color.WHITE,1.)
+			var score:=point_labels[int(game.last_point.get("winner",0))]
+			score.modulate=Color("80f6cc")
+			create_tween().tween_property(score,"modulate",Color.WHITE,.85)
 
 var timeouts_left: int:
 	get: return 2-game.match_report.current.timeouts.x
@@ -1719,7 +1729,7 @@ func step_match_view(delta: float) -> void:
 	if point_signal!="serve": step_official_signal(delta)
 	if club_calls: update_on_court_routes()
 	if not sim_to_sub and not cinematic_replay and not game.replay.active and game.last_point.get("set_winner",false) and replay_event_point!=game.rallies and game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
-		if game.dead_age<1.0 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
+		if game.dead_age<1.2 or (is_finite(game.dead_flight_from) and game.bounce_end<=0.) or (game.wall_rebound and game.wall_floor_pending):
 			game.hold_deciding_point=true
 			game.tick_match(delta,ground)
 			game.hold_deciding_point=false
@@ -2209,13 +2219,18 @@ func try_cinematic_replay() -> bool:
 	var title:String=game.last_point.get("highlight","")
 	var deciding:bool=game.last_point.get("set_winner",false)
 	if game.dead_age<(1.2 if deciding else 1.): return false
-	if deciding and title.is_empty(): title="Set point"
+	var is_ace := title in ["Spin serve ace","Float serve ace"]
+	if deciding: title="Set winner" if title.is_empty() else "Set winner · "+title
 	if not deciding and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
 	var point_time:float=game.last_point.time
-	var cut_start:=point_time-(3.6 if title in ["Spin serve ace","Float serve ace"] else 2.8)
+	var cut_start:=point_time-(3.6 if is_ace else 2.8)
 	var clip:Array[Dictionary]=[]
 	for sample:Dictionary in game.replay.current:
 		if sample.time>=cut_start and sample.time<=point_time+maxf(1.2,game.dead_age): clip.append(sample)
+	if deciding and clip.size()<2 and not game.replay.previous.is_empty() and float(game.replay.previous.back().time)>=point_time:
+		clip.clear()
+		for sample:Dictionary in game.replay.previous:
+			if sample.time>=cut_start and sample.time<=point_time+1.2: clip.append(sample)
 	if clip.size()<2: return false
 	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding): return false
 	replay_event_point=game.rallies

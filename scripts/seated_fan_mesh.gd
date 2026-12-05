@@ -59,7 +59,7 @@ static func for_seat(seat:int, distant := false) -> ArrayMesh:
 		
 		fabric=StandardMaterial3D.new()
 		fabric.vertex_color_use_as_albedo=true
-	sphere.radial_segments=6 if distant else 10
+	sphere.radial_segments=4 if distant else 10
 	sphere.rings=1 if distant else 4
 	var shirt:=Color(["748da2","567c78","ad625d","c9b692","526b98","85748b"][variant%6])
 	var skin:=Color(["e5b99b","ac7654","754e3c","f0ccb1","b9876c"][variant%5])
@@ -74,8 +74,8 @@ static func for_seat(seat:int, distant := false) -> ArrayMesh:
 	limb(st,Vector3(0,.59,.03),Vector3(0,.70,.05),.068,skin)
 	part(st,Vector3(0,.78,.05),Vector3(.115,.151,.115),skin)
 	part(st,Vector3(0,.85,.025),Vector3(.119,.099,.117),hair)
-	part(st,Vector3(0,.77,.15),Vector3(.026,.034,.03),skin)
-	if variant%3==0: part(st,Vector3(0,.73,-.065),Vector3(.089,.135,.062),hair)
+	if not distant: part(st,Vector3(0,.77,.15),Vector3(.026,.034,.03),skin)
+	if not distant and variant%3==0: part(st,Vector3(0,.73,-.065),Vector3(.089,.135,.062),hair)
 	for side:float in [-1.,1.]:
 		st.set_uv(Vector2.ZERO)
 		var knee:=Vector3(side*.132,.055,.36)
@@ -94,7 +94,7 @@ static func for_seat(seat:int, distant := false) -> ArrayMesh:
 		limb(st,elbow,wrist,.047,skin)
 		st.set_uv(Vector2.ZERO if variant==2 else Vector2(side,3))
 		part(st,wrist,Vector3(.049,.039,.058),skin)
-	if variant==2: horn(st)
+	if variant==2 and not distant: horn(st)
 	st.index()
 	st.set_material(fabric)
 	var mesh:=st.commit()

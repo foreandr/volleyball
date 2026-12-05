@@ -4534,7 +4534,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	InteractionTrace.begin_work()
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
-	actor.animator.advance(delta)
+	# Multiple positioning passes can steer the same actor within one match tick.
+	if not animated[index]: actor.animator.advance(delta)
 	InteractionTrace.end_work("cpu_move_animation")
 	var steps := footwork[index]
 	if sprint or reverse:
