@@ -8,6 +8,7 @@ const PERK_TOP_SCALE := 2.0
 var boosted_spin := false
 var released_spin_scale := 1.0
 var topspin_rise := 0.0
+var ball_spin_response := 1.0
 
 func apply_spin_rating(rating:float) -> void:
 	topspin_rise=.90*smoothstep(45.,100.,rating)
@@ -15,7 +16,7 @@ func apply_spin_rating(rating:float) -> void:
 func minimum_aim_duration(start:Vector3) -> float:
 	var duration:=super.minimum_aim_duration(start)
 	# The topspin arc already lifts the path by 4*h*f*(1-f) at the tape.
-	return sqrt(maxf(0.,duration*duration-8.*topspin_rise/Flight.GRAVITY))
+	return sqrt(maxf(0.,duration*duration-8.*topspin_rise*ball_spin_response/Flight.GRAVITY))
 
 var toss_wait := 0.0
 var serve_speed := MAX_SERVE_SPEED
@@ -86,7 +87,7 @@ func clear_net_launch(start: Vector3,launch: Vector3) -> Vector3:
 
 func aimed_velocity(start: Vector3,pace := 1.) -> Vector3:
 	var launch := super.aimed_velocity(start,pace)
-	return launch if test_speed_mps>0. else clear_net_launch(start,launch)
+	return launch if test_speed_mps>0. and not compact_toss else clear_net_launch(start,launch)
 
 func launch_velocity(start: Vector3, duration: float) -> Vector3:
 	return clear_net_launch(start,(target-start)/duration+Vector3.UP*(0.5*Flight.GRAVITY*duration))
@@ -112,7 +113,7 @@ func spin_offset(progress: float, launch: Vector3, curve: float, duration: float
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
 	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise
-	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope
+	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope*ball_spin_response
 
 
 func reception_spin_rps() -> float:

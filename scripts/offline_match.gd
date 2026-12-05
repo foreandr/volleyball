@@ -331,6 +331,7 @@ func _ready() -> void:
 				if file.begins_with("scouting_career_") and file.ends_with(".cfg"):
 					game.scouting.import_previous("user://"+file)
 	if season_match:
+		game.league_ball_tier=int(home_arena.get("tier",-1))
 		var season:=CareerSession.season_world()
 		for club:Dictionary in StorySession.offline_clubs:
 			for id:String in club.roster:

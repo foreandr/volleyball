@@ -23,7 +23,7 @@ var spectator_seats: Array = []
 
 func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshInstance3D:
 	var part := super.box(label_,size_,center,style)
-	var is_wall := label_ in ["North wall","South wall","Side masonry","Wall pad"]
+	var is_wall := label_ in ["North wall","South wall","Side masonry","Wall pad","Bleacher bench"]
 	if is_wall: part.add_to_group("gym_wall")
 	if label_ in ["Wall pad","Runoff","North wall","South wall","Side masonry","Ceiling","Bleacher bench","Folding support","LeftPostPadding","RightPostPadding"]:
 		var shape := BoxShape3D.new()
@@ -221,6 +221,14 @@ func _ready() -> void:
 	probe.intensity = 0.65
 	add_child(probe)
 
+func add_bowl_ball_stop(body:StaticBody3D,center:Vector3,facing:Basis,size_:Vector3) -> void:
+	var collider:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=size_
+	collider.shape=shape
+	collider.transform=Transform3D(facing,center)
+	body.add_child(collider)
+
 func build_premier_bowl() -> void:
 	var structure := material("263447")
 	var seating := material(club_color.darkened(.30).to_html(false))
@@ -235,6 +243,10 @@ func build_premier_bowl() -> void:
 	var seat_backs: Array[Transform3D] = []
 	var ribbons: Array[Transform3D] = []
 	var shell: Array[Transform3D] = []
+	var bowl_contacts:=StaticBody3D.new()
+	bowl_contacts.collision_layer=Contacts.GYM_WALL
+	bowl_contacts.collision_mask=0
+	add_child(bowl_contacts)
 	const SECTIONS := 36
 	for section in SECTIONS:
 		var angle := TAU*(section+.5)/SECTIONS
@@ -242,6 +254,7 @@ func build_premier_bowl() -> void:
 		var facing := Basis(Vector3.UP,-angle)
 		var wall_origin := center+radial*Vector3(52,0,57)+Vector3.UP*18.
 		shell.append(Transform3D(facing.scaled_local(Vector3(1.,36.,10.4)),wall_origin))
+		add_bowl_ball_stop(bowl_contacts,wall_origin,facing,Vector3(1.,36.,10.4))
 		for level in 3:
 			for row: int in range(12+level):
 				var radius := 16.+level*10.+row*.72
@@ -255,6 +268,9 @@ func build_premier_bowl() -> void:
 					seat_backs.append(Transform3D(facing.scaled_local(Vector3(.25,.34,.45)),seat_at))
 
 				if row == 0:
+					var front:=origin-radial*.48
+					var top:=height+.24
+					add_bowl_ball_stop(bowl_contacts,Vector3(front.x,top*.5,front.z),facing,Vector3(.20,top,width*1.10))
 					ribbons.append(Transform3D(facing.scaled_local(Vector3(.16,.62,width*1.10)),origin-radial*.48+Vector3.DOWN*.54))
 	arena_batch("Oval enclosure",shell,structure)
 	arena_batch("Bowl terraces",terraces,structure)

@@ -38,6 +38,9 @@ const SERVES := [
 	preload("res://scripts/spin_serve.gd"),
 ]
 const TOPSPIN_SERVE := 3
+const LEAGUE_BALLS := [["Molten",.94],["Baden",1.06],["Mikasa",1.0],["Tachikara",.86]]
+var league_ball_tier := -1
+var ball_spin_response := 1.0
 const SERVICE_START := [-6.40,-6.40,-7.4,-8.15]
 const CpuShots = preload("res://scripts/cpu_attack_shots.gd")
 const CpuPolicy = preload("res://scripts/cpu_policy.gd")
@@ -415,7 +418,11 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 		driver.lift_lean_back_degrees = attack_lift_lean
 		attackers.append(driver)
 	ball = MeshInstance3D.new()
-	ball.mesh = BallPreview.make_ball(StorySession.match_preference("ball_brand","Mikasa"))
+	var ball_brand:=str(StorySession.match_preference("ball_brand","Mikasa"))
+	if league_ball_tier>=0 and league_ball_tier<LEAGUE_BALLS.size():
+		ball_brand=str(LEAGUE_BALLS[league_ball_tier][0])
+		ball_spin_response=float(LEAGUE_BALLS[league_ball_tier][1])
+	ball.mesh = BallPreview.make_ball(ball_brand)
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	ball.material_override = material
@@ -1824,6 +1831,9 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if serve.has_method("set_jump_height"):
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
+	if style==TOPSPIN_SERVE:
+		serve.compact_toss=not is_human(index)
+		serve.ball_spin_response=ball_spin_response
 	InteractionTrace.begin_work()
 	serve.configure(players[index],station if station.is_finite() else Vector3(x,0.04,SERVICE_START[style]))
 	if style == TOPSPIN_SERVE:
@@ -2799,9 +2809,12 @@ func advance_ball_spin(delta: float) -> void:
 	if not ball_spin.is_zero_approx():
 		ball.global_rotate(ball_spin.normalized(),TAU*ball_spin.length()*delta)
 
+func ball_spike_gravity(rps:float) -> float:
+	return Flight.GRAVITY+(Flight.spike_gravity(rps)-Flight.GRAVITY)*ball_spin_response
+
 func flight_gravity() -> float:
 	if drill_feed_acceleration.is_finite(): return -drill_feed_acceleration.y
-	return Flight.spike_gravity(spin) if flight_kind == "spike" else Flight.GRAVITY
+	return ball_spike_gravity(spin) if flight_kind == "spike" else Flight.GRAVITY
 
 func flight_point(time: float) -> Vector3:
 	if flight_kind == "serve" and not drill_feed_acceleration.is_finite() and is_instance_valid(serve):
@@ -2884,7 +2897,7 @@ func choose_shot(index: int, contact := Vector3.INF, block_at := Vector3.INF, pr
 			var distance := (target-contact).slide(Vector3.UP).length()
 			var travel := distance/maxf(6.0,22.0*spike_strength)
 			var net_time := travel*clampf((Net.NET_Z-contact.z)/(depth-contact.z),0.0,1.0)
-			var net_height := lerpf(contact.y,Flight.FLOOR,net_time/travel)+0.5*Flight.spike_gravity(9.0)*net_time*(travel-net_time)
+			var net_height := lerpf(contact.y,Flight.FLOOR,net_time/travel)+0.5*ball_spike_gravity(9.0)*net_time*(travel-net_time)
 			shot_score -= 17.0*(1.0-smoothstep(Net.NET_TOP+Net.RADIUS,Net.NET_TOP+0.25,net_height))
 			var near_pin := smoothstep(1.9,3.0,absf(contact.x))
 			var down_line := 1.0-smoothstep(0.28,1.25,absf(target.x-line_x))
@@ -2915,7 +2928,7 @@ func cpu_spike_has_lane(contact: Vector3) -> bool:
 			if absf(lerpf(contact.x,x,fraction)) > CourtDimensions.HALF_WIDTH-Net.RADIUS-.12: continue
 			var speed := maxf(7.0,22.0*spike_strength)*0.64
 			var time := (target-contact).slide(Vector3.UP).length()/speed
-			var height := lerpf(contact.y,Flight.FLOOR,fraction)+0.5*Flight.spike_gravity(9.0)*time*time*fraction*(1.0-fraction)
+			var height := lerpf(contact.y,Flight.FLOOR,fraction)+0.5*ball_spike_gravity(9.0)*time*time*fraction*(1.0-fraction)
 			if height >= Net.NET_TOP+Net.RADIUS: return true
 	return false
 
@@ -2988,7 +3001,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var target:Vector3=manual.aim
 		var flight:=preload("res://scripts/attacking_camp.gd").soft_shot_duration(point,target,tip)
 		spin_rate=0. if tip else 2./.52
-		motion=(target-point)/flight+Vector3.UP*.5*Flight.spike_gravity(spin_rate)*flight
+		motion=(target-point)/flight+Vector3.UP*.5*ball_spike_gravity(spin_rate)*flight
 	var mistimed:=false
 	if manual and is_human(index) and attackers[0].rally_shot=="spike":
 		var error:float=manual.spike_error
@@ -3027,7 +3040,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 				for blocker:int in blocks:
 					if team(blocker)!=team(index) and not blocks[blocker].overpass_swing and blocks[blocker].age>Block.START:
 						blockers+=1
-			needs_alternative=not clean or blockers>=2 or not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate))
+			needs_alternative=not clean or blockers>=2 or not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate))
 		var can_reaim:bool=part==0 and not drive.strike_sample.is_empty() and not drive.off_net_shovel and not drive.controlled_outlet and drive.rally_shot!="tip"
 		if needs_alternative and can_reaim:
 			var stamina:float=actor.stamina.effectiveness()
@@ -3050,26 +3063,26 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var glancing_pin_palm: bool = absf(start.x)>2.5 and part==0 and drive.release_transfer>=.24
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
-			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
-		if six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate)):
+			local_motion=CpuShots.lift_over_tape(start,local_motion,ball_spike_gravity(spin_rate))
+		if six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate)):
 			var soft_spin := 2.
-			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(soft_spin))
+			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(soft_spin))
 			var planned := (shot-start).slide(Vector3.UP)
 			if not controlled.is_zero_approx() and not planned.is_zero_approx() and planned.angle_to(controlled.slide(Vector3.UP))>deg_to_rad(20.):
 				controlled=Vector3.ZERO
 			if controlled.is_zero_approx() and drive.cpu_pin_attack and drive.release_transfer<.24:
-				controlled=CpuShots.weak_palm_return(start,local_motion,drive.strike_sample,Flight.spike_gravity(soft_spin))
+				controlled=CpuShots.weak_palm_return(start,local_motion,drive.strike_sample,ball_spike_gravity(soft_spin))
 			if not controlled.is_zero_approx():
 				local_motion=controlled
 				spin_rate=soft_spin
 				stroke="Roll shot"
 				drive.shot_plan=stroke
-		elif stroke=="Roll shot" and not CpuShots.clears_tape(start,local_motion,Flight.spike_gravity(spin_rate)):
-			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(spin_rate))
+		elif stroke=="Roll shot" and not CpuShots.clears_tape(start,local_motion,ball_spike_gravity(spin_rate)):
+			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(spin_rate))
 			if not controlled.is_zero_approx(): local_motion=controlled
 		attack_plan_at_contact = original_plan
 		if drive.cpu_middle_attack and part!=0:
-			var settled:=CpuShots.settle_middle_glance(start,local_motion,Flight.spike_gravity(spin_rate))
+			var settled:=CpuShots.settle_middle_glance(start,local_motion,ball_spike_gravity(spin_rate))
 			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
 			drive.shot_plan=stroke
 			local_motion=settled
@@ -3080,8 +3093,8 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var gap_text:="moving away from net"
 		if local_motion.z>.01:
 			var t:float=(Net.NET_Z-start.z)/local_motion.z
-			var margin:float=start.y+local_motion.y*t-.5*Flight.spike_gravity(spin_rate)*t*t-Net.NET_TOP-Net.RADIUS
-			var land:=Flight.landing_time(start,local_motion,Flight.spike_gravity(spin_rate))
+			var margin:float=start.y+local_motion.y*t-.5*ball_spike_gravity(spin_rate)*t*t-Net.NET_TOP-Net.RADIUS
+			var land:=Flight.landing_time(start,local_motion,ball_spike_gravity(spin_rate))
 			gap_text="falls %.2f m short of net"%(Net.NET_Z-start.z-local_motion.z*land) if t>land else "net clearance %+.2f m"%margin
 		var actual_transfer: float=drive.release_transfer
 		if reaimed:
@@ -3094,7 +3107,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			drive.swing_contact_aim=drive.swing_contact+local_motion.normalized()*4.
 		motion = frame.global_basis*local_motion
 	if not is_human(index):
-		if CpuShots.playable_drive(frames[team(index)].to_local(point),frames[team(index)].global_basis.inverse()*motion,Flight.spike_gravity(spin_rate)):
+		if CpuShots.playable_drive(frames[team(index)].to_local(point),frames[team(index)].global_basis.inverse()*motion,ball_spike_gravity(spin_rate)):
 			wide_attack_miss.erase(index)
 		cpu_policy.used(team(index),"attack depth")
 		cpu_policy.used(team(index),"attack effort")
@@ -3104,7 +3117,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 	if not mistimed and is_human(index) and attackers[team(index)].rally_shot=="spike":
 		var driver := attackers[team(index)]
 		if driver.struck_spike_spin!=driver.SpikeSpin.TOPSPIN:
-			acceleration=driver.spike_acceleration(motion,driver.struck_spike_spin)
+			acceleration=Vector3.DOWN*Flight.GRAVITY+(driver.spike_acceleration(motion,driver.struck_spike_spin)-Vector3.DOWN*Flight.GRAVITY)*ball_spin_response
 			angular=driver.strike_angular_velocity(motion)
 			spin_rate=angular.length()
 	if manual and is_human(index):
@@ -3113,7 +3126,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var frame := frames[team(index)]
 		var start := frame.to_local(point)
 		var strike := frame.global_basis.inverse()*motion
-		var gravity := -acceleration.y if acceleration.is_finite() else Flight.spike_gravity(spin_rate)
+		var gravity := -acceleration.y if acceleration.is_finite() else ball_spike_gravity(spin_rate)
 		var delivered := strike
 		if not mistimed and six_on_six() and drive.rally_shot=="spike" and part==0 and drive.release_transfer>=.48:
 			delivered=CpuShots.lift_over_tape(start,strike,gravity)
@@ -3185,7 +3198,7 @@ func shot_read_zone(local_x: float) -> int:
 func observe_opponent_shot(side: int, point: Vector3, motion: Vector3, spin_rate: float, attacker_index: int, acceleration := Vector3.INF) -> void:
 	var frame := frames[side]
 	for i in slots_for(side): players[i].block_read(players[attacker_index]).record_velocity(frame.global_basis.inverse()*motion)
-	var curve := acceleration if acceleration.is_finite() else Vector3.DOWN*Flight.spike_gravity(spin_rate)
+	var curve := acceleration if acceleration.is_finite() else Vector3.DOWN*ball_spike_gravity(spin_rate)
 	var time := Flight.landing_time(point,motion,-curve.y)
 	var landing := frame.to_local(point+motion*time+curve*(.5*time*time))
 	if absf(landing.x) > CourtDimensions.HALF_WIDTH+CourtDimensions.LINE_MARGIN or landing.z < -5.03 or landing.z > Net.NET_Z: return
@@ -5770,7 +5783,7 @@ func hit_overpass(index: int, point: Vector3) -> bool:
 	var offset := shot-contact
 	var speed := maxf(9.,26.*spike_strength)
 	var spin_rate := 6.0
-	var acceleration := Vector3.DOWN*Flight.spike_gravity(spin_rate)
+	var acceleration := Vector3.DOWN*ball_spike_gravity(spin_rate)
 	var time := Flight.strike_time(offset,acceleration,speed)
 	var motion := Flight.strike_velocity(offset,acceleration,time,speed)
 	var tactic := choose_contact_attack(index,contact,shot,motion,spin_rate)
@@ -7200,7 +7213,7 @@ func play_floor_impact(speed: float) -> void:
 
 func check_gym_wall(start:Vector3,finish:Vector3,seconds:float) -> bool:
 	if not gym_wall_contacts or seconds<=.0001: return false
-	if absf(finish.x)<15.9 and finish.z>-15.5 and finish.z<19.0: return false
+	if absf(finish.x)<11.35 and finish.z>-15.5 and finish.z<19.0: return false
 	var travel := finish-start
 	var hit := wall_contacts.sweep(self,wall_contacts.ball_shape,start,travel,wall_contacts.GYM_WALL)
 	if hit.is_empty(): return false
@@ -7640,7 +7653,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 			match cpu_special_serve:
 				"Hybrid float to spin":
 					var duration_ := maxf(.48,strike.distance_to(target)/23.)
-					acceleration=Vector3.DOWN*Flight.spike_gravity(8.)
+					acceleration=Vector3.DOWN*ball_spike_gravity(8.)
 					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
 					spin_rate=8.
 				"Hybrid spin to float":
