@@ -24,6 +24,7 @@ var strike_motion:=Vector3.ZERO
 var strike_acceleration:=Vector3.ZERO
 var strike_spin:=Vector3.ZERO
 var strike_floor:=0.0
+var toss_plant_pose:Dictionary={}
 var strike_net:Dictionary={}
 var rep_delay:=0.0
 var rep_spin:=0
@@ -38,6 +39,7 @@ var dragging:=0
 var sliders:Dictionary={}
 var style:=0
 var spin:=0
+var left_handed:=false
 var values:=Skills.duplicate()
 var toss_height:=0.0
 var approach_delay:=0.69
@@ -79,6 +81,8 @@ func _ready() -> void:
 	court_root.add_child(attack)
 	attack.configure_for_match(server,readout)
 	attack.front_lift_from_plant=true
+	attack.maximum_approach_steps=2
+	attack.approach_radius_bonus=.55
 	attack.struck.connect(on_set_attack)
 	change_style(style)
 
@@ -106,6 +110,14 @@ func build_controls() -> void:
 		spin=value
 		save_settings())
 	column.add_child(spin_picker)
+	var handedness:=OptionButton.new()
+	handedness.add_item("Right-handed")
+	handedness.add_item("Left-handed")
+	handedness.select(int(left_handed))
+	handedness.item_selected.connect(func(value:int):
+		left_handed=value==1
+		save_settings())
+	column.add_child(handedness)
 	make_slider(column,"toss_height","Extra toss height","m",0.,1.8,.05,0.)
 	make_slider(column,"approach_delay","Approach after release","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss forward distance","m",.30,3.00,.05,toss_distance)
@@ -167,6 +179,7 @@ func change_style(value:int) -> void:
 		driver.cpu_match_serve=true
 		driver.independent_toss=true
 		driver.compact_toss=style==0
+		if style==1: driver.toss_stride=1.0
 	court_root.add_child(driver)
 	driver.configure(server,server_start())
 	driver.aim(serve_aim())
@@ -187,6 +200,7 @@ func start_rep() -> void:
 	toss_age=0.
 	strike_age=-1.
 	strike_net.clear()
+	toss_plant_pose.clear()
 	rep_delay=approach_delay
 	rep_spin=spin
 	rep_curve=curve_strength
@@ -194,6 +208,8 @@ func start_rep() -> void:
 	driver.aim(serve_aim())
 	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
+	server.handedness="Left" if left_handed else "Right"
+	server.set_animation_mirror(left_handed)
 	server.stamina.restore_full()
 	if style!=3: driver.toss_height_bonus=toss_height
 	if style in [0,1]:
@@ -258,6 +274,7 @@ func step_jump_serve(delta:float) -> void:
 		attack.setter=server
 		attack.capture_ground_stride()
 		var toss_stride:Dictionary=attack.stride_pose.duplicate()
+		toss_plant_pose=toss_stride.duplicate()
 		var rig:Skeleton3D=server.skeleton
 		for joint in ["clavicle_l","upperarm_l","lowerarm_l","hand_l","clavicle_r","upperarm_r","lowerarm_r","hand_r"]:
 			var bone:=rig.find_bone(joint)
@@ -294,7 +311,10 @@ func step_set_attack(delta:float) -> void:
 	var arms:=[rig.find_bone("upperarm_l"),rig.find_bone("upperarm_r"),rig.find_bone("lowerarm_l"),rig.find_bone("lowerarm_r")]
 	var previous:Array[Quaternion]=[]
 	for bone in arms: previous.append(rig.get_bone_pose_rotation(bone))
-	if not attack.jump.active: server.animator.advance(delta)
+	if not attack.jump.active:
+		server.animator.advance(delta)
+		if attack.stage==attack.Stage.SET:
+			for bone:int in toss_plant_pose: rig.set_bone_pose(bone,toss_plant_pose[bone])
 	attack.tick_attack(delta)
 	if not attack.jump.active and strike_age<0.: return
 	for index in arms.size():
@@ -320,9 +340,11 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,driver.target.y,crossing_fraction))
 	var net_factor:=crossing_fraction*(1.-crossing_fraction)
 	var pace:=maxf(float(driver.test_speed_mps),motion.length())
+	var skill:=clampf((.60*float(server.attributes["Spin serve"])+.30*float(server.attributes["Arm swing"])+.10*float(server.attributes.Strength))/100.,0.,1.)
+	if spinning: pace=maxf(pace,lerpf(28.,130.,pow(skill,1.6))/3.6)
 	var desired_time:=maxf(.3,Flight.strike_time(offset,strike_acceleration,pace))
 	var needed_drop:=2.*rise/maxf(.01,net_factor*desired_time*desired_time)
-	var dip_limit:=29. if spinning else 14.
+	var dip_limit:=lerpf(29.,58.,smoothstep(.80,1.0,skill)) if spinning else 14.
 	strike_acceleration.y=-maxf(-strike_acceleration.y,minf(dip_limit,needed_drop))
 	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*net_factor))
 	var travel_time:=maxf(desired_time,clearance_time)
@@ -350,7 +372,7 @@ func update_server_marker() -> void:
 
 func save_settings() -> void:
 	StorySession.save_drill_setup("cpu_serve_lab",{
-		"style":style,"spin":spin,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
+		"style":style,"spin":spin,"left_handed":left_handed,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
 		"aim_x":aim_x,"depth":aim_depth,"curve":curve_strength,"station":server_spot,
 	})
 
@@ -358,6 +380,7 @@ func restore_settings() -> void:
 	var settings:=StorySession.load_drill_setup("cpu_serve_lab")
 	style=clampi(int(settings.get("style",0)),0,3)
 	spin=clampi(int(settings.get("spin",0)),0,3)
+	left_handed=bool(settings.get("left_handed",false))
 	values.merge(settings.get("skills",{}),true)
 	toss_height=float(settings.get("height",toss_height))
 	approach_delay=float(settings.get("delay",approach_delay))

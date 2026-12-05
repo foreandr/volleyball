@@ -360,7 +360,7 @@ func chase_committed_set(delta: float) -> void:
 
 func try_queue_approach(log_rejection:bool) -> void:
 	super.try_queue_approach(log_rejection)
-	if not approach_jump_queued or timed_human or approach_steps!=2 or (not cpu_middle_attack and absf(rally_set_target.x)<=2.5) or run_into_plant: return
+	if maximum_approach_steps<=2 or not approach_jump_queued or timed_human or approach_steps!=2 or (not cpu_middle_attack and absf(rally_set_target.x)<=2.5) or run_into_plant: return
 	var time_left := pin_arrival-(clock-stage_start)
 	var runway := (spike_body_target(rally_set_target)-setter.position).slide(Vector3.UP).length()
 	if runway>=1.45 and time_left>=.79 and find_approach_intercept(true,1).is_finite(): approach_steps=3

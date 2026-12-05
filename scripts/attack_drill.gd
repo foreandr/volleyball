@@ -526,11 +526,14 @@ func queue_jump(direction: Vector2) -> void:
 	if jump.active or setter_is_diving() or stage in [Stage.HIT,Stage.SHANK]: return
 	begin_attack_jump(direction)
 
+var maximum_approach_steps := 4
+var approach_radius_bonus := 0.0
+
 func try_queue_approach(log_rejection: bool) -> void:
 	if stage not in [Stage.PASS,Stage.SET] or is_finite(approach_pressed_at) or setter_is_diving(): return
 	if stage == Stage.PASS and not approach_practice and not is_finite(cpu_set.touch_time): return
 	var intercept := Vector3.INF
-	for tier in APPROACH_RADII.size():
+	for tier in mini(APPROACH_RADII.size(),maximum_approach_steps-1):
 		intercept = find_approach_intercept(true,tier)
 		if intercept.is_finite():
 			approach_steps = tier+2
@@ -586,7 +589,7 @@ func find_approach_intercept(respect_timing := true, tier := 2) -> Vector3:
 	if earliest > latest: return Vector3.INF
 	for sample in 7:
 		var point := flight_point(origin,velocity,lerpf(earliest,latest,sample/6.0))
-		if (point-setter.position).slide(Vector3.UP).length() <= APPROACH_RADII[tier]+REGION_RADIUS: return point
+		if (point-setter.position).slide(Vector3.UP).length() <= APPROACH_RADII[tier]+REGION_RADIUS+approach_radius_bonus: return point
 	return Vector3.INF
 
 func queued_approach_input(delta: float, sprint_held := false) -> Vector2:
