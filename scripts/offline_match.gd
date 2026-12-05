@@ -985,6 +985,7 @@ func show_rotation_card() -> void:
 		label.add_theme_color_override("font_color",Color("192a33") if i==0 else Color("eaf4f4"))
 		if i==0: rotation_assignment.text="Zone %d  /  %s"%[zone,"Front" if zone in [2,3,4] else "Back"]
 
+var baseline_reached:=false
 var break_age := 0.
 var break_hold := 0.
 var break_camera := Transform3D.IDENTITY
@@ -1591,15 +1592,18 @@ func run_set_break(delta:float) -> bool:
 	var pads:=Input.get_connected_joypads()
 	var held:=Input.is_physical_key_pressed(KEY_ENTER) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)))
 	break_hold=break_hold+delta if held else 0.
-	var at_bench:=timeout or break_age>4.
+	var final_point:=game.phase==game.Phase.FINISHED
+	var at_bench:=timeout or (baseline_reached and not final_point and team_benches!=null)
+	var all_at_baseline:=true
 	for side in 2:
-		var bench: Vector3=team_benches.teams[side].bench.global_position
-		var coach:=bench+team_benches.basis*Vector3(-.6,-.42,1.1)
-		if at_bench: team_benches.gather(side,coach,delta,break_age)
+		var coach:=Vector3.ZERO
+		if at_bench:
+			coach=team_benches.teams[side].bench.global_position+team_benches.basis*Vector3(-.6,-.42,1.1)
+			team_benches.gather(side,coach,delta,break_age)
 		for index in game.slots_for(side):
 			var actor:Node3D=game.players[index]
 			var slot:int=index-game.first_on(side)
-			var target:=Vector3((slot-2.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
+			var target:=Vector3((slot-(game.count_for(side)-1)*.5)*1.1,.04,game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)
 			if at_bench:
 				var angle:=PI*(.24+.72*slot/5.)
 				var destination:=coach+team_benches.basis*Vector3(-sin(angle)*1.6,0.,cos(angle)*1.6)
@@ -1608,15 +1612,24 @@ func run_set_break(delta:float) -> bool:
 				target=actor.get_parent_node_3d().to_local(destination)
 				target.y=.04
 			var offset:=target-actor.position
-			var facing:=offset if offset.length()>.12 else game.frames[side].to_local(coach)-actor.position
+			var facing:=offset if offset.length()>.12 else (game.frames[side].to_local(coach)-actor.position if at_bench else Vector3.BACK)
 			actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),delta*5.)
 			var before:=actor.position
 			actor.position=before.move_toward(target,delta*2.5)
+			if actor.position.distance_to(target)>.05: all_at_baseline=false
 			if at_bench and offset.length()<.12 and slot%3==1:
 				actor.play_action("base/Idle",.22)
 			else:
 				actor.play_ground_gait(actor.position.distance_to(before)/maxf(.0001,delta))
 			actor.animator.advance(delta)
+	if not timeout and not baseline_reached:
+		baseline_reached=all_at_baseline and break_age>=3.5
+		break_hold=0.
+		if not baseline_reached: return true
+		if final_point:
+			remove_from_group("gym_break_soundtrack")
+			open_match_summary()
+			return true
 	if at_bench:
 		var bench: Vector3=team_benches.teams[timeout_side if timeout else 0].bench.global_position
 		camera.global_position=camera.global_position.lerp(bench+team_benches.basis*Vector3(-4.,2.,3.4),1.-exp(-2.*delta))
@@ -1628,7 +1641,8 @@ func run_set_break(delta:float) -> bool:
 	if break_hold<.55 and (choosing or break_age<(30. if timeout else 15.)): return true
 	if rotation_panel: rotation_panel.hide()
 	if break_prompt_card: break_prompt_card.hide()
-	team_benches.dismiss_huddle()
+	if team_benches: team_benches.dismiss_huddle()
+	baseline_reached=false
 	if timeout:
 		for i in game.players.size():
 			game.players[i].transform=timeout_formation[i]
@@ -1695,7 +1709,10 @@ func step_match_view(delta: float) -> void:
 			game.hold_deciding_point=false
 			return
 		if try_cinematic_replay(): return
-	if game.between_sets and not game.replay.active and not sim_to_sub and team_benches:
+	var finished_live:bool=game.phase==game.Phase.FINISHED and game.track_match_report and game.last_point.get("set_winner",false)
+	if (game.between_sets or finished_live) and not game.replay.active and not sim_to_sub:
+		if game.rallies>crowd_rally: react_to_point()
+		point_signal=""
 		if run_set_break(delta): return
 	if grade_card:
 		grade_card.visible=not game.replay.active and game.is_human(0) and game.phase!=game.Phase.FINISHED

@@ -310,6 +310,9 @@ static func offer(world: Dictionary, preferred_tier := -1) -> void:
 	world.offer={"team":id,"contract":contract_for(world,player,tier,2)}
 
 static func sign(world: Dictionary) -> bool:
+	return sign_club_contract(world)
+
+static func sign_club_contract(world: Dictionary) -> bool:
 	if world.offer.is_empty(): return false
 	var player: Dictionary = world.players.user
 	var previous: String=world.user_team
@@ -323,6 +326,83 @@ static func sign(world: Dictionary) -> bool:
 	if previous!=world.user_team and world.teams.has(previous): balance_roster(world,previous)
 	world.offer={}
 	return true
+
+## The playoff result is the trigger, including championships in older saves.
+static func offseason_stage(world: Dictionary) -> String:
+	var team: Dictionary = world.get("teams", {}).get(world.get("user_team", ""), {})
+	if team.is_empty() or not world.results.has("playoffs-%d" % team.tier): return ""
+	if int(world.get("representation_year", -1)) != int(world.year): return "agent"
+	return "teams" if not world.get("offseason_offers", []).is_empty() else "beach"
+
+static func representation_options(world: Dictionary, profile: Dictionary) -> Array:
+	var athlete := Profile.clean(profile)
+	var rules := Profile.build_rules(athlete)
+	var total := 0
+	for skill: String in Profile.RATINGS: total += Profile.effective_skill(athlete, skill, rules)
+	var overall := roundi(float(total) / Profile.RATINGS.size())
+	var options := []
+	var levels := [0]
+	for threshold in range(60, overall + 1, 5): levels.append(threshold)
+	for level: int in levels:
+		var step := 0 if level == 0 else 1 + (level - 60) / 5
+		for specialty in 3:
+			var id := "rep-%d-%d" % [level, specialty]
+			var rng := random_for(world.seed + id.hash())
+			options.append({"id":id, "name":person(rng), "level":level,
+				"specialty":["Publicity", "Match earnings", "Negotiation"][specialty],
+				"commission":(.045 + step * .004 + [.005, .015, 0.0][specialty]),
+				"fan_bonus": (30 + step * 4 if specialty == 0 else 5 + step),
+				"vp_bonus": (16 + step * 2 if specialty == 1 else 3 + step),
+				"negotiation": (78 + step * 2 if specialty == 2 else 45 + step * 2)})
+	return options
+
+static func appoint_agent(world: Dictionary, profile: Dictionary, id: String) -> bool:
+	if offseason_stage(world) != "agent": return false
+	for agent: Dictionary in representation_options(world, profile):
+		if agent.id != id: continue
+		world.agents[id] = agent
+		world.players.user.agent = id
+		world.representation_year = world.year
+		world.offer = {}
+		world.offseason_offers = interested_clubs(world)
+		return true
+	return false
+
+static func interested_clubs(world: Dictionary) -> Array:
+	var player: Dictionary = world.players.user
+	var agent: Dictionary = world.agents[player.agent]
+	var appeal := selection(player) + float(agent.negotiation) * .08
+	var offers := []
+	for tier in HIGH_SCHOOL:
+		if tier > 0 and appeal < TIER_RATING[tier] - 6: continue
+		var candidates := []
+		for team_id: String in world.teams:
+			var club: Dictionary = world.teams[team_id]
+			if club.tier != tier: continue
+			var incumbent := INF
+			for member: String in club.roster:
+				if member != "user" and RoleGroups[world.players[member].role] == RoleGroups[player.role]:
+					incumbent = minf(incumbent, selection(world.players[member]))
+			if is_inf(incumbent): incumbent = TIER_RATING[tier] - 12.0
+			var interest := appeal - incumbent + random_for(world.seed + world.year + team_id.hash()).randf_range(-4,4)
+			if interest >= -12 or (tier == 0 and world.results["playoffs-%d" % world.teams[world.user_team].tier].champion == world.user_team):
+				candidates.append({"team":team_id,"interest":interest})
+		candidates.sort_custom(func(a,b): return a.interest > b.interest)
+		for candidate: Dictionary in candidates.slice(0, 2):
+			offers.append({"team":candidate.team, "contract":contract_for(world,player,tier,2)})
+	return offers
+
+static func sign_offseason_club(world: Dictionary, team_id: String) -> bool:
+	if offseason_stage(world) != "teams": return false
+	for deal: Dictionary in world.offseason_offers:
+		if deal.team != team_id: continue
+		# Finish the old league calendar before transferring the player.
+		advance(world, date(world.year+1,9) - Day)
+		rollover(world)
+		world.offer = deal
+		world.erase("offseason_offers")
+		return sign_club_contract(world)
+	return false
 
 static func add_event(world: Dictionary, at: int, event: Dictionary) -> void:
 	world.schedule.get_or_add(at,[]).append(event)
@@ -511,6 +591,7 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			stats["wins"]=int(team_id==winner)
 			stats["starts"]=int(started)
 			stats["played" if not live.is_empty() and id=="user" else "simmed"]=1
+			var previous_fame := int(player.fame)
 			var vp := develop(world,id,stats,grade,rng,id=="user" and live.is_empty(),int(live.get("reward",0)) if id=="user" else 0)
 			if id=="user":
 				var scale_:=.5 if live.is_empty() else 1.
@@ -537,10 +618,16 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 				vp+=mvp_bonus
 				world.results[event.id]["mvp_bonus"]=mvp_bonus
 			if id=="user":
+				var representation: Dictionary = world.agents.get(player.agent,{})
+				var bonus := roundi(vp * .01 * int(representation.get("vp_bonus",0)))
+				var fee := roundi((vp + bonus) * float(representation.commission)) if representation.has("vp_bonus") else 0
+				player.fame += roundi((player.fame - previous_fame) * .01 * int(representation.get("fan_bonus",0)))
+				vp += bonus - fee
+				player.vp += bonus - fee
 				earned+=vp+pay
 				world.cash+=pay
 				world.readiness=clampi(int(live.get("end_readiness",readiness(world)-12)),0,readiness(world))
-				world.last_match={"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
+				world.last_match={"agent_bonus":bonus,"agent_fee":fee,"opponent":world.teams[away if side==0 else home].name,"won":team_id==winner,
 					"grade":roundi(grade*100.),"vp":vp,"pay":pay,"played":not live.is_empty(),"day":world.day}
 	if postseason: advance_playoff(world,event)
 	return earned
@@ -868,7 +955,7 @@ static func special(world: Dictionary, event: Dictionary, rng: RandomNumberGener
 				var offset: int = (int(event.round)*9+i*2)%pool.size()
 				pairs.append([pool[offset],pool[(offset+1)%pool.size()]])
 			if not world.user_team.is_empty() and not pairs.is_empty() and not pairs.any(func(pair): return "user" in pair):
-				pairs[-1]=["user",pool[32%pool.size()]]
+				pairs[-1][0]="user"
 			var matches := []
 			while pairs.size()>1:
 				var next := []

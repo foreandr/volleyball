@@ -366,10 +366,14 @@ func simulate_season(until: int) -> bool:
 	var world := season_world().duplicate(true)
 	if world.is_empty() or until<world.day: return false
 	sync_season_profile(world)
-	return save_season(world,Season.advance(world,until))
+	if not Season.offseason_stage(world).is_empty(): return false
+	var reward := 0
+	while world.day <= until and Season.offseason_stage(world).is_empty():
+		reward += Season.advance(world,world.day)
+	return save_season(world,reward)
 
 func off_day_available(world: Dictionary) -> bool:
-	return not world.is_empty() and world.offer.is_empty() and Season.user_match(world,world.day).is_empty() and not world.practice.has(str(world.day))
+	return not world.is_empty() and Season.offseason_stage(world).is_empty() and world.offer.is_empty() and Season.user_match(world,world.day).is_empty() and not world.practice.has(str(world.day))
 
 func rest_gain(world:Dictionary) -> int:
 	var endurance:=clampf(float(profile().get("Endurance",40)),0.,100.)
@@ -584,6 +588,11 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 				var bonus:=int(world.results[match_.id].get("mvp_bonus",0))
 				summary.vp.rows.append({"label":"Match MVP · 2× match earnings","change":bonus})
 				summary.vp.total+=bonus
+			for adjustment in [["Agent earnings bonus","agent_bonus",1],["Agent commission","agent_fee",-1]]:
+				var change := int(world.last_match.get(adjustment[1],0)) * int(adjustment[2])
+				if change != 0:
+					summary.vp.rows.append({"label":adjustment[0],"change":change})
+					summary.vp.total += change
 		world.results[match_.id]["summary"]=summary
 	world.players.user.fame+=clampi(warmup_fans,0,6)
 	var scored:=Time.get_ticks_usec()

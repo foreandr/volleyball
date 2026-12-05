@@ -460,6 +460,19 @@ func run() -> void:
 		elif absf(local.x)<=1.8: libero+=1
 	assert(weak>150 and weak<240 and libero>0 and libero<=30)
 	print("PASS serve targets over 300 decisions: weak passer ",weak,", libero ",libero)
+	game.phase=game.Phase.FINISHED
+	page.break_age=0.
+	page.baseline_reached=false
+	page.timeout_formation.clear()
+	page.run_set_break(.1)
+	assert(page.whistle.long_signal and not is_instance_valid(page.match_summary))
+	for step in 200:
+		if page.baseline_reached: break
+		page.run_set_break(.05)
+	assert(page.baseline_reached and is_instance_valid(page.match_summary))
+	for actor in game.players:
+		assert(absf(actor.position.z-(game.Net.NET_Z-game.CourtDimensions.HALF_LENGTH)) < .06)
+	print("PASS final whistle and baseline ceremony precede summary")
 	page.queue_free()
 	await process_frame
 	await process_frame

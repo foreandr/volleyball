@@ -3,6 +3,8 @@ extends Control
 const ENTRY := "MY CAREER"
 const ATHLETE := "ATHLETE"
 const LOAD := "LOAD ATHLETE"
+var resolving_offseason := false
+var offseason_overlay: ColorRect
 var screen := ""
 var column: VBoxContainer
 var calendar: PanelContainer
@@ -55,6 +57,10 @@ func _ready() -> void:
 	else: show_home()
 
 func clear_menu(title: String, heading_text:="") -> void:
+	if is_instance_valid(offseason_overlay):
+		remove_child(offseason_overlay)
+		offseason_overlay.queue_free()
+		offseason_overlay=null
 	back_action=Callable()
 	sim_shortcut.inline_prompt=null
 	sim_shortcut.enabled=title not in [ENTRY,LOAD,"LEGACY CAREERS"] and CareerSession.has_athlete()
@@ -100,6 +106,114 @@ func show_home() -> void:
 	if continue_button.disabled: create.grab_focus()
 	add_button("Back",open_menu,"back")
 
+func show_offseason(world: Dictionary) -> void:
+	clear_menu("Offseason")
+	CareerSession.athlete_menu = true
+	sim_shortcut.enabled = false
+	offseason_overlay = ColorRect.new()
+	offseason_overlay.color = Color("#081724ef")
+	add_child(offseason_overlay)
+	offseason_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	offseason_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = minf(530, get_viewport_rect().size.x * .85)
+	box.add_theme_constant_override("separation",8)
+	panel.add_child(box)
+	var stage := CareerSession.Season.offseason_stage(world)
+	var result: Dictionary = world.results["playoffs-%d" % world.teams[world.user_team].tier]
+	MenuPresentation.section_label(box, "CHAMPIONS  ·  OFFSEASON" if result.champion == world.user_team else "SEASON COMPLETE  ·  OFFSEASON")
+	if stage == "agent":
+		season_text(box, "Choose your agent")
+		var options := CareerSession.Season.representation_options(world,CareerSession.profile())
+		var tiers := OptionButton.new()
+		box.add_child(tiers)
+		for agent: Dictionary in options:
+			if tiers.get_item_index(agent.level) < 0:
+				tiers.add_item("Entry tier" if agent.level == 0 else "%d OVR tier" % agent.level, agent.level)
+		tiers.select(tiers.item_count-1)
+		var cards := VBoxContainer.new()
+		box.add_child(cards)
+		var refresh := func(index: int):
+			for child in cards.get_children():
+				cards.remove_child(child)
+				child.queue_free()
+			for agent: Dictionary in options:
+				if agent.level != tiers.get_item_id(index): continue
+				add_button("%s  ·  %s" % [agent.name,agent.specialty],func(): offseason_choice("agent",agent.id),"team",cards)
+				season_text(cards,"Fans +%d%%   ·   Match  +%d%%   ·   Negotiation %d   ·   Fee %.1f%%" % [agent.fan_bonus,agent.vp_bonus,agent.negotiation,agent.commission*100])
+		tiers.item_selected.connect(refresh)
+		refresh.call(tiers.selected)
+		tiers.grab_focus()
+	elif stage == "teams":
+		season_text(box, "Choose your club")
+		var agent: Dictionary = world.agents[world.players.user.agent]
+		season_text(box,"Represented by %s" % agent.name)
+		var first: Button
+		for deal: Dictionary in world.offseason_offers:
+			var team: Dictionary = world.teams[deal.team]
+			var button := add_button("%s  ·  %s" % [team.name,CareerSession.Season.LeagueNames[team.tier]],func(): offseason_choice("teams",deal.team),"team",box)
+			season_text(box,"%d years   ·   %s  per season" % [deal.contract.years,money(deal.contract.annual)])
+			if not first: first = button
+		first.grab_focus()
+	else:
+		season_text(box,"Summer Beach Tour")
+		season_text(box,"Your agent has no indoor offers. Compete in summer doubles.")
+		if world.has("last_beach_stop"): season_text(box,world.last_beach_stop)
+		add_button("Review next season offer" if world.day > CareerSession.Season.date(world.year+1,6,9)+56*DAY_SECONDS else "Sim next beach stop",func(): offseason_choice("beach",""),"play",box).grab_focus()
+
+func offseason_choice(stage: String, id: String) -> void:
+	if resolving_offseason: return
+	var world := CareerSession.season_world().duplicate(true)
+	if CareerSession.Season.offseason_stage(world) != stage: return
+	CareerSession.sync_season_profile(world)
+	var reward := 0
+	match stage:
+		"agent":
+			if not CareerSession.Season.appoint_agent(world,CareerSession.profile(),id): return
+		"teams":
+			resolving_offseason = true
+			reward = await advance_offseason_calendar(world,CareerSession.Season.date(world.year+1,9)-DAY_SECONDS)
+			resolving_offseason = false
+			if not CareerSession.Season.sign_offseason_club(world,id): return
+		"beach":
+			var stop := 0
+			for n in 9:
+				var day := CareerSession.Season.date(world.year+1,6,9) + n*7*DAY_SECONDS
+				if day < world.day: continue
+				stop = day
+				resolving_offseason = true
+				reward = await advance_offseason_calendar(world,day)
+				resolving_offseason = false
+				var result: Dictionary = world.results["beach-%d"%n]
+				world.last_beach_stop = "%s  ·  Winners: %s" % [result.title,result.get("winner","—")]
+				break
+			if stop == 0:
+				resolving_offseason = true
+				reward = await advance_offseason_calendar(world,CareerSession.Season.date(world.year+1,9)-DAY_SECONDS)
+				resolving_offseason = false
+				CareerSession.Season.rollover(world)
+				CareerSession.Season.offer(world,0)
+	if CareerSession.save_season(world,reward): show_athlete()
+	else: show_offseason(CareerSession.season_world())
+
+func advance_offseason_calendar(world: Dictionary, until: int) -> int:
+	var focused := get_viewport().gui_get_focus_owner()
+	var status := Label.new()
+	if focused: focused.release_focus()
+	var center := offseason_overlay.get_child(0)
+	for child in center.get_children(): child.hide()
+	center.add_child(status)
+	var earned := 0
+	while world.day <= until:
+		status.text = "Simulating offseason  ·  " + Time.get_date_string_from_unix_time(world.day)
+		await get_tree().process_frame
+		earned += CareerSession.Season.advance(world,mini(until,world.day + 6*DAY_SECONDS))
+	return earned
+
 func show_athlete() -> void:
 	if not CareerSession.pending_practice_result.is_empty():
 		var result:=CareerSession.pending_practice_result
@@ -115,6 +229,11 @@ func show_athlete() -> void:
 	if not CareerSession.has_athlete():
 		show_home()
 		return
+	if CareerSession.league_started():
+		var world := CareerSession.season_world()
+		if not CareerSession.Season.offseason_stage(world).is_empty():
+			show_offseason(world)
+			return
 	CareerSession.advance_completed_off_day()
 	CareerSession.athlete_menu=true
 	var saved:=CareerSession.profile()
@@ -826,7 +945,7 @@ func simulate_to(day: int) -> void:
 	if CareerSession.simulate_season(day):
 		show_athlete()
 		var gained := CareerSession.fans()-before
-		if gained>0:
+		if gained>0 and screen == ATHLETE and is_instance_valid(day_agenda):
 			var notice := MenuPresentation.section_label(day_agenda,"+%d fans"%gained)
 			day_agenda.move_child(notice,0)
 
