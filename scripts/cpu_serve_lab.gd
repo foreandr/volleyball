@@ -27,6 +27,11 @@ var strike_floor:=0.0
 var strike_net:Dictionary={}
 var rep_delay:=0.0
 var rep_spin:=0
+var aim_x:=0.0
+var aim_depth:=6.35
+var curve_strength:=1.0
+var rep_curve:=1.0
+var aim_marker:=MeshInstance3D.new()
 var style:=0
 var spin:=0
 var values:=Skills.duplicate()
@@ -51,6 +56,16 @@ func _ready() -> void:
 	camera.look_at(Vector3(1.0,2.35,-4.95))
 	camera.fov=48.
 	camera.current=true
+	var ring:=TorusMesh.new()
+	ring.inner_radius=.20
+	ring.outer_radius=.24
+	var ink:=StandardMaterial3D.new()
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color=Color("f9cc72")
+	ring.material=ink
+	aim_marker.mesh=ring
+	court_root.add_child(aim_marker)
+	update_aim_marker()
 	build_controls()
 	attack=MatchAttack.new()
 	court_root.add_child(attack)
@@ -81,6 +96,9 @@ func build_controls() -> void:
 	make_slider(column,"toss_height","Extra toss height","m",0.,1.8,.05,0.)
 	make_slider(column,"approach_delay","Approach after release","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss forward distance","m",.30,3.00,.05,toss_distance)
+	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
+	make_slider(column,"aim_depth","Aim beyond net","m",1.,8.7,.1,aim_depth)
+	make_slider(column,"curve","Curve strength","×",0.,2.,.05,curve_strength)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -115,6 +133,13 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 		if key=="toss_height": toss_height=value
 		elif key=="approach_delay": approach_delay=value
 		elif key=="toss_distance": toss_distance=value
+		elif key=="aim_x":
+			aim_x=value
+			update_aim_marker()
+		elif key=="aim_depth":
+			aim_depth=value
+			update_aim_marker()
+		elif key=="curve": curve_strength=value
 		else: values[key]=value)
 
 func change_style(value:int) -> void:
@@ -129,7 +154,7 @@ func change_style(value:int) -> void:
 		driver.compact_toss=style==0
 	court_root.add_child(driver)
 	driver.configure(server,Vector3(3.2 if style in [0,1] else 0.,.04,[-8.15,-7.4,-6.4,-6.4][style]))
-	driver.aim(Vector3(0.,Flight.FLOOR,10.35))
+	driver.aim(serve_aim())
 	spin_picker.disabled=style!=0
 	rows.toss_height.visible=style!=3
 	rows.approach_delay.visible=style in [0,1]
@@ -137,6 +162,7 @@ func change_style(value:int) -> void:
 	rows.vertical_in.visible=style in [0,1]
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
+	rows.curve.visible=style==0
 	start_rep()
 
 func start_rep() -> void:
@@ -146,6 +172,8 @@ func start_rep() -> void:
 	strike_net.clear()
 	rep_delay=approach_delay
 	rep_spin=spin
+	rep_curve=curve_strength
+	driver.aim(serve_aim())
 	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
 	server.stamina.restore_full()
@@ -157,7 +185,7 @@ func start_rep() -> void:
 		driver.cache_match_approach=true
 	if style==0:
 		driver.spin_enabled=spin!=3
-		driver.set_sidespin([0.,.30,-.30,0.][spin])
+		driver.set_sidespin([0.,.30,-.30,0.][spin]*rep_curve)
 		driver.apply_spin_rating(values["Spin serve"])
 	driver.test_speed_mps=Camp.SwingSpeed.serve_kmh(server,style==0 and spin!=3)*pow(Camp.TOSS_POWER_STEP,style)/3.6
 	driver.reset()
@@ -209,12 +237,20 @@ func step_jump_serve(delta:float) -> void:
 		attack.diagonal_entry=true
 		attack.drill_speed_mps=driver.test_speed_mps
 		var choices:=[attack.SpikeSpin.TOPSPIN,attack.SpikeSpin.LEFT,attack.SpikeSpin.RIGHT,attack.SpikeSpin.FLOAT]
+		attack.setter=server
+		attack.capture_ground_stride()
+		var toss_stride:Dictionary=attack.stride_pose.duplicate()
 		attack.start_set(server,origin,motion,driver.preview_origin,driver.target,toss_age,false)
+		attack.stride_pose=toss_stride
+		attack.stride_age=0.
+		attack.attack_contact_lean=Vector2(0.,deg_to_rad(-9.))
+		server.play_action("idle",.18)
 		attack.selected_spike_spin=choices[rep_spin] if style==0 else attack.SpikeSpin.FLOAT
 		return
 	toss_age+=delta
 	if strike_age<0.:
 		attack.approach_space_held=toss_age>=rep_delay
+		if not attack.jump.active: server.animator.advance(delta)
 		attack.tick_attack(delta)
 		if strike_age>=0.: return
 		driver.ball.position=driver.independent_toss_point(toss_age)
@@ -238,15 +274,29 @@ func strike_path(time:float) -> Vector3:
 func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> void:
 	strike_age=0.
 	strike_point=point
-	strike_motion=motion
 	var spinning:=style==0 and rep_spin!=3
-	strike_spin=attack.strike_angular_velocity(motion) if spinning else Vector3.ZERO
-	strike_acceleration=attack.spike_acceleration(motion,attack.struck_spike_spin) if spinning else Vector3.DOWN*Flight.GRAVITY
-	strike_floor=Flight.landing_time(point,motion,-strike_acceleration.y)
+	var gravity:=Vector3.DOWN*Flight.GRAVITY
+	strike_acceleration=gravity
+	if spinning:
+		strike_acceleration+= (attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity)*rep_curve
+	var offset:Vector3=driver.target-point
+	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
+	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.17-lerpf(point.y,driver.target.y,crossing_fraction))
+	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*crossing_fraction*(1.-crossing_fraction)))
+	var travel_time:=maxf(.3,maxf(Flight.strike_time(offset,strike_acceleration,maxf(5.,motion.length())),clearance_time))
+	strike_motion=offset/travel_time-strike_acceleration*.5*travel_time
+	strike_spin=attack.strike_angular_velocity(strike_motion) if spinning else Vector3.ZERO
+	strike_floor=travel_time
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
-	readout.text="%.0f km/h   ·   %.1f spins/s"%[motion.length()*3.6,strike_spin.length()]
+	readout.text="%.0f km/h   ·   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
+
+func serve_aim() -> Vector3:
+	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)
+
+func update_aim_marker() -> void:
+	aim_marker.position=Vector3(aim_x,.075,Net.NET_Z+aim_depth)
 
 func _input(event:InputEvent) -> void:
 	if event is InputEventMouseButton and is_instance_valid(controls_panel):
