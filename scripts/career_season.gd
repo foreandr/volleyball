@@ -348,12 +348,19 @@ static func representation_options(world: Dictionary, profile: Dictionary) -> Ar
 		for specialty in 3:
 			var id := "rep-%d-%d" % [level, specialty]
 			var rng := random_for(world.seed + id.hash())
-			options.append({"id":id, "name":person(rng), "level":level,
+			var agent_name := person(rng)
+			var experience := rng.randi_range(0, 4)
+			var look := posmod(world.seed + step * 7 + specialty * 3, 1000)
+			var portrait := {"name":agent_name, "Hair":Profile.HAIR_MESHES.keys()[look % Profile.HAIR_MESHES.size()],
+				"Skin tone":Profile.SKIN_TONES.keys()[look % Profile.SKIN_TONES.size()],
+				"Hair color":Profile.HAIR_COLORS.keys()[rng.randi_range(0,Profile.HAIR_COLORS.size()-1)]}
+			options.append({"id":id, "name":agent_name, "level":level, "overall":mini(99,maxi(55,level)+experience),
+				"portrait":portrait, "kit":Color.from_hsv(fposmod(float(look)*.173,1.),.57,.72),
 				"specialty":["Publicity", "Match earnings", "Negotiation"][specialty],
 				"commission":(.045 + step * .004 + [.005, .015, 0.0][specialty]),
 				"fan_bonus": (30 + step * 4 if specialty == 0 else 5 + step),
 				"vp_bonus": (16 + step * 2 if specialty == 1 else 3 + step),
-				"negotiation": (78 + step * 2 if specialty == 2 else 45 + step * 2)})
+				"negotiation": mini(99,experience + (78 + step * 2 if specialty == 2 else 45 + step * 2))})
 	return options
 
 static func appoint_agent(world: Dictionary, profile: Dictionary, id: String) -> bool:

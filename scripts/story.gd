@@ -129,25 +129,62 @@ func show_offseason(world: Dictionary) -> void:
 	if stage == "agent":
 		season_text(box, "Choose your agent")
 		var options := CareerSession.Season.representation_options(world,CareerSession.profile())
-		var tiers := OptionButton.new()
-		box.add_child(tiers)
-		for agent: Dictionary in options:
-			if tiers.get_item_index(agent.level) < 0:
-				tiers.add_item("Entry tier" if agent.level == 0 else "%d OVR tier" % agent.level, agent.level)
-		tiers.select(tiers.item_count-1)
+		var tier_scroll := ScrollContainer.new()
+		tier_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		tier_scroll.follow_focus = true
+		box.add_child(tier_scroll)
+		var tiers := HBoxContainer.new()
+		tiers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tier_scroll.add_child(tiers)
+		var list := ScrollContainer.new()
+		list.custom_minimum_size.y = minf(360,get_viewport_rect().size.y * .46)
+		list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		list.follow_focus = true
+		box.add_child(list)
 		var cards := VBoxContainer.new()
-		box.add_child(cards)
+		cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(cards)
+		var thresholds := [0,65,75,85,95,105]
 		var refresh := func(index: int):
+			list.scroll_vertical = 0
 			for child in cards.get_children():
 				cards.remove_child(child)
 				child.queue_free()
 			for agent: Dictionary in options:
-				if agent.level != tiers.get_item_id(index): continue
-				add_button("%s  ·  %s" % [agent.name,agent.specialty],func(): offseason_choice("agent",agent.id),"team",cards)
+				if agent.level < thresholds[index] or agent.level >= thresholds[index+1]: continue
+				var row := HBoxContainer.new()
+				cards.add_child(row)
+				var face := TextureRect.new()
+				face.custom_minimum_size = Vector2(64,64)
+				face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				face.texture = SchoolHeadshots.request(agent.portrait,0,agent.kit,false,agent.kit.lightened(.4))
+				row.add_child(face)
+				var pick := add_button(str(agent.name),func(): offseason_choice("agent",agent.id),"",row)
+				pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var rating := season_text(row,"%d OVR" % agent.overall)
+				rating.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				rating.modulate = Color("ffcb70")
 				season_text(cards,"Fans +%d%%   ·   Match  +%d%%   ·   Negotiation %d   ·   Fee %.1f%%" % [agent.fan_bonus,agent.vp_bonus,agent.negotiation,agent.commission*100])
-		tiers.item_selected.connect(refresh)
-		refresh.call(tiers.selected)
-		tiers.grab_focus()
+		var group := ButtonGroup.new()
+		var current := 0
+		for index in 5:
+			var tab := Button.new()
+			tab.text = "%s tier" % ["D","C","B","A","S"][index]
+			tab.disabled = options.back().level < thresholds[index]
+			if tab.disabled:
+				tab.text += "\n%d OVR" % thresholds[index]
+			else: current = index
+			tab.custom_minimum_size = Vector2(93,52)
+			tab.toggle_mode = true
+			tab.button_group = group
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tiers.add_child(tab)
+			tab.pressed.connect(refresh.bind(index))
+		var selected: Button = tiers.get_child(current)
+		selected.button_pressed = true
+		refresh.call(current)
+		selected.grab_focus()
 	elif stage == "teams":
 		season_text(box, "Choose your club")
 		var agent: Dictionary = world.agents[world.players.user.agent]
