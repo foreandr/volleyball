@@ -9,6 +9,7 @@ func show_contact_timing() -> bool:
 	return not timing_at_player and not personalized_contact and not timed_human
 var manual_release_valid := false
 var enabled := false
+var front_lift_from_plant := false
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
 const GroundMovement = preload("res://scripts/player_ground_controls.gd")
 const SPIKE_CLIP: Animation = preload("res://assets/animations/attack_camp_approach.res")
@@ -183,7 +184,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	rally_shot="spike"
 	shot_plan="Drive"
 	feed_origin=origin
-	jump.attack_arm_lift=chase_late_sets or timed_human
+	jump.attack_arm_lift=chase_late_sets or timed_human or front_lift_from_plant
 	jump.reserve_two_step_runway=chase_late_sets
 	bump.setter = actor
 	run_into_plant = false
@@ -300,7 +301,9 @@ func tick_attack(delta: float) -> void:
 	step_jump(delta)
 	blend_ground_stride(delta)
 	clock += delta
-	if planting and jump.active: play_authored_plant(setter,jump)
+	if planting and jump.active:
+		play_authored_plant(setter,jump)
+		if front_lift_from_plant and jump.elapsed<=jump.load_duration(): lift_arms_during_plant()
 	var age := clock-stage_start
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)

@@ -32,6 +32,10 @@ var aim_depth:=6.35
 var curve_strength:=1.0
 var rep_curve:=1.0
 var aim_marker:=MeshInstance3D.new()
+var server_marker:=MeshInstance3D.new()
+var server_spot:=Vector2.INF
+var dragging:=0
+var sliders:Dictionary={}
 var style:=0
 var spin:=0
 var values:=Skills.duplicate()
@@ -46,6 +50,7 @@ var controls_panel:PanelContainer
 var rows:Dictionary={}
 
 func _ready() -> void:
+	restore_settings()
 	add_child(court_root)
 	Venue.build(court_root,0,0)
 	server=Player.new()
@@ -65,13 +70,17 @@ func _ready() -> void:
 	ring.material=ink
 	aim_marker.mesh=ring
 	court_root.add_child(aim_marker)
+	server_marker.mesh=ring
+	court_root.add_child(server_marker)
 	update_aim_marker()
+	update_server_marker()
 	build_controls()
 	attack=MatchAttack.new()
 	court_root.add_child(attack)
 	attack.configure_for_match(server,readout)
+	attack.front_lift_from_plant=true
 	attack.struck.connect(on_set_attack)
-	change_style(0)
+	change_style(style)
 
 func build_controls() -> void:
 	var panel:=PanelContainer.new()
@@ -86,12 +95,16 @@ func build_controls() -> void:
 	MenuPresentation.section_label(column,"CPU SERVE LAB")
 	var style_picker:=OptionButton.new()
 	for label in Styles: style_picker.add_item(label)
+	style_picker.select(style)
 	style_picker.item_selected.connect(change_style)
 	column.add_child(style_picker)
 	spin_picker=OptionButton.new()
 	for label in ["Topspin","Topspin + left curve","Topspin + right curve","No spin"]:
 		spin_picker.add_item(label)
-	spin_picker.item_selected.connect(func(value:int): spin=value)
+	spin_picker.select(spin)
+	spin_picker.item_selected.connect(func(value:int):
+		spin=value
+		save_settings())
 	column.add_child(spin_picker)
 	make_slider(column,"toss_height","Extra toss height","m",0.,1.8,.05,0.)
 	make_slider(column,"approach_delay","Approach after release","s",0.,1.40,.01,approach_delay)
@@ -119,6 +132,7 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 	var caption:=Label.new()
 	row.add_child(caption)
 	var slider:=HSlider.new()
+	sliders[key]=slider
 	slider.min_value=minimum
 	slider.max_value=maximum
 	slider.step=step_
@@ -140,7 +154,8 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 			aim_depth=value
 			update_aim_marker()
 		elif key=="curve": curve_strength=value
-		else: values[key]=value)
+		else: values[key]=value
+		if dragging==0: save_settings())
 
 func change_style(value:int) -> void:
 	style=value
@@ -153,7 +168,7 @@ func change_style(value:int) -> void:
 		driver.independent_toss=true
 		driver.compact_toss=style==0
 	court_root.add_child(driver)
-	driver.configure(server,Vector3(3.2 if style in [0,1] else 0.,.04,[-8.15,-7.4,-6.4,-6.4][style]))
+	driver.configure(server,server_start())
 	driver.aim(serve_aim())
 	spin_picker.disabled=style!=0
 	rows.toss_height.visible=style!=3
@@ -163,6 +178,8 @@ func change_style(value:int) -> void:
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
 	rows.curve.visible=style==0
+	update_server_marker()
+	save_settings()
 	start_rep()
 
 func start_rep() -> void:
@@ -173,6 +190,7 @@ func start_rep() -> void:
 	rep_delay=approach_delay
 	rep_spin=spin
 	rep_curve=curve_strength
+	driver.serve_start=server_start()
 	driver.aim(serve_aim())
 	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
@@ -240,6 +258,10 @@ func step_jump_serve(delta:float) -> void:
 		attack.setter=server
 		attack.capture_ground_stride()
 		var toss_stride:Dictionary=attack.stride_pose.duplicate()
+		var rig:Skeleton3D=server.skeleton
+		for joint in ["clavicle_l","upperarm_l","lowerarm_l","hand_l","clavicle_r","upperarm_r","lowerarm_r","hand_r"]:
+			var bone:=rig.find_bone(joint)
+			if bone>=0: toss_stride[bone]=rig.get_bone_pose(bone)
 		attack.start_set(server,origin,motion,driver.preview_origin,driver.target,toss_age,false)
 		attack.stride_pose=toss_stride
 		attack.stride_age=0.
@@ -250,8 +272,7 @@ func step_jump_serve(delta:float) -> void:
 	toss_age+=delta
 	if strike_age<0.:
 		attack.approach_space_held=toss_age>=rep_delay
-		if not attack.jump.active: server.animator.advance(delta)
-		attack.tick_attack(delta)
+		step_set_attack(delta)
 		if strike_age>=0.: return
 		driver.ball.position=driver.independent_toss_point(toss_age)
 		if style==0 and rep_spin!=3:
@@ -261,12 +282,27 @@ func step_jump_serve(delta:float) -> void:
 			wait=.65
 		return
 	strike_age+=delta
-	attack.tick_attack(delta)
+	step_set_attack(delta)
 	var time:=minf(strike_age,strike_floor)
 	driver.ball.position=Net.after_hit(strike_net,time) if not strike_net.is_empty() and time>=strike_net.time else strike_path(time)
 	if not strike_spin.is_zero_approx():
 		driver.ball.rotate(strike_spin.normalized(),TAU*strike_spin.length()*delta)
 	if strike_age>=strike_floor+.25: wait=.65
+
+func step_set_attack(delta:float) -> void:
+	var rig:Skeleton3D=server.skeleton
+	var arms:=[rig.find_bone("upperarm_l"),rig.find_bone("upperarm_r"),rig.find_bone("lowerarm_l"),rig.find_bone("lowerarm_r")]
+	var previous:Array[Quaternion]=[]
+	for bone in arms: previous.append(rig.get_bone_pose_rotation(bone))
+	if not attack.jump.active: server.animator.advance(delta)
+	attack.tick_attack(delta)
+	if not attack.jump.active and strike_age<0.: return
+	for index in arms.size():
+		var goal:=rig.get_bone_pose_rotation(arms[index])
+		var radians:=previous[index].angle_to(goal)
+		var upper_rate:=1600. if is_finite(attack.swing_drive_started) else 1100.
+		var budget:=deg_to_rad(upper_rate if index<2 else upper_rate+400.)*delta
+		if radians>budget: rig.set_bone_pose_rotation(arms[index],previous[index].slerp(goal,budget/radians))
 
 func strike_path(time:float) -> Vector3:
 	return strike_point+strike_motion*time+strike_acceleration*.5*time*time
@@ -281,9 +317,15 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 		strike_acceleration+= (attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity)*rep_curve
 	var offset:Vector3=driver.target-point
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
-	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.17-lerpf(point.y,driver.target.y,crossing_fraction))
-	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*crossing_fraction*(1.-crossing_fraction)))
-	var travel_time:=maxf(.3,maxf(Flight.strike_time(offset,strike_acceleration,maxf(5.,motion.length())),clearance_time))
+	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,driver.target.y,crossing_fraction))
+	var net_factor:=crossing_fraction*(1.-crossing_fraction)
+	var pace:=maxf(float(driver.test_speed_mps),motion.length())
+	var desired_time:=maxf(.3,Flight.strike_time(offset,strike_acceleration,pace))
+	var needed_drop:=2.*rise/maxf(.01,net_factor*desired_time*desired_time)
+	var dip_limit:=29. if spinning else 14.
+	strike_acceleration.y=-maxf(-strike_acceleration.y,minf(dip_limit,needed_drop))
+	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*net_factor))
+	var travel_time:=maxf(desired_time,clearance_time)
 	strike_motion=offset/travel_time-strike_acceleration*.5*travel_time
 	strike_spin=attack.strike_angular_velocity(strike_motion) if spinning else Vector3.ZERO
 	strike_floor=travel_time
@@ -298,9 +340,68 @@ func serve_aim() -> Vector3:
 func update_aim_marker() -> void:
 	aim_marker.position=Vector3(aim_x,.075,Net.NET_Z+aim_depth)
 
+func server_start() -> Vector3:
+	if server_spot.is_finite(): return Vector3(server_spot.x,.04,server_spot.y)
+	return Vector3(3.2 if style in [0,1] else 0.,.04,[-8.15,-7.4,-6.4,-6.4][style])
+
+func update_server_marker() -> void:
+	var spot:=server_start()
+	server_marker.position=Vector3(spot.x,.075,spot.z)
+
+func save_settings() -> void:
+	StorySession.save_drill_setup("cpu_serve_lab",{
+		"style":style,"spin":spin,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
+		"aim_x":aim_x,"depth":aim_depth,"curve":curve_strength,"station":server_spot,
+	})
+
+func restore_settings() -> void:
+	var settings:=StorySession.load_drill_setup("cpu_serve_lab")
+	style=clampi(int(settings.get("style",0)),0,3)
+	spin=clampi(int(settings.get("spin",0)),0,3)
+	values.merge(settings.get("skills",{}),true)
+	toss_height=float(settings.get("height",toss_height))
+	approach_delay=float(settings.get("delay",approach_delay))
+	toss_distance=float(settings.get("distance",toss_distance))
+	aim_x=float(settings.get("aim_x",aim_x))
+	aim_depth=float(settings.get("depth",aim_depth))
+	curve_strength=float(settings.get("curve",curve_strength))
+	server_spot=settings.get("station",Vector2.INF)
+
+func drag_court_marker(mouse:Vector2) -> void:
+	var hit=Plane(Vector3.UP,.04).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
+	if hit==null: return
+	if dragging==1:
+		server_spot=Vector2(clampf(hit.x,-4.4,4.4),clampf(hit.z,-12.,-5.5))
+		update_server_marker()
+	elif dragging==2:
+		sliders.aim_x.set_value_no_signal(clampf(hit.x,-4.,4.))
+		sliders.aim_depth.set_value_no_signal(clampf(hit.z-Net.NET_Z,1.,8.7))
+		aim_x=sliders.aim_x.value
+		aim_depth=sliders.aim_depth.value
+		sliders.aim_x.value_changed.emit(aim_x)
+		sliders.aim_depth.value_changed.emit(aim_depth)
+
 func _input(event:InputEvent) -> void:
-	if event is InputEventMouseButton and is_instance_valid(controls_panel):
-		if controls_panel.get_global_rect().has_point(event.position): return
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and dragging!=0:
+			dragging=0
+			save_settings()
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(controls_panel) and controls_panel.get_global_rect().has_point(event.position): return
+		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			var mouse:Vector2=event.position
+			var feet:=server_marker.global_position
+			var torso:Vector3=server.global_position+Vector3.UP
+			if (not camera.is_position_behind(torso) and camera.unproject_position(torso).distance_to(mouse)<42.) or (not camera.is_position_behind(feet) and camera.unproject_position(feet).distance_to(mouse)<30.):
+				dragging=1
+			elif not camera.is_position_behind(aim_marker.global_position) and camera.unproject_position(aim_marker.global_position).distance_to(mouse)<36.:
+				dragging=2
+			if dragging!=0: get_viewport().set_input_as_handled()
+	if event is InputEventMouseMotion and dragging!=0:
+		drag_court_marker(event.position)
+		get_viewport().set_input_as_handled()
+		return
 	if CameraControls.mouse_camera(camera,event): get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent) -> void:

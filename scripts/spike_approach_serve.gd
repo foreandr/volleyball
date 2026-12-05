@@ -217,7 +217,7 @@ func reset() -> void:
 	ball.rotation = Vector3.ZERO
 
 func configure_independent_toss(reference_airtime:float) -> void:
-	var settings:=[reference_airtime,toss_height_bonus,toss_distance_override,jump_height]
+	var settings:=[reference_airtime,toss_height_bonus,toss_distance_override,jump_height,serve_start]
 	if settings==independent_toss_settings: return
 	independent_toss_settings=settings
 	independent_toss_origin=toss_origin
