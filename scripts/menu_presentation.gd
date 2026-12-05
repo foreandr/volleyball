@@ -306,7 +306,7 @@ func step_practice_music(delta:float) -> void:
 	var filtered:=practice_music_mix>0.
 	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
 	speaker_bass_cut.cutoff_hz=lerpf(20.,115.,mix)
-	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.25 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.35 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
 	if filtered!=was_filtered:
 		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
 		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)

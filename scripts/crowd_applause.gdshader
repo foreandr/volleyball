@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform float hand_closure = -1.0;
 uniform bool roof = false;
 uniform float offset = 0.0;
 
@@ -15,7 +16,7 @@ void vertex() {
 		vec3 shoulder = vec3(side*.157,.55,.03);
 		vec3 elbow = vec3(side*.205,.29,.145);
 		vec3 wrist = vec3(side*.13,.18,.30);
-		float beat = .5+.5*cos(TIME*(15.0+offset*.3)+offset);
+		float beat = hand_closure >= 0.0 ? 1.0-hand_closure : .5+.5*cos(TIME*(15.0+offset*.3)+offset);
 		vec3 raised = roof ? vec3(side*.265,.74,.10) : vec3(side*.23,.40,.18);
 		vec3 palm = roof ? vec3(side*(.068+.04*beat),.97,.14) : vec3(side*(.045+.175*beat),.54,.30);
 		if (UV.y < 1.5) {

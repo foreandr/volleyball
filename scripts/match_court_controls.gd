@@ -240,7 +240,9 @@ func context() -> String:
 	if g.phase!=g.Phase.LIVE: return ""
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
 	if g.expected_hitter==0 or (not g.back_row_setter(0) and g.flight_kind=="pass" and g.possession_team==0 and g.touches==1): return "attack"
-	if g.human.position.z>=2.25 and (g.blocks.has(0) or g.possession_team==1 or g.expected_hitter>=g.team_size) and g.flight_kind!="serve": return "block"
+	var pre_set:bool=g.flight_kind=="pass" and g.possession_team==1 and g.touches==1
+	var block_depth:=1.90 if pre_set else 2.25
+	if g.human.position.z>=block_depth and (g.blocks.has(0) or g.possession_team==1 or g.expected_hitter>=g.team_size) and g.flight_kind!="serve": return "block"
 	return "receive"
 
 func can_send_free_ball() -> bool:
@@ -384,7 +386,9 @@ func report(label:String,error:float,state:Dictionary) -> void:
 	feedback["offset"]=error
 
 func jump_if_ready() -> void:
-	if owners.get(JOY_BUTTON_A)=="receive" and context()=="block" and g.flight_kind in ["pass","set"]:
+	var owner:String=owners.get(JOY_BUTTON_A,"")
+	var early_hold:bool=owner=="attack" and g.flight_kind=="pass" and g.possession_team==1
+	if (owner=="receive" or early_hold) and context()=="block" and g.flight_kind in ["pass","set"]:
 		owners[JOY_BUTTON_A]="block"
 		reception.held=false
 		load_block.begin(g.human)

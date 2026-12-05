@@ -150,6 +150,14 @@ var team_benches:Node3D
 var benches_for_rally:=-1
 const CROWD_UPDATE_GROUPS := 4
 const CROWD_GROUP_INTERVAL := .075/CROWD_UPDATE_GROUPS
+# Strong clap transients in seconds, measured from the imported recordings.
+const APPLAUSE_CONTACTS:={
+	MATCH_APPLAUSE:[.225,.555,.835,1.185,1.365,1.545,1.895,2.235,2.585,2.92,3.115,3.335,3.695,3.94,4.215,4.555,4.855,5.105,5.295,5.48,5.895],
+	SET_CLAP:[.195,.54,.925,1.11,1.325,1.625,1.895,2.17,2.51],
+	TEMPO_CLAP:[.055],
+	preload("res://assets/audio/crowd_repeat.mp3"):[.075,.295,.50,.715,.97,1.185,1.445,1.75,1.99,2.18,2.47,2.70,3.005,3.205,3.415,3.675]
+}
+var clap_output_latency:=0.
 var crowd_clock := 0.
 var crowd_next_update := CROWD_GROUP_INTERVAL
 var crowd_previous_update := 0.
@@ -351,6 +359,7 @@ func _ready() -> void:
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
 		stands_level_db=clampf(-43.+7.*log(float(match_fans))/log(10.),-43.,-14.)
+		clap_output_latency=AudioServer.get_output_latency()
 		prepare_crowd_bus()
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),false)
 		crowd_vocal=make_crowd_player(GASP)
@@ -1801,12 +1810,32 @@ func step_match_view(delta: float) -> void:
 		open_match_summary()
 	refresh_prompts()
 
+func clap_hand_closure(player:AudioStreamPlayer) -> float:
+	if not player or not player.playing or player.volume_db < -48. or not APPLAUSE_CONTACTS.has(player.stream): return -1.
+	var clock:=player.get_playback_position()+AudioServer.get_time_since_last_mix()-clap_output_latency
+	var beats:Array=APPLAUSE_CONTACTS[player.stream]
+	var next:=beats.bsearch(clock)
+	var closed:=0.
+	if next<beats.size(): closed=1.-smoothstep(0.,.11,float(beats[next])-clock)
+	if next>0: closed=maxf(closed,1.-smoothstep(0.,.14,clock-float(beats[next-1])))
+	return closed
+
 func update_spectators(delta:float) -> void:
+	var closure:=-1.
+	if crowd_clap and not crowd_silent:
+		closure=clap_hand_closure(crowd_loop)
+		if closure<0.: closure=clap_hand_closure(crowd_clap)
+		if closure<0. and crowd_loop.stream==TEMPO_CLAP and game.phase==game.Phase.READY and not game.serve_pending:
+			closure=0.
+	if closure>=0.:
+		for roof:bool in [false,true]:
+			var material:=preload("res://scripts/seated_fan_mesh.gd").reaction_material(roof,6)
+			material.set_shader_parameter("hand_closure",closure)
 	crowd_clock+=delta
 	if crowd_clock+.000001<crowd_next_update: return
 	var target:Vector3=game.ball.global_position if game.ball.visible else (game.serve.ball.global_position if game.serve.ball.visible else Vector3(0.,1.6,game.Net.NET_Z))
 	Venue.watch_crowd(crowd_court,target,crowd_clock-crowd_group_updated[crowd_group],
-		crowd_clock-crowd_previous_update,crowd_group,CROWD_UPDATE_GROUPS)
+		crowd_clock-crowd_previous_update,crowd_group,CROWD_UPDATE_GROUPS,closure,true)
 	crowd_previous_update=crowd_clock
 	crowd_group_updated[crowd_group]=crowd_clock
 	crowd_group=(crowd_group+1)%CROWD_UPDATE_GROUPS

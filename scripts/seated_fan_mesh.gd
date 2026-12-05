@@ -7,7 +7,7 @@ static var sphere:SphereMesh
 static var reactions:Dictionary={}
 
 static func reaction_material(roof:bool, group:int) -> ShaderMaterial:
-	var key:=group+(6 if roof else 0)
+	var key:=group+(7 if roof else 0)
 	if not reactions.has(key):
 		var mat:=ShaderMaterial.new()
 		mat.shader=preload("res://scripts/crowd_applause.gdshader")

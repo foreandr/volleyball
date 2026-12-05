@@ -102,15 +102,16 @@ func celebrate(index: int,block_complete: bool,roof:=false) -> void:
 	beat = .31+fmod(index*.073,.13)
 	duration = 7.0 if block_complete else 4.5
 
-func applause(delta: float) -> void:
+func applause(delta: float, audio_closure:float=-1.) -> void:
 	if duration<=0: return
 	age += delta
+	if audio_closure>=0.: age=maxf(age,.10)
 	if age<0: return
 	if age>=duration:
 		duration = 0
 		return
 	var phase := fmod(age,beat)/beat
-	var closed := smoothstep(.12,.48,phase)*(1.-smoothstep(.51,.92,phase))
+	var closed := audio_closure if audio_closure>=0. else smoothstep(.12,.48,phase)*(1.-smoothstep(.51,.92,phase))
 	var blend := smoothstep(0,.10,age)*(1.-smoothstep(duration-.12,duration,age))
 	var rig: Skeleton3D = actor.skeleton
 	var author: RefCounted = actor.get_pose_author()

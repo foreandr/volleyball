@@ -230,15 +230,18 @@ static func add_seated_fan(court:Node3D,fans:Array,index:int,side:int,at:Vector3
 	court.add_child(person)
 	fans.append(person)
 
-static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta := -1.,group := 0,group_count := 1) -> void:
+static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_delta := -1.,group := 0,group_count := 1, closure:float=-1., audio_driven:=false) -> void:
 	if not is_instance_valid(court): return
 	if "spectator_seats" in court:
 		for i in range(group,court.spectator_seats.size(),group_count):
 			var seat=court.spectator_seats[i]
 			seat.watch(ball,motion_delta)
+			if closure>=0. and seat.duration<=0. and i%6<int(court.get_meta("crowd_participation",4)):
+				seat.celebrate(i,false)
 			if seat.duration>0.:
 				seat.update()
-				seat.applause(motion_delta)
+				if audio_driven and closure<0.: seat.duration=0.
+				else: seat.applause(motion_delta,closure)
 	var decay:=motion_delta if reaction_delta<0. else reaction_delta
 	var reaction := maxf(0.,float(court.get_meta("crowd_reaction",0.))-decay)
 	court.set_meta("crowd_reaction",reaction)
@@ -248,8 +251,9 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	for i in range(group,cards.size(),group_count):
 		var fan:MeshInstance3D=cards[i]
 		var cheer:=.042*sin(reaction*13.+i*.8)*minf(1.,reaction) if i%3!=0 else 0.
-		var active:=reaction>.05+fmod(i*.137,.31) and i%6<int(court.get_meta("crowd_participation",4))
-		var mat:Material=preload("res://scripts/seated_fan_mesh.gd").reaction_material(bool(court.get_meta("crowd_roof",false)) and i%4!=0,i%6) if active else null
+		var reacting:=closure>=0. if audio_driven else reaction>.05+fmod(i*.137,.31)
+		var active:=reacting and i%6<int(court.get_meta("crowd_participation",4))
+		var mat:Material=preload("res://scripts/seated_fan_mesh.gd").reaction_material(reaction>0. and bool(court.get_meta("crowd_roof",false)) and i%4!=0,6 if audio_driven else i%6) if active else null
 		if fan.material_override!=mat: fan.material_override=mat
 		fan.rotation.x=.008*sin(idle*2.+i*.8)+cheer
 
