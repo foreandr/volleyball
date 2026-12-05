@@ -235,7 +235,6 @@ func build_premier_bowl() -> void:
 	var seat_backs: Array[Transform3D] = []
 	var ribbons: Array[Transform3D] = []
 	var shell: Array[Transform3D] = []
-	var spectators: Array[Transform3D] = []
 	const SECTIONS := 36
 	for section in SECTIONS:
 		var angle := TAU*(section+.5)/SECTIONS
@@ -262,12 +261,22 @@ func build_premier_bowl() -> void:
 	arena_batch("Individual seats",seat_backs,seating)
 	arena_batch("Concourse ribbons",ribbons,ribbon)
 	var occupied := mini(arena_attendance,seat_backs.size())
+	seat_backs.sort_custom(func(a: Transform3D,b: Transform3D): return a.origin.y < b.origin.y)
+	var heads: Array[Transform3D] = []
+	var shirts := [[],[],[],[]]
 	for fan in occupied:
-		var index := floori((fan+.5)*seat_backs.size()/occupied)
-		var seat := seat_backs[index]
-		var person := seat.basis.orthonormalized().scaled_local(Vector3(.32,.63,.32))
-		spectators.append(Transform3D(person,seat.origin+Vector3.UP*.28))
-	arena_batch("Bowl spectators",spectators,material("c1a799"))
+		var seat := seat_backs[fan]
+		var facing := seat.basis.orthonormalized()
+		var position := seat.origin-facing.x*.26
+		var body := Transform3D(facing.scaled_local(Vector3(.34,.56,.40)),position+Vector3.UP*.27)
+		shirts[posmod(fan*37+int(seat.origin.z*13.),shirts.size())].append(body)
+		heads.append(Transform3D(facing.scaled_local(Vector3(.21,.23,.21)),position+Vector3.UP*.66))
+	var colors := ["e3e8ed",club_color.lightened(.52).to_html(false),"efbb5d","526a95"]
+	for index in shirts.size():
+		var batch: Array[Transform3D] = []
+		batch.assign(shirts[index])
+		arena_batch("Crowd shirts %d"%index,batch,material(colors[index]))
+	arena_batch("Crowd heads",heads,material("c08f72"))
 	set_meta("bowl_attendance",occupied)
 	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)
 	box("Video board ribbon",Vector3(8.15,.32,8.15),center+Vector3.UP*12.2,ribbon)
