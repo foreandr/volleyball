@@ -13,7 +13,9 @@ const ROSTER_SIZE := 12
 const TIER_RATING := [59,69,78,59]
 const PLAYOFF_SPOTS := 8
 const ROSTER_VERSION := 1
-const Salaries := [24000,78000,230000]
+const Salaries := [120,300,600]
+const LegacySalaryBases := [24000,78000,230000]
+const SALARY_VERSION := 2
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
 const Ratings := {
@@ -98,7 +100,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
+		"salary_version":SALARY_VERSION,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -117,9 +119,9 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 			var capacity: int = [720,1680,4800][tier]+120*(i%8)
 			var staff := {}
 			for role in Staff:
-				staff[role]={"name":person(rng),"skill":rng.randi_range(42+14*tier,68+15*tier),"salary":Salaries[tier]/2+rng.randi_range(500,9000)}
+				staff[role]={"name":person(rng),"skill":rng.randi_range(42+14*tier,68+15*tier),"salary":LegacySalaryBases[tier]/2+rng.randi_range(500,9000)}
 			world.teams[id]={"name":title,"mark":"C"+str(tier)+str(i),
-				"tier":tier,"kit":color,"fans":roundi(capacity*.62),"market_value":capacity*Salaries[tier]/12,
+				"tier":tier,"kit":color,"fans":roundi(capacity*.62),"market_value":capacity*LegacySalaryBases[tier]/12,
 				"payroll_budget":Salaries[tier]*(16+i%4),"arena":{"name":title+" Arena","venue":0,"capacity":capacity},
 				"training_gym":title+" Training Centre","staff":staff,"roster":[],"wins":0,"losses":0}
 			for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
@@ -294,6 +296,25 @@ static func upgrade_rosters(world: Dictionary) -> void:
 
 static func club_id(tier: int, index: int) -> String:
 	return "%d-%d"%[tier,index]
+
+static func migrate_salaries(world: Dictionary) -> void:
+	if int(world.get("salary_version",1)) >= SALARY_VERSION: return
+	for team: Dictionary in world.teams.values():
+		if team.tier == HIGH_SCHOOL: continue
+		var ratio: float = float(Salaries[team.tier]) / LegacySalaryBases[team.tier]
+		team.payroll_budget = roundi(team.payroll_budget * ratio)
+	for player: Dictionary in world.players.values():
+		rescale_contract(world,player.team,player.contract)
+	var offers: Array = world.get("offseason_offers",[]).duplicate()
+	if not world.offer.is_empty(): offers.append(world.offer)
+	for deal: Dictionary in offers: rescale_contract(world,deal.team,deal.contract)
+	world.salary_version = SALARY_VERSION
+
+static func rescale_contract(world: Dictionary, team_id: String, contract: Dictionary) -> void:
+	if not contract.has("annual") or not world.teams.has(team_id): return
+	var tier: int = world.teams[team_id].tier
+	if tier < 0 or tier >= HIGH_SCHOOL: return
+	contract.annual = roundi(float(contract.annual) * Salaries[tier] / LegacySalaryBases[tier])
 
 static func contract_for(world: Dictionary, player: Dictionary, tier: int, years: int) -> Dictionary:
 	if tier==HIGH_SCHOOL: return {"annual":0,"years":years,"commission":0.}

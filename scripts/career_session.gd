@@ -301,6 +301,10 @@ func season_world() -> Dictionary:
 		world.unique_numbers=true
 		world.pro_agents_only=true
 		save_season(world)
+	if not world.is_empty() and int(world.get("salary_version",1)) < Season.SALARY_VERSION:
+		world=world.duplicate(true)
+		Season.migrate_salaries(world)
+		save_season(world)
 	return world
 
 func match_mvp_id(summary:Dictionary) -> String:
