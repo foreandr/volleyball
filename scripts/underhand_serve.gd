@@ -246,7 +246,9 @@ func step(delta: float) -> void:
 	var striking := previous < contact and swing_time >= contact
 	if not moved_after_contact and swing_time <= recovery_end(): pose(contact if striking else swing_time)
 	elif not running and not external_rally: player.animator.advance(delta)
-	if not is_finite(contact_clock): spin_toss_ball(previous,minf(swing_time,contact),swing_rate)
+	if not is_finite(contact_clock):
+		spin_toss_ball(previous,minf(swing_time,contact),swing_rate)
+		striking=update_toss_contact(previous,swing_rate,striking)
 	if striking:
 		contact_clock = elapsed-(swing_time-contact)/swing_rate
 		origin = ball.position
@@ -268,6 +270,9 @@ func step(delta: float) -> void:
 		var time := minf(flight_time,landing_time)
 		ball.position = Net.after_hit(net_hit,time) if not net_hit.is_empty() and time >= net_hit.time else flight_point(time)
 	if flight_time >= landing_time+0.55 and not external_rally: reset()
+
+func update_toss_contact(_previous:float,_swing_rate:float,striking:bool) -> bool:
+	return striking
 
 func recover_cpu_serve() -> void:
 	if origin.z>=Net.NET_Z or target.z<=Net.NET_Z: return

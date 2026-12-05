@@ -104,6 +104,7 @@ func change_style(value:int) -> void:
 	driver.safe_cpu_serve=true
 	if style in [0,1]:
 		driver.cpu_match_serve=true
+		driver.independent_toss=true
 		driver.compact_toss=style==0
 	court_root.add_child(driver)
 	driver.configure(server,Vector3(0.,.04,[-8.15,-7.4,-6.4,-6.4][style]))
@@ -132,9 +133,13 @@ func start_rep() -> void:
 		driver.apply_spin_rating(values["Spin serve"])
 	driver.test_speed_mps=Camp.SwingSpeed.serve_kmh(server,style==0 and spin!=3)*pow(Camp.TOSS_POWER_STEP,style)/3.6
 	driver.reset()
+	if style in [0,1]:
+		driver.configure_independent_toss(1.816 if style==0 else 1.562)
 	driver.serve()
 	toss_readout.visible=style!=3
-	if style!=3:
+	if style in [0,1]:
+		toss_readout.text="Toss apex   %.2f m"%driver.independent_toss_apex
+	elif style!=3:
 		var arc:float=driver.toss_curve_height()
 		var release:float=driver.toss_origin.y
 		var contact:float=driver.preview_origin.y
@@ -153,6 +158,7 @@ func _process(delta:float) -> void:
 	driver.step(minf(delta,.04))
 	if not is_finite(before) and is_finite(driver.contact_clock):
 		readout.text="%.0f km/h   ·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
+	if style in [0,1] and driver.missed_toss: readout.text="Missed toss"
 	if driver.elapsed<0.: wait=.65
 
 func _unhandled_input(event:InputEvent) -> void:

@@ -26,6 +26,14 @@ var compact_toss := false
 var approach_delay_override := -1.0
 var toss_distance_override := -1.0
 var toss_distance_correction := 0.0
+var independent_toss := false
+var toss_released_at := INF
+var independent_toss_origin := Vector3.ZERO
+var independent_toss_velocity := Vector3.ZERO
+var independent_toss_settings:Array=[]
+var independent_toss_apex := 0.0
+var independent_toss_floor := 0.0
+var missed_toss := false
 var cpu_match_serve := false
 var jump_height := JUMP_HEIGHT
 var jump_carry_enabled := true
@@ -221,6 +229,8 @@ func reset() -> void:
 	active_jump_height = jump_height
 	active_jump_carry = jump_carry_enabled
 	toss_distance_correction=0.
+	toss_released_at=INF
+	missed_toss=false
 	super.reset()
 	if toss_distance_override>=0. and not approach_positions.is_empty():
 		toss_distance_correction=toss_distance_override-(preview_origin-toss_origin).dot(forward)
@@ -229,6 +239,42 @@ func reset() -> void:
 		pose(0.)
 		update_path_preview()
 	ball.rotation = Vector3.ZERO
+
+func configure_independent_toss(reference_airtime:float) -> void:
+	var settings:=[reference_airtime,toss_height_bonus,toss_distance_override,jump_height]
+	if settings==independent_toss_settings: return
+	independent_toss_settings=settings
+	independent_toss_origin=toss_origin
+	var rise_to_contact:=preview_origin.y-toss_origin.y
+	var reference_speed:=rise_to_contact/reference_airtime+.5*Flight.GRAVITY*reference_airtime
+	independent_toss_apex=toss_origin.y+reference_speed*reference_speed/(2.*Flight.GRAVITY)+toss_height_bonus
+	var up_speed:=sqrt(2.*Flight.GRAVITY*(independent_toss_apex-toss_origin.y))
+	var drop_time:=sqrt(2.*maxf(0.,independent_toss_apex-preview_origin.y)/Flight.GRAVITY)
+	independent_toss_velocity=(preview_origin-toss_origin).slide(Vector3.UP)/(up_speed/Flight.GRAVITY+drop_time)
+	independent_toss_velocity.y=up_speed
+	independent_toss_floor=Flight.landing_time(toss_origin,independent_toss_velocity)
+
+func independent_toss_point(age:float) -> Vector3:
+	var time:=clampf(age,0.,independent_toss_floor)
+	return independent_toss_origin+independent_toss_velocity*time+Vector3.DOWN*.5*Flight.GRAVITY*time*time
+
+func update_toss_contact(previous:float,swing_rate:float,striking:bool) -> bool:
+	if not independent_toss: return striking
+	var release:=toss_release_time()
+	if not is_finite(toss_released_at) and previous<=release and swing_time>=release:
+		toss_released_at=elapsed-(swing_time-release)/swing_rate
+	if not is_finite(toss_released_at): return false
+	var age:=elapsed-toss_released_at
+	if striking:
+		var hit_age:=age-(swing_time-contact_time())/swing_rate
+		var point:=independent_toss_point(hit_age)
+		if hit_age<independent_toss_floor and ball.position.distance_to(point)<=.30:
+			ball.position=point
+			return true
+		missed_toss=true
+	ball.position=independent_toss_point(age)
+	if missed_toss and age>=independent_toss_floor+.35 and swing_time>=recovery_end(): reset()
+	return false
 
 func toss_palm(pose: Array, rig: Skeleton3D, author: RefCounted, _time: float) -> Vector3:
 	var wrist: Vector3 = author.point(pose,"hand_r")
