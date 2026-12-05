@@ -16,6 +16,7 @@ var serve_start := START
 var serve_yaw := 0.0
 var running := false
 var external_rally := false
+var safe_cpu_serve := false
 var moved_after_contact := false
 var forward := Vector3.BACK
 var ball: MeshInstance3D
@@ -257,6 +258,8 @@ func step(delta: float) -> void:
 		landing_time=planned_duration
 		begin_serve_curve()
 		net_hit = Net.first_hit(flight_point,0.0,landing_time)
+		if safe_cpu_serve and (not net_hit.is_empty() and not net_hit.get("rollover",false) or not Net.CourtDimensions.contains(flight_point(planned_duration))):
+			recover_cpu_serve()
 		if not net_hit.is_empty(): landing_time = net_hit.end_time
 	var flight_time := elapsed-contact_clock
 	if flight_time >= 0.0:
@@ -265,6 +268,22 @@ func step(delta: float) -> void:
 		var time := minf(flight_time,landing_time)
 		ball.position = Net.after_hit(net_hit,time) if not net_hit.is_empty() and time >= net_hit.time else flight_point(time)
 	if flight_time >= landing_time+0.55 and not external_rally: reset()
+
+func recover_cpu_serve() -> void:
+	if origin.z>=Net.NET_Z or target.z<=Net.NET_Z: return
+	var goal:=target
+	goal.x=clampf(goal.x,-3.65,3.65)
+	goal.z=clampf(goal.z,Net.NET_Z+2.,Net.NET_Z+Net.CourtDimensions.HALF_LENGTH-.8)
+	goal.y=Flight.FLOOR
+	var span:=goal-origin
+	var fraction:=(Net.NET_Z-origin.z)/span.z
+	var rise:=Net.NET_TOP+Net.RADIUS+.27-lerpf(origin.y,goal.y,fraction)
+	var minimum:=sqrt(maxf(0.,2.*rise/(Flight.GRAVITY*fraction*(1.-fraction))))
+	planned_duration=maxf(maxf(.48,minimum),span.slide(Vector3.UP).length()/maxf(1.,velocity.slide(Vector3.UP).length()))
+	velocity=span/planned_duration+Vector3.UP*.5*Flight.GRAVITY*planned_duration
+	landing_time=planned_duration
+	begin_serve_curve()
+	net_hit=Net.first_hit(flight_point,0.,landing_time)
 
 func serve_swing_rate(launch_speed: float) -> float:
 	return clampf(launch_speed/12.0,0.65,1.45)

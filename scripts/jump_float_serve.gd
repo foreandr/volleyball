@@ -4,7 +4,8 @@ const FLOAT_TOSS := .62
 const FLOAT_APPROACH := .67
 const FLOAT_TAKEOFF := FLOAT_APPROACH+.50
 const FLOAT_STRIKE := FLOAT_TAKEOFF+.31
-const TOSS_CLEARANCE := 1.36
+const TOSS_CLEARANCE := 1.60
+const CPU_TOSS_WAIT := .16
 
 func _init() -> void:
 	recover_jump_float_range = true
@@ -15,12 +16,13 @@ func toss_release_time() -> float:
 	return FLOAT_TOSS
 
 func approach_start_time() -> float:
-	return FLOAT_APPROACH
+	return FLOAT_APPROACH+(CPU_TOSS_WAIT if cpu_match_serve else 0.)
 
 func takeoff_time() -> float:
-	return FLOAT_TAKEOFF
+	return FLOAT_TAKEOFF+(CPU_TOSS_WAIT if cpu_match_serve else 0.)
 
 func contact_time() -> float:
+	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.45
 	return FLOAT_STRIKE
 
 func front_start_limit() -> float:
@@ -64,20 +66,22 @@ func prepare_spike_driver() -> void:
 
 func shape_float_strike(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
 	# Lead with the non-hitting shoulder, square at contact, then finish across.
-	var drive:=smoothstep(FLOAT_STRIKE-.17,FLOAT_STRIKE,time)
+	var strike:=contact_time()
+	var takeoff:=takeoff_time()
+	var drive:=smoothstep(strike-.17,strike,time)
 	var coil:=smoothstep(0.,FLOAT_TOSS,time)*(1.-drive)
-	var follow:=smoothstep(FLOAT_STRIKE,FLOAT_STRIKE+.11,time)*(1.-smoothstep(FLOAT_STRIKE+.11,FLOAT_STRIKE+.34,time))
+	var follow:=smoothstep(strike,strike+.11,time)*(1.-smoothstep(strike+.11,strike+.34,time))
 	var turn:=deg_to_rad(-18.)*coil+deg_to_rad(12.)*follow
 	author.rotate_world(pose,"spine_02",Vector3.UP,turn*.45)
 	author.rotate_world(pose,"spine_03",Vector3.UP,turn*.55)
 	# Anchor the strike to this athlete's overhead reach, including on cached approaches.
-	var reach_weight:=drive*(1.-smoothstep(FLOAT_STRIKE,FLOAT_STRIKE+.095,time))
+	var reach_weight:=drive*(1.-smoothstep(strike,strike+.095,time))
 	if reach_weight>0.:
 		var shoulder:Vector3=author.point(pose,"upperarm_r")
 		var length:float=shoulder.distance_to(author.point(pose,"lowerarm_r"))+author.point(pose,"lowerarm_r").distance_to(author.point(pose,"hand_r"))
 		var direction:=Vector3(-.12,.91,.40).normalized()
 		author.limb(pose,"upperarm_r","lowerarm_r","hand_r",shoulder+direction*length*.97,Vector3(-.8,.1,-.35),reach_weight,176.)
-	var weight:=smoothstep(FLOAT_TOSS,FLOAT_TOSS+.18,time)*(1.-smoothstep(FLOAT_TAKEOFF,FLOAT_TAKEOFF+.16,time))
+	var weight:=smoothstep(FLOAT_TOSS,FLOAT_TOSS+.18,time)*(1.-smoothstep(takeoff,takeoff+.16,time))
 	if weight<=0.: return
 	var scale_:float=rig.global_basis.y.length()
 	var lateral:Vector3=(author.point(pose,"upperarm_l")-author.point(pose,"upperarm_r")).slide(Vector3.UP).normalized()

@@ -25,7 +25,8 @@ func check() -> void:
 			var motion := Vector3(0.,-.5,direction*12.)
 			game.phase = game.Phase.LIVE
 			game.launch(origin,motion,"serve",serving,0.,-1,Vector3.ZERO,Vector3.DOWN*9.81,Vector3.ZERO,true)
-			game.receiving_team = 1-side
+			assert(game.receiving_team==1-side,"An accelerated serve must still belong to the receiving team")
+			assert(not game.can_touch(game.partner_of(serving)),"A serving teammate cannot play the serve")
 			var hit: Dictionary = game.net_hit
 			var expected_kind := "tape" if contact.begins_with("tape") else contact
 			assert(hit.get("kind") == expected_kind, str(hit))

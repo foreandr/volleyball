@@ -23,6 +23,7 @@ const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
 
 var compact_toss := false
+var cpu_match_serve := false
 var jump_height := JUMP_HEIGHT
 var jump_carry_enabled := true
 var active_jump_height := JUMP_HEIGHT
@@ -88,7 +89,7 @@ func prepare_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 func prepare_serve_reset() -> void:
 	if not approach_poses.is_empty(): return
 	var cache_slot:=StringName("serve_approach_"+get_script().resource_path.get_file().get_basename())
-	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss]
+	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,approach_start_time(),takeoff_time(),contact_time()]
 	if cache_match_approach and player.has_meta(cache_slot):
 		var saved:Dictionary=player.get_meta(cache_slot)
 		if saved.recipe==recipe:

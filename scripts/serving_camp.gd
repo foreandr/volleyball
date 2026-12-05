@@ -595,7 +595,7 @@ func shot_landing(_origin: Vector3) -> Vector3:
 static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3,boosted := false) -> float:
 	var highest := maxf(source.y,endpoint.y)
 	if style!=0: return highest+TECHNIQUES[1].TOSS_CLEARANCE
-	var rise := maxf(SPIN_TOSS_APEX,highest+.1)-source.y
+	var rise := maxf(SPIN_TOSS_APEX+.35,highest+.40)-source.y
 	return source.y+rise*(2. if boosted else 1.)
 
 func self_set_step(motion, previous_time: float,delta: float) -> bool:

@@ -1831,6 +1831,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if serve.has_method("set_jump_height"):
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
+		serve.cpu_match_serve=not is_human(index) and not external_point_reset
 	if style==TOPSPIN_SERVE:
 		serve.compact_toss=not is_human(index)
 		serve.ball_spin_response=ball_spin_response
@@ -1848,6 +1849,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		aim.z = randf_range(9.2,12.4)
 		if not external_point_reset: aim=pick_serve_lane(index,aim,placement)
 	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
+	serve.safe_cpu_serve=not is_human(index) and not external_point_reset
 	serve.aim(aim)
 	serve.aim_ring.visible = is_human(index)
 	serve.path_preview.visible = is_human(index)
@@ -2256,7 +2258,7 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 		for teammate in blocks:
 			if team(teammate)==winner and players[teammate].position.y>.14: teammates+=1
 		if teammates>=3: career_count(blocker,"triple")
-	if winner!=team(last_player) and reason in ["Out","Outside the antenna","Into the net","Serve into net","Under the net"]:
+	if winner!=team(last_player) and reason in ["Out","Outside the antenna","Into the net","Serve into net","Serve hit teammate","Under the net"]:
 		career_count(last_player,"errors")
 	if flight_kind=="spike" and reason=="Ball down" and not last_was_block and missed_blocker_at_swing>=0:
 		career_count(missed_blocker_at_swing,"block_misses")
@@ -2685,8 +2687,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	last_player = from
 	receiving_team = team(from)
 	reset_receives()
+	if kind == "serve": receiving_team=1-team(from)
 	if kind == "serve" and not feed_acceleration.is_finite():
-		receiving_team = 1-team(from)
 		var curve=manual.service.curve() if manual and is_human(from) and manual.service.launched else serve
 		net_hit = curve.net_hit.duplicate()
 		if not net_hit.is_empty():
@@ -2953,6 +2955,7 @@ func free_ball_motion(contact: Vector3, planned: Vector3) -> Vector3:
 func can_touch(index: int, block := false) -> bool:
 	if phase != Phase.LIVE or committed_middle_on_dump(index) or (not block and cannot_cover_own_attack(index)): return false
 	var side := team(index)
+	if flight_kind=="serve" and (last_player<0 or side==team(last_player)): return false
 	if ball.global_position.y<Net.NET_BOTTOM-Net.RADIUS and frames[side].to_local(ball.global_position).z>Net.NET_Z+Net.RADIUS:
 		return false
 	if block:
@@ -5533,7 +5536,10 @@ func pose_kick_leg(actor: Node3D, side: String, world_shift: Vector3) -> void:
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
 func deflect_defender_body(previous: float) -> void:
-	if flight_kind not in ["spike","dump","block"] or held_ball: return
+	var serving:=flight_kind=="serve" and last_player>=0
+	if held_ball or (not serving and flight_kind not in ["spike","dump","block"]): return
+	var contact_side:=team(last_player) if serving else receiving_team
+	if serving and frames[contact_side].to_local(ball.global_position).z>Net.NET_Z+.15: return
 	var first := path_point(previous)
 	var last := path_point(minf(elapsed,flight_end()))
 	var travel := last-first
@@ -5543,7 +5549,7 @@ func deflect_defender_body(previous: float) -> void:
 	var surface := Vector3.ZERO
 	var first_fraction := INF
 	var body_part := ""
-	for index in slots_for(receiving_team):
+	for index in slots_for(contact_side):
 		if index == last_player or cannot_cover_own_attack(index): continue
 		var actor := players[index]
 		if actor.global_position.slide(Vector3.UP).distance_to(last.slide(Vector3.UP)) > 1.1+travel.length(): continue
@@ -5564,7 +5570,7 @@ func deflect_defender_body(previous: float) -> void:
 				else: enter = middle
 			if inside >= first_fraction: continue
 			var point := first+travel*inside
-			if frames[receiving_team].to_local(point).z > Net.NET_Z+0.07: continue
+			if frames[contact_side].to_local(point).z > Net.NET_Z+0.07: continue
 			var normal := (point-Geometry3D.get_closest_point_to_segment(point,a,b)).normalized()
 			if travel.dot(normal) > 0.0: continue
 			first_fraction = inside
@@ -5572,7 +5578,13 @@ func deflect_defender_body(previous: float) -> void:
 			contact = point
 			surface = normal
 			body_part = segment[0]
-	if player < 0 or not can_touch(player): return
+	if player<0: return
+	if serving:
+		ball.global_position=contact
+		play_touch()
+		award(1-contact_side,"Serve hit teammate")
+		return
+	if not can_touch(player): return
 	var incoming := travel/maxf(0.001,minf(elapsed,flight_end())-previous)
 	if surface.is_zero_approx(): surface = -incoming.normalized()
 	var rebound := incoming.slide(surface)*0.48-surface*incoming.dot(surface)*0.46
@@ -5759,7 +5771,14 @@ func tick_blocks(delta: float, previous: float) -> void:
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
 		play_touch()
-		launch(first_touch.point,rebound,"free" if rebound.dot(frames[team(touched_by)].global_basis.z)>0. else "block",touched_by,0.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
+		var deflection_spin:=Vector3.ZERO
+		if first_touch.get("upper_hand",false):
+			var normal:Vector3=first_touch.normal
+			var flick:=normal.cross(incoming_velocity-rebound)
+			deflection_spin=(ball_spin*.35+flick*.48).limit_length(14.)
+			if deflection_spin.length_squared()<9.:
+				deflection_spin=Flight.spin_axis(rebound,"Topspin")*3.
+		launch(first_touch.point,rebound,"free" if rebound.dot(frames[team(touched_by)].global_basis.z)>0. else "block",touched_by,deflection_spin.length(),-1,Vector3.ZERO,Vector3.INF,deflection_spin,true)
 
 func career_block_touch(index: int, incoming: Vector3, rebound: Vector3) -> void:
 	career_count(index,"block_touch")
@@ -7708,6 +7727,9 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 			else:
 				receiving_team = side_after_tape
 				reset_receives()
+	if flight_kind=="serve":
+		deflect_defender_body(previous)
+		if phase!=Phase.LIVE: return
 	advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
 	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and attackers[0].jump.active
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
@@ -7815,7 +7837,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	try_foot_save(previous)
 	InteractionTrace.end_work("receive_support")
 	if flight_number != current_flight or phase != Phase.LIVE: return
-	deflect_defender_body(previous)
+	if flight_kind!="serve": deflect_defender_body(previous)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	InteractionTrace.begin_work()
 	advance_idle_players(delta)

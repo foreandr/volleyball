@@ -38,15 +38,17 @@ func reset() -> void:
 		var doubled_rise := release_speed*release_speed/Flight.GRAVITY
 		var descent := maxf(0.,toss_origin.y+doubled_rise-preview_origin.y)
 		toss_wait=sqrt(2.*doubled_rise/Flight.GRAVITY)+sqrt(2.*descent/Flight.GRAVITY)-seconds
+		super.reset()
 
 func contact_time() -> float:
+	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.48
 	return super.contact_time()+toss_wait
 
 func takeoff_time() -> float:
-	return super.takeoff_time()+toss_wait
+	return super.takeoff_time()+toss_wait+(.33 if cpu_match_serve else 0.)
 
 func approach_start_time() -> float:
-	return super.approach_start_time()+toss_wait
+	return super.approach_start_time()+toss_wait+(.33 if cpu_match_serve else 0.)
 
 func set_serve_speed(value: float) -> void:
 	serve_speed = value
