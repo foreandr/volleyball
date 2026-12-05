@@ -142,7 +142,7 @@ func build_controls() -> void:
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
 	make_slider(column,"aim_depth","Aim beyond net","m",1.,8.7,.1,aim_depth)
-	make_slider(column,"curve","Curve strength","Ã—",0.,2.,.05,curve_strength)
+	make_slider(column,"curve","Curve strength","x",0.,10.,.05,curve_strength)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -422,7 +422,7 @@ func restore_settings() -> void:
 	toss_distance=float(settings.get("distance",toss_distance))
 	aim_x=float(settings.get("aim_x",aim_x))
 	aim_depth=float(settings.get("depth",aim_depth))
-	curve_strength=float(settings.get("curve",curve_strength))
+	curve_strength=clampf(float(settings.get("curve",curve_strength)),0.,10.)
 	server_spot=settings.get("station",Vector2.INF)
 
 func drag_court_marker(mouse:Vector2) -> void:
