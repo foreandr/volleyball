@@ -262,10 +262,9 @@ func build_premier_bowl() -> void:
 	arena_batch("Concourse ribbons",ribbons,ribbon)
 	var occupied := mini(arena_attendance,seat_backs.size())
 	seat_backs.sort_custom(func(a: Transform3D,b: Transform3D): return a.origin.y < b.origin.y)
-	var animated: Array[MeshInstance3D] = []
 	var fan_mesh = preload("res://scripts/seated_fan_mesh.gd")
-	var groups := []
-	for variant in 12: groups.append([])
+	# Separate sectors let the camera cull the bowl behind it.
+	var groups := {}
 	for fan in occupied:
 		var seat := seat_backs[fan]
 		var facing := seat.basis.orthonormalized()
@@ -273,32 +272,29 @@ func build_premier_bowl() -> void:
 		var inward := -facing.x
 		var yaw := atan2(inward.x,inward.z)
 		var variant := posmod(fan*37+int(position.z*13.),12)
-		if fan < 1344 and fan%7 == 0:
-			var spectator := MeshInstance3D.new()
-			spectator.mesh = fan_mesh.for_seat(variant)
-			spectator.position = position
-			spectator.rotation.y = yaw
-			spectator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(spectator)
-			animated.append(spectator)
-		else:
-			groups[variant].append(Transform3D(Basis(Vector3.UP,yaw),position))
+		var sector := posmod(floori((atan2(position.z-center.z,position.x)+PI)*4./TAU),4)
+		var detailed := fan < 1344 and fan%7 == 0
+		var key := Vector3i(sector,variant,int(detailed))
+		if not groups.has(key): groups[key]=[]
+		groups[key].append(Transform3D(Basis(Vector3.UP,yaw),position))
 	var crowd_batches: Array[MultiMeshInstance3D] = []
-	for variant in groups.size():
-		if groups[variant].is_empty(): continue
+	var variants := PackedInt32Array()
+	for key: Vector3i in groups:
+		var transforms: Array = groups[key]
 		var mesh := MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D
-		mesh.mesh = fan_mesh.for_seat(variant,true)
-		mesh.instance_count = groups[variant].size()
-		for index in mesh.instance_count: mesh.set_instance_transform(index,groups[variant][index])
+		mesh.mesh = fan_mesh.for_seat(key.y,key.z==0)
+		mesh.instance_count = transforms.size()
+		for index in mesh.instance_count: mesh.set_instance_transform(index,transforms[index])
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = mesh
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 		crowd_batches.append(batch)
+		variants.append(key.y)
 	set_meta("bowl_crowd_batches",crowd_batches)
+	set_meta("bowl_crowd_variants",variants)
 	set_meta("bowl_attendance",occupied)
-	set_meta("crowd_fans",animated)
 	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)
 	box("Video board ribbon",Vector3(8.15,.32,8.15),center+Vector3.UP*12.2,ribbon)
 	for side in 4:

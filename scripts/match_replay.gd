@@ -48,6 +48,9 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"timeout_counts":match_.match_report.current.timeouts,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+	if match_.ball.visible:
+		sample.ball_spin=match_.ball_spin
+		sample.ball_flight=match_.flight_number
 	if not match_.attackers.is_empty():
 		var target:Node3D=match_.attackers[0].swing_target
 		if is_instance_valid(target) and target.visible: sample.attack_aim=target.position
@@ -260,7 +263,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				var pose: Transform3D=a.bones[bone]
 				if bone<b.bones.size(): pose=pose.interpolate_with(b.bones[bone],blend)
 				node.skeleton.set_bone_pose(bone,pose)
-	match_.ball.global_transform = first.ball.interpolate_with(second.ball,blend)
+	match_.ball.global_transform = interpolate_ball(first,second,blend)
 	match_.ball.global_position += ball_offset
 	match_.ball.visible = first.visible
 	match_.score_label.text = first.score
@@ -276,6 +279,22 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				if home.is_valid_int() and away.is_valid_int(): match_.present_wall_score(Vector2i(home.to_int(),away.to_int()))
 	match_.info.text = first.info
 	match_.player_label.global_position = match_.human.global_position+Vector3.UP*2.17
+
+static func interpolate_ball(first: Dictionary, second: Dictionary, weight: float) -> Transform3D:
+	var start: Transform3D = first.ball
+	var finish: Transform3D = second.ball
+	var result := start.interpolate_with(finish,weight)
+	var spin: Vector3 = first.get("ball_spin",Vector3.ZERO)
+	if spin.is_zero_approx() or not second.has("ball_spin") or first.get("ball_flight")!=second.get("ball_flight"):
+		return result
+	var axis := spin.normalized()
+	var angle := TAU*spin.length()*maxf(0.,float(second.time)-float(first.time))
+	if angle <= PI: return result
+	# Recover full turns from the recorded spin, then blend the small endpoint correction.
+	var predicted := Basis(axis,angle)*start.basis
+	var correction := finish.basis*predicted.inverse()
+	result.basis = Basis.IDENTITY.slerp(correction.orthonormalized(),weight)*Basis(axis,angle*weight)*start.basis
+	return result
 
 static func saved_directory(title: String) -> String:
 	return SAVED_DIRECTORY.path_join(title.to_snake_case())

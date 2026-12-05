@@ -7,7 +7,8 @@ const ACTIONS := [
 ]
 
 static func grade_multiplier(grade: float) -> float:
-	return lerpf(.80,1.25,clampf(grade,0.,1.))
+	if grade <= .50: return lerpf(.80,1.025,clampf(grade*2.,0.,1.))
+	return lerpf(1.025,1.50,clampf((grade-.50)/.45,0.,1.))
 
 static func breakdown(stats: Dictionary, grade: float, fans: int, sets: int, won: bool) -> Dictionary:
 	var rows: Array[Dictionary]=[]

@@ -119,7 +119,7 @@ func teach(section:String,index:int,point:Vector3) -> Error:
 	instructions.set_value(section,slot,Vector2(point.x,point.z))
 	return instructions.save(rules_path)
 
-func step_match(delta:float,controls:RefCounted) -> void:
+func step_match(delta:float,controls:RefCounted,record_rendered_frame:=true) -> void:
 	teaching_moves.clear()
 	var opening_quick := feed_tempo in [0,1] and feed_hitter==front_middle(1) and pass_target.z>=Net.NET_Z-MIDDLE_SET_DEPTH
 	var opening_serve := phase==Phase.LIVE and flight_kind=="serve" and flight_number+1==feed_number
@@ -155,7 +155,7 @@ func step_match(delta:float,controls:RefCounted) -> void:
 			move_cpu(i,target,delta,5.,toward_incoming(i,target),true,true)
 			teaching_moves[i]=true
 		applying_instructions=false
-	super.step_match(delta,controls)
+	super.step_match(delta,controls,record_rendered_frame)
 
 func move_cpu(index:int,target:Vector3,delta:float,speed:=5.3,receive_facing:=Vector3.INF,chase:=false,turn_to_travel:=false,turn_rate:=12.5,paced_run:=false,run_cadence:=0.,shuffle_pace:=0.,outside_direction:=0.,shoulder_x:=0.,backpedal:=false) -> void:
 	if not applying_instructions and teaching_moves.has(index): return

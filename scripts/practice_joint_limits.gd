@@ -119,6 +119,8 @@ func measured_joint_constraints() -> void:
 			excursion.append(deg_to_rad(cone))
 			max_rate.append(deg_to_rad(rate))
 	var dt := clampf(get_process_delta_time(),0.,.05)
+	var fast_step := deg_to_rad(1800.)*dt
+	var fast_cos := cos(fast_step*.5)
 	var before_contact: Array[Quaternion] = []
 	if strike_center.is_finite(): before_contact.assign(previous)
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
@@ -132,11 +134,12 @@ func measured_joint_constraints() -> void:
 			continue
 		if absf(neutral[j].dot(q))<excursion_cos[j]:
 			q=neutral[j].slerp(q,excursion[j]/neutral[j].angle_to(q))
-		var change := previous[j].angle_to(q)
-		var rate := deg_to_rad(1800.) if push_arm[j] and fast_set_push else max_rate[j]
-		if spike_arm and right_arm[j]:
-			rate=deg_to_rad(1800.)
-		if change>rate*dt: q=previous[j].slerp(q,rate*dt/change)
+		var fast := (push_arm[j] and fast_set_push) or (spike_arm and right_arm[j])
+		var step := fast_step if fast else max_rate[j]*dt
+		var cos_step := fast_cos if fast else cos(step*.5)
+		if absf(previous[j].dot(q)) < cos_step:
+			var change := previous[j].angle_to(q)
+			if change > step: q=previous[j].slerp(q,step/change)
 		if q!=original: rig.set_bone_pose_rotation(joints[j],q)
 		previous[j]=q
 

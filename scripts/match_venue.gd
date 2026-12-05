@@ -250,11 +250,15 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	court.set_meta("crowd_idle",idle)
 	if group == 0:
 		var batches: Array = court.get_meta("bowl_crowd_batches",[])
+		var variants: PackedInt32Array = court.get_meta("bowl_crowd_variants",PackedInt32Array())
+		var reacting := closure>=0. if audio_driven else reaction>.05
+		var participation := int(court.get_meta("crowd_participation",4))
+		var roof_reaction := bool(court.get_meta("crowd_roof",false))
 		for i in batches.size():
-			var reacting := closure>=0. if audio_driven else reaction>.05
-			var active := reacting and i%6<int(court.get_meta("crowd_participation",4))
-			var roof := bool(court.get_meta("crowd_roof",false)) and i%4!=0
-			var applause: Material = preload("res://scripts/seated_fan_mesh.gd").reaction_material(roof,6 if audio_driven else i%6) if active else null
+			var variant := variants[i]
+			var active := reacting and variant%6<participation
+			var roof := roof_reaction and variant%4!=0
+			var applause: Material = preload("res://scripts/seated_fan_mesh.gd").reaction_material(roof,6 if audio_driven else variant%6) if active else null
 			if batches[i].material_override != applause: batches[i].material_override = applause
 	var cards:Array=court.get_meta("crowd_fans",[])
 	for i in range(group,cards.size(),group_count):

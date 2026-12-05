@@ -3413,7 +3413,8 @@ func aim_receive(index: int) -> void:
 	var bump := platforms[index]
 	var side := team(index)
 	var frame := frames[side]
-	var destination := cpu_pass_target(index)
+	var base_destination := cpu_pass_target(index)
+	var destination := base_destination
 	bump.passing_skill_override = passing_skill
 	bump.setting_skill_override = setting_skill
 	bump.hard_dig = flight_kind in ["spike","dump","block"]
@@ -3423,14 +3424,14 @@ func aim_receive(index: int) -> void:
 		bump.passing_skill_override = skills[technique + (" defense" if bump.hard_dig else " reception")]
 		bump.setting_skill_override = skills[technique + " setting"]
 	var first_in_sixes:=six_on_six() and (possession_team!=side or touches==0 or last_was_block)
-	if first_in_sixes: destination=cpu_pass_target(index)
+	if first_in_sixes: destination=base_destination
 	elif manual and is_human(index) and manual.lane>=0: destination=manual.aim_set()
 	elif is_human(index) and aim_point.is_finite(): destination = frame.to_local(aim_point)
 	elif side == possession_team and (touches >= 2 or (cpu_dump and index == cpu_choice)): destination = choose_shot(index)
 	bump.set_follow_target = set_pin_for(index) if cpu_is_setting(index) and not cpu_dump else Vector3.INF
 	bump.destination = Vector2(clampf(destination.x,-6.5,6.5),clampf(destination.z,-6.0,13.0))
 	bump.height = pass_height if is_human(index) else (3.65 if cpu_dump and index == cpu_choice else Bump.Accuracy.IDEAL_APEX)
-	bump.receive_target_y=players[setter_for_pass(index)].height_cm*.0118 if not is_human(index) and not cpu_is_setting(index) and destination==cpu_pass_target(index) else Flight.FLOOR
+	bump.receive_target_y=players[setter_for_pass(index)].height_cm*.0118 if not is_human(index) and not cpu_is_setting(index) and destination==base_destination else Flight.FLOOR
 
 
 const MAX_QUICK_SET_SPEED := 5.25
@@ -4383,7 +4384,8 @@ static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false) -> void:
 	if recoveries.has(index) or owns_action(index,true): return
 	var movement_started := Time.get_ticks_usec() if measure_step_costs else 0
-	var actor := players[index]
+	var actor: Player = players[index]
+	var advance_pose: bool = not animated[index]
 	var is_server: bool = not drill_set_pin.is_finite() and serve.player == actor
 	if is_server:
 		if not serve.can_run_after_contact(): return
@@ -4417,9 +4419,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		elif outside_direction<0.: limits.y=minf(limits.y,shoulder_x)
 	if limits.x<=limits.y: local.x=clampf(local.x,limits.x,limits.y)
 	var offset := (local-actor.position).slide(Vector3.UP)
-	var heading := offset.normalized()
-	var already_running: bool = actor.animator.current_animation == actor.animation_slots["run"]
 	var distance := offset.length()
+	var heading := offset / distance if distance>0. else Vector3.ZERO
+	var already_running: bool = actor.animator.current_animation == actor.animation_slots["run"]
 	if not block_stance and shuffle_pace<=0. and is_server and offset.z > 0.75 and offset.z > absf(offset.x):
 		chase = true
 		turn_to_travel = true
@@ -4438,7 +4440,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
 	var previous_body_pose := {}
-	if paced_run:
+	if paced_run and advance_pose:
 		var rig: Skeleton3D = actor.skeleton
 		if rig.get_meta("run_bones_version",-1)!=rig.get_version():
 			var bones:=PackedInt32Array()
@@ -4535,7 +4537,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	# Multiple positioning passes can steer the same actor within one match tick.
-	if not animated[index]: actor.animator.advance(delta)
+	if advance_pose: actor.animator.advance(delta)
 	InteractionTrace.end_work("cpu_move_animation")
 	var steps := footwork[index]
 	if sprint or reverse:
@@ -7083,9 +7085,8 @@ func update_player_guide() -> void:
 	update_action_labels()
 	trajectory_node.hide()
 	aim_ring.hide()
-	if not spectator and phase==Phase.LIVE:
-		aim_receive(0)
-		if manual and manual.show_arc and manual.context()=="set" and manual.lane>=0: manual.draw_set_arc()
+	if not spectator and phase==Phase.LIVE and manual and manual.show_arc and manual.context()=="set" and manual.lane>=0:
+		manual.draw_set_arc()
 
 func hand_over_overpass(side: int) -> void:
 	var driver := attackers[team(last_player)]
@@ -7348,7 +7349,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var previous_incidents:=incident_count
 	var defense_roots := save_defender_roots()
 	InteractionTrace.begin_work()
-	step_match(delta,controls)
+	step_match(delta,controls,record_rendered_frame)
 	InteractionTrace.end_work("rally_simulation")
 	limit_defender_roots(defense_roots,delta)
 	for actor in players: actor.step_live_turn(delta)
@@ -7459,7 +7460,7 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 		human.position.z=legal.z
 	pose_serve_receive_wait(delta,stick.length()>.01)
 
-func step_match(delta: float, controls: RefCounted) -> void:
+func step_match(delta: float, controls: RefCounted, record_rendered_frame := true) -> void:
 	match_clock += delta
 	cpu_reception.land(delta)
 	backup_reception.land(delta)
@@ -7481,7 +7482,8 @@ func step_match(delta: float, controls: RefCounted) -> void:
 	if not players.is_empty() and roundi(players[0].stamina.value)!=displayed_stamina: update_score()
 	if trace.file != null and match_clock >= trace.next_sample: trace.sample(match_clock,trace_snapshot())
 	animated.fill(false)
-	update_player_guide()
+	if not spectator and phase==Phase.LIVE: aim_receive(0)
+	if record_rendered_frame: update_player_guide()
 	if phase in [Phase.DEAD,Phase.FINISHED]:
 		dead_age += delta
 		settle_point(delta)
