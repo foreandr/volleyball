@@ -729,6 +729,9 @@ func capture_energy(energy) -> Dictionary:
 	return result
 
 # Record the roster moves as slot exchanges so checkpoint restoration can replay them in order.
+var temporary_bench_slot := -1
+var temporary_bench_until := -1
+var last_performance_bench := -8
 var coach_subs:Array=[]
 var coach_sub_set:=[-1,-1]
 
@@ -780,7 +783,7 @@ func coach_line_changes() -> void:
 func write_checkpoint() -> void:
 	if checkpoint_file.is_empty() or result_saved: return
 	coach_line_changes()
-	var state:={"coach_subs":coach_subs,"coach_sub_set":coach_sub_set}
+	var state:={"coach_subs":coach_subs,"coach_sub_set":coach_sub_set,"performance_bench":[temporary_bench_slot,temporary_bench_until,last_performance_bench]}
 	for key in MATCH_FIELDS: state[key]=game.get(key)
 	state.finished=game.phase==game.Phase.FINISHED
 	state.last_timeout=last_timeout_rally
@@ -809,7 +812,11 @@ func restore_checkpoint() -> void:
 	for key in state.report: game.match_report.set(key,state.report[key])
 	game.report_portraits=state.get("portraits",{})
 	last_timeout_rally=state.last_timeout
-	if not game.career_waiting_for_sub and not exchange_profile.is_empty():
+	var bench_state: Array=state.get("performance_bench",[-1,-1,-8])
+	temporary_bench_slot=bench_state[0]
+	temporary_bench_until=bench_state[1]
+	last_performance_bench=bench_state[2]
+	if (not game.career_waiting_for_sub or temporary_bench_slot>=0) and not exchange_profile.is_empty():
 		if team_benches and team_benches.teams[0].has("reserve"):
 			team_benches.teams[0].reserve.apply_profile(game.players[0].base_attributes)
 		game.players[0].apply_profile(exchange_profile)
@@ -1766,6 +1773,7 @@ func step_match_view(delta: float) -> void:
 			last_audible_rank=rank
 			teammate_grade.set_grade(CareerSession.Season.GRADE_STEPS[rank])
 			grade_progress.value=inverse_lerp(CareerSession.Season.GRADE_CUTOFFS[rank],CareerSession.Season.GRADE_CUTOFFS[rank+1],displayed_grade)
+	try_performance_bench()
 	if career_substitution_due():
 		if step_career_substitution(delta): return
 	if team_benches and game.phase==game.Phase.READY and benches_for_rally!=game.rallies:
@@ -2466,13 +2474,56 @@ func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_
 		game.review.store_incident.bind(record,incident_directory),false,"Save incident replay")
 	game.highlight_writes.append(task_id)
 
+func try_performance_bench() -> void:
+	if not season_match or not team_benches or not game.is_human(0) or game.phase!=game.Phase.READY or game.replay.active or game.serve_pending: return
+	if game.rallies<6 or game.rallies-last_performance_bench<8: return
+	var stats: Dictionary = game.career_stat_lines.get("user",{})
+	if CareerSession.Season.teammate_grade(stats)>=.44: return
+	var original: Dictionary=game.players[0].base_attributes
+	var role_group: String = CareerSession.Season.RoleGroups.get(original.get("position",""),"")
+	if role_group.is_empty(): return
+	var reserves: Array = team_benches.teams[0].reserves
+	for index in reserves.size():
+		var profile: Dictionary = reserves[index].base_attributes
+		if str(profile.get("scouting_id","")).begins_with("career:"): continue
+		if CareerSession.Season.RoleGroups.get(profile.get("position",""),"")!=role_group: continue
+		temporary_bench_slot=index
+		temporary_bench_until=game.rallies+4
+		last_performance_bench=game.rallies
+		apply_coach_sub(0,0,index)
+		coach_subs.append([0,0,index])
+		game.career_waiting_for_sub=true
+		game.update_indicator_participants()
+		if game.server_index()==0: game.prepare_serve(game.serve_style)
+		authorized=false
+		signaled_rally=-1
+		banner.text="Coach substitution · Performance"
+		banner.show()
+		return
+
 func career_substitution_due() -> bool:
 	if not game.career_waiting_for_sub or game.phase!=game.Phase.READY or game.replay.active or not team_benches or game.rallies<4: return false
 	if game.controlled_identity>=0 and game.active_identities.get(0,-1)!=game.controlled_identity: return false
+	if temporary_bench_slot>=0: return game.rallies>=temporary_bench_until
 	var zone:int=game.Formation.zone(game.lineup_role(0),game.setter_zones[0])
 	return zone in [1,5,6] if game.controlled_identity==6 else zone==4
 
 func step_career_substitution(delta: float) -> bool:
+	if temporary_bench_slot>=0:
+		apply_coach_sub(0,0,temporary_bench_slot)
+		coach_subs.append([0,0,temporary_bench_slot])
+		temporary_bench_slot=-1
+		last_performance_bench=game.rallies
+		game.career_waiting_for_sub=false
+		sim_to_sub=false
+		sub_hold_time=0.
+		game.update_indicator_participants()
+		if game.server_index()==0: game.prepare_serve(game.serve_style)
+		authorized=false
+		signaled_rally=-1
+		banner.text="Coach substitution · Back on court"
+		banner.show()
+		return false
 	if not exchange_started:
 		exchange_started=true
 		banner.text="Substitution  ·  "+str(exchange_profile.name)
@@ -2482,6 +2533,7 @@ func step_career_substitution(delta: float) -> bool:
 	whistle.step_whistle(ref,delta)
 	if whistle.signal_time>=0 and whistle.signal_time<.75: return true
 	if not team_benches.step_exchange(delta): return true
+	exchange_started=false
 	game.career_waiting_for_sub=false
 	sim_to_sub=false
 	sub_hold_time=0.

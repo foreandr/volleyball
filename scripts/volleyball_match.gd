@@ -162,6 +162,7 @@ var wall_rebound_velocity := Vector3.ZERO
 var wall_floor_pending := false
 var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := 0
+var cpu_special_serve := ""
 var cpu_serve_override := -1
 var score := [0,0]
 var sets_won:=Vector2i.ZERO
@@ -1787,6 +1788,24 @@ func begin_point() -> void:
 	var style := serve_style
 	if not is_human(server):
 		style = cpu_serve_override if cpu_serve_override >= 0 else cpu_policy.choose_serve(team(server),players[server])
+	cpu_special_serve=""
+	if not is_human(server) and cpu_serve_override<0 and not external_point_reset and StorySession.offline_clubs.size()==2:
+		var tier := int(StorySession.offline_clubs[0].get("tier",-1))
+		if tier in [1,2]:
+			var athlete: Player = players[server]
+			var roll := randf()
+			if athlete.effective_rating("Sky ball")>=70 and roll<.045:
+				cpu_special_serve="Sky ball"
+				style=0
+			elif athlete.effective_rating("Hybrid float to spin")>=70 and roll<.13:
+				cpu_special_serve="Hybrid float to spin"
+				style=2
+			elif athlete.effective_rating("Hybrid spin to float")>=70 and roll<.21:
+				cpu_special_serve="Hybrid spin to float"
+				style=TOPSPIN_SERVE
+			elif athlete.effective_rating("Spin serve")>=68 and roll<(.65 if tier==2 else .49):
+				style=TOPSPIN_SERVE
+			cpu_policy.decisions[team(server)]["serve type"]=style
 	prepare_serve(style)
 	if manual: manual.new_point()
 	update_score()
@@ -2094,7 +2113,7 @@ signal career_milestone(title:String, count:int, vp:int)
 var user_grade_revision:=0
 var grade_notice := ""
 var grade_notice_until := -1.
-const GRADE_PLAYS:={"forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+const GRADE_PLAYS:={"forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","middle_help":"+ Helped seal the middle","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -2554,12 +2573,16 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				if not blocks.has(assigned) or players[assigned].position.y<.14:
 					missed_blocker_at_swing=assigned
 					career_count(assigned,"missed_assignments")
-				else:
-					var closing:=pressure_blockers
-					if assigned in closing: career_count(assigned,"set_block")
-					closing.sort_custom(func(a:int,b:int): return players[a].global_position.x<players[b].global_position.x)
-					if closing.size()==3 and players[closing[1]].global_position.x-players[closing[0]].global_position.x<=1.15 and players[closing[2]].global_position.x-players[closing[1]].global_position.x<=1.15:
-						for blocker:int in closing: career_count(blocker,"triple_close")
+				elif assigned in pressure_blockers:
+					career_count(assigned,"set_block")
+			var closing := pressure_blockers
+			closing.sort_custom(func(a:int,b:int): return players[a].global_position.x<players[b].global_position.x)
+			var triple := closing.size()==3 and players[closing[1]].global_position.x-players[closing[0]].global_position.x<=1.15 and players[closing[2]].global_position.x-players[closing[1]].global_position.x<=1.15
+			if triple:
+				for blocker: int in closing: career_count(blocker,"triple_close")
+			if six_on_six() and absf(frames[attack_side].to_local(point).x)<1.8 and closing.size()>=2:
+				for blocker: int in closing:
+					if blocker!=assigned: career_count(blocker,"middle_help")
 			var threat := frames[attack_side].to_global(attackers[attack_side].rally_set_target) if flight_kind=="set" and expected_hitter==from else point
 			released_coverage_key=shot_coverage_key(1-attack_side,from,frames[1-attack_side].to_local(threat).x)
 	elif not last_was_block: previous_attacker=-1
@@ -2730,7 +2753,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				shot=Vector3(clampf(-at.x*.32,-1.20,1.20),Flight.FLOOR,9.55)
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
-			elif attackers[side].cpu_middle_attack and setter_contact.z<2.55 and (at-setter_contact).slide(Vector3.UP).length()<1.45:
+			elif attackers[side].cpu_middle_attack and quick_contact_time<=0. and setter_contact.z<Net.NET_Z-2.2 and (at-setter_contact).slide(Vector3.UP).length()<1.45:
 				shot=Vector3(clampf(at.x,-3.,3.),Flight.FLOOR,8.6)
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
@@ -3737,7 +3760,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				rally_hitter=hitter
 				if hitter!=planned:
 					trace.write("emergency_pin_outlet",match_clock,{"setter":index,"planned":planned,"hitter":hitter,"contact":point})
-			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side) and planned_middle_tempo(side)<0:
+			if not is_human(hitter) and hitter==front_middle(side) and middle_showing_quick(side):
 				quick_feed=airborne_quick_feed(hitter,point,0)
 		var pin := attack_lane_for(hitter) if (emergency_pin or forearm_outlet or hitter!=called_hitter or (cpu_sixes and not drill_set_pin.is_finite())) else set_pin_for(index,setter_x)
 		if cpu_sixes and manual and is_human(hitter): pin=manual.requested_pin(pin,attack_route_for(hitter),point.x)
@@ -3760,7 +3783,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				tempo=3
 				set_decision="high pin outlet · quick window closed"
 			elif emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
-			if cpu_sixes and hitter==front_middle(side): tempo=mini(tempo,1)
+			if cpu_sixes and hitter==front_middle(side): tempo=0 if not quick_feed.is_empty() else mini(tempo,1)
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or planned_middle_tempo(side)>=0) and (tempo<=1 or point.z<2.55):
 				pin=middle_set_lane(side,point)
@@ -7562,7 +7585,31 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		var serve_spin := Vector3.INF
 		if serve.has_method("reception_spin_vector"):
 			serve_spin = serve.global_basis*serve.reception_spin_vector()
-		launch(serve.to_global(serve.origin),serve.global_basis*serve.velocity,"serve",server_index(),serve.reception_spin_rps(),-1,Vector3.ZERO,Vector3.INF,serve_spin,true)
+		var strike: Vector3 = serve.to_global(serve.origin)
+		var serve_motion: Vector3 = serve.global_basis*serve.velocity
+		var spin_rate: float = serve.reception_spin_rps()
+		var acceleration := Vector3.INF
+		if not is_human(server_index()) and not cpu_special_serve.is_empty():
+			var target: Vector3 = serve.to_global(serve.target)
+			match cpu_special_serve:
+				"Sky ball":
+					var duration_ := 2.8
+					acceleration=Vector3.DOWN*Flight.GRAVITY
+					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
+					spin_rate=0.
+				"Hybrid float to spin":
+					var duration_ := maxf(.48,strike.distance_to(target)/23.)
+					acceleration=Vector3.DOWN*Flight.spike_gravity(8.)
+					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
+					spin_rate=8.
+				"Hybrid spin to float":
+					var duration_ := maxf(.58,strike.distance_to(target)/20.)
+					acceleration=Vector3.DOWN*Flight.GRAVITY
+					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
+					spin_rate=0.
+			serve_spin=Flight.spin_axis(serve_motion,"Topspin")*spin_rate
+			stroke=cpu_special_serve
+		launch(strike,serve_motion,"serve",server_index(),spin_rate,-1,Vector3.ZERO,acceleration,serve_spin,true)
 		return
 	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	if manual and manual.service.launched: manual.service.follow(self,delta)

@@ -309,6 +309,10 @@ func season_world() -> Dictionary:
 		world=world.duplicate(true)
 		Season.upgrade_pro_jump_ratings(world)
 		save_season(world)
+	if not world.is_empty() and int(world.get("club_names_version",0))<1:
+		world=world.duplicate(true)
+		Season.upgrade_club_names(world)
+		save_season(world)
 	return world
 
 func match_mvp_id(summary:Dictionary) -> String:

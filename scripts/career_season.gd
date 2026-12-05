@@ -26,9 +26,22 @@ const Ratings := {
 	"Libero":["Forearm defense","Forearm reception","Reflexes"],
 }
 const Clubs := ["Alder","Harbour","Lantern","Riverside","Brighton","Humber","Timberline","Oakridge","Bayview","Windsor","Summit","Seabrook","Sundale","Eastgate","Cedar","Kingston","Northshore","Briar","Lakeside","Ashford","Newport","Westfield","Pinecrest","Glendale","Redstone","Highland"]
-const Mascots := ["Falcons","Foundry","Breakers","Kestrels","Pilots","Rooks","Orcas","Wolves","Railers","Foxes","Owls","Pines","Herons","Arrows","Flares","Comets","Crows","Foxhounds","Swifts","Giants","Forge","Storm","Stags","Ravens","Terns","Royals"]
 const First := ["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol","Milo","Tariq","Lena","Evan","Hugo","Leon","Nico","Amir","Rafael","Tomas","Jin","Theo","Dani","Jamal","Andre","Ilya","Lian","Mika","Omar","Ravi"]
 const Last := ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera","Hayes","Bennett","Cooper","Foster","Nguyen","Santos","Torres","Kobayashi","Roy","Patel","Green","Grant","Wright","Miller","Taylor","Sato","Rossi","Gomes","Reed","Baker"]
+const ClubCities := [
+	["Valparaiso","Tbilisi","Bilbao","Tangier","Recife","Brno","Sapporo","Guadalajara","Graz","Bergen","Bursa","Kaohsiung","Split","Puebla","Riga","Oaxaca","Granada","Salvador"],
+	["Busan","Tallinn","Ljubljana","Marseille","Porto","Fukuoka","Izmir","Medellin","Gdansk","Catania","Antwerp","Valencia","Dakar","Helsinki","Kobe","Wroclaw","Lyon","Nagoya","Verona","Tampere","Toulouse","Ghent"],
+	["Osaka","Rio","Istanbul","Warsaw","Milan","Buenos Aires","Lisbon","Seoul","Barcelona","Rotterdam","Naples","Seabrook","Belgrade","Cape Town","Havana","Montreal","Stockholm","Lima","Bogota","Monterrey","Athens","Zagreb","Kyoto","Prague","Santos","Nantes"],
+	["Riverside","Namur","Andorra","Da Nang","Biarritz","Innsbruck","Calgary","Cordoba"],
+]
+const ClubNicknames := [
+	["Pumas","Ibex","Corsairs","Caracals","Mangroves","Aurochs","Snow Cranes","Geckos","Marmots","Fjordrunners","Jackals","Lanternfish","Mariners","Axolotls","Amber Guard","Ocelots","Genets","Barracudas"],
+	["Blue Dragons","Nightjars","Lynx","Mistral","Navigators","Kingfishers","Embers","Spectacled Bears","Amberwings","Firebirds","Diamondbacks","Peregrines","Teranga","Icebreakers","Thunder Drums","Bisons","Griffins","Shoguns","Vipers","Auroras","Meteorites","Belfry Guard"],
+	["Red Kites","Jaguars","Janissaries","Winged Hussars","Basilisks","Condors","Tempest","White Tigers","Dragons","Sea Wolves","Vesuvius","Royals","Thunderbirds","Cape Leopards","Mantas","Voyageurs","Frost Giants","Sun Kings","Cloud Cats","Iron Bulls","Argonauts","Black Storks","Kitsune","Golems","Tritons","Harriers"],
+	["Falcons","Fireflies","Chamois","Kites","Breakwater","Alpine Hares","Pronghorns","Crested Eagles"],
+]
+const MoreFirst := ["Amina","Zora","Nerea","Kacper","Renata","Inez","Cem","Darya","Linh","Saskia","Saoirse","Thabo","Zuri","Mireya","Ciro","Bojan","Anouk","Minseo","Aleksandar","Ximena","Riku","Esra","Mateus","Leilani","Nikos","Iskra","Javiera","Moussa","Oona","Kenji","Signe","Youssef","Davi","Ainhoa","Kofi","Vesa","Yuna","Giorgi","Isabel","Kenza","Milos","Mar","Teo","Nádia"]
+const MoreLast := ["Okafor","Mensah","Tanaka","Dubois","Petrovic","Moreau","Kowalska","Bergström","Haddad","Ibrahim","Nunes","Azevedo","Stefanov","Velasquez","Bautista","Khalil","Schneider","Yilmaz","Demir","Machado","Gutiérrez","Fujimoto","Benali","Traoré","Jensen","Rasmussen","Rojas","Navarro","Mäkinen","Nowak","Szymanska","Stojanović","Adebayo","Duarte","Leclerc","Suleiman","Rahman","Carvalho","Jokic","Kovac","Cabrera","Correia","Bianchi","Da Silva"]
 const Nations := ["CA","US","BR","JP","IT","FR","PL","DE","NL","AR","TR","KR","CN","SI","BE","CU"]
 const Staff := ["Owner","General manager","Head coach","Assistant coach","Trainer","Medical lead"]
 const Contests := ["Bounce-off","Target setting","Spin receive","Short court"]
@@ -94,13 +107,30 @@ static func random_for(value: int) -> RandomNumberGenerator:
 	return rng
 
 static func person(rng: RandomNumberGenerator) -> String:
-	return "%s %s"%[First[rng.randi_range(0,First.size()-1)],Last[rng.randi_range(0,Last.size()-1)]]
+	var given := rng.randi_range(0,First.size()+MoreFirst.size()-1)
+	var family := rng.randi_range(0,Last.size()+MoreLast.size()-1)
+	return "%s %s"%[First[given] if given<First.size() else MoreFirst[given-First.size()],Last[family] if family<Last.size() else MoreLast[family-Last.size()]]
+
+static func club_title(tier: int, index: int) -> String:
+	return "%s %s" % [ClubCities[tier][index],ClubNicknames[tier][index]]
+
+static func upgrade_club_names(world: Dictionary) -> void:
+	for id: String in world.teams:
+		var club: Dictionary = world.teams[id]
+		var index := int(id.get_slice("-",1))
+		var tier := int(club.tier)
+		var previous := str(club.name)
+		var title := club_title(tier,index)
+		club.name=title
+		club.arena.name=str(club.arena.name).replace(previous,title)
+		club.training_gym=str(club.training_gym).replace(previous,title)
+	world.club_names_version=1
 
 static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictionary:
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"salary_version":SALARY_VERSION,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
+		"salary_version":SALARY_VERSION,"club_names_version":1,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -114,7 +144,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	for tier in HIGH_SCHOOL:
 		for i in TeamCounts[tier]:
 			var id := club_id(tier,i)
-			var title: String = "%s %s"%[Clubs[i],Mascots[(i+tier*7)%Mascots.size()]]
+			var title := club_title(tier,i)
 			var color := Color.from_hsv(float(i)/TeamCounts[tier],.68,.74)
 			var capacity: int = [720,1680,4800][tier]+120*(i%8)
 			var staff := {}
@@ -138,7 +168,7 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 	var rng := random_for(world.seed+317)
 	for i in TeamCounts[HIGH_SCHOOL]:
 		var id := club_id(HIGH_SCHOOL,i)
-		var name := "Riverside Falcons" if i==0 else "%s %s"%[Clubs[i+4],Mascots[i+4]]
+		var name := club_title(HIGH_SCHOOL,i)
 		var staff := {}
 		for title in ["Head coach","Assistant coach","Trainer"]:
 			staff[title]={"name":"Ellis" if i==0 and title=="Head coach" else person(rng),"skill":rng.randi_range(40,68),"salary":0}
@@ -812,7 +842,7 @@ const GRADE_WEIGHTS := {
 	"errors":-4.5, "missed_assignments":-3., "excess_calls":-1.5, "serves_in":.35, "attacks_in":.5,
 	"pass_assists":1., "cover":.75, "fast_dig":.5, "set_block":.4, "set_win":1., "set_loss":.25,
 	"forced_attack_error":1., "cover_attempt":.3, "in_system_pass":.75, "block_touch":.5,
-	"slowdown":.5, "triple_close":1., "tip_kill":.5, "roll_kill":.5, "second_kill":.5,
+	"slowdown":.5, "triple_close":1., "middle_help":.55, "tip_kill":.5, "roll_kill":.5, "second_kill":.5,
 	"nearby_drops":-1.5, "beaten_block":-1.5, "aced_against":-3., "shank":-1.5
 }
 
