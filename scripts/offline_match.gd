@@ -1373,7 +1373,7 @@ func refresh_prompts() -> void:
 		entries=[["A","Skip replay"]]
 		keys="Space  Skip replay"
 	elif game.replay.active:
-		entries=[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_LEFT_STICK,"Save"],[JOY_BUTTON_RIGHT_STICK,"Speed"],["View","Return"]]
+		entries=[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_Y,"Save replay"],[JOY_BUTTON_RIGHT_STICK,"Speed"],["View","Return"]]
 		keys="Space  Play / pause      ← / →  Frame      F5  Save      Tab  Speed      R  Return"
 	if not game.replay.active and game.is_human(0):
 		var prompt_context:String=game.manual.context()
@@ -2409,6 +2409,11 @@ func handle_incident(details:Dictionary) -> void:
 		push_error("Could not open the incident replay. The match is paused.")
 	queue_replay_incident(details,game.replay.frames)
 
+func save_current_replay() -> void:
+	var path: String = game.save_reviewed_rep("Match",game.rallies,camera,Vector3(0,.9,.4))
+	replay_notice="Replay saved" if not path.is_empty() else "Could not save replay"
+	replay_notice_until=Time.get_ticks_msec()+1800
+
 func save_replay_for_montage() -> String:
 	return game.save_reviewed_rep("Match",game.rallies,camera,Vector3(0,.9,.4),true)
 
@@ -2490,6 +2495,12 @@ func toggle_match_replay() -> void:
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if is_instance_valid(game) and game.replay.active and not get_tree().paused and event is InputEventJoypadButton and event.pressed and event.button_index==Xbox.physical(JOY_BUTTON_Y):
+		var pads := Input.get_connected_joypads()
+		if pads.is_empty() or event.device==pads[0]:
+			save_current_replay()
+			get_viewport().set_input_as_handled()
+			return
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if is_instance_valid(game) and game.replay.active and not get_tree().paused and ReplayControls.is_zoom_input(event):
 		get_viewport().set_input_as_handled()
@@ -2612,10 +2623,7 @@ func _unhandled_input(event:InputEvent) -> void:
 		if down and action=="jump":
 			if game.replay.clock>=game.replay.duration(): game.replay.seek(game,0.)
 			game.replay.playing=not game.replay.playing
-		if down and action=="save":
-			var path:String=game.save_reviewed_rep("Match",game.rallies,camera,Vector3(0,.9,.4))
-			replay_notice="Replay saved" if not path.is_empty() else "Could not save replay"
-			replay_notice_until=Time.get_ticks_msec()+1500
+		if down and action=="save": save_current_replay()
 		if down and action=="speed":
 			var speeds:=[.25,.125,.0625,1.,.5]
 			game.replay.speed=speeds[(speeds.find(game.replay.speed)+1)%speeds.size()]
