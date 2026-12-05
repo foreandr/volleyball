@@ -423,8 +423,20 @@ static func interested_clubs(world: Dictionary) -> Array:
 			if interest >= -12 or (tier == 0 and world.results["playoffs-%d" % world.teams[world.user_team].tier].champion == world.user_team):
 				candidates.append({"team":team_id,"interest":interest})
 		candidates.sort_custom(func(a,b): return a.interest > b.interest)
-		for candidate: Dictionary in candidates.slice(0, 2):
-			offers.append({"team":candidate.team, "contract":contract_for(world,player,tier,2)})
+		var issued := 0
+		for candidate: Dictionary in candidates:
+			var club: Dictionary = world.teams[candidate.team]
+			var payroll := 0
+			for member: String in club.roster:
+				if member != "user": payroll += int(world.players[member].contract.get("annual",0))
+			var room := maxi(0,int(club.payroll_budget)-payroll)
+			if room == 0: continue
+			var contract := contract_for(world,player,tier,2)
+			var premium := clampf(1. + float(candidate.interest)*.006 + .35*room/float(club.payroll_budget),.88,1.35)
+			contract.annual = mini(room,roundi(contract.annual*premium))
+			offers.append({"team":candidate.team,"contract":contract,"cap_room":room})
+			issued += 1
+			if issued == 2: break
 	return offers
 
 static func sign_offseason_club(world: Dictionary, team_id: String) -> bool:

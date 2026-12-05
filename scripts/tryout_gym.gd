@@ -68,8 +68,12 @@ func _ready() -> void:
 	wood.shader=preload("res://assets/gym/bleacher_wood.gdshader")
 	var summit:=club_name.to_lower().contains("summit")
 	var gallery_style:=2 if summit else (0 if club_name.to_lower().contains("falcon") else venue_key%4)
-	var arena_bowl:=league_tier in [1,2]
-	if arena_bowl: gallery_style=3
+	var arena_bowl:=league_tier in [0,1,2]
+	if arena_bowl:
+		gallery_style=3
+		stand_rows = [7,12,17][league_tier]
+	var half_width := [19.,24.,31.][league_tier] if arena_bowl else 16.3
+	var roof := [14.,20.,29.][league_tier] if arena_bowl else CEILING_HEIGHT
 	maple.set_shader_parameter("sport_surface",gallery_style in [2,3])
 	maple.set_shader_parameter("seam_strength",.16 if gallery_style==2 else 0.)
 	var timber_tones := ["d8a870","b88756","e0c297","c6966c"]
@@ -77,11 +81,11 @@ func _ready() -> void:
 	var steel := material("779099" if summit else "666e70")
 	var white := material("e7dfc9")
 	var seats:Material=material(club_color.lightened(.23).to_html(false)) if arena_bowl else wood
-	box("North wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,19.8),block)
-	box("South wall",Vector3(34,CEILING_HEIGHT,0.3),Vector3(0,5.9,-16-rear_extension),block)
-	box("Ceiling",Vector3(34,0.2,36+rear_extension),Vector3(0,CEILING_HEIGHT,2-rear_extension*.5),white)
+	box("North wall",Vector3(half_width*2.+.4,roof,.3),Vector3(0,roof*.5,19.8),block)
+	box("South wall",Vector3(half_width*2.+.4,roof,.3),Vector3(0,roof*.5,-16-rear_extension),block)
+	box("Ceiling",Vector3(half_width*2.+.4,.2,36+rear_extension),Vector3(0,roof,2-rear_extension*.5),white)
 	for side in [-1,1]:
-		box("Side masonry",Vector3(0.25,CEILING_HEIGHT,36+rear_extension),Vector3(side*16.3,5.9,2-rear_extension*.5),block)
+		box("Side masonry",Vector3(.25,roof,36+rear_extension),Vector3(side*half_width,roof*.5,2-rear_extension*.5),block)
 		for row in stand_rows:
 			var x: float = side*(FRONT_BENCH_X+row*0.69)
 			var height := .48+row*.37
@@ -96,6 +100,14 @@ func _ready() -> void:
 				box("Bleacher foot plate",Vector3(.30,.028,.22),Vector3(x,.018,z),steel)
 				brace(Vector3(x,.10,z),Vector3(x,height-.1,z+.75),.045,steel)
 				box("Folding support",Vector3(0.1,0.45+row*0.37,0.1),Vector3(x,(0.45+row*0.37)/2,z),steel)
+		if arena_bowl:
+			for deck in league_tier:
+				var rows := 8 + league_tier * 2
+				for row in rows:
+					var distance := half_width - 1. - (rows-row)*.72
+					var y := 8. + deck*6. + row*.47
+					box("Upper bowl tread",Vector3(.74,.48,33.),Vector3(side*distance,y,1.8),steel)
+					box("Upper bowl seating",Vector3(.39,.33,32.),Vector3(side*(distance+.12),y+.38,1.8),seats)
 	for dir in [-1,1]:
 		var z := 19.57 if dir==1 else -15.8-rear_extension
 		box("Painted stripe",Vector3(32.5,0.42,0.08),Vector3(0,3.1,z),paint)

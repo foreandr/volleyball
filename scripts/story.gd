@@ -209,7 +209,7 @@ func show_offseason(world: Dictionary) -> void:
 				last_tier = tier
 			var games: int = (CareerSession.Season.TeamCounts[tier]-1)*2
 			var per_game := roundi(float(deal.contract.annual)/games*(1.-float(deal.contract.commission)))
-			var terms := "%d years   ·   %s  / game" % [deal.contract.years,money(per_game)]
+			var terms := "%d years   ·   %s  × %d games = %s  / season" % [deal.contract.years,money(per_game),games,money(per_game*games)]
 			var pick := add_button("",func(): offseason_choice("teams",deal.team),"",offers)
 			pick.accessibility_name = "%s, %s, %d years, %s VP per regular-season game after agent fee" % [team.name,CareerSession.Season.LeagueNames[tier],deal.contract.years,money(per_game)]
 			var row := HBoxContainer.new()
@@ -230,6 +230,7 @@ func show_offseason(world: Dictionary) -> void:
 				var appeal := CareerSession.Season.recruiting_score(world.players.user,agent)
 				var cutoff := "Open recruiting" if tier == 0 else "Recruiting cutoff %d" % CareerSession.Season.recruiting_cutoff(tier)
 				details.text = "%s   ·   Your recruiting score %.1f\nRegular-season pay after %.1f%% agent fee   ·   %d games per season" % [cutoff,appeal,100.*deal.contract.commission,games]
+				if deal.has("cap_room"): details.text += "\nClub cap room  %s " % money(deal.cap_room)
 			pick.focus_entered.connect(explain)
 			pick.mouse_entered.connect(explain)
 			if not first: first = pick
@@ -321,7 +322,9 @@ func show_athlete() -> void:
 	row.add_theme_constant_override("separation",14)
 	plate.add_child(row)
 	var portrait:=TextureRect.new()
-	portrait.texture=SchoolHeadshots.request(saved)
+	var career_world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
+	var club:Dictionary=career_world.get("teams",{}).get(career_world.get("user_team",""),{})
+	portrait.texture=SchoolHeadshots.request(saved,0,club.get("kit",Color("e97937")))
 	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.custom_minimum_size=Vector2(96,96)
@@ -345,8 +348,7 @@ func show_athlete() -> void:
 	flag.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	city.add_child(flag)
 	MenuPresentation.section_label(city,str(saved.hometown))
-	var career_world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
-	var club:Dictionary=career_world.get("teams",{}).get(career_world.get("user_team",""),{})
+
 	season_text(facts,str(club.get("name","Unaffiliated")))
 	var details:=Label.new()
 	var age: int = CareerSession.season_world().players.user.age if CareerSession.league_started() else saved.age
@@ -1188,10 +1190,27 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	season_text(column,team.training_gym)
 	for role in team.staff: season_text(column,"%s  ·  %s"%[role,team.staff[role].name])
 	add_button("Back",show_athlete if from_hub else show_competitions.bind(team.tier),"back").grab_focus()
-	var pane := league_pane("Roster")
+	var face := TextureRect.new()
+	face.custom_minimum_size = Vector2(130,130)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(face)
+	var bio := season_text(column,"")
+	var pane := league_pane("Roster  /  Season stats")
 	for member: String in team.roster:
-		var player: Dictionary=world.players[member]
-		add_button("%s  ·  %s"%[player.profile.name,player.role],show_season_player.bind(id,member,from_hub),"jersey",pane)
+		var player: Dictionary = world.players[member]
+		var stats: Dictionary = player.season
+		var line := "#%d  %s  ·  %s  |  %d K  %d B  %d DIG" % [player.profile.jersey_number,player.profile.name,player.role,stats.get("kills",0),stats.get("blocks",0),stats.get("digs",0)]
+		var pick := add_button(line,show_season_player.bind(id,member,from_hub),"",pane)
+		var preview := func():
+			face.texture = SchoolHeadshots.request(player.profile,0,team.kit)
+			var hometown := str(player.profile.get("hometown",""))
+			if hometown.is_empty(): hometown = str(player.profile.get("country",""))
+			bio.text = "%s  ·  %s  ·  Age %d" % [player.profile.name,hometown,player.age]
+		pick.mouse_entered.connect(preview)
+		pick.focus_entered.connect(preview)
+		if member == team.roster.front(): preview.call()
 
 func show_season_player(team: String, id: String,from_hub:=false,return_to:=Callable()) -> void:
 	var world := CareerSession.season_world()
