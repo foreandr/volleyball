@@ -422,6 +422,11 @@ func apply_rest(world:Dictionary) -> void:
 const MEDIA_VP := 5
 const MEDIA_FANS := 3
 
+func media_rewards(world: Dictionary) -> Vector2i:
+	var tier := int(world.teams.get(world.user_team,{}).get("tier",Season.HIGH_SCHOOL))
+	var multiplier := tier+2 if tier in [0,1,2] else 1
+	return Vector2i(MEDIA_FANS,MEDIA_VP)*multiplier
+
 func media_readiness(world:Dictionary,maximum:int) -> int:
 	return maxi(0,Season.readiness(world)-roundi(1000./maxi(1,maximum)))
 
@@ -431,10 +436,11 @@ func media_activity() -> bool:
 	var build:=preload("res://scripts/player_profile.gd").clean(profile())
 	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build))
 	world.readiness=media_readiness(world,roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating)))
-	world.practice[str(world.day)]={"media":{"fans":MEDIA_FANS,"vp":MEDIA_VP}}
+	var reward := media_rewards(world)
+	world.practice[str(world.day)]={"media":{"fans":reward.x,"vp":reward.y}}
 	world.last_off_day_choice="Interview"
-	world.players.user.fame+=MEDIA_FANS
-	return finish_off_day(world,MEDIA_VP)
+	world.players.user.fame+=reward.x
+	return finish_off_day(world,reward.y)
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return

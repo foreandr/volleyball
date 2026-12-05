@@ -260,6 +260,13 @@ func _ready() -> void:
 	add_to_group("practice_soundtrack")
 	add_child(world)
 	MenuPresentation.court_load_stage(42,"Building court")
+	if CareerSession.season_practice:
+		var career := CareerSession.season_world()
+		var club: Dictionary = career.teams.get(career.user_team,{})
+		if not club.is_empty():
+			gym.club_name = club.training_gym
+			gym.club_color = club.kit
+			gym.club_mark = preload("res://scripts/club_emblem.gd").texture(str(club.mark),club.kit)
 	world.add_child(gym)
 	preload("res://scripts/tryout_gym.gd").light_gym(world)
 	StorySession.apply_render_quality(get_viewport(),.90 if get_viewport().get_window().size.y>900 else 1.,Viewport.MSAA_2X)

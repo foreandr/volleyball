@@ -438,11 +438,12 @@ func show_athlete() -> void:
 					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete()
 				sim.pressed.connect(off_day_choice.bind("Sim practice",maxi(25,condition-20),maximum,simulate))
 			var media:=activity_dropdown(daily,"Media")
+			var media_reward := CareerSession.media_rewards(world)
 			var after_media:=CareerSession.media_readiness(world,maximum)
 			var do_interview:=func():
 				if CareerSession.media_activity(): show_athlete()
 			var interview:=add_button("Interview",off_day_choice.bind("Interview",after_media,maximum,do_interview),"mic",media)
-			activity_amounts(interview,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":CareerSession.MEDIA_FANS,"vp":CareerSession.MEDIA_VP})
+			activity_amounts(interview,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":media_reward.x,"vp":media_reward.y})
 			var rest:=add_button("Rest",func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
 			preferred={"Rest":rest,"Interview":interview,"Sim":sim if not sim.disabled else next_activity}.get(world.get("last_off_day_choice","Play"),next_activity)
@@ -1191,18 +1192,26 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	for role in team.staff: season_text(column,"%s  ·  %s"%[role,team.staff[role].name])
 	add_button("Back",show_athlete if from_hub else show_competitions.bind(team.tier),"back").grab_focus()
 	var face := TextureRect.new()
-	face.custom_minimum_size = Vector2(130,130)
+	face.custom_minimum_size = Vector2(220,245)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	face.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(face)
+	column.move_child(face,2)
 	var bio := season_text(column,"")
+	column.move_child(bio,3)
 	var pane := league_pane("Roster  /  Season stats")
+	MenuPresentation.section_label(pane,"PLAYER  /  POS  /  OVR  /  K  /  B  /  DIG")
 	for member: String in team.roster:
 		var player: Dictionary = world.players[member]
 		var stats: Dictionary = player.season
-		var line := "#%d  %s  ·  %s  |  %d K  %d B  %d DIG" % [player.profile.jersey_number,player.profile.name,player.role,stats.get("kills",0),stats.get("blocks",0),stats.get("digs",0)]
+		var overall := 0.0
+		for skill: String in CareerSession.Profile.RATINGS: overall += float(player.profile.get(skill,40))
+		var ovr := roundi(overall/CareerSession.Profile.RATINGS.size())
+		var line := "#%d  %s  ·  %s  ·  %d OVR  |  %d K  %d B  %d DIG" % [player.profile.jersey_number,player.profile.name,player.role,ovr,stats.get("kills",0),stats.get("blocks",0),stats.get("digs",0)]
 		var pick := add_button(line,show_season_player.bind(id,member,from_hub),"",pane)
+		pick.custom_minimum_size.y = 33
+		pick.add_theme_font_size_override("font_size",16)
 		var preview := func():
 			face.texture = SchoolHeadshots.request(player.profile,0,team.kit)
 			var hometown := str(player.profile.get("hometown",""))
