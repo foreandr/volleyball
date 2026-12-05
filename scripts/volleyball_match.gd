@@ -6709,22 +6709,40 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	if not is_human(middle):
 		var attack := frames[side].to_local(frames[1-side].to_global(driver.rally_set_target))
 		x+=repeated_block_shift(middle,attack,repeated)
+	var read_delay:=lerpf(.26,.12,volleyball_iq(middle))
+	var read_ready:=elapsed>=read_delay
+	var middle_home:=formation_home(middle,true)
+	var wing:=-1
+	var wing_gap:=1.45
+	if read_ready and elapsed>=read_delay+.08:
+		for i in slots_for(side):
+			if i==middle or is_human(i): continue
+			if blocks.has(i):
+				wing=i
+				break
+			if owns_action(i): continue
+			if Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
+			var gap:=absf(players[i].position.x-x)
+			if gap<wing_gap:
+				wing_gap=gap
+				wing=i
 	var primary := back_row_cover_player(side,repeated)
 	var neighbor := adjacent_back_row(side,primary,-1,x)
 	for i in slots_for(side):
 		if is_human(i) or owns_action(i): continue
 		var home:=formation_home(i,true)
 		var front:=Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]
-		if front:
-			var flank:=signf(home.x-formation_home(middle,true).x)
-			home=Vector3(x+(0. if i==middle else .70*flank),.04,3.42)
-			if i!=middle:
-				if flank>0.: home.x=maxf(home.x,players[middle].position.x+.64)
-				else: home.x=minf(home.x,players[middle].position.x-.64)
-		else:
+		var closing:=read_ready and (i==middle or i==wing)
+		if closing:
+			var flank:=signf(home.x-middle_home.x)
+			home=Vector3(x+(0. if i==middle else .78*flank),.04,3.42)
+			if i==wing:
+				if flank>0.: home.x=maxf(home.x,players[middle].position.x+.68)
+				else: home.x=minf(home.x,players[middle].position.x-.68)
+		elif not front:
 			home=shift_backcourt_cover(i,home,repeated,primary,-1,x,neighbor)
-		move_cpu(i,frames[side].to_global(home),delta,7.6,toward_incoming(i,players[i].global_position),false,false,9.,false,0.,4.8)
-		if front and eta>=-.04 and eta<=.41 and absf(players[i].position.x-home.x)<.48:
+		move_cpu(i,frames[side].to_global(home),delta,6.6,toward_incoming(i,players[i].global_position),false,false,9.,false,0.,4.8)
+		if closing and eta>=-.04 and eta<=.39 and absf(players[i].position.x-home.x)<.43:
 			start_block(i,eta)
 			if blocks.has(i): blocks[i].square_block=true
 
