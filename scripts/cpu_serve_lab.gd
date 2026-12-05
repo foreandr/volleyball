@@ -1,11 +1,13 @@
 extends Control
 
+const MatchAttack := preload("res://scripts/match_attack.gd")
 const Player := preload("res://scripts/volleyball_player.gd")
 const Venue := preload("res://scripts/match_venue.gd")
 const Camp := preload("res://scripts/serving_camp.gd")
 const Profile := preload("res://scripts/player_profile.gd")
 const CameraControls := preload("res://scripts/replay_controls.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
+const Net := preload("res://scripts/net_collision.gd")
 const Styles := ["Jump spin","Jump float","Standing float","Underhand"]
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
@@ -13,6 +15,18 @@ var court_root := Node3D.new()
 var camera := Camera3D.new()
 var server:Node3D
 var driver:Node3D
+var attack:Node3D
+var toss_live:=false
+var toss_age:=0.0
+var strike_age:=-1.0
+var strike_point:=Vector3.ZERO
+var strike_motion:=Vector3.ZERO
+var strike_acceleration:=Vector3.ZERO
+var strike_spin:=Vector3.ZERO
+var strike_floor:=0.0
+var strike_net:Dictionary={}
+var rep_delay:=0.0
+var rep_spin:=0
 var style:=0
 var spin:=0
 var values:=Skills.duplicate()
@@ -34,10 +48,14 @@ func _ready() -> void:
 	preload("res://scripts/practice_kit.gd").apply(server,false,0,false)
 	court_root.add_child(camera)
 	camera.position=Vector3(6.7,3.8,-10.1)
-	camera.look_at(Vector3(-.4,2.35,-4.95))
+	camera.look_at(Vector3(1.0,2.35,-4.95))
 	camera.fov=48.
 	camera.current=true
 	build_controls()
+	attack=MatchAttack.new()
+	court_root.add_child(attack)
+	attack.configure_for_match(server,readout)
+	attack.struck.connect(on_set_attack)
 	change_style(0)
 
 func build_controls() -> void:
@@ -110,7 +128,7 @@ func change_style(value:int) -> void:
 		driver.independent_toss=true
 		driver.compact_toss=style==0
 	court_root.add_child(driver)
-	driver.configure(server,Vector3(0.,.04,[-8.15,-7.4,-6.4,-6.4][style]))
+	driver.configure(server,Vector3(3.2 if style in [0,1] else 0.,.04,[-8.15,-7.4,-6.4,-6.4][style]))
 	driver.aim(Vector3(0.,Flight.FLOOR,10.35))
 	spin_picker.disabled=style!=0
 	rows.toss_height.visible=style!=3
@@ -122,6 +140,13 @@ func change_style(value:int) -> void:
 	start_rep()
 
 func start_rep() -> void:
+	toss_live=false
+	toss_age=0.
+	strike_age=-1.
+	strike_net.clear()
+	rep_delay=approach_delay
+	rep_spin=spin
+	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
 	server.stamina.restore_full()
 	if style!=3: driver.toss_height_bonus=toss_height
@@ -159,12 +184,69 @@ func _process(delta:float) -> void:
 		wait-=delta
 		if wait<=0.: start_rep()
 		return
+	var step:=minf(delta,.04)
+	if style in [0,1]:
+		step_jump_serve(step)
+		return
 	var before:float=driver.contact_clock
-	driver.step(minf(delta,.04))
+	driver.step(step)
 	if not is_finite(before) and is_finite(driver.contact_clock):
 		readout.text="%.0f km/h   ·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
-	if style in [0,1] and driver.missed_toss: readout.text="Missed toss"
 	if driver.elapsed<0.: wait=.65
+
+func step_jump_serve(delta:float) -> void:
+	if not toss_live:
+		driver.step(delta)
+		if not is_finite(driver.toss_released_at): return
+		toss_live=true
+		toss_age=driver.elapsed-driver.toss_released_at
+		var origin:Vector3=driver.independent_toss_origin
+		var motion:Vector3=driver.independent_toss_velocity
+		attack.jump.max_height=driver.jump_height+.2032
+		attack.personalized_contact=true
+		attack.standing_contact=maxf(1.75,Profile.attack_standing_reach(server.attributes)-.14)
+		attack.cpu_pin_attack=true
+		attack.diagonal_entry=true
+		attack.drill_speed_mps=driver.test_speed_mps
+		var choices:=[attack.SpikeSpin.TOPSPIN,attack.SpikeSpin.LEFT,attack.SpikeSpin.RIGHT,attack.SpikeSpin.FLOAT]
+		attack.start_set(server,origin,motion,driver.preview_origin,driver.target,toss_age,false)
+		attack.selected_spike_spin=choices[rep_spin] if style==0 else attack.SpikeSpin.FLOAT
+		return
+	toss_age+=delta
+	if strike_age<0.:
+		attack.approach_space_held=toss_age>=rep_delay
+		attack.tick_attack(delta)
+		if strike_age>=0.: return
+		driver.ball.position=driver.independent_toss_point(toss_age)
+		if style==0 and rep_spin!=3:
+			driver.rotate_toss(driver.ball,driver.forward,delta)
+		if toss_age>=driver.independent_toss_floor:
+			readout.text="Missed toss"
+			wait=.65
+		return
+	strike_age+=delta
+	attack.tick_attack(delta)
+	var time:=minf(strike_age,strike_floor)
+	driver.ball.position=Net.after_hit(strike_net,time) if not strike_net.is_empty() and time>=strike_net.time else strike_path(time)
+	if not strike_spin.is_zero_approx():
+		driver.ball.rotate(strike_spin.normalized(),TAU*strike_spin.length()*delta)
+	if strike_age>=strike_floor+.25: wait=.65
+
+func strike_path(time:float) -> Vector3:
+	return strike_point+strike_motion*time+strike_acceleration*.5*time*time
+
+func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> void:
+	strike_age=0.
+	strike_point=point
+	strike_motion=motion
+	var spinning:=style==0 and rep_spin!=3
+	strike_spin=attack.strike_angular_velocity(motion) if spinning else Vector3.ZERO
+	strike_acceleration=attack.spike_acceleration(motion,attack.struck_spike_spin) if spinning else Vector3.DOWN*Flight.GRAVITY
+	strike_floor=Flight.landing_time(point,motion,-strike_acceleration.y)
+	strike_net=Net.first_hit(strike_path,0.,strike_floor)
+	if not strike_net.is_empty(): strike_floor=strike_net.end_time
+	driver.ball.position=point
+	readout.text="%.0f km/h   ·   %.1f spins/s"%[motion.length()*3.6,strike_spin.length()]
 
 func _input(event:InputEvent) -> void:
 	if event is InputEventMouseButton and is_instance_valid(controls_panel):
