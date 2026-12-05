@@ -16,6 +16,7 @@ const ROSTER_VERSION := 1
 const Salaries := [3600,9000,18000]
 const LegacySalaryBases := [24000,78000,230000]
 const SALARY_VERSION := 5
+const LEFT_HAND_RATES := {"Opposite":.48,"P1":.19,"P2":.06,"M1":.02,"M2":.02,"Setter":.05,"Libero":.05}
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
 const Ratings := {
@@ -130,7 +131,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"salary_version":SALARY_VERSION,"club_names_version":1,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
+		"salary_version":SALARY_VERSION,"club_names_version":1,"role_handedness":true,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -192,6 +193,17 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 	build_league_schedule(world,HIGH_SCHOOL)
 	advance(world,date(world.year,9,8))
 
+static func role_handedness(role:String, roll:float) -> String:
+	return "Left" if roll<float(LEFT_HAND_RATES.get(role,.05)) else "Right"
+
+static func migrate_role_handedness(world:Dictionary) -> void:
+	for id:String in world.players:
+		if id=="user": continue
+		var player:Dictionary=world.players[id]
+		var rng:=random_for(int(world.seed)+("handedness:"+id).hash())
+		player.profile.handedness=role_handedness(str(player.role),rng.randf())
+	world.role_handedness=true
+
 static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator, assigned_role := "") -> void:
 	var team: Dictionary = world.teams[team_id]
 	var tier: int = team.tier
@@ -210,7 +222,7 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	var jersey := slot+1
 	while taken.has(jersey): jersey+=1
 	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
-		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.)*.8+(0. if school else 4.+tier*2.),"handedness":"Left" if rng.randf()<.14 else "Right",
+		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.)*.8+(0. if school else 4.+tier*2.),"handedness":role_handedness(role,rng.randf()),
 		"jersey_number":jersey,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
 	var baseline: float=TIER_RATING[tier]+rng.randfn(0.,5.)
 	if tier==2 and rng.randf()<.055: baseline=rng.randf_range(90.,94.)

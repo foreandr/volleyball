@@ -5589,6 +5589,9 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 	if flight_kind in ["pass","set"] and quick_block_flight.get(index,-999)==flight_number-int(flight_kind=="set"): return
 	if recoveries.has(index): return
 	var actor := players[index]
+	if not is_human(index) and flight_kind=="set" and elapsed<actor.reaction_seconds():
+		var anticipated_middle:=six_on_six() and index==front_middle(team(index)) and quick_read_flight[team(index)]==flight_number-1
+		if not anticipated_middle: return
 	if manual and is_human(index):
 		if manual.service.plant.active: return
 	elif serve.player == actor and not serve.can_run_after_contact(): return
@@ -6709,7 +6712,7 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	if not is_human(middle):
 		var attack := frames[side].to_local(frames[1-side].to_global(driver.rally_set_target))
 		x+=repeated_block_shift(middle,attack,repeated)
-	var read_delay:=lerpf(.26,.12,volleyball_iq(middle))
+	var read_delay:float=players[middle].reaction_seconds()+.06
 	var read_ready:=elapsed>=read_delay
 	var middle_home:=formation_home(middle,true)
 	var wing:=-1
@@ -6720,7 +6723,7 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 			if blocks.has(i):
 				wing=i
 				break
-			if owns_action(i): continue
+			if owns_action(i) or elapsed<players[i].reaction_seconds()+.14: continue
 			if Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
 			var gap:=absf(players[i].position.x-x)
 			if gap<wing_gap:
@@ -6732,7 +6735,7 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 		if is_human(i) or owns_action(i): continue
 		var home:=formation_home(i,true)
 		var front:=Formation.zone(lineup_role(i),setter_zones[side]) in [2,3,4]
-		var closing:=read_ready and (i==middle or i==wing)
+		var closing:bool=read_ready and (i==middle or i==wing)
 		if closing:
 			var flank:=signf(home.x-middle_home.x)
 			home=Vector3(x+(0. if i==middle else .78*flank),.04,3.42)

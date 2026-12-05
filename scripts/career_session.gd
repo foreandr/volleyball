@@ -313,6 +313,10 @@ func season_world() -> Dictionary:
 		world=world.duplicate(true)
 		Season.upgrade_club_names(world)
 		save_season(world)
+	if not world.is_empty() and not world.get("role_handedness",false):
+		world=world.duplicate(true)
+		Season.migrate_role_handedness(world)
+		save_season(world)
 	return world
 
 func match_mvp_id(summary:Dictionary) -> String:
