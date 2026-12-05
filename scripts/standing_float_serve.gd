@@ -202,8 +202,11 @@ func pose(time: float) -> void:
 	finish_float_wrist(bones,rig,author,time)
 	for bone in rig.get_bone_count(): rig.set_bone_pose_rotation(bone,bones[bone].basis.get_rotation_quaternion())
 	if time <= toss_release:
-		var palm: Vector3 = toss_palm(bones,rig,author,time) if toss_hand_override < 0 else overridden_toss_palm(bones,author)
-		ball.position = to_local(rig.to_global(palm))+Vector3.UP*(BallPreview.RADIUS+0.012)
+		if toss_hand_override < 0:
+			var palm:Vector3=toss_palm(bones,rig,author,time)
+			ball.position=to_local(rig.to_global(palm))+Vector3.UP*(BallPreview.RADIUS+0.012)
+		else:
+			ball.position=to_local(rig.to_global(toss_ball_center(bones,rig,author)))
 	elif is_equal_approx(time,contact):
 		var palm: Vector3 = author.point(bones,"hand_r").lerp(author.point(bones,"middle_01_r"),0.76)
 		ball.position = to_local(rig.to_global(palm))+forward*(BallPreview.RADIUS+0.012)
@@ -221,32 +224,48 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 	var cup := 1.0-smoothstep(release-.13,release+.04,time)
 	var pitch := deg_to_rad(-32.*load*(1.-lift)+28.*follow)
 	var fingers := Vector3(0.,sin(pitch),cos(pitch))
-	var across := fingers.cross(Vector3.UP).normalized()
 	var scale_: float = rig.global_basis.y.length()
+	var middle:Vector3=(author.point(bones,"upperarm_l")+author.point(bones,"upperarm_r"))*.5
 	for side in ["r","l"]:
 		var outward := 1.0 if side=="l" else -1.0
 		var shoulder:Vector3=author.point(bones,"upperarm_"+side)
 		var active:bool=toss_hand_override==1 or (toss_hand_override==0 and side=="r") or (toss_hand_override==2 and side=="l")
 		var wrist:=Vector3(outward*.08,-.50,.07)
 		if active:
-			var lateral := -outward*.10 if toss_hand_override==1 else outward*.03
+			var lateral := outward*.03
 			wrist=Vector3(
 				lateral+outward*.08*load*(1.-lift),
 				lerpf(-.38-.09*load,.13,lift)+.14*follow,
 				lerpf(.23-.34*load,.43,lift)+.06*follow)
-		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,shoulder+wrist/scale_,Vector3(outward,-.65,.1),weight)
+		var target:=shoulder+wrist/scale_
+		if active and toss_hand_override==1:
+			target=middle+Vector3(outward*.075,wrist.y,wrist.z)/scale_
+		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight)
 		if active:
-			orient_palm(bones,rig,author,side,fingers,across,weight)
+			var normal:=Vector3.UP
+			if toss_hand_override==1: normal=Vector3(-outward*.42,.91,0.)
+			var across:=fingers.cross(normal).normalized()
+			orient_palm(bones,rig,author,side,fingers,across if side=="r" else -across,weight)
 			for digit in ["index","middle","ring","pinky"]:
 				author.rotate_world(bones,digit+"_01_"+side,across,deg_to_rad(20.)*cup*weight)
 				author.rotate_world(bones,digit+"_02_"+side,across,deg_to_rad(25.)*cup*weight)
 				author.rotate_world(bones,digit+"_03_"+side,across,deg_to_rad(12.)*cup*weight)
 
-func overridden_toss_palm(bones: Array, author: RefCounted) -> Vector3:
-	var right:Vector3=author.point(bones,"hand_r").lerp(author.point(bones,"middle_01_r"),.75)
-	var left:Vector3=author.point(bones,"hand_l").lerp(author.point(bones,"middle_01_l"),.75)
-	if toss_hand_override==1: return (right+left)*.5
-	return right if toss_hand_override==0 else left
+func toss_ball_center(bones: Array, rig: Skeleton3D, author: RefCounted) -> Vector3:
+	var scale_:float=rig.global_basis.y.length()
+	if toss_hand_override==1:
+		var right:=palm_ball_center(bones,author,"r",scale_)
+		var left:=palm_ball_center(bones,author,"l",scale_)
+		return (right+left)*.5
+	return palm_ball_center(bones,author,"r" if toss_hand_override==0 else "l",scale_)
+
+func palm_ball_center(bones: Array, author: RefCounted, side: String, scale_: float) -> Vector3:
+	var wrist:Vector3=author.point(bones,"hand_"+side)
+	var knuckles:Vector3=author.point(bones,"middle_01_"+side)
+	var width:Vector3=author.point(bones,"index_01_"+side)-author.point(bones,"pinky_01_"+side)
+	var normal:=width.cross(knuckles-wrist).normalized()
+	if side=="l": normal=-normal
+	return wrist.lerp(knuckles,.70)+normal*(BallPreview.RADIUS+.008)/scale_
 
 func uses_float_arm_pose() -> bool:
 	return true
