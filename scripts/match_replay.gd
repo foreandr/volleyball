@@ -16,6 +16,7 @@ var actor_offsets := {}
 var saved_evidence := {}
 var pending_ball_sounds: Array[Dictionary] = []
 var suspended_modifiers: Array[SkeletonModifier3D] = []
+var pose_modifiers := {}
 
 func capture_bones(rig:Skeleton3D) -> Array[Transform3D]:
 	var bones:Array[Transform3D]=[]
@@ -29,11 +30,16 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 	for actor in match_.players:
 		var bones:=capture_bones(actor.skeleton)
 		if rendered_pose:
-			# Use the displayed pose throughout the rally, including body measurements.
-			for modifier in actor.skeleton.get_children():
-				if "replay_bones" in modifier and modifier.active:
-					modifier.replay_bones=bones
-					break
+			var rig: Skeleton3D = actor.skeleton
+			var id := rig.get_instance_id()
+			var modifier: SkeletonModifier3D = pose_modifiers.get(id)
+			if not is_instance_valid(modifier) or not modifier.active:
+				for candidate in rig.get_children():
+					if "replay_bones" in candidate and candidate.active:
+						modifier=candidate
+						pose_modifiers[id]=modifier
+						break
+			if is_instance_valid(modifier) and modifier.active: modifier.replay_bones=bones
 		var inertia:Vector3=actor.cloth_offset
 		actors.append({"profile":actor.base_attributes,"fabric":actor.shirt_fabric.get_shader_parameter("fabric") if actor.shirt_fabric else actor.team_color,"root":actor.transform,"model":actor.model.transform,"bones":bones,"mirrored":actor.mirror_animation,"visible":actor.visible,
 			"cloth":Vector4(inertia.x,inertia.y,inertia.z,actor.jersey_speed)})
@@ -86,6 +92,7 @@ func finish_point() -> void:
 	current = []
 
 func reset() -> void:
+	pose_modifiers.clear()
 	pending_ball_sounds.clear()
 	current = []
 	previous = []

@@ -269,6 +269,7 @@ var setting_skill := 40.0
 var held_ball := false
 var last_point := {}
 var replay := Replay.new()
+const SIXES_REPLAY_HZ := 30.0
 var next_replay_sample := 0.0
 var overpass_flight := -1
 var overpass_plan_flight := -1
@@ -7378,14 +7379,18 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 		step_costs_us.x+=Time.get_ticks_usec()-measure_started
 		step_costs_us.z+=1
 	var impact_frame:=incident_count!=previous_incidents
-	if impact_frame or not replay.pending_ball_sounds.is_empty() or ((phase != Phase.FINISHED or dead_age <= 2.0) and (strike_frame or (record_rendered_frame and match_clock+0.0005 >= next_replay_sample))):
+	var event_sample := impact_frame or strike_frame or rallies!=previous_rallies or not replay.pending_ball_sounds.is_empty()
+	var allow_regular := phase != Phase.FINISHED or dead_age <= 2.0
+	var regular_sample := allow_regular and record_rendered_frame and match_clock+0.0005 >= next_replay_sample
+	if event_sample or regular_sample:
 		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
 		var capture_started:=Time.get_ticks_usec() if measure_step_costs else 0
 		InteractionTrace.begin_work()
 		replay.record(self)
 		InteractionTrace.end_work("match_replay_capture")
 		if measure_step_costs: step_costs_us.y+=Time.get_ticks_usec()-capture_started
-		next_replay_sample = match_clock+1.0/60.0
+		if regular_sample:
+			next_replay_sample = match_clock+1.0/(SIXES_REPLAY_HZ if six_on_six() else 60.0)
 	if dead_age>=1.2: save_pending_highlight()
 	if not cpu_policy.demo_recording: return
 	var point_finished := rallies > previous_rallies
