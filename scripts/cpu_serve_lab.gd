@@ -61,9 +61,10 @@ func _ready() -> void:
 	court_root.add_child(server)
 	preload("res://scripts/practice_kit.gd").apply(server,false,0,false)
 	court_root.add_child(camera)
-	camera.position=Vector3(6.7,3.8,-10.1)
-	camera.look_at(Vector3(1.0,2.35,-4.95))
-	camera.fov=48.
+	var station:=server_start()
+	camera.position=station+Vector3(-6.8,3.4,1.35)
+	camera.look_at(station+Vector3(.55,2.40,1.25))
+	camera.fov=54.
 	camera.current=true
 	var ring:=TorusMesh.new()
 	ring.inner_radius=.20
