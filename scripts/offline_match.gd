@@ -133,7 +133,8 @@ var crowd_loop_rally:=-1
 var distract_serve:=false
 const TEMPO_CLAP:=preload("res://assets/audio/tempo_clap.mp3")
 const CLAP_PERIOD:=1.78
-var clap_speed:=1
+const STARTING_CLAP_SPEED:=.5
+var clap_speed:=STARTING_CLAP_SPEED
 var loop_gap:=0.
 var title_chants:=0
 var challenge_boo:=false
@@ -1883,7 +1884,7 @@ func update_crowd_sound(delta:float) -> void:
 			crowd_loop_rally=game.rallies
 			distract_serve=game.service_team!=game.venue_home_side and randf()<.35
 			var excited:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS or game.last_point.get("long_set",false) or (game.rallies>0 and maxi(game.score[0],game.score[1])>=game.win_score-2)
-			clap_speed=1
+			clap_speed=STARTING_CLAP_SPEED
 			crowd_loop.stream=CHANT if distract_serve else PRE_SERVE_LOOPS.pick_random()
 			if excited and randf()<.7: crowd_loop.stream=TEMPO_CLAP
 			loop_gap=randf_range(.7,2.)
@@ -2016,7 +2017,7 @@ func step_tempo_clap(delta:float) -> void:
 	if loop_gap>0.: return
 	crowd_loop.play()
 	loop_gap=CLAP_PERIOD/clap_speed
-	clap_speed=mini(clap_speed*2,8)
+	clap_speed=minf(clap_speed*2.,8.)
 
 func set_crowd_silent(quiet:bool) -> void:
 	if not quiet: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(CROWD_BUS),0.)

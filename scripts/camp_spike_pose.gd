@@ -25,7 +25,7 @@ func remember_drive_contact(rig:Skeleton3D) -> void:
 
 var follow_through_scale := 1.
 var leg_extension_rate := 1.
-const SPIN_SERVE_TUCK_SCALE := .35
+const JUMP_FLOAT_TUCK_SCALE := .0875
 var leg_tuck_scale := 1.
 const GUIDE_JOINTS := ["upperarm_l","lowerarm_l","hand_l"]
 const GUIDE_DEGREES_PER_SECOND := [720.,600.,420.]

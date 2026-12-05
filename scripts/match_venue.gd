@@ -255,7 +255,7 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 
 static func react_crowd(court:Node3D,featured:bool,roof:=false) -> void:
 	if not is_instance_valid(court): return
-	court.set_meta("crowd_reaction",3.0 if featured else 1.65)
+	court.set_meta("crowd_reaction",7.0 if featured else 4.5)
 	court.set_meta("crowd_participation",6 if featured else 4)
 	court.set_meta("crowd_roof",roof)
 	if "spectator_seats" in court:

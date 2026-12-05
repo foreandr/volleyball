@@ -59,7 +59,8 @@ func toss_curve_height() -> float:
 func prepare_spike_driver() -> void:
 	super.prepare_spike_driver()
 	spike_pose_driver.approach_steps=serve_approach_steps
-	spike_pose_driver.camp_swing.leg_tuck_scale*=.25
+	spike_pose_driver.camp_swing.leg_tuck_scale=spike_pose_driver.camp_swing.JUMP_FLOAT_TUCK_SCALE
+	spike_pose_driver.camp_swing.leg_extension_rate=.10
 
 func shape_float_strike(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
 	# Lead with the non-hitting shoulder, square at contact, then finish across.

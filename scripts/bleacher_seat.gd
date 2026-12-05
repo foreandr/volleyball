@@ -100,7 +100,7 @@ func celebrate(index: int,block_complete: bool,roof:=false) -> void:
 	roof_gesture=roof
 	age = -.10-fmod(index*.137,.36)
 	beat = .31+fmod(index*.073,.13)
-	duration = beat*(5 if block_complete else 3)
+	duration = 7.0 if block_complete else 4.5
 
 func applause(delta: float) -> void:
 	if duration<=0: return

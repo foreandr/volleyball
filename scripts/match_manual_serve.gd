@@ -175,7 +175,8 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	if swing_age>=0.: swing_age+=dt
 	if not plant.active: return
 	var height:float=plant.assisted_height*plant.takeoff_effectiveness
-	swing.leg_tuck_scale=swing.SPIN_SERVE_TUCK_SCALE if spin!=3 else 1.
+	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
+	swing.leg_extension_rate=.10 if g.serve_style==2 else 1.
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,1.,20.,1.45,spin,-1.,false,false,0.)
 
 func step(g,dt:float) -> void:
