@@ -131,6 +131,9 @@ var chant_attacks:=0
 var crowd_loop:AudioStreamPlayer
 var crowd_loop_rally:=-1
 var distract_serve:=false
+const TEMPO_CLAP:=preload("res://assets/audio/tempo_clap.mp3")
+const CLAP_PERIOD:=1.78
+var clap_speed:=1
 var loop_gap:=0.
 var title_chants:=0
 var challenge_boo:=false
@@ -155,6 +158,9 @@ var club_attendance := 0
 var club_seat_capacity := 0
 var club_excitement := 0
 var merch_settled := false
+const DISTANT_STANDS:=preload("res://assets/audio/distant_stands.mp3")
+const GYM_MURMUR:=preload("res://assets/audio/crowd_murmur.ogg")
+var stands_level_db:=-35.
 var crowd_base_volume := -22.
 var cinematic_replay := false
 var cinematic_caption := Label.new()
@@ -343,6 +349,7 @@ func _ready() -> void:
 		team_benches.configure(court,game,StorySession.offline_clubs)
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
+		stands_level_db=clampf(-43.+7.*log(float(match_fans))/log(10.),-43.,-14.)
 		prepare_crowd_bus()
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),false)
 		crowd_vocal=make_crowd_player(preload("res://assets/audio/crowd_ooh.wav"))
@@ -355,7 +362,7 @@ func _ready() -> void:
 		game.crowd_contact.connect(on_crowd_contact)
 		opening_applause_pending=true
 		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
-		crowd_bed=make_crowd_player(preload("res://assets/audio/crowd_murmur.ogg"))
+		crowd_bed=make_crowd_player(DISTANT_STANDS)
 		crowd_bed.volume_db=-60.
 		crowd_sound_rally=game.rallies
 	if full_match and (club_match or season_match or StorySession.career_scrimmage or (game.manual and game.manual.playbook_enabled())):
@@ -1885,10 +1892,15 @@ func update_crowd_sound(delta:float) -> void:
 		if crowd_loop_rally!=game.rallies:
 			crowd_loop_rally=game.rallies
 			distract_serve=game.service_team!=game.venue_home_side and randf()<.35
+			var excited:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS or game.last_point.get("long_set",false) or (game.rallies>0 and maxi(game.score[0],game.score[1])>=game.win_score-2)
+			clap_speed=1
 			crowd_loop.stream=CHANT if distract_serve else PRE_SERVE_LOOPS.pick_random()
+			if excited and randf()<.7: crowd_loop.stream=TEMPO_CLAP
 			loop_gap=randf_range(.7,2.)
 			crowd_loop.volume_db=crowd_base_volume-12.
 		var tossing:bool=game.serve_pending and (not game.serve.has_method("toss_release_time") or game.serve.swing_time>=game.serve.toss_release_time())
+		if crowd_loop.stream==TEMPO_CLAP and not crowd_section.playing and (not crowd_clap.playing or authorized):
+			step_tempo_clap(delta)
 		if tossing:
 			camera.h_offset=.005*sin(game.match_clock*21.) if distract_serve and crowd_loop.playing else 0.
 			crowd_loop.volume_db=move_toward(crowd_loop.volume_db,-60.,delta*28.)
@@ -1899,7 +1911,7 @@ func update_crowd_sound(delta:float) -> void:
 				crowd_vocal.volume_db=crowd_base_volume-18.
 				crowd_vocal.play()
 			return
-		if not crowd_loop.playing and not crowd_section.playing and not crowd_clap.playing:
+		if crowd_loop.stream!=TEMPO_CLAP and not crowd_loop.playing and not crowd_section.playing and not crowd_clap.playing:
 			loop_gap-=delta
 			if loop_gap<=0.:
 				crowd_loop.play()
@@ -1992,12 +2004,22 @@ func update_crowd_sound(delta:float) -> void:
 	if section_delay>=0.:
 		section_delay-=delta
 		if section_delay<0.: crowd_section.play()
-	if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
-	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,crowd_base_volume-(21. if crowd_clap.playing or crowd_loop.playing else 12.),delta*24.)
+	if not crowd_bed.playing:
+		crowd_bed.stream=DISTANT_STANDS if randf()<.55 else GYM_MURMUR
+		crowd_bed.volume_db=-60.
+		crowd_bed.play(randf_range(.1,crowd_bed.stream.get_length()*.35))
+	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,stands_level_db-(7. if crowd_clap.playing or crowd_loop.playing else 0.),delta*24.)
 	cheer_hold=maxf(0.,cheer_hold-delta)
 	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
 		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
 		if crowd_cheer.volume_db<=-60.: crowd_cheer.stop()
+
+func step_tempo_clap(delta:float) -> void:
+	loop_gap-=delta
+	if loop_gap>0.: return
+	crowd_loop.play()
+	loop_gap=CLAP_PERIOD/clap_speed
+	clap_speed=mini(clap_speed*2,8)
 
 func set_crowd_silent(quiet:bool) -> void:
 	if quiet==crowd_silent: return

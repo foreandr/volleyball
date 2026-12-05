@@ -199,6 +199,13 @@ func run() -> void:
 	print("PASS six-on-six attacker D-pad selects inside and outside set lanes")
 	assert(career.Season.Accolades["cover"]=="Block covers")
 	assert(career.Season.performance_awards({},{"cover":2},"Set",1.)[0].label=="Block covers")
+	page.crowd_loop.stream=page.TEMPO_CLAP
+	page.clap_speed=1
+	page.loop_gap=0.
+	for speed:int in [1,2,4,8,8]:
+		page.step_tempo_clap(page.loop_gap+.001)
+		assert(page.crowd_loop.playing and is_equal_approx(page.loop_gap,page.CLAP_PERIOD/speed))
+	page.crowd_loop.stop()
 	var previous_phase:int=game.phase
 	var previous_point:Dictionary=game.last_point.duplicate()
 	var crowd_rally:int=game.rallies
