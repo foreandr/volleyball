@@ -100,7 +100,7 @@ var club_call_rally := -1
 var crowd_rally := 0
 var crowd_bed:AudioStreamPlayer
 var crowd_vocal:AudioStreamPlayer
-var vocal_rally_touches:=0
+var crowd_silent:=false
 var crowd_cheer:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
@@ -312,6 +312,7 @@ func _ready() -> void:
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
 		prepare_crowd_bus()
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),false)
 		crowd_vocal=make_crowd_player(preload("res://assets/audio/crowd_ooh.wav"))
 		crowd_clap=make_crowd_player(preload("res://assets/audio/bleacher_clap.wav"))
 		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
@@ -1696,6 +1697,7 @@ func step_match_view(delta: float) -> void:
 		whistle.step_whistle(ref,delta)
 		if not authorized and whistle.play_count>whistles_before:
 			MenuPresentation.fade_point_music()
+			if crowd_bed: set_crowd_silent(true)
 			authorized=true
 			banner.hide()
 	if point_signal=="serve": step_official_signal(delta)
@@ -1795,10 +1797,12 @@ func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
 	return player
 
 func update_crowd_sound(delta:float) -> void:
-	var viewing:=not running_sim and not sim_to_sub and not game.replay.active and not warmup and not (match_summary and match_summary.visible)
+	var viewing:=not running_sim and not sim_to_sub and (not game.replay.active or cinematic_replay) and not warmup and not (match_summary and match_summary.visible)
 	var live:=viewing and game.phase==game.Phase.LIVE
+	var quiet:=not viewing or live or (game.phase==game.Phase.READY and authorized)
+	set_crowd_silent(quiet)
 	if game.rallies!=crowd_sound_rally:
-		if viewing and game.rallies>crowd_sound_rally and game.last_point.get("reason","")!="Simulated rally":
+		if not quiet and game.rallies>crowd_sound_rally and game.last_point.get("reason","")!="Simulated rally":
 			var highlight:String=game.last_point.get("highlight","")
 			var big:bool=highlight in CROWD_HIGHLIGHTS or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
@@ -1809,30 +1813,32 @@ func update_crowd_sound(delta:float) -> void:
 			crowd_cheer.play(randf_range(0.,.5))
 			if big or late or rally_noise_age>=6. or randf()<.32:
 				play_crowd_vowel(highlight=="Stuff block" or randf()<.5,peak-5.)
-			crowd_clap.volume_db=crowd_cheer.volume_db-18.
+			crowd_clap.volume_db=crowd_cheer.volume_db-3.
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
-		vocal_rally_touches=game.flight_number
-	if live:
-		rally_noise_age+=delta
-		if game.flight_number!=vocal_rally_touches:
-			vocal_rally_touches=game.flight_number
-			if rally_noise_age>4. and not crowd_vocal.playing and game.flight_kind in ["spike","block"] and randf()<.16+.32*smoothstep(4.,18.,rally_noise_age):
-				play_crowd_vowel(randf()<.65,crowd_base_volume-15.+5.*smoothstep(4.,18.,rally_noise_age))
-		if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
-	var level:=crowd_base_volume-22.+13.*smoothstep(2.,19.,rally_noise_age) if live else -60.
-	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,level,delta*(20. if live else 45.))
-	if not live and crowd_bed.volume_db<=-60.: crowd_bed.stop()
+	if live: rally_noise_age+=delta
+	if quiet: return
+	if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
+	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,crowd_base_volume-12.,delta*24.)
 	cheer_hold=maxf(0.,cheer_hold-delta)
 	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
 		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
 		if crowd_cheer.volume_db<=-60.: crowd_cheer.stop()
 
+func set_crowd_silent(quiet:bool) -> void:
+	if quiet==crowd_silent: return
+	crowd_silent=quiet
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),quiet)
+	if quiet:
+		for player:AudioStreamPlayer in [crowd_vocal,crowd_cheer,crowd_clap,crowd_bed]:
+			player.stop()
+		crowd_bed.volume_db=-60.
+
 func play_crowd_vowel(ooh:bool,level:float) -> void:
 	crowd_vocal.stream=preload("res://assets/audio/crowd_ooh.wav") if ooh else preload("res://assets/audio/crowd_ah.wav")
 	crowd_vocal.volume_db=minf(-9.,level)
-	crowd_vocal.pitch_scale=randf_range(.91,1.08)
+	crowd_vocal.pitch_scale=randf_range(.98,1.02)
 	crowd_vocal.play()
 
 func warmup_cheer() -> void:
@@ -1840,7 +1846,7 @@ func warmup_cheer() -> void:
 	if crowd_cheer:
 		crowd_cheer.volume_db=crowd_base_volume-7.
 		crowd_cheer.play()
-		crowd_clap.volume_db=crowd_cheer.volume_db-18.
+		crowd_clap.volume_db=crowd_cheer.volume_db-3.
 		crowd_clap.play()
 
 func show_fan_gain(amount: int) -> void:

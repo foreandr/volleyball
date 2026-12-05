@@ -204,15 +204,16 @@ func run() -> void:
 	var crowd_rally:int=game.rallies
 	game.phase=game.Phase.LIVE
 	page.update_crowd_sound(2.)
-	var first_noise:float=page.crowd_bed.volume_db
+	assert(page.crowd_silent)
 	page.update_crowd_sound(18.)
-	assert(page.crowd_bed.playing and page.crowd_bed.volume_db>first_noise+6.)
+	assert(not page.crowd_bed.playing and not page.crowd_vocal.playing and not page.crowd_cheer.playing and not page.crowd_clap.playing)
 	game.phase=game.Phase.DEAD
 	game.rallies+=1
 	game.last_point={"reason":"Ball down"}
 	page.update_crowd_sound(.016)
+	assert(page.crowd_bed.playing and not page.crowd_silent)
 	var normal_cheer:float=page.crowd_cheer.volume_db
-	assert(page.crowd_clap.volume_db<=normal_cheer-18. and page.crowd_cheer.bus==page.crowd_clap.bus)
+	assert(page.crowd_clap.playing and is_equal_approx(page.crowd_clap.volume_db,normal_cheer-3.) and page.crowd_cheer.bus==page.crowd_clap.bus)
 	assert(AudioServer.get_bus_effect(AudioServer.get_bus_index(page.crowd_cheer.bus),1) is AudioEffectReverb)
 	game.rallies+=1
 	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
@@ -222,7 +223,7 @@ func run() -> void:
 	game.phase=previous_phase
 	game.rallies=crowd_rally
 	page.crowd_sound_rally=crowd_rally
-	print("PASS long rally crowd swell, amplified point cheer, cover accolade")
+	print("PASS live rally silence, dead-ball chatter, amplified point cheer, cover accolade")
 	var original_rallies:int=game.rallies
 	var patterns:Dictionary={}
 	var scout=preload("res://scripts/match_plan_court.gd").new()
@@ -283,6 +284,8 @@ func run() -> void:
 	audio.step_practice_music(.10)
 	assert(audio.point_music_active and audio.break_music_gain<whistle_gain)
 	audio.step_practice_music(.40)
+	assert(audio.point_music_active)
+	audio.step_practice_music(.76)
 	assert(not audio.point_music_active and not page.is_in_group("point_break_soundtrack"))
 	for call in ["in","out","touch","serve","set"]:
 		page.point_signal=call

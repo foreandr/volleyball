@@ -17,7 +17,7 @@ const MENU_PLAYLIST := [
 const CROSSFADE_BEATS := 16.
 const PRACTICE_MUSIC_LEVEL := .60
 const PRACTICE_MUSIC_FADE := .65
-const SERVICE_WHISTLE_FADE := .50
+const SERVICE_WHISTLE_FADE := 1.25
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
@@ -50,6 +50,7 @@ var break_music_gain:=1.
 var break_music_active:=false
 var point_music_active:=false
 var point_music_fading:=false
+var whistle_start_gain:=1.
 var music_bus := -1
 var speaker_bass_cut := AudioEffectHighPassFilter.new()
 var speaker_filter := AudioEffectLowPassFilter.new()
@@ -295,7 +296,7 @@ func refresh_music() -> void:
 
 func step_practice_music(delta:float) -> void:
 	if point_music_fading:
-		break_music_gain=move_toward(break_music_gain,0.,delta/SERVICE_WHISTLE_FADE)
+		break_music_gain=move_toward(break_music_gain,0.,whistle_start_gain*delta/SERVICE_WHISTLE_FADE)
 		if break_music_gain<=0.:
 			stop_point_music(get_tree().current_scene)
 			return
@@ -330,7 +331,9 @@ func start_point_music(scene:Node) -> void:
 	replace_music(track,randf_range(.25,.75)*music_duration(track))
 
 func fade_point_music() -> void:
-	if point_music_active: point_music_fading=true
+	if point_music_active and not point_music_fading:
+		whistle_start_gain=break_music_gain
+		point_music_fading=true
 
 func stop_point_music(scene:Node) -> void:
 	if scene and scene.is_in_group("point_break_soundtrack"):
