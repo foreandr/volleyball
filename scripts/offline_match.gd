@@ -1020,6 +1020,12 @@ func build_score_rows(box: VBoxContainer) -> void:
 		strip.add_child(preload("res://scripts/editor_art.gd").logo(club,28.))
 		var nameplate:=Label.new()
 		nameplate.text=game.side_names[side]
+		if side==0 and not game.spectator:
+			var badge:=Label.new()
+			badge.text="YOUR TEAM"
+			badge.add_theme_font_size_override("font_size",11)
+			badge.modulate=Color("80f6cc")
+			strip.add_child(badge)
 		nameplate.custom_minimum_size.x=145
 		nameplate.add_theme_font_size_override("font_size",18)
 		nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1158,7 +1164,8 @@ func update_score_rows() -> void:
 			set_labels[side].text="%d sets"%sets[side]
 			timeout_labels[side].visible=show_counts
 			timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
-			if side==0 and challenges_enabled(): timeout_labels[side].text+="  CH %d"%challenges_left
+			if side==0 and not game.spectator and challenges_enabled():
+				timeout_labels[side].text+="  CH "+("●".repeat(challenges_left)+"○".repeat(2-challenges_left))
 		shown_points=points
 		shown_sets=sets
 		shown_timeouts=counts
