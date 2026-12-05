@@ -305,6 +305,10 @@ func season_world() -> Dictionary:
 		world=world.duplicate(true)
 		Season.migrate_salaries(world)
 		save_season(world)
+	if not world.is_empty() and not world.get("pro_jump_ratings",false):
+		world=world.duplicate(true)
+		Season.upgrade_pro_jump_ratings(world)
+		save_season(world)
 	return world
 
 func match_mvp_id(summary:Dictionary) -> String:

@@ -134,7 +134,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var athleticism := clampf(float(hitter.attributes.get("Athleticism",65))/100.,0.,1.)
 	var clearance := maxf(0.,absf(4.-hitter.global_position.z)-.23)
 	var reach_length := float(hitter.height_cm)*.006
-	var net_angle := asin(clampf(clearance/reach_length,0.,1.))
+	var net_angle := asin(clampf(clearance/reach_length,0.,1.)) if roll_shot or tip_shot else INF
 	var drive := smoothstep(9.,40.,speed) if not (roll_shot or tip_shot) else .12
 	var intensity := lerpf(.13,1.,maxf(drive,hardness))
 	var peak_time := lerpf(.235,.175,drive*(.55+.45*athleticism))

@@ -263,11 +263,22 @@ func build_premier_bowl() -> void:
 	var occupied := mini(arena_attendance,seat_backs.size())
 	seat_backs.sort_custom(func(a: Transform3D,b: Transform3D): return a.origin.y < b.origin.y)
 	var heads: Array[Transform3D] = []
+	var animated: Array[MeshInstance3D] = []
+	var fan_mesh = preload("res://scripts/seated_fan_mesh.gd")
 	var shirts := [[],[],[],[]]
 	for fan in occupied:
 		var seat := seat_backs[fan]
 		var facing := seat.basis.orthonormalized()
 		var position := seat.origin-facing.x*.26
+		if fan < 1344 and fan%7 == 0:
+			var spectator := MeshInstance3D.new()
+			spectator.mesh = fan_mesh.for_seat(fan/7)
+			spectator.position = position
+			spectator.rotation.y = atan2(-facing.x.x,-facing.x.z)
+			spectator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(spectator)
+			animated.append(spectator)
+			continue
 		var body := Transform3D(facing.scaled_local(Vector3(.34,.56,.40)),position+Vector3.UP*.27)
 		shirts[posmod(fan*37+int(seat.origin.z*13.),shirts.size())].append(body)
 		heads.append(Transform3D(facing.scaled_local(Vector3(.21,.23,.21)),position+Vector3.UP*.66))
@@ -278,6 +289,7 @@ func build_premier_bowl() -> void:
 		arena_batch("Crowd shirts %d"%index,batch,material(colors[index]))
 	arena_batch("Crowd heads",heads,material("c08f72"))
 	set_meta("bowl_attendance",occupied)
+	set_meta("crowd_fans",animated)
 	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)
 	box("Video board ribbon",Vector3(8.15,.32,8.15),center+Vector3.UP*12.2,ribbon)
 	for side in 4:

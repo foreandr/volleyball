@@ -100,7 +100,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"salary_version":SALARY_VERSION,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
+		"salary_version":SALARY_VERSION,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -180,7 +180,7 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	var jersey := slot+1
 	while taken.has(jersey): jersey+=1
 	var profile := {"name":person(rng),"country":nation,"position":role,"height_cm":height,"wingspan_in":height/2.54+rng.randf_range(-1.,4.),
-		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.)*.8,"handedness":"Left" if rng.randf()<.14 else "Right",
+		"vertical_in":rng.randf_range(23.+level*2.,36.+level*3.)*.8+(0. if school else 4.+tier*2.),"handedness":"Left" if rng.randf()<.14 else "Right",
 		"jersey_number":jersey,"scouting_id":"career-world:%d:%s"%[world.seed,id],"Skin tone":Profile.SKIN_TONES.keys()[rng.randi_range(0,Profile.SKIN_TONES.size()-1)]}
 	var baseline: float=TIER_RATING[tier]+rng.randfn(0.,5.)
 	if tier==2 and rng.randf()<.055: baseline=rng.randf_range(90.,94.)
@@ -296,6 +296,16 @@ static func upgrade_rosters(world: Dictionary) -> void:
 
 static func club_id(tier: int, index: int) -> String:
 	return "%d-%d"%[tier,index]
+
+static func upgrade_pro_jump_ratings(world: Dictionary) -> void:
+	for team: Dictionary in world.teams.values():
+		var tier := int(team.tier)
+		if tier not in [0,1,2]: continue
+		for member: String in team.roster:
+			if member == "user": continue
+			var profile: Dictionary = world.players[member].profile
+			profile.vertical_in = minf(Profile.MAX_VERTICAL,float(profile.vertical_in)+4.+tier*2.)
+	world.pro_jump_ratings = true
 
 static func migrate_salaries(world: Dictionary) -> void:
 	if int(world.get("salary_version",1)) >= SALARY_VERSION: return

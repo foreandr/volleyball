@@ -360,6 +360,8 @@ func _ready() -> void:
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
 		stands_level_db=clampf(-43.+7.*log(float(match_fans))/log(10.),-43.,-14.)
+		if int(home_arena.get("tier",-1)) == 2:
+			stands_level_db += 6.*smoothstep(800.,5000.,float(match_fans))
 		clap_output_latency=AudioServer.get_output_latency()
 		prepare_crowd_bus()
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(CROWD_BUS),false)
