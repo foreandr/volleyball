@@ -165,6 +165,8 @@ func float_approach(time: float, plant_time: float, land_time: float, jump_heigh
 func float_step_pose(time: float) -> Array:
 	return float_approach(time,0.70,1.20,0.0,0.78)
 
+var toss_hand_override := -1
+
 func pose(time: float) -> void:
 	var contact := contact_time()
 	var toss_release := toss_release_time()
@@ -192,12 +194,15 @@ func pose(time: float) -> void:
 		var follow_right := right_shoulder+Vector3(0.36,-0.42,0.30)/scale_
 		var right_wrist := low_right.lerp(drawn_right,windup).lerp(contact_right,drive).lerp(follow_right,follow)
 		author.limb(bones,"upperarm_r","lowerarm_r","hand_r",right_wrist,Vector3(-0.62,-0.55,-0.35).slerp(Vector3(-0.35,-0.3,0.6),drive),1.0,176.0)
-	prepare_toss_hands(bones,rig,author,time)
+	if toss_hand_override < 0:
+		prepare_toss_hands(bones,rig,author,time)
+	else:
+		apply_toss_hand_override(bones,rig,author,time)
 	shape_float_strike(bones,rig,author,time)
 	finish_float_wrist(bones,rig,author,time)
 	for bone in rig.get_bone_count(): rig.set_bone_pose_rotation(bone,bones[bone].basis.get_rotation_quaternion())
 	if time <= toss_release:
-		var palm: Vector3 = toss_palm(bones,rig,author,time)
+		var palm: Vector3 = toss_palm(bones,rig,author,time) if toss_hand_override < 0 else overridden_toss_palm(bones,author)
 		ball.position = to_local(rig.to_global(palm))+Vector3.UP*(BallPreview.RADIUS+0.012)
 	elif is_equal_approx(time,contact):
 		var palm: Vector3 = author.point(bones,"hand_r").lerp(author.point(bones,"middle_01_r"),0.76)
@@ -205,6 +210,29 @@ func pose(time: float) -> void:
 	elif time < contact:
 		var portion := (time-toss_release)/(contact-toss_release)
 		ball.position = toss_origin.lerp(preview_origin,portion)+Vector3.UP*toss_curve_height()*4.0*portion*(1.0-portion)
+
+func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
+	var release := toss_release_time()
+	var weight := 1.0-smoothstep(release,release+0.18,time)
+	if weight <= 0.0: return
+	var lift := smoothstep(release-0.38,release,time)
+	var scale_: float = rig.global_basis.y.length()
+	for side in ["r","l"]:
+		var outward := 1.0 if side=="l" else -1.0
+		var shoulder:Vector3=author.point(bones,"upperarm_"+side)
+		var active:bool=toss_hand_override==1 or (toss_hand_override==0 and side=="r") or (toss_hand_override==2 and side=="l")
+		var wrist:=Vector3(outward*.08,-.50,.07)
+		if active:
+			var lateral := -outward*.10 if toss_hand_override==1 else outward*.03
+			wrist=Vector3(lateral,lerpf(-.39,.13,lift),lerpf(.20,.43,lift))
+		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,shoulder+wrist/scale_,Vector3(outward,-.65,.1),weight)
+		if active: orient_palm(bones,rig,author,side,Vector3.BACK,Vector3.LEFT,weight)
+
+func overridden_toss_palm(bones: Array, author: RefCounted) -> Vector3:
+	var right:Vector3=author.point(bones,"hand_r").lerp(author.point(bones,"middle_01_r"),.75)
+	var left:Vector3=author.point(bones,"hand_l").lerp(author.point(bones,"middle_01_l"),.75)
+	if toss_hand_override==1: return (right+left)*.5
+	return right if toss_hand_override==0 else left
 
 func uses_float_arm_pose() -> bool:
 	return true

@@ -40,6 +40,8 @@ var sliders:Dictionary={}
 var style:=0
 var spin:=0
 var left_handed:=false
+var toss_hands:=-1
+var toss_picker:OptionButton
 var values:=Skills.duplicate()
 var toss_height:=0.0
 var approach_delay:=0.69
@@ -89,13 +91,24 @@ func _ready() -> void:
 func build_controls() -> void:
 	var panel:=PanelContainer.new()
 	controls_panel=panel
-	panel.position=Vector2(24,34)
-	panel.custom_minimum_size.x=315
+	panel.offset_left=16
+	panel.offset_top=16
+	panel.offset_right=324
+	panel.offset_bottom=minf(size.y-16.,490.)
+	resized.connect(func(): panel.offset_bottom=minf(size.y-16.,490.))
 	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
 	add_child(panel)
+	var scroll:=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
+	panel.add_child(scroll)
 	var column:=VBoxContainer.new()
-	column.add_theme_constant_override("separation",7)
-	panel.add_child(column)
+	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",4)
+	var theme_:Theme=Theme.new()
+	theme_.default_font_size=14
+	column.theme=theme_
+	scroll.add_child(column)
 	MenuPresentation.section_label(column,"CPU SERVE LAB")
 	var style_picker:=OptionButton.new()
 	for label in Styles: style_picker.add_item(label)
@@ -118,12 +131,18 @@ func build_controls() -> void:
 		left_handed=value==1
 		save_settings())
 	column.add_child(handedness)
-	make_slider(column,"toss_height","Extra toss height","m",0.,1.8,.05,0.)
-	make_slider(column,"approach_delay","Approach after release","s",0.,1.40,.01,approach_delay)
-	make_slider(column,"toss_distance","Toss forward distance","m",.30,3.00,.05,toss_distance)
+	toss_picker=OptionButton.new()
+	for label in ["Toss: single hand","Toss: both hands","Toss: opposite hand"]: toss_picker.add_item(label)
+	toss_picker.item_selected.connect(func(value:int):
+		toss_hands=value
+		save_settings())
+	column.add_child(toss_picker)
+	make_slider(column,"toss_height","Toss height","m",0.,1.8,.05,0.)
+	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
+	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
 	make_slider(column,"aim_depth","Aim beyond net","m",1.,8.7,.1,aim_depth)
-	make_slider(column,"curve","Curve strength","×",0.,2.,.05,curve_strength)
+	make_slider(column,"curve","Curve strength","Ã—",0.,2.,.05,curve_strength)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -138,10 +157,12 @@ func build_controls() -> void:
 	style_picker.grab_focus()
 
 func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimum:float,maximum:float,step_:float,initial:float) -> void:
-	var row:=VBoxContainer.new()
+	var row:=HBoxContainer.new()
 	column.add_child(row)
 	rows[key]=row
 	var caption:=Label.new()
+	caption.custom_minimum_size.x=114
+	caption.text=title
 	row.add_child(caption)
 	var slider:=HSlider.new()
 	sliders[key]=slider
@@ -149,10 +170,15 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 	slider.max_value=maximum
 	slider.step=step_
 	slider.value=initial
+	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	row.add_child(slider)
+	var number_label:=Label.new()
+	number_label.custom_minimum_size.x=60
+	number_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(number_label)
 	var show_value:=func(value:float):
 		var number:=("%.2f %s"%[value,unit]) if not unit.is_empty() else str(roundi(value))
-		caption.text=title+"   "+number
+		number_label.text=number
 	show_value.call(initial)
 	slider.value_changed.connect(func(value:float):
 		show_value.call(value)
@@ -184,6 +210,8 @@ func change_style(value:int) -> void:
 	driver.configure(server,server_start())
 	driver.aim(serve_aim())
 	spin_picker.disabled=style!=0
+	toss_picker.visible=style!=3
+	toss_picker.select(toss_hands if toss_hands>=0 else [0,1,2,2][style])
 	rows.toss_height.visible=style!=3
 	rows.approach_delay.visible=style in [0,1]
 	rows.toss_distance.visible=style in [0,1]
@@ -211,7 +239,9 @@ func start_rep() -> void:
 	server.handedness="Left" if left_handed else "Right"
 	server.set_animation_mirror(left_handed)
 	server.stamina.restore_full()
-	if style!=3: driver.toss_height_bonus=toss_height
+	if style!=3:
+		driver.toss_height_bonus=toss_height
+		driver.toss_hand_override=toss_hands
 	if style in [0,1]:
 		driver.approach_delay_override=approach_delay
 		driver.toss_distance_override=toss_distance
@@ -219,7 +249,7 @@ func start_rep() -> void:
 		driver.cache_match_approach=true
 	if style==0:
 		driver.spin_enabled=spin!=3
-		driver.set_sidespin([0.,.30,-.30,0.][spin]*rep_curve)
+		driver.set_sidespin([0.,.30,-.30,0.][spin]*minf(rep_curve,2.))
 		driver.apply_spin_rating(values["Spin serve"])
 	driver.test_speed_mps=Camp.SwingSpeed.serve_kmh(server,style==0 and spin!=3)*pow(Camp.TOSS_POWER_STEP,style)/3.6
 	driver.reset()
@@ -236,7 +266,7 @@ func start_rep() -> void:
 		var apex_at:=clampf(.5+(contact-release)/maxf(.001,8.*arc),0.,1.)
 		toss_readout.text="Toss apex   %.2f m"%[lerpf(release,contact,apex_at)+4.*arc*apex_at*(1.-apex_at)]
 	wait=0.
-	readout.text="Serving…"
+	readout.text="Servingâ€¦"
 
 func _process(delta:float) -> void:
 	CameraControls.move_camera(camera,-1,delta,false)
@@ -253,7 +283,7 @@ func _process(delta:float) -> void:
 	var before:float=driver.contact_clock
 	driver.step(step)
 	if not is_finite(before) and is_finite(driver.contact_clock):
-		readout.text="%.0f km/h   ·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
+		readout.text="%.0f km/h   Â·   %.1f spins/s"%[driver.velocity.length()*3.6,driver.reception_spin_rps()]
 	if driver.elapsed<0.: wait=.65
 
 func step_jump_serve(delta:float) -> void:
@@ -334,14 +364,18 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	var gravity:=Vector3.DOWN*Flight.GRAVITY
 	strike_acceleration=gravity
 	if spinning:
-		strike_acceleration+= (attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity)*rep_curve
+		var bend:Vector3=attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity
+		strike_acceleration+=Vector3(bend.x*rep_curve,bend.y,bend.z*rep_curve)
 	var offset:Vector3=driver.target-point
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
 	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,driver.target.y,crossing_fraction))
 	var net_factor:=crossing_fraction*(1.-crossing_fraction)
 	var pace:=maxf(float(driver.test_speed_mps),motion.length())
-	var skill:=clampf((.60*float(server.attributes["Spin serve"])+.30*float(server.attributes["Arm swing"])+.10*float(server.attributes.Strength))/100.,0.,1.)
-	if spinning: pace=maxf(pace,lerpf(28.,130.,pow(skill,1.6))/3.6)
+	var skill:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
+	if style==0:
+		var kmh:=lerpf(45.,85.,skill*2.) if skill<=.5 else 85.+45.*pow((skill-.5)*2.,1.30)
+		var support:=lerpf(.85,1.,(.7*float(server.attributes["Spin serve"])+.3*float(server.attributes.Strength))/100.)
+		pace=kmh*support/3.6
 	var desired_time:=maxf(.3,Flight.strike_time(offset,strike_acceleration,pace))
 	var needed_drop:=2.*rise/maxf(.01,net_factor*desired_time*desired_time)
 	var dip_limit:=lerpf(29.,58.,smoothstep(.80,1.0,skill)) if spinning else 14.
@@ -354,7 +388,7 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
-	readout.text="%.0f km/h   ·   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
+	readout.text="%.0f km/h   Â·   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
 
 func serve_aim() -> Vector3:
 	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)
@@ -372,7 +406,7 @@ func update_server_marker() -> void:
 
 func save_settings() -> void:
 	StorySession.save_drill_setup("cpu_serve_lab",{
-		"style":style,"spin":spin,"left_handed":left_handed,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
+		"style":style,"spin":spin,"left_handed":left_handed,"toss_hands":toss_hands,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
 		"aim_x":aim_x,"depth":aim_depth,"curve":curve_strength,"station":server_spot,
 	})
 
@@ -381,6 +415,7 @@ func restore_settings() -> void:
 	style=clampi(int(settings.get("style",0)),0,3)
 	spin=clampi(int(settings.get("spin",0)),0,3)
 	left_handed=bool(settings.get("left_handed",false))
+	toss_hands=clampi(int(settings.get("toss_hands",-1)),-1,2)
 	values.merge(settings.get("skills",{}),true)
 	toss_height=float(settings.get("height",toss_height))
 	approach_delay=float(settings.get("delay",approach_delay))
