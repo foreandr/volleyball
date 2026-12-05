@@ -60,6 +60,7 @@ func prepare_spike_driver() -> void:
 	var swing=spike_pose_driver.camp_swing
 	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE
 	swing.body_finish_scale=swing.JUMP_FLOAT_TUCK_SCALE
+	swing.float_windup_bend=swing.JUMP_FLOAT_WINDUP_BEND
 
 func spike_contact_forward_reach() -> float:
 	return super.spike_contact_forward_reach()*spike_pose_driver.camp_swing.JUMP_FLOAT_TOSS_SCALE

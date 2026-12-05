@@ -230,6 +230,7 @@ func start_rep() -> void:
 	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
 	attack.camp_swing.leg_tuck_scale=float_scale
 	attack.camp_swing.body_finish_scale=float_scale
+	attack.camp_swing.float_windup_bend=attack.camp_swing.JUMP_FLOAT_WINDUP_BEND if style==1 else 0.
 	driver.toss_distance_override=toss_distance*(attack.camp_swing.JUMP_FLOAT_TOSS_SCALE if style==1 else 1.)
 	driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
 	driver.cache_match_approach=true
