@@ -17,7 +17,8 @@ const MENU_PLAYLIST := [
 const CROSSFADE_BEATS := 16.
 const PRACTICE_MUSIC_LEVEL := .60
 const PRACTICE_MUSIC_FADE := .65
-const SERVICE_WHISTLE_FADE := 1.25
+const SERVICE_WHISTLE_FADE := 3.0
+const SERVICE_FADE_DELAY := .35
 const MENU_SCENES := ["main","story","create","drills","formation_editor","iteration_lab"]
 const PARENTS := {"Play":"Home","Offline":"Quick Play","Quick Play":"Play","Match setup":"Quick Play","Settings":"Home","Career":"Home","Load career":"Career","Create / Edit":"Home","Create player":"Create / Edit","Leagues":"Create / Edit","Teams":"Create / Edit","Coaches":"Create / Edit","Playbooks":"Create / Edit","Companies":"Create / Edit","Training camp":"Home","Iteration Lab":"Settings"}
 var return_page := "Home"
@@ -50,6 +51,7 @@ var break_music_gain:=1.
 var break_music_active:=false
 var point_music_active:=false
 var point_music_fading:=false
+var whistle_delay_left:=0.
 var whistle_start_gain:=1.
 var music_bus := -1
 var speaker_bass_cut := AudioEffectHighPassFilter.new()
@@ -289,7 +291,9 @@ func refresh_music() -> void:
 
 func step_practice_music(delta:float) -> void:
 	if point_music_fading:
-		break_music_gain=move_toward(break_music_gain,0.,whistle_start_gain*delta/SERVICE_WHISTLE_FADE)
+		var held:=minf(delta,whistle_delay_left)
+		whistle_delay_left-=held
+		break_music_gain=move_toward(break_music_gain,0.,whistle_start_gain*(delta-held)/SERVICE_WHISTLE_FADE)
 		if break_music_gain<=0.:
 			stop_point_music(get_tree().current_scene)
 			return
@@ -302,7 +306,7 @@ func step_practice_music(delta:float) -> void:
 	var filtered:=practice_music_mix>0.
 	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
 	speaker_bass_cut.cutoff_hz=lerpf(20.,115.,mix)
-	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.20 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.25 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
 	if filtered!=was_filtered:
 		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
 		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)
@@ -322,6 +326,7 @@ func start_point_music(scene:Node) -> void:
 
 func fade_point_music() -> void:
 	if point_music_active and not point_music_fading:
+		whistle_delay_left=SERVICE_FADE_DELAY
 		whistle_start_gain=break_music_gain
 		point_music_fading=true
 

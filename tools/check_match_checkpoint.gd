@@ -211,6 +211,8 @@ func run() -> void:
 	var crowd_rally:int=game.rallies
 	game.phase=game.Phase.LIVE
 	page.update_crowd_sound(2.)
+	assert(not page.crowd_silent)
+	page.update_crowd_sound(1.5)
 	assert(page.crowd_silent)
 	page.on_crowd_contact(true)
 	page.on_crowd_contact(true)
@@ -330,10 +332,11 @@ func run() -> void:
 	print("PASS service whistle triggers PA fade and the referee sweeps his hand across his body")
 	var whistle_gain:float=audio.break_music_gain
 	audio.step_practice_music(.10)
-	assert(audio.point_music_active and audio.break_music_gain<whistle_gain)
+	assert(audio.point_music_active and is_equal_approx(audio.break_music_gain,whistle_gain))
 	audio.step_practice_music(.40)
 	assert(audio.point_music_active)
-	audio.step_practice_music(.76)
+	assert(audio.break_music_gain<whistle_gain)
+	audio.step_practice_music(audio.SERVICE_WHISTLE_FADE)
 	assert(not audio.point_music_active and not page.is_in_group("point_break_soundtrack"))
 	for call in ["in","out","touch","serve","set"]:
 		page.point_signal=call

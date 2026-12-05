@@ -105,6 +105,7 @@ const GASP:=preload("res://assets/audio/crowd_gasp.mp3")
 var opening_applause_pending:=false
 var crowd_silent:=false
 var point_audio_fading:=false
+var crowd_fade_delay:=0.
 var crowd_cheer:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
@@ -1464,10 +1465,10 @@ func _process(delta:float) -> void:
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_in_group("match_soundtrack_off") and not running_sim and not sim_to_sub and not is_instance_valid(match_summary):
-		if game.phase==game.Phase.DEAD and not is_in_group("point_break_soundtrack") and not is_in_group("gym_break_soundtrack"):
+		if game.phase==game.Phase.DEAD and (not is_in_group("point_break_soundtrack") or MenuPresentation.point_music_fading) and not is_in_group("gym_break_soundtrack"):
 			MenuPresentation.start_point_music(self)
 		elif game.phase==game.Phase.LIVE and is_in_group("point_break_soundtrack"):
-			MenuPresentation.stop_point_music(self)
+			MenuPresentation.fade_point_music()
 	if crowd_bed: update_crowd_sound(delta)
 	if is_instance_valid(match_summary) and match_summary.visible: return
 	if season_match and team_benches and game.phase==game.Phase.READY and game.rallies-last_timeout_rally>=4:
@@ -1759,6 +1760,7 @@ func step_match_view(delta: float) -> void:
 			MenuPresentation.fade_point_music()
 			if crowd_bed:
 				point_audio_fading=true
+				crowd_fade_delay=MenuPresentation.SERVICE_FADE_DELAY
 				section_delay=-1.
 			authorized=true
 			banner.hide()
@@ -1781,7 +1783,7 @@ func step_match_view(delta: float) -> void:
 			for i in game.players.size(): point_end_spots[i]=game.players[i].position
 		game.tick_match(delta,ground)
 		if game.phase==game.Phase.LIVE and is_in_group("point_break_soundtrack"):
-			MenuPresentation.stop_point_music(self)
+			MenuPresentation.fade_point_music()
 	if game.replay.active:
 		timeline.max_value=game.replay.duration()
 		timeline.set_value_no_signal(game.replay.clock)
@@ -1862,8 +1864,10 @@ func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
 func update_crowd_sound(delta:float) -> void:
 	var viewing:=not running_sim and not sim_to_sub and (not game.replay.active or cinematic_replay) and not warmup and not (match_summary and match_summary.visible)
 	if point_audio_fading:
+		var held:=minf(delta,crowd_fade_delay)
+		crowd_fade_delay-=held
 		for layer in [crowd_section,crowd_cheer,crowd_clap,crowd_vocal]:
-			if layer.playing: layer.volume_db=move_toward(layer.volume_db,-60.,delta*22.)
+			if layer.playing: layer.volume_db=move_toward(layer.volume_db,-60.,(delta-held)*12.)
 	var live:=viewing and game.phase==game.Phase.LIVE
 	if contact_voice and contact_voice.playing and (not live or game.replay.active): contact_voice.stop()
 	var quiet:=not viewing or live or (game.phase==game.Phase.READY and authorized)
@@ -1894,8 +1898,8 @@ func update_crowd_sound(delta:float) -> void:
 			step_tempo_clap(delta)
 		if tossing:
 			camera.h_offset=.005*sin(game.match_clock*21.) if distract_serve and crowd_loop.playing else 0.
-			crowd_loop.volume_db=move_toward(crowd_loop.volume_db,-60.,delta*28.)
-			crowd_bed.volume_db=move_toward(crowd_bed.volume_db,-60.,delta*22.)
+			crowd_loop.volume_db=move_toward(crowd_loop.volume_db,-60.,delta*17.)
+			crowd_bed.volume_db=move_toward(crowd_bed.volume_db,-60.,delta*15.)
 			if game.serve.get_script()==game.SERVES[game.TOPSPIN_SERVE] and toss_gasp_rally!=game.rallies:
 				toss_gasp_rally=game.rallies
 				crowd_vocal.stream=SOFT_GASP
@@ -1914,7 +1918,7 @@ func update_crowd_sound(delta:float) -> void:
 		if crowd_loop.playing and not quiet: crowd_loop.stop()
 	var bus:=AudioServer.get_bus_index(CROWD_BUS)
 	if quiet and not crowd_silent:
-		var gain:=move_toward(AudioServer.get_bus_volume_db(bus),-60.,delta*32.)
+		var gain:=move_toward(AudioServer.get_bus_volume_db(bus),-60.,delta*18.)
 		AudioServer.set_bus_volume_db(bus,gain)
 		if gain<=-60.: set_crowd_silent(true)
 	elif not quiet:
@@ -1941,9 +1945,9 @@ func update_crowd_sound(delta:float) -> void:
 			var big:bool=highlight in CROWD_HIGHLIGHTS or highlight=="Float serve ace" or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
 			var home_point:bool=game.last_point.get("winner",game.venue_home_side)==game.venue_home_side
-			var peak:=crowd_base_volume-5.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
+			var peak:=crowd_base_volume-3.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
 			cheer_hold=4.5 if big or late else 2.4
-			var supporter_gain:=minf(-6.,peak-3.)-(0. if home_point else 6.)
+			var supporter_gain:=minf(-4.,peak-3.)-(0. if home_point else 6.)
 			if home_point or not highlight.is_empty():
 				crowd_cheer.stream=BIG_CHEER if big else CROWD_YES
 				crowd_cheer.volume_db=supporter_gain
@@ -1993,7 +1997,7 @@ func update_crowd_sound(delta:float) -> void:
 				if crowd_section.stream in ACE_FLYBYS and section_delay>=0.: crowd_vocal.stop()
 				else: section_delay=-1.
 			if section_delay>=0.: crowd_section.volume_db-=2.
-			crowd_clap.volume_db=minf(-4.,peak+2.)-(0. if home_point else 3.)
+			crowd_clap.volume_db=minf(-2.,peak+2.)-(0. if home_point else 3.)
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
@@ -2006,7 +2010,7 @@ func update_crowd_sound(delta:float) -> void:
 		crowd_bed.stream=DISTANT_STANDS
 		crowd_bed.volume_db=-60.
 		crowd_bed.play(randf_range(.1,crowd_bed.stream.get_length()*.35))
-	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,stands_level_db-(7. if crowd_clap.playing or crowd_loop.playing else 0.),delta*24.)
+	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,stands_level_db+2.-(7. if crowd_clap.playing or crowd_loop.playing else 0.),delta*24.)
 	cheer_hold=maxf(0.,cheer_hold-delta)
 	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
 		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
