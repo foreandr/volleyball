@@ -1189,37 +1189,84 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		season_text(column,"Your agent · "+str(agent.get("name","Unrepresented")))
 	season_text(column,team.arena.name+"  ·  "+str(team.arena.capacity)+" seats")
 	season_text(column,team.training_gym)
-	for role in team.staff: season_text(column,"%s  ·  %s"%[role,team.staff[role].name])
-	add_button("Back",show_athlete if from_hub else show_competitions.bind(team.tier),"back").grab_focus()
+	var back := add_button("Back",show_athlete if from_hub else show_competitions.bind(team.tier),"back")
 	var face := TextureRect.new()
-	face.custom_minimum_size = Vector2(220,245)
+	face.custom_minimum_size = Vector2(230,300)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	face.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(face)
 	column.move_child(face,2)
-	var bio := season_text(column,"")
-	column.move_child(bio,3)
-	var pane := league_pane("Roster  /  Season stats")
-	MenuPresentation.section_label(pane,"PLAYER  /  POS  /  OVR  /  K  /  B  /  DIG")
+	var pane := league_pane("ROSTER")
+	var scroll := pane.get_parent() as ScrollContainer
+	var frame := VBoxContainer.new()
+	calendar.add_child(frame)
+	scroll.reparent(frame)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pane.add_theme_constant_override("separation",0)
+	var profile := season_text(frame,"")
+	profile.add_theme_font_size_override("font_size",26)
+	profile.modulate = Color("ffcd80")
+	var bio := season_text(frame,"")
+	var season_line := season_text(frame,"")
+	var old_heading := pane.get_child(0)
+	pane.remove_child(old_heading)
+	old_heading.queue_free()
+	var header := HBoxContainer.new()
+	frame.add_child(header)
+	frame.move_child(scroll,-1)
+	fill_roster_cells(header,["PLAYER","POS","OVR","K","B","ACE","AST","DIG"],true)
+	var group := ButtonGroup.new()
+	var first: Button
 	for member: String in team.roster:
 		var player: Dictionary = world.players[member]
 		var stats: Dictionary = player.season
 		var overall := 0.0
 		for skill: String in CareerSession.Profile.RATINGS: overall += float(player.profile.get(skill,40))
 		var ovr := roundi(overall/CareerSession.Profile.RATINGS.size())
-		var line := "#%d  %s  ·  %s  ·  %d OVR  |  %d K  %d B  %d DIG" % [player.profile.jersey_number,player.profile.name,player.role,ovr,stats.get("kills",0),stats.get("blocks",0),stats.get("digs",0)]
-		var pick := add_button(line,show_season_player.bind(id,member,from_hub),"",pane)
-		pick.custom_minimum_size.y = 33
-		pick.add_theme_font_size_override("font_size",16)
+		var name_number := "#%d  %s" % [player.profile.jersey_number,player.profile.name]
+		var pick := add_button("",show_season_player.bind(id,member,from_hub),"",pane)
+		pick.accessibility_name = name_number
+		pick.custom_minimum_size.y = 30
+		pick.toggle_mode = true
+		pick.button_group = group
+		var stripe := Color("142736") if pick.get_index()%2 == 0 else Color("1c3544")
+		pick.add_theme_stylebox_override("normal",MenuPresentation.box(stripe,stripe,0))
+		var cells := HBoxContainer.new()
+		pick.add_child(cells)
+		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		fill_roster_cells(cells,[name_number,player.role,str(ovr),str(stats.get("kills",0)),str(stats.get("blocks",0)),str(stats.get("aces",0)),str(stats.get("assists",0)),str(stats.get("digs",0))])
 		var preview := func():
-			face.texture = SchoolHeadshots.request(player.profile,0,team.kit)
+			pick.set_pressed_no_signal(true)
+			face.texture = SchoolHeadshots.request(player.profile,0,team.kit,true,team.kit.lightened(.25))
 			var hometown := str(player.profile.get("hometown",""))
 			if hometown.is_empty(): hometown = str(player.profile.get("country",""))
-			bio.text = "%s  ·  %s  ·  Age %d" % [player.profile.name,hometown,player.age]
+			profile.text = "%s   /   %d OVR" % [name_number,ovr]
+			bio.text = "%s  ·  %s  ·  Age %d  ·  %.0f cm" % [player.role,hometown,player.age,player.profile.get("height_cm",180)]
+			season_line.text = "%d kills   ·   %d blocks   ·   %d aces   ·   %d digs" % [stats.get("kills",0),stats.get("blocks",0),stats.get("aces",0),stats.get("digs",0)]
 		pick.mouse_entered.connect(preview)
 		pick.focus_entered.connect(preview)
-		if member == team.roster.front(): preview.call()
+		if not first: first = pick
+	if first: first.grab_focus()
+	else: back.grab_focus()
+
+func fill_roster_cells(row: HBoxContainer, values: Array, heading := false) -> void:
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",0)
+	for index in values.size():
+		var cell := Label.new()
+		cell.text = ("  " if index == 0 else "") + str(values[index])
+		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_theme_font_size_override("font_size",14 if heading else 16)
+		if heading: cell.modulate = Color("91ded5")
+		if index == 0:
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		else:
+			cell.custom_minimum_size.x = 62 if index == 1 else 35
+			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(cell)
 
 func show_season_player(team: String, id: String,from_hub:=false,return_to:=Callable()) -> void:
 	var world := CareerSession.season_world()
