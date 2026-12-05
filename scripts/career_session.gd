@@ -288,17 +288,26 @@ func season_world() -> Dictionary:
 	if world.is_empty() and has_athlete():
 		world=Season.create(athlete_id.hash(),profile(),Season.OPENING_YEAR)
 		save_season(world)
-	elif not world.is_empty() and (int(world.get("roster_version",0))<Season.ROSTER_VERSION or not world.get("pro_agents_only",false) or not world.get("unique_numbers",false)):
+	elif not world.is_empty() and (int(world.get("roster_version",0))<Season.ROSTER_VERSION or not world.get("pro_agents_only",false) or not world.get("unique_numbers",false) or not world.get("club_standouts",false)):
 		world=world.duplicate(true)
 		if int(world.get("roster_version",0))<Season.ROSTER_VERSION: Season.upgrade_rosters(world)
 		for player:Dictionary in world.players.values():
 			var tier:int=world.teams.get(player.get("team",""),{}).get("tier",-1)
 			if tier in [-1,Season.HIGH_SCHOOL]: player.agent=""
-		for team_id:String in world.teams: Season.resolve_jersey_numbers(world,team_id)
+		for team_id:String in world.teams:
+			Season.resolve_jersey_numbers(world,team_id)
+			Season.ensure_club_standout(world,team_id)
+		world.club_standouts=true
 		world.unique_numbers=true
 		world.pro_agents_only=true
 		save_season(world)
 	return world
+
+func match_mvp_id(summary:Dictionary) -> String:
+	var id:=str(summary.get("mvp",""))
+	if id=="0:career:"+athlete_id: return "user"
+	if id.get_slice(":",1)=="career-world": return id.get_slice(":",3)
+	return ""
 
 func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}, live_reward := 0) -> int:
 	if not has_athlete() or role not in SCRIMMAGE_ROLES: return 0
@@ -317,6 +326,11 @@ func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: fl
 	var minutes:=minf(seconds/60.,rallies*.65)
 	var award:=maxi(1,roundi(minutes*(12.+6.*grade+(3. if won else 0.))))
 	if live_reward>0: award=live_reward
+	if match_mvp_id(summary)=="user":
+		if summary.has("vp"):
+			summary.vp.rows.append({"label":"Match MVP · 2× match earnings","change":award})
+			summary.vp.total+=award
+		award*=2
 	data.set_value("athletes",athlete_id,athlete)
 	if save_season(world,award): return award
 	data.set_value("athletes",athlete_id,previous)
@@ -553,7 +567,7 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 	for sheet:Dictionary in summary.get("sets",[]):
 		set_lines.append(sheet.get("stats",{}).get("0:career:"+athlete_id,{}))
 	var award := Season.match_result(world,match_,rng,{"winner":winner,"sets":sets if match_.home==world.user_team else Vector2i(sets.y,sets.x),
-		"end_readiness":summary.get("end_readiness",Season.readiness(world)-12),"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward,"user_set_stats":set_lines})
+		"end_readiness":summary.get("end_readiness",Season.readiness(world)-12),"grade":grade,"stats":stats,"players":stat_lines,"reward":live_reward,"user_set_stats":set_lines,"mvp_id":match_mvp_id(summary)})
 	if not summary.is_empty():
 		var achievements:Array=world.milestones.slice(0,world.milestones.size()-previous_count)
 		achievements.reverse()
@@ -566,6 +580,10 @@ func finish_season_match(won: bool, sets: Vector2i, grade: float, stat_lines: Di
 			if pay>0:
 				summary.vp.rows.append({"label":"Contract and sponsorship","change":pay})
 				summary.vp.total+=pay
+			if match_mvp_id(summary)=="user":
+				var bonus:=int(world.results[match_.id].get("mvp_bonus",0))
+				summary.vp.rows.append({"label":"Match MVP · 2× match earnings","change":bonus})
+				summary.vp.total+=bonus
 		world.results[match_.id]["summary"]=summary
 	world.players.user.fame+=clampi(warmup_fans,0,6)
 	var scored:=Time.get_ticks_usec()

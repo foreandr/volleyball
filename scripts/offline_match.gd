@@ -99,6 +99,8 @@ var route_key:=PackedInt32Array()
 var club_call_rally := -1
 var crowd_rally := 0
 var crowd_bed:AudioStreamPlayer
+var crowd_vocal:AudioStreamPlayer
+var vocal_rally_touches:=0
 var crowd_cheer:AudioStreamPlayer
 var crowd_sound_rally:=-1
 var rally_noise_age:=0.
@@ -156,6 +158,7 @@ var grade_reason:Label
 var grade_card:PanelContainer
 var grade_progress:ProgressBar
 var displayed_grade:=-1.
+var last_audible_rank:=-1
 var grade_revision:=-1
 var grade_tone:AudioStreamPlayer
 var target_grade:=100.*CareerSession.Season.MATCH_START_GRADE
@@ -309,6 +312,7 @@ func _ready() -> void:
 	if match_fans>0:
 		crowd_base_volume=clampf(-28.+10.*log(float(match_fans))/log(10.),-28.,-2.)
 		prepare_crowd_bus()
+		crowd_vocal=make_crowd_player(preload("res://assets/audio/crowd_ooh.wav"))
 		crowd_clap=make_crowd_player(preload("res://assets/audio/bleacher_clap.wav"))
 		crowd_cheer=make_crowd_player(preload("res://assets/audio/point_cheer.ogg"))
 		crowd_bed=make_crowd_player(preload("res://assets/audio/crowd_murmur.ogg"))
@@ -716,6 +720,7 @@ func write_checkpoint() -> void:
 		var reserves:={}
 		for id in team: reserves[id]=capture_energy(team[id])
 		state.middle_energy.append(reserves)
+	state.portraits=game.report_portraits
 	state.report={"players":game.match_report.players,"sets":game.match_report.sets,"current":game.match_report.current,"winner":game.match_report.winner}
 	var config:=ConfigFile.new()
 	config.set_value("match","v1",state)
@@ -729,6 +734,7 @@ func restore_checkpoint() -> void:
 	if state.is_empty(): return
 	for key in MATCH_FIELDS: game.set(key,state[key])
 	for key in state.report: game.match_report.set(key,state.report[key])
+	game.report_portraits=state.get("portraits",{})
 	last_timeout_rally=state.last_timeout
 	if not game.career_waiting_for_sub and not exchange_profile.is_empty():
 		if team_benches and team_benches.teams[0].has("reserve"):
@@ -1175,6 +1181,14 @@ func open_match_summary() -> void:
 		for i in game.match_report.sets.size():
 			var line:Dictionary=game.match_report.sets[i].stats.get("0:career:"+CareerSession.athlete_id,{})
 			achievements.append_array(CareerSession.Season.performance_awards(preview,line,"Set",1.,i+1))
+	var mvp_id:String=game.match_report.mvp()
+	if season_match and not mvp_id.is_empty() and not game.report_portraits.has(mvp_id):
+		var world:=CareerSession.season_world()
+		var id:=CareerSession.match_mvp_id({"mvp":mvp_id})
+		if world.players.has(id):
+			var player:Dictionary=world.players[id]
+			game.report_portraits[mvp_id]={"profile":player.profile,"kit":world.teams[player.team].kit}
+	match_summary.portraits=game.report_portraits
 	match_summary.build(game.match_report,game.side_names,game.sets_won,achievements)
 	match_summary.continue_button.grab_focus()
 	match_summary.continue_button.grab_focus.call_deferred()
@@ -1620,13 +1634,14 @@ func step_match_view(delta: float) -> void:
 			grade_reason.modulate=Color("ff998a") if game.grade_notice.begins_with("−") else Color("83e1af")
 			if grade_revision!=game.user_grade_revision:
 				var next_grade:=100.*CareerSession.Season.teammate_grade(game.career_stat_lines.get("user",{}))
-				if grade_revision>=0 and not is_equal_approx(next_grade,target_grade) and not sim_to_sub and not running_sim:
-					grade_tone.stream=preload("res://assets/audio/grade_gain.wav") if next_grade>target_grade else preload("res://assets/audio/grade_loss.wav")
-					grade_tone.play()
 				target_grade=next_grade
 				grade_revision=game.user_grade_revision
 			displayed_grade=target_grade if displayed_grade<0. else move_toward(displayed_grade,target_grade,delta*7.5)
 			var rank:=CareerSession.Season.grade_rank(displayed_grade)
+			if last_audible_rank>=0 and CareerSession.Season.GRADE_STEPS[last_audible_rank][0]!=CareerSession.Season.GRADE_STEPS[rank][0] and not sim_to_sub and not running_sim:
+				grade_tone.stream=preload("res://assets/audio/grade_gain.wav") if rank>last_audible_rank else preload("res://assets/audio/grade_loss.wav")
+				grade_tone.play()
+			last_audible_rank=rank
 			teammate_grade.set_grade(CareerSession.Season.GRADE_STEPS[rank])
 			grade_progress.value=inverse_lerp(CareerSession.Season.GRADE_CUTOFFS[rank],CareerSession.Season.GRADE_CUTOFFS[rank+1],displayed_grade)
 	if career_substitution_due():
@@ -1764,12 +1779,12 @@ func prepare_crowd_bus() -> void:
 	distance_filter.cutoff_hz=3600.
 	AudioServer.add_bus_effect(bus,distance_filter)
 	var hall:=AudioEffectReverb.new()
-	hall.room_size=.88
-	hall.predelay_msec=42.
-	hall.damping=.60
+	hall.room_size=.96
+	hall.predelay_msec=61.
+	hall.damping=.48
 	hall.spread=1.
-	hall.dry=.63
-	hall.wet=.46
+	hall.dry=.31
+	hall.wet=.83
 	AudioServer.add_bus_effect(bus,hall)
 
 func make_crowd_player(stream:AudioStream) -> AudioStreamPlayer:
@@ -1792,12 +1807,19 @@ func update_crowd_sound(delta:float) -> void:
 			crowd_cheer.volume_db=minf(-6.,peak-3.)
 			crowd_cheer.pitch_scale=randf_range(.95,1.06)
 			crowd_cheer.play(randf_range(0.,.5))
+			if big or late or rally_noise_age>=6. or randf()<.32:
+				play_crowd_vowel(highlight=="Stuff block" or randf()<.5,peak-5.)
 			crowd_clap.volume_db=crowd_cheer.volume_db-18.
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
+		vocal_rally_touches=game.flight_number
 	if live:
 		rally_noise_age+=delta
+		if game.flight_number!=vocal_rally_touches:
+			vocal_rally_touches=game.flight_number
+			if rally_noise_age>4. and not crowd_vocal.playing and game.flight_kind in ["spike","block"] and randf()<.16+.32*smoothstep(4.,18.,rally_noise_age):
+				play_crowd_vowel(randf()<.65,crowd_base_volume-15.+5.*smoothstep(4.,18.,rally_noise_age))
 		if not crowd_bed.playing: crowd_bed.play(randf_range(1.,crowd_bed.stream.get_length()*.65))
 	var level:=crowd_base_volume-22.+13.*smoothstep(2.,19.,rally_noise_age) if live else -60.
 	crowd_bed.volume_db=move_toward(crowd_bed.volume_db,level,delta*(20. if live else 45.))
@@ -1806,6 +1828,12 @@ func update_crowd_sound(delta:float) -> void:
 	if (live or not viewing or cheer_hold<=0.) and crowd_cheer.playing:
 		crowd_cheer.volume_db=move_toward(crowd_cheer.volume_db,-60.,delta*36.)
 		if crowd_cheer.volume_db<=-60.: crowd_cheer.stop()
+
+func play_crowd_vowel(ooh:bool,level:float) -> void:
+	crowd_vocal.stream=preload("res://assets/audio/crowd_ooh.wav") if ooh else preload("res://assets/audio/crowd_ah.wav")
+	crowd_vocal.volume_db=minf(-9.,level)
+	crowd_vocal.pitch_scale=randf_range(.91,1.08)
+	crowd_vocal.play()
 
 func warmup_cheer() -> void:
 	Venue.react_crowd(crowd_court,true)
@@ -1885,7 +1913,7 @@ func react_to_point() -> void:
 		if point_signal=="out" and game.last_point.get("highlight","")=="Deflected kill": point_signal="touch"
 		if game.last_point.get("set_winner",false): point_signal="set"
 	var featured:bool=game.last_point.get("highlight","") in CROWD_HIGHLIGHTS
-	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill")
+	Venue.react_crowd(crowd_court,featured or game.last_point.get("highlight","")=="Clean kill",game.last_point.get("highlight","")=="Stuff block")
 	if featured and game.last_point.winner==game.venue_home_side: club_excitement+=1
 	if game.phase==game.Phase.FINISHED and not merch_settled and not club_merch_id.is_empty():
 		merch_settled=true

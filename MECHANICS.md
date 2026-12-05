@@ -483,3 +483,5 @@ Indoor venue equipment follows the host club. School galleries and upper-league 
 Middle swings sweep both edges of the presented palm after wrist alignment. A closing palm contact registers even if it produces a poor rebound.
 
 Jump-spin pace in matches and serving practice weights serve technique at 60% and the arm-swing/strength blend at 40%, before fatigue. Higher technique also allows a faster topspin trajectory to clear the tape. On inside front-row wing sets the middle closes alongside the pin blocker.
+
+In six-on-six, repeated untouched aces in the same area pull the nearest eligible passer toward that lane before the next serve. Neighbouring passers shade less. Clean receptions ease the adjustment, and a new server starts from their own scouting report.

@@ -49,6 +49,10 @@ func run() -> void:
 		var view:Transform3D=page.camera.global_transform
 		page.camera.global_position=Vector3(0.,2.5,-2.)
 		page.camera.look_at(Vector3(-12.,1.6,3.))
+		page.Venue.react_crowd(page.crowd_court,true,true)
+		for i in 10:
+			page.Venue.watch_crowd(page.crowd_court,Vector3.ZERO,.055)
+			await process_frame
 		await RenderingServer.frame_post_draw
 		page.get_viewport().get_texture().get_image().save_png(OS.get_temp_dir().path_join("volley-crowd-replay.png"))
 		page.camera.global_transform=view
@@ -171,6 +175,7 @@ func run() -> void:
 	game.phase=game.Phase.LIVE
 	game.last_player=game.first_on(1)
 	game.previous_attacker=front_pin
+	game.last_block_contact=game.last_player
 	game.last_was_block=true
 	game.flight_kind="block"
 	game.possession_team=1
@@ -180,6 +185,9 @@ func run() -> void:
 	game.receive_contact(coverer,game.frames[0].to_global(Vector3(1.,1.3,1.4)),Vector3.UP*6.,0)
 	assert(game.career_stat_lines[hitter_id].get("recycles",0)==1)
 	assert(game.career_stat_lines[coverer_id].get("cover",0)==1)
+	assert(game.scoring_blocker(1,"Under the net")==game.first_on(1))
+	assert(game.highlight_kind(1,"Under the net")=="Stuff block")
+	game.covered_block=-1
 	game.last_player=front_pin
 	game.flight_kind="spike"
 	game.last_was_block=false
@@ -251,10 +259,17 @@ func run() -> void:
 	game.sets_won=Vector2i(2,0)
 	game.career_stat_lines["user"]={"kills":4,"cover_attempt":1}
 	game.match_report.sets[0].stats["0:career:"+career.athlete_id]={"kills":4}
+	var star_id:String=game.report_player(0)
+	for n in 20: game.match_report.count(star_id,"kills")
+	var old:int=career.balance()
 	page.open_match_summary()
 	await process_frame
 	assert(root.gui_get_focus_owner()==page.match_summary.continue_button)
-	var old:int=career.balance()
+	assert(game.match_report.mvp()==star_id and page.match_summary.presented_mvp)
+	if "--mvp-preview" in OS.get_cmdline_user_args():
+		await create_timer(2.5).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_temp_dir().path_join("volley-mvp-preview.png"))
 	assert(page.save_finished_match())
 	var summary:Dictionary={}
 	for result:Dictionary in career.season_world().results.values():
@@ -264,6 +279,7 @@ func run() -> void:
 	for item:Dictionary in summary.achievements:
 		if item.label=="Kills": found[item.get("scope","Career")]=true
 	assert(found.has("Career") and found.has("Match") and found.has("Set"))
+	print("Match settlement: ",old," + ",summary.vp.total," = ",career.balance())
 	assert(career.balance()-old==int(summary.vp.total))
 	assert(career.team_chemistry()==1)
 	assert(page.save_finished_match() and career.balance()-old==int(summary.vp.total))

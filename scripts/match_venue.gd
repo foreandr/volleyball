@@ -248,12 +248,17 @@ static func watch_crowd(court:Node3D,ball:Vector3,motion_delta:float,reaction_de
 	for i in range(group,cards.size(),group_count):
 		var fan:MeshInstance3D=cards[i]
 		var cheer:=.042*sin(reaction*13.+i*.8)*minf(1.,reaction) if i%3!=0 else 0.
+		var active:=reaction>.05+fmod(i*.137,.31) and i%6<int(court.get_meta("crowd_participation",4))
+		var mat:Material=preload("res://scripts/seated_fan_mesh.gd").reaction_material(bool(court.get_meta("crowd_roof",false)) and i%4!=0,i%6) if active else null
+		if fan.material_override!=mat: fan.material_override=mat
 		fan.rotation.x=.008*sin(idle*2.+i*.8)+cheer
 
-static func react_crowd(court:Node3D,featured:bool) -> void:
+static func react_crowd(court:Node3D,featured:bool,roof:=false) -> void:
 	if not is_instance_valid(court): return
-	court.set_meta("crowd_reaction",1.75 if featured else .65)
+	court.set_meta("crowd_reaction",3.0 if featured else 1.65)
+	court.set_meta("crowd_participation",6 if featured else 4)
+	court.set_meta("crowd_roof",roof)
 	if "spectator_seats" in court:
 		for i in court.spectator_seats.size():
-			if i%(3 if featured else 6)==0:
-				court.spectator_seats[i].celebrate(i,featured)
+			if featured or i%2==0:
+				court.spectator_seats[i].celebrate(i,featured,roof and i%4!=0)

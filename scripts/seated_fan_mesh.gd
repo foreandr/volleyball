@@ -4,6 +4,17 @@ extends RefCounted
 static var meshes:Dictionary={}
 static var fabric:StandardMaterial3D
 static var sphere:SphereMesh
+static var reactions:Dictionary={}
+
+static func reaction_material(roof:bool, group:int) -> ShaderMaterial:
+	var key:=group+(6 if roof else 0)
+	if not reactions.has(key):
+		var mat:=ShaderMaterial.new()
+		mat.shader=preload("res://scripts/crowd_applause.gdshader")
+		mat.set_shader_parameter("roof",roof)
+		mat.set_shader_parameter("offset",group*.79)
+		reactions[key]=mat
+	return reactions[key]
 
 static func part(surface:SurfaceTool,center:Vector3,radii:Vector3,color:Color,axis:=Vector3.UP) -> void:
 	var basis:=Basis(Quaternion(Vector3.UP,axis.normalized()))*Basis.from_scale(radii)
@@ -36,6 +47,7 @@ static func for_seat(seat:int) -> ArrayMesh:
 	var hair:=Color(["382b26","2d292a","6b4933","a1835d"][variant%4])
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2.ZERO)
 	var chest:=Vector3(0,.36,.02)
 	part(st,chest,Vector3(.21,.33,.14),shirt)
 	part(st,Vector3(0,.11,0),Vector3(.19,.13,.14),pants)
@@ -45,6 +57,7 @@ static func for_seat(seat:int) -> ArrayMesh:
 	part(st,Vector3(0,.77,.15),Vector3(.026,.034,.03),skin)
 	if variant%3==0: part(st,Vector3(0,.73,-.065),Vector3(.089,.135,.062),hair)
 	for side:float in [-1.,1.]:
+		st.set_uv(Vector2.ZERO)
 		var knee:=Vector3(side*.132,.055,.36)
 		var ankle:=Vector3(side*.14,-.40,.39)
 		limb(st,Vector3(side*.11,.105,.0),knee,.105,pants)
@@ -52,8 +65,11 @@ static func for_seat(seat:int) -> ArrayMesh:
 		part(st,ankle+Vector3(0,-.035,.053),Vector3(.077,.057,.14),Color("55545b"))
 		var elbow:=Vector3(side*.205,.29,.145)
 		var wrist:=Vector3(side*.13,.18,.30)
+		st.set_uv(Vector2(side,1))
 		limb(st,Vector3(side*.157,.55,.03),elbow,.073,shirt)
+		st.set_uv(Vector2(side,2))
 		limb(st,elbow,wrist,.047,skin)
+		st.set_uv(Vector2(side,3))
 		part(st,wrist,Vector3(.049,.039,.058),skin)
 	st.index()
 	st.set_material(fabric)

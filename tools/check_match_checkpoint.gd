@@ -346,6 +346,31 @@ func run() -> void:
 			game.receive_contact(setter,contact,Vector3.DOWN,0,true)
 			assert(game.last_player==setter and game.touches==1)
 	print("PASS both setters skip serve receive, take second contact and play rally defense")
+	game.service_team=0
+	game.begin_point()
+	var lane:=Vector3(-3.95,.04,-4.3)
+	var initial:PackedVector2Array=game.receive_marks[1].duplicate()
+	var last_gap:=INF
+	var first_gap:=INF
+	for attempt in 6:
+		if attempt>0: game.serve_coverage[1].beaten(lane)
+		game.begin_point()
+		var gap:=INF
+		for i:int in game.slots_for(1):
+			var role:int=game.lineup_role(i)
+			var mark:Vector2=game.receive_marks[1][role]
+			assert(game.players[i].position.is_equal_approx(game.Formation.on_court(mark)))
+			if role==0:
+				assert(mark.is_equal_approx(initial[0]))
+			else:
+				gap=minf(gap,game.players[i].position.distance_to(lane))
+		for edge in game.Formation.receive_edges(game.setter_zones[1]):
+			assert(game.receive_marks[1][edge.x][edge.z]<=game.receive_marks[1][edge.y][edge.z]+.0001)
+		assert(gap<=last_gap+.001)
+		if attempt==0: first_gap=gap
+		last_gap=gap
+	assert(first_gap-last_gap>.6)
+	print("PASS repeated aces: nearest receiver gap ",first_gap," -> ",last_gap," metres")
 	# Three reception lanes, with a strong passer on the left, a weak passer
 	# on the right, and a libero in the middle with deliberately poor ratings.
 	var offset:=-1

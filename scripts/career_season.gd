@@ -98,7 +98,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"pro_agents_only":true,"unique_numbers":true}
+		"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -123,6 +123,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 				"payroll_budget":Salaries[tier]*(16+i%4),"arena":{"name":title+" Arena","venue":0,"capacity":capacity},
 				"training_gym":title+" Training Centre","staff":staff,"roster":[],"wins":0,"losses":0}
 			for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
+			ensure_club_standout(world,id)
 	var user := profile.duplicate(true)
 	if user.get("position","Unassigned") not in Roles: user.position="P1"
 	world.players.user={"profile":user,"age":int(user.get("age",17)),"role":user.position,"career":{},"season":{},"vp":0,
@@ -144,6 +145,7 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 			"fans":48,"market_value":0,"payroll_budget":0,"arena":{"name":name+" Gym","venue":0,"capacity":96},
 			"training_gym":name+" Gym","staff":staff,"roster":[],"wins":0,"losses":0}
 		for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
+		ensure_club_standout(world,id)
 	var team := club_id(HIGH_SCHOOL,0)
 	var user: Dictionary=world.players.user
 	user.profile=profile
@@ -190,6 +192,30 @@ static func add_player(world: Dictionary, team_id: String, slot: int, rng: Rando
 	update_sponsor(world,player,rng)
 	world.players[id]=player
 	team.roster.append(id)
+
+static func ensure_club_standout(world:Dictionary,team_id:String) -> void:
+	var club:Dictionary=world.teams[team_id]
+	if club.roster.has(club.get("standout","")): return
+	var strongest:=""
+	var top:=-INF
+	for id:String in club.roster:
+		if id=="user": continue
+		var candidate:Dictionary=world.players[id]
+		var score:=quality(candidate)
+		if score>top:
+			top=score
+			strongest=id
+	if strongest.is_empty(): return
+	club.standout=strongest
+	var player:Dictionary=world.players[strongest]
+	var profile:Dictionary=player.profile
+	var rng:=random_for(world.seed+strongest.hash())
+	var target:int=[81,88,95,81][club.tier]+rng.randi_range(0,2)
+	var average:=0.
+	for key:String in Profile.RATINGS: average+=float(profile.get(key,40))
+	var lift:=maxi(0,ceili(target-average/Profile.RATINGS.size()))
+	for key:String in Profile.RATINGS:
+		profile[key]=mini(99,int(profile.get(key,40))+lift)
 
 static func seed_perks(profile: Dictionary, group: String, tier: int, rng: RandomNumberGenerator) -> void:
 	var owned := {}
@@ -244,6 +270,7 @@ static func balance_roster(world: Dictionary, team_id: String) -> void:
 		add_player(world,team_id,team.roster.size(),rng,role)
 		counts[role]=int(counts.get(role,0))+1
 	resolve_jersey_numbers(world,team_id)
+	ensure_club_standout(world,team_id)
 
 static func upgrade_rosters(world: Dictionary) -> void:
 	for team_id: String in world.teams:
@@ -504,6 +531,11 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			var pay := roundi(gross*(1.-float(contract.commission))+float(sponsorship.get("annual",0))/deposits)
 			if postseason: pay=roundi(pay*(.5 if team_id==winner else .25))
 			player.cash=int(player.get("cash",0))+pay
+			if id==live.get("mvp_id",""):
+				var mvp_bonus:=vp+pay
+				player.vp+=mvp_bonus
+				vp+=mvp_bonus
+				world.results[event.id]["mvp_bonus"]=mvp_bonus
 			if id=="user":
 				earned+=vp+pay
 				world.cash+=pay
@@ -915,7 +947,9 @@ static func rollover(world: Dictionary) -> void:
 			player.team=vacancy.team
 			player.profile.jersey_number=vacancy.slot+1
 			player.contract=contract_for(world,player,club.tier,rng.randi_range(1,3))
-	for team_id:String in world.teams: resolve_jersey_numbers(world,team_id)
+	for team_id:String in world.teams:
+		resolve_jersey_numbers(world,team_id)
+		ensure_club_standout(world,team_id)
 	var user: Dictionary=world.players.user
 	user.age+=1
 	user.season={}

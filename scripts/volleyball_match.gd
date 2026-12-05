@@ -86,6 +86,8 @@ var attack_aim_read_at := -INF
 var last_called_set_x := [INF,INF]
 var transition_possession := [false,false]
 var first_ball_source := ""
+var last_block_contact:=-1
+var covered_block:=-1
 var deflected_attack := -1
 var deflected_dump := false
 var previous_attacker := -1
@@ -1579,6 +1581,57 @@ func set_player_blocks(value: bool) -> void:
 
 var serve_coverage := [preload("res://scripts/coverage_read.gd").new(),preload("res://scripts/coverage_read.gd").new()]
 
+var report_portraits:Dictionary={}
+var coverage_server := ""
+
+func shade_serve_receive(side:int, marks:PackedVector2Array) -> void:
+	var server:=scouting_id(server_index())
+	var recent=serve_coverage[side]
+	var identity:="%d/%s"%[service_team,server]
+	if coverage_server!=identity:
+		recent.confidence=0.
+		coverage_server=identity
+	var report:=scouting.serve_read(server)
+	if recent.confidence<=.01 and report.y<=.01: return
+	var target:Vector3
+	if recent.confidence>.01:
+		target=Vector3(recent.pressure.x,.04,recent.pressure.y)
+	else:
+		target=frames[side].to_local(frames[service_team].to_global(Vector3(report.x,.04,report.z)))
+	var edges:=Formation.receive_edges(setter_zones[side])
+	var base:=marks.duplicate()
+	var closest:=-1
+	var best_gap:=INF
+	for index in slots_for(side):
+		var role:=lineup_role(index)
+		if role==0 or (role not in [1,4] and base[role].y<3./CourtDimensions.HALF_LENGTH): continue
+		if is_human(index): continue
+		var bounds:=Formation.receive_bounds(base,role,edges)
+		var reachable:=Formation.from_court(Formation.on_court(base[role]).move_toward(target,2.8)).clamp(bounds.position,bounds.end)
+		var gap:=Formation.on_court(reachable).distance_squared_to(target)
+		if gap<best_gap:
+			best_gap=gap
+			closest=role
+	# Move the supporting passers first so their legal rotation gaps open up.
+	var order:Array[int]=[]
+	for index in slots_for(side):
+		var role:=lineup_role(index)
+		if role==0 or is_human(index) or (role not in [1,4] and base[role].y<3./CourtDimensions.HALF_LENGTH): continue
+		if role!=closest: order.append(role)
+	if closest>=0: order.append(closest)
+	for role in order:
+		var step:=.65*report.y
+		var home:=Formation.on_court(base[role])
+		var moved:Vector3
+		if recent.confidence>.01 and role!=closest:
+			step=1.25*float(recent.confidence)
+			moved=Vector3(move_toward(home.x,target.x,step),home.y,move_toward(home.z,target.z,step))
+		else:
+			if recent.confidence>.01: step=2.8*float(recent.confidence)
+			moved=home.move_toward(target,step)
+		var bounds:=Formation.receive_bounds(marks,role,edges)
+		marks[role]=Formation.from_court(moved).clamp(bounds.position,bounds.end)
+
 func next_set_service_team() -> int:
 	return (opening_service_team+sets_won.x+sets_won.y)%2
 
@@ -1669,6 +1722,7 @@ func begin_point() -> void:
 			defense_marks.append(defense)
 			if side!=service_team:
 				receive_marks[side]=Formation.stage_blocking_middle(receive_marks[side],defense,setter_zones[side])
+				shade_serve_receive(side,receive_marks[side])
 			defense_home_by_role.append(court_positions(defense_marks[side]))
 			receive_home_by_role.append(court_positions(receive_marks[side]))
 		service_marks=Formation.service_layout(defense_marks[service_team],setter_zones[service_team])
@@ -1688,16 +1742,6 @@ func begin_point() -> void:
 		actor.position=Vector3(2.1*starting_lane(index),.04,.70) if front_row else Vector3(GroundMovement.BACK_ROW_SPACING*starting_lane(index),.04,GroundMovement.BACK_ROW_DEPTH)
 		if six_on_six():
 			actor.position=Formation.on_court(service_marks[lineup_role(index)]) if team(index)==service_team else formation_home(index,false)
-			if team(index)!=service_team and not is_human(index) and lineup_role(index)!=0 and actor.position.z<Net.NET_Z-3.:
-				var serve_read := scouting.serve_read(scouting_id(server_index()))
-				if serve_read.y>0.:
-					var world := frames[service_team].to_global(Vector3(serve_read.x,actor.position.y,serve_read.z))
-					var approach := frames[team(index)].to_local(world)
-					var marked := Formation.from_court(actor.position.move_toward(approach,.65*serve_read.y))
-					var bounds := Formation.receive_bounds(receive_marks[team(index)],lineup_role(index),Formation.receive_edges(setter_zones[team(index)]))
-					var original := Formation.from_court(actor.position)
-					marked=marked.clamp(original.lerp(bounds.position,.48),original.lerp(bounds.end,.48))
-					actor.position=Formation.on_court(marked)
 		elif team(index)!=service_team and not is_human(index):
 			actor.position=serve_coverage[team(index)].position_for(actor.position)
 		actor.rotation.y = 0.0
@@ -1715,6 +1759,8 @@ func begin_point() -> void:
 	transition_possession = [false,false]
 	first_ball_source = ""
 	deflected_attack=-1
+	last_block_contact=-1
+	covered_block=-1
 	previous_attacker = -1
 	previous_attack_origin = Vector3.INF
 	attack_decision = ""
@@ -2102,7 +2148,10 @@ func report_player(index: int) -> String:
 	var actor := players[index]
 	var id := "%d:%s"%[team(index),scouting_id(index)]
 	var number: int=actor.attributes.get("jersey_number",actor.get_meta("school_jersey_number",index+1))
+	var first:=not report_portraits.has(id)
 	match_report.register(id,actor.display_name,number,team(index))
+	if first:
+		report_portraits[id]={"profile":actor.base_attributes.duplicate(true),"kit":actor.team_color}
 	return id
 
 func report_point_landing(index: int, kind: String) -> void:
@@ -2158,18 +2207,19 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 	if flight_kind=="dump" and winner==team(last_player) and reason=="Ball down":
 		career_count(last_player,"kills")
 		career_count(last_player,"second_kill")
-	if last_was_block and winner==team(last_player) and reason=="Ball down":
-		career_count(last_player,"blocks")
+	var blocker:=scoring_blocker(winner,reason)
+	if blocker>=0:
+		career_count(blocker,"blocks")
 		if previous_attacker>=0 and team(previous_attacker)!=winner:
 			career_count(previous_attacker,"errors")
 			if career_player_id(previous_attacker)=="user": grade_notice="− Stuff blocked · hitting error"
 		if track_match_report:
-			match_report.offer_highlight("Block",highlight if not highlight.is_empty() else "Point block",players[last_player].display_name,match_clock,rallies,velocity.length())
-			report_point_landing(last_player,"Block")
+			match_report.offer_highlight("Block",highlight if not highlight.is_empty() else "Point block",players[blocker].display_name,match_clock,rallies,velocity.length())
+			report_point_landing(blocker,"Block")
 		var teammates := 0
-		for blocker in blocks:
-			if team(blocker)==winner and players[blocker].position.y>.14: teammates+=1
-		if teammates>=3: career_count(last_player,"triple")
+		for teammate in blocks:
+			if team(teammate)==winner and players[teammate].position.y>.14: teammates+=1
+		if teammates>=3: career_count(blocker,"triple")
 	if winner!=team(last_player) and reason in ["Out","Outside the antenna","Into the net","Serve into net","Under the net"]:
 		career_count(last_player,"errors")
 	if flight_kind=="spike" and reason=="Ball down" and not last_was_block and missed_blocker_at_swing>=0:
@@ -2352,6 +2402,7 @@ func award(side: int, reason: String) -> void:
 			server_slot[side]=rotation_server(side)
 		elif rallies > 0: server_slot[side] = (int(server_slot[side])+1)%count_for(side)
 	last_point.highlight_actor=deflected_attack if deflected_attack>=0 and team(deflected_attack)==side else (previous_attacker if reason=="Block out" else last_player)
+	if highlight=="Stuff block": last_point.highlight_actor=scoring_blocker(side,reason)
 	if not highlight.is_empty():
 		last_point["highlight"]=highlight
 		last_point["speed_kmh"]=last_strike_kmh if last_strike_kmh>0. and highlight!="Stuff block" else velocity.length()*3.6
@@ -2454,6 +2505,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				career_count(teammate,"cover_attempt")
 	if kind!="set": cover_starts.clear()
 	# Keep the attacking touch through one opposing reception. A second play ends the claim.
+	covered_block=last_block_contact if last_block_contact>=0 and from>=0 and team(last_block_contact)!=team(from) and kind in ["pass","free"] else -1
+	last_block_contact=from if last_was_block and kind in ["block","free"] else -1
 	var defensive_touch:=flight_kind in ["spike","dump"] and last_player>=0 and from>=0 and team(from)!=team(last_player) and kind in ["pass","free","block"]
 	deflected_attack=last_player if defensive_touch else -1
 	deflected_dump=defensive_touch and flight_kind=="dump"
@@ -2569,6 +2622,9 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	touched_tape = false
 	duration = Flight.landing_time(origin,velocity,flight_gravity())
 	net_hit = Net.first_hit(flight_point,0.0,duration)
+	# Below the mesh, brushing its projected thickness cannot end a block.
+	# The swept ball centre must actually cross the plane before touching down.
+	if last_was_block and net_hit.get("kind","")=="under": net_hit={}
 	if warmup_hitter<0 and (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
@@ -7099,6 +7155,8 @@ func check_floor(previous: float) -> void:
 	if in_bounds:
 		var court_side := 0 if point.z < Net.NET_Z else 1
 		var reason := "Into the net" if not net_hit.is_empty() and not net_hit.rollover else "Ball down"
+		if last_was_block and last_player>=0 and court_side!=team(last_player):
+			reason="Ball down"
 		if reason=="Ball down" and flight_kind=="serve" and court_side!=service_team:
 			serve_coverage[court_side].beaten(frames[court_side].to_local(point))
 			if six_on_six() and last_player>=0:
@@ -7176,7 +7234,13 @@ func pose_serve_receive_wait(delta: float, moving_human := false) -> void:
 func is_deflected_kill(winner:int,reason:String) -> bool:
 	return last_player>=0 and deflected_attack>=0 and team(deflected_attack)==winner and winner!=team(last_player) and reason in ["Ball down","Out","Wall","Into the net","Under the net","Outside the antenna","Block out"]
 
+func scoring_blocker(winner:int,reason:String) -> int:
+	if last_player>=0 and last_was_block and winner==team(last_player) and reason=="Ball down": return last_player
+	if covered_block>=0 and winner==team(covered_block) and reason in ["Ball down","Under the net","Into the net","Out","Wall","Outside the antenna"]: return covered_block
+	return -1
+
 func highlight_kind(winner:int, reason:String) -> String:
+	if covered_block>=0 and scoring_blocker(winner,reason)>=0: return "Stuff block"
 	if reason=="Block out" and previous_attacker>=0: return "Block out"
 	if is_deflected_kill(winner,reason): return "Deflected kill"
 	if reason!="Ball down" or last_player<0: return ""

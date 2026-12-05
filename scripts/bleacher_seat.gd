@@ -94,7 +94,10 @@ func watch(point: Vector3,dt: float) -> void:
 	var pitch_axis := to_parent*actor.global_basis.x.normalized()
 	rig.set_bone_pose_rotation(head,Quaternion(yaw_axis.normalized(),gaze.x)*Quaternion(pitch_axis.normalized(),-gaze.y)*head_rest)
 
-func celebrate(index: int,block_complete: bool) -> void:
+var roof_gesture:=false
+
+func celebrate(index: int,block_complete: bool,roof:=false) -> void:
+	roof_gesture=roof
 	age = -.10-fmod(index*.137,.36)
 	beat = .31+fmod(index*.073,.13)
 	duration = beat*(5 if block_complete else 3)
@@ -121,7 +124,7 @@ func applause(delta: float) -> void:
 		var across: Vector3 = author.point(pose,"index_01_"+side_)-author.point(pose,"pinky_01_"+side_)
 		var hands = preload("res://scripts/hand_setting_pose.gd")
 		var basis: Basis = hands.hand_basis(Vector3(0,.92,.38),Vector3(0,-.38,.92)*sign_)*hands.hand_basis(along,across).inverse()*base.basis
-		var tip := center+Vector3(sign_*lerpf(.21,.015,closed),.012*sign_,0)
+		var tip:Vector3 = (author.point(pose,"Head")+Vector3(0,.27,.12) if roof_gesture else center)+Vector3(sign_*lerpf(.21,.015,closed),.012*sign_,0)
 		var target: Vector3 = tip-basis*(base.basis.inverse()*along)
 		author.limb(pose,"upperarm_"+side_,"lowerarm_"+side_,wrist,target,Vector3(sign_*.75,-.7,0),blend)
 		author.set_world_basis(pose,wrist,author.world_pose(pose,rig.find_bone(wrist)).basis.slerp(basis,blend))

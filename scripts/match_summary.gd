@@ -17,6 +17,8 @@ var continue_button: Button
 var dismiss_vp: Button
 var selected_set := -1
 var selected_player := ""
+var presented_mvp:=false
+var portraits:Dictionary={}
 var court: CourtChart
 var court_title: Label
 var tally_scroll:ScrollContainer
@@ -140,8 +142,7 @@ func show_stats(set_index: int) -> void:
 	body.add_child(subhead)
 	var headline := ""
 	if match_total:
-		var mvp_id: String=report.mvp()
-		if not mvp_id.is_empty(): headline="Match MVP  ·  "+str(report.players[mvp_id].name)
+		headline="Match results"
 	else:
 		headline="Set %d  ·  %d – %d"%[set_index+1,set_.score.x,set_.score.y]
 	var heading := label(subhead,headline,21)
@@ -195,6 +196,7 @@ func show_stats(set_index: int) -> void:
 	var chart_panel := VBoxContainer.new()
 	chart_panel.custom_minimum_size.x=230
 	stats_panel.add_child(chart_panel)
+	if match_total and not report.mvp().is_empty(): add_mvp_card(chart_panel)
 	court_title=label(chart_panel,"Scoring locations",19)
 	court_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	court=CourtChart.new()
@@ -208,11 +210,50 @@ func show_stats(set_index: int) -> void:
 	if selected_player.is_empty() and not report.players.is_empty(): selected_player=report.players.keys()[0]
 	pick_player(selected_player)
 
+func add_mvp_card(parent:Control) -> void:
+	var winner:Dictionary=report.players[report.mvp()]
+	var card:=PanelContainer.new()
+	card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("293038"),Color("ffc570"),4))
+	parent.add_child(card)
+	var stack:=VBoxContainer.new()
+	card.add_child(stack)
+	var caption:=label(stack,"MATCH MVP",16)
+	caption.modulate=Color("ffcb70")
+	var reveal:=MarginContainer.new()
+	stack.add_child(reveal)
+	var profile:=HBoxContainer.new()
+	reveal.add_child(profile)
+	var face:=TextureRect.new()
+	face.custom_minimum_size=Vector2(52,62)
+	face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var portrait:Dictionary=portraits.get(report.mvp(),{})
+	if not portrait.is_empty():
+		face.texture=SchoolHeadshots.request(portrait.profile,0,portrait.kit)
+		profile.add_child(face)
+	else: face.free()
+	var info:=VBoxContainer.new()
+	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	profile.add_child(info)
+	var name_label:=label(info,winner.name,19)
+	name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label(info,"#%d · %s"%[winner.number,teams[winner.side]],14).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label(info,"2×  ",18).modulate=Color("ffcb70")
+	if presented_mvp: return
+	presented_mvp=true
+	var intro:=label(reveal,"And the winner is…",19)
+	intro.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	profile.modulate.a=0.
+	var tween:=card.create_tween()
+	tween.tween_interval(.85)
+	tween.tween_property(intro,"modulate:a",0.,.3)
+	tween.tween_property(profile,"modulate:a",1.,.85)
+
 func pick_player(id: String) -> void:
 	selected_player=id
 	var player: Dictionary=report.players.get(id,{})
 	if player.is_empty(): return
-	court_title.text=str(player.name)
+	court_title.text="Scoring locations" if selected_set<0 and id==report.mvp() else str(player.name)
 	var set_: Dictionary={} if selected_set<0 else report.sets[selected_set]
 	var points: Array=player.landings if selected_set<0 else set_.landings.get(id,[])
 	court.load_points(points)
