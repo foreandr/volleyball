@@ -3,7 +3,7 @@ extends "res://scripts/preview_court.gd"
 var club_name := "F A L C O N S"
 var league_tier:=-1
 var club_mark:Texture2D
-var arena_occupancy := 0.0
+var arena_attendance := 0
 var club_color := Color("8b2035")
 
 const Contacts = preload("res://scripts/gym_physics.gd")
@@ -230,12 +230,6 @@ func build_premier_bowl() -> void:
 	var center := Vector3(0,0,4)
 	box("Arena apron",Vector3(92,.24,102),center+Vector3.DOWN*.22,structure)
 	box("Arena roof",Vector3(116,.8,128),center+Vector3.UP*36.,structure)
-	# Keep the near seats compatible with the court-level spectator animation.
-	for side in [-1,1]:
-		for row in stand_rows:
-			for z in [-6.,3.,12.]:
-				box("Bleacher bench",Vector3(.65,.15,8.),Vector3(side*(FRONT_BENCH_X+row*.69),.48+row*.37,z),seating)
-	batch_static_geometry()
 
 	var terraces: Array[Transform3D] = []
 	var seat_backs: Array[Transform3D] = []
@@ -260,15 +254,21 @@ func build_premier_bowl() -> void:
 					var along := (seat+.5)*.55-width*.5
 					var seat_at := origin+facing.z*along+Vector3(.0,.38,.0)
 					seat_backs.append(Transform3D(facing.scaled_local(Vector3(.25,.34,.45)),seat_at))
-					if posmod(section*73+level*41+row*37+seat*53,997)<arena_occupancy*997.:
-						spectators.append(Transform3D(facing.scaled_local(Vector3(.32,.63,.32)),seat_at+Vector3.UP*.28))
+
 				if row == 0:
 					ribbons.append(Transform3D(facing.scaled_local(Vector3(.16,.62,width*1.10)),origin-radial*.48+Vector3.DOWN*.54))
 	arena_batch("Oval enclosure",shell,structure)
 	arena_batch("Bowl terraces",terraces,structure)
 	arena_batch("Individual seats",seat_backs,seating)
 	arena_batch("Concourse ribbons",ribbons,ribbon)
-	arena_batch("Upper bowl spectators",spectators,material("c1a799"))
+	var occupied := mini(arena_attendance,seat_backs.size())
+	for fan in occupied:
+		var index := floori((fan+.5)*seat_backs.size()/occupied)
+		var seat := seat_backs[index]
+		var person := seat.basis.orthonormalized().scaled_local(Vector3(.32,.63,.32))
+		spectators.append(Transform3D(person,seat.origin+Vector3.UP*.28))
+	arena_batch("Bowl spectators",spectators,material("c1a799"))
+	set_meta("bowl_attendance",occupied)
 	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)
 	box("Video board ribbon",Vector3(8.15,.32,8.15),center+Vector3.UP*12.2,ribbon)
 	for side in 4:

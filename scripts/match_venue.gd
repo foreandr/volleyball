@@ -29,7 +29,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		court = Gym.new()
 		if arena.has("club"):
 			court.league_tier=arena.get("tier",-1)
-			court.arena_occupancy=float(attendance)/CLUB_SEATS
+			court.arena_attendance=int(arena.get("attendance",attendance))
 			court.club_name=arena.club
 			court.club_color=arena.color
 			court.club_mark=preload("res://scripts/club_emblem.gd").texture(str(arena.get("mark",arena.club)),arena.color)
@@ -66,7 +66,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		var net=court.get_node("DynamicNet")
 		net.tape_node.material_override.set_shader_parameter("net_color",Color.WHITE.lerp(trim,.25))
 		net.mesh_node.material_override.set_shader_parameter("net_color",trim.darkened(.76))
-	if attendance > 0:
+	if attendance > 0 and not (venue == 0 and int(arena.get("tier",-1)) == 2):
 		var budget:=NEAR_SPECTATORS if full_indoor_match or arena.has("club") else attendance
 		populate(court,venue,attendance,mini(budget,attendance))
 	return court

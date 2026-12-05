@@ -270,6 +270,7 @@ func _ready() -> void:
 		if home.has("roster_fans"):
 			supporters=int(home.roster_fans)+int(StorySession.offline_clubs[1].roster_fans)
 		var attendance:=clampi(supporters,0,capacity)
+		home_arena["attendance"]=attendance
 		crowd=roundi(float(attendance)/capacity*visible_seats)
 		club_attendance=attendance if home.has("roster_fans") else crowd
 		club_seat_capacity=capacity if home.has("roster_fans") else visible_seats
@@ -416,7 +417,7 @@ func _ready() -> void:
 		var stages:={"venue_ms":(venue_ready-build_started)*.001,
 			"roster_ms":(roster_ready-venue_ready)*.001,
 			"finish_setup_ms":(setup_ready-roster_ready)*.001,
-			"venue":where,"crowd":crowd,"players":game.players.size()}
+			"venue":where,"crowd":int(court.get_meta("bowl_attendance",crowd)),"players":game.players.size()}
 		RenderingServer.frame_post_draw.connect(log_match_startup.bind(stages,setup_ready),CONNECT_ONE_SHOT)
 
 	if season_match:
