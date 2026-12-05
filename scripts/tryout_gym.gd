@@ -72,8 +72,8 @@ func _ready() -> void:
 	if arena_bowl:
 		gallery_style=3
 		stand_rows = [7,12,17][league_tier]
-	var half_width := [19.,24.,31.][league_tier] if arena_bowl else 16.3
-	var roof := [14.,20.,29.][league_tier] if arena_bowl else CEILING_HEIGHT
+	var half_width: float = [19.,24.,31.][league_tier] if arena_bowl else 16.3
+	var roof: float = [14.,20.,29.][league_tier] if arena_bowl else CEILING_HEIGHT
 	maple.set_shader_parameter("sport_surface",gallery_style in [2,3])
 	maple.set_shader_parameter("seam_strength",.16 if gallery_style==2 else 0.)
 	var timber_tones := ["d8a870","b88756","e0c297","c6966c"]
@@ -101,11 +101,11 @@ func _ready() -> void:
 				brace(Vector3(x,.10,z),Vector3(x,height-.1,z+.75),.045,steel)
 				box("Folding support",Vector3(0.1,0.45+row*0.37,0.1),Vector3(x,(0.45+row*0.37)/2,z),steel)
 		if arena_bowl:
-			for deck in league_tier:
+			for upper_level in league_tier:
 				var rows := 8 + league_tier * 2
 				for row in rows:
 					var distance := half_width - 1. - (rows-row)*.72
-					var y := 8. + deck*6. + row*.47
+					var y := 8. + upper_level*6. + row*.47
 					box("Upper bowl tread",Vector3(.74,.48,33.),Vector3(side*distance,y,1.8),steel)
 					box("Upper bowl seating",Vector3(.39,.33,32.),Vector3(side*(distance+.12),y+.38,1.8),seats)
 	for dir in [-1,1]:
