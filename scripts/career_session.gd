@@ -812,6 +812,9 @@ func credit(rep: int) -> bool:
 	return checkpoint("tutorial",rep+1)
 
 
+func earned_badges() -> Array:
+	return data.get_value("badges",athlete_id,[])
+
 func team_chemistry() -> int:
 	return data.get_value("team_chemistry",athlete_id,0)
 

@@ -364,6 +364,8 @@ func show_athlete() -> void:
 	details.text="Age %d  ·  #%d  ·  %d OVR"%[age,int(saved.get("jersey_number",7)),roundi(float(total)/stats.RATINGS.size())]
 	details.tooltip_text="Overall · Average attribute and volleyball skill rating"
 	facts.add_child(details)
+	var progression:=progression_summary(athlete)
+	season_text(facts,"Prestige %d  ·  %d perks equipped"%[progression.x,progression.y])
 	var balances:=HBoxContainer.new()
 	balances.add_theme_constant_override("separation",10)
 	facts.add_child(balances)
@@ -1207,6 +1209,31 @@ func show_leaders(tier:int,stat:String) -> void:
 		previous=row.total
 		add_button("%d.   %s   ·   %s   ·   %d"%[rank,row.player,row.team,row.total],show_season_player.bind(world.players[row.id].team,row.id,false,show_leaders.bind(tier,stat)),"jersey",pane)
 
+func progression_summary(profile:Dictionary) -> Vector2i:
+	var prestige_total:=0
+	var equipped:=0
+	for rank in profile.get("prestige",{}).values(): prestige_total+=int(rank)
+	for slots in profile.get("perk_slots",{}).values():
+		for id in slots:
+			if not str(id).is_empty() and int(profile.owned_perks.get(id,0))>0: equipped+=1
+	return Vector2i(prestige_total,equipped)
+
+func player_perk_details(pane:Container,profile:Dictionary,badges:Array) -> void:
+	MenuPresentation.section_label(pane,"OWNED PERKS")
+	var owned:Dictionary=profile.owned_perks
+	if owned.is_empty(): season_text(pane,"No perks owned")
+	for skill:String in CareerSession.Profile.Perks.TRAINING:
+		var equipped:Array=profile.perk_slots.get(skill,[])
+		for perk:Dictionary in CareerSession.Profile.Perks.choices(skill):
+			var tier:=int(owned.get(perk.id,0))
+			if tier<=0: continue
+			var rank:String=CareerSession.Profile.Perks.TIERS[tier-1] if perk.kind=="rating" else "Unlocked"
+			var line:=season_text(pane,"%s  ·  %s  ·  %s"%[perk.name,rank,"Equipped" if perk.id in equipped else "Unequipped"])
+			line.tooltip_text=perk.detail
+	MenuPresentation.section_label(pane,"BADGES")
+	if badges.is_empty(): season_text(pane,"No badges earned")
+	for badge in badges: season_text(pane,str(badge))
+
 func show_season_club(id: String,from_hub:=false) -> void:
 	clear_menu("CLUB")
 	var world := CareerSession.season_world()
@@ -1243,7 +1270,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	var header := HBoxContainer.new()
 	frame.add_child(header)
 	frame.move_child(scroll,-1)
-	fill_roster_cells(header,["PLAYER","POS","OVR","CM","ATTR","OFF","DEF","SALARY / YR"],true)
+	fill_roster_cells(header,["PLAYER","POS","OVR","PRES","PERKS","CM","ATTR","OFF","DEF","SALARY / YR"],true)
 	var captain := CareerSession.Season.club_captain(world,id)
 	var active_row: Array[Button] = []
 	var first: Button
@@ -1253,6 +1280,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		var totals := Vector3.ZERO
 		var counts := Vector3.ZERO
 		var roster_profile := CareerSession.Profile.clean(player.profile)
+		var progression:=progression_summary(roster_profile)
 		var rules := CareerSession.Profile.build_rules(roster_profile)
 		for skill: String in CareerSession.Profile.RATINGS:
 			var group_index := 0 if skill in CareerSession.Profile.ATTRIBUTES else (2 if skill in CareerSession.Profile.DEFENSIVE_SKILLS else 1)
@@ -1271,7 +1299,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 		var cells := HBoxContainer.new()
 		pick.add_child(cells)
 		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		fill_roster_cells(cells,[name_number,player.role,ovr,roundi(player.profile.get("height_cm",180)),roundi(averages.x),roundi(averages.y),roundi(averages.z),money(salary)+" "])
+		fill_roster_cells(cells,[name_number,player.role,ovr,progression.x,progression.y,roundi(player.profile.get("height_cm",180)),roundi(averages.x),roundi(averages.y),roundi(averages.z),money(salary)+" "])
 		var preview := func():
 			if not active_row.is_empty() and is_instance_valid(active_row[0]): active_row[0].set_pressed_no_signal(false)
 			active_row.assign([pick])
@@ -1280,7 +1308,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 			var hometown := str(player.profile.get("hometown",""))
 			if hometown.is_empty(): hometown = str(player.profile.get("country",""))
 			profile.text = "%s   /   %d OVR%s" % [name_number,ovr,"  ·  Captain" if member == captain else ""]
-			bio.text = "%s  ·  %s  ·  Age %d  ·  %.0f cm" % [player.role,hometown,player.age,player.profile.get("height_cm",180)]
+			bio.text = "%s  ·  %s  ·  Age %d  ·  %.0f cm  ·  Prestige %d  ·  %d perks equipped" % [player.role,hometown,player.age,player.profile.get("height_cm",180),progression.x,progression.y]
 			season_line.text = "%d kills   ·   %d blocks   ·   %d aces   ·   %d digs" % [stats.get("kills",0),stats.get("blocks",0),stats.get("aces",0),stats.get("digs",0)]
 		pick.mouse_entered.connect(preview)
 		pick.focus_entered.connect(preview)
@@ -1302,7 +1330,8 @@ func fill_roster_cells(row: HBoxContainer, values: Array, heading := false) -> v
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		else:
-			cell.custom_minimum_size.x = 62 if index == 1 else (100 if index == 7 else 38)
+			cell.custom_minimum_size.x = 62 if index == 1 else (100 if index == values.size()-1 else (50 if index in [3,4] else 38))
+			if heading and index in [3,4]: cell.tooltip_text="Total skill prestiges" if index==3 else "Equipped perks"
 			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(cell)
 
@@ -1310,6 +1339,9 @@ func show_season_player(team: String, id: String,from_hub:=false,return_to:=Call
 	var world := CareerSession.season_world()
 	var player: Dictionary=world.players[id]
 	clear_menu("LEAGUE PLAYER",player.profile.name)
+	var player_profile:=CareerSession.Profile.clean(player.profile)
+	var progression:=progression_summary(player_profile)
+	season_text(column,"%d OVR  ·  Prestige %d  ·  %d perks equipped"%[CareerSession.Season.overall_rating(player),progression.x,progression.y])
 	season_text(column,"%s  ·  %s  ·  Age %d"%[player.role,player.profile.get("country",""),player.age])
 	season_text(column,"%s  / year  ·  %d seasons left"%[money(player.contract.get("annual",0)),player.contract.get("years",0)])
 	if world.agents.has(player.agent): season_text(column,"Agent  ·  "+world.agents[player.agent].name)
@@ -1317,7 +1349,10 @@ func show_season_player(team: String, id: String,from_hub:=false,return_to:=Call
 	if not sponsor.is_empty(): season_text(column,sponsor.name)
 	season_text(column,"Fans  ·  %s"%money(player.fame))
 	add_button("Back",return_to if return_to.is_valid() else show_season_club.bind(team,from_hub),"back").grab_focus()
-	var pane := league_pane("Season  /  Career")
+	var pane := league_pane("Player profile")
+	var badges:Array=CareerSession.earned_badges() if id=="user" else player.get("badges",[])
+	player_perk_details(pane,player_profile,badges)
+	MenuPresentation.section_label(pane,"Season  /  Career")
 	if player.career.has("attack_attempts"): season_text(pane,"Attack attempts   %d  /  %d"%[player.season.get("attack_attempts",0),player.career.attack_attempts])
 	for stat in CareerSession.Season.Accolades:
 		if not player.career.has(stat): continue
