@@ -54,7 +54,6 @@ var whistle_start_gain:=1.
 var music_bus := -1
 var speaker_bass_cut := AudioEffectHighPassFilter.new()
 var speaker_filter := AudioEffectLowPassFilter.new()
-var gym_reverb := AudioEffectReverb.new()
 var active_tweens := {}
 var skin := Theme.new()
 var overlay := CanvasLayer.new()
@@ -98,15 +97,9 @@ func _ready() -> void:
 	music_bus=AudioServer.bus_count-1
 	AudioServer.set_bus_name(music_bus,"Soundtrack")
 	AudioServer.set_bus_send(music_bus,"Master")
-	gym_reverb.room_size=.78
-	gym_reverb.predelay_msec=38.
-	gym_reverb.damping=.62
 	speaker_bass_cut.cutoff_hz=115.
-	gym_reverb.wet=0.
 	AudioServer.add_bus_effect(music_bus,speaker_filter)
-	AudioServer.add_bus_effect(music_bus,gym_reverb)
 	AudioServer.add_bus_effect(music_bus,speaker_bass_cut)
-	AudioServer.set_bus_effect_enabled(music_bus,2,false)
 	AudioServer.set_bus_effect_enabled(music_bus,0,false)
 	AudioServer.set_bus_effect_enabled(music_bus,1,false)
 	for deck:AudioStreamPlayer in [music,incoming_music]:
@@ -308,14 +301,11 @@ func step_practice_music(delta:float) -> void:
 	var mix:=smoothstep(0.,1.,practice_music_mix)
 	var filtered:=practice_music_mix>0.
 	speaker_filter.cutoff_hz=18000.*pow(3000./18000.,mix)
-	gym_reverb.wet=.32*mix
-	gym_reverb.dry=lerpf(1.,.83,mix)
 	speaker_bass_cut.cutoff_hz=lerpf(20.,115.,mix)
 	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(.0001,smoothstep(0.,1.,break_music_gain))*(.20 if point_music_active else lerpf(1.,PRACTICE_MUSIC_LEVEL,mix))))
 	if filtered!=was_filtered:
 		AudioServer.set_bus_effect_enabled(music_bus,0,filtered)
 		AudioServer.set_bus_effect_enabled(music_bus,1,filtered)
-		AudioServer.set_bus_effect_enabled(music_bus,2,filtered)
 
 func start_point_music(scene:Node) -> void:
 	if scene!=get_tree().current_scene: return
@@ -456,7 +446,6 @@ func step_music() -> void:
 	if remaining<=0.:
 		advance_music(music)
 		return
-	# Keep both decks on the same beat while they glide from the old BPM to the new one.
 	var outgoing_bpm:float=MENU_PLAYLIST[music_track].bpm
 	var fade_length:=CROSSFADE_BEATS*60./outgoing_bpm
 	var fade_elapsed:=fade_length-remaining
@@ -468,13 +457,8 @@ func step_music() -> void:
 		load_music_track(incoming_music,incoming_music_track)
 		update_music_mix()
 		var next:Dictionary=MENU_PLAYLIST[incoming_music_track]
-		incoming_music.pitch_scale=outgoing_bpm/next.bpm
-		incoming_music.play(next.beat_in+fade_elapsed*outgoing_bpm/next.bpm)
+		incoming_music.play(next.beat_in+fade_elapsed)
 	music_blend=clampf(fade_elapsed/fade_length,0.,1.)
-	var incoming_bpm:float=MENU_PLAYLIST[incoming_music_track].bpm
-	var bpm:=lerpf(outgoing_bpm,incoming_bpm,smoothstep(0.,1.,music_blend))
-	music.pitch_scale=bpm/outgoing_bpm
-	incoming_music.pitch_scale=bpm/incoming_bpm
 	update_music_mix()
 
 func update_music_mix() -> void:

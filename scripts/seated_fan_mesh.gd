@@ -30,6 +30,24 @@ static func part(surface:SurfaceTool,center:Vector3,radii:Vector3,color:Color,ax
 static func limb(surface:SurfaceTool,a:Vector3,b:Vector3,width:float,color:Color) -> void:
 	part(surface,(a+b)*.5,Vector3(width,a.distance_to(b)*.5+width*.35,width),color,b-a)
 
+static func horn(surface:SurfaceTool) -> void:
+	var bell:=CylinderMesh.new()
+	bell.top_radius=.115
+	bell.bottom_radius=.018
+	bell.height=.43
+	bell.radial_segments=12
+	bell.rings=1
+	bell.cap_top=false
+	var direction:=Vector3(.17,.04,1.).normalized()
+	var base:=Vector3(0,.73,.16)
+	var transform:=Transform3D(Basis(Quaternion(Vector3.UP,direction)),base+direction*.215)
+	var arrays:=bell.get_mesh_arrays()
+	for index in arrays[Mesh.ARRAY_INDEX]:
+		surface.set_color(Color("f5b741").srgb_to_linear())
+		surface.set_normal(transform.basis*arrays[Mesh.ARRAY_NORMAL][index])
+		surface.add_vertex(transform*arrays[Mesh.ARRAY_VERTEX][index])
+	part(surface,base+direction*.396,Vector3(.092,.092,.012),Color("80501d"),Vector3.UP)
+
 static func for_seat(seat:int) -> ArrayMesh:
 	var variant:=posmod(seat,12)
 	if meshes.has(variant): return meshes[variant]
@@ -65,12 +83,16 @@ static func for_seat(seat:int) -> ArrayMesh:
 		part(st,ankle+Vector3(0,-.035,.053),Vector3(.077,.057,.14),Color("55545b"))
 		var elbow:=Vector3(side*.205,.29,.145)
 		var wrist:=Vector3(side*.13,.18,.30)
-		st.set_uv(Vector2(side,1))
+		if variant==2:
+			elbow=Vector3(side*.20,.42,.17)
+			wrist=Vector3(side*.035,.72,.26+side*.065)
+		st.set_uv(Vector2.ZERO if variant==2 else Vector2(side,1))
 		limb(st,Vector3(side*.157,.55,.03),elbow,.073,shirt)
-		st.set_uv(Vector2(side,2))
+		st.set_uv(Vector2.ZERO if variant==2 else Vector2(side,2))
 		limb(st,elbow,wrist,.047,skin)
-		st.set_uv(Vector2(side,3))
+		st.set_uv(Vector2.ZERO if variant==2 else Vector2(side,3))
 		part(st,wrist,Vector3(.049,.039,.058),skin)
+	if variant==2: horn(st)
 	st.index()
 	st.set_material(fabric)
 	var mesh:=st.commit()

@@ -225,8 +225,8 @@ func run() -> void:
 	page.update_crowd_sound(.016)
 	assert(page.crowd_bed.playing and not page.crowd_silent)
 	var normal_cheer:float=page.crowd_cheer.volume_db
-	assert(page.crowd_clap.playing and is_equal_approx(page.crowd_clap.volume_db,normal_cheer-3.) and page.crowd_cheer.bus==page.crowd_clap.bus)
-	assert(AudioServer.get_bus_effect(AudioServer.get_bus_index(page.crowd_cheer.bus),1) is AudioEffectReverb)
+	assert(page.crowd_clap.playing and page.crowd_clap.stream==page.MATCH_APPLAUSE and page.crowd_cheer.bus==page.crowd_clap.bus)
+	assert(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(page.crowd_cheer.bus))==0)
 	game.rallies+=1
 	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
 	page.update_crowd_sound(.016)
@@ -305,7 +305,7 @@ func run() -> void:
 	var cue:float=audio.music.get_playback_position()/audio.music_duration(audio.music_track)
 	assert(cue>=.24 and cue<=.76)
 	audio.step_practice_music(.4)
-	assert(AudioServer.is_bus_effect_enabled(audio.music_bus,2) and audio.gym_reverb.wet>.1)
+	assert(AudioServer.get_bus_effect_count(audio.music_bus)==2 and audio.music.pitch_scale==1.)
 	game.begin_point()
 	page.skipped_greeting_rally=game.rallies
 	page.signaled_rally=-1
