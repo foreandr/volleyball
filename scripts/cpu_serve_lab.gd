@@ -10,7 +10,6 @@ const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
 const SERVE_PLANT_TIME := .38
 const SERVE_CURVE := 4.0
-const GAZE_RELEASE_RISE := .2032
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
 var court_root := Node3D.new()
@@ -228,7 +227,10 @@ func start_rep() -> void:
 	driver.toss_height_bonus=toss_height
 	driver.toss_hand_override=2-toss_hands if left_handed else toss_hands
 	driver.approach_delay_override=approach_delay
-	driver.toss_distance_override=toss_distance
+	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
+	attack.camp_swing.leg_tuck_scale=float_scale
+	attack.camp_swing.body_finish_scale=float_scale
+	driver.toss_distance_override=toss_distance*(attack.camp_swing.JUMP_FLOAT_TOSS_SCALE if style==1 else 1.)
 	driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
 	driver.cache_match_approach=true
 	if style==0:
@@ -294,7 +296,7 @@ func step_jump_serve(delta:float) -> void:
 		step_set_attack(delta)
 		if strike_age>=0.: return
 		driver.ball.position=driver.independent_toss_point(toss_age)
-		if serve_gaze.target==null and driver.ball.position.y-driver.independent_toss_origin.y>=GAZE_RELEASE_RISE:
+		if serve_gaze.target==null and attack.jump.active and attack.jump.elapsed>attack.jump.load_duration():
 			serve_gaze.target=driver.ball
 		if style==0:
 			driver.rotate_toss(driver.ball,driver.forward,delta)
@@ -343,10 +345,7 @@ func strike_path(time:float) -> Vector3:
 
 func serve_speed_mps() -> float:
 	if style==1: return Camp.SwingSpeed.serve_kmh(server,false)*Camp.TOSS_POWER_STEP/3.6
-	var arm:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
-	var kmh:=lerpf(45.,85.,arm*2.) if arm<=.5 else 85.+45.*pow((arm-.5)*2.,1.30)
-	var support:=lerpf(.85,1.,(.7*float(server.attributes["Spin serve"])+.3*float(server.attributes.Strength))/100.)
-	return kmh*support/3.6
+	return Camp.SwingSpeed.jump_spin_launch_kmh(server)/3.6
 
 func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> void:
 	strike_age=0.

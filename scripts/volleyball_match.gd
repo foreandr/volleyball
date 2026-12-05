@@ -166,7 +166,7 @@ var wall_rebound_until := 0.
 var wall_floor_pending := false
 var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := 0
-var cpu_special_serve := ""
+var jump_serve_gaze: Node
 var cpu_serve_override := -1
 var score := [0,0]
 var sets_won:=Vector2i.ZERO
@@ -1799,21 +1799,13 @@ func begin_point() -> void:
 	stamina_action_at=match_clock
 	var style := serve_style
 	if not is_human(server):
-		style = cpu_serve_override if cpu_serve_override >= 0 else cpu_policy.choose_serve(team(server),players[server])
-	cpu_special_serve=""
-	if not is_human(server) and cpu_serve_override<0 and not external_point_reset and StorySession.offline_clubs.size()==2:
-		var tier := int(StorySession.offline_clubs[0].get("tier",-1))
-		if tier in [1,2]:
-			var athlete: Player = players[server]
-			var roll := randf()
-			if athlete.effective_rating("Hybrid float to spin")>=70 and roll<.13:
-				cpu_special_serve="Hybrid float to spin"
-				style=2
-			elif athlete.effective_rating("Hybrid spin to float")>=70 and roll<.21:
-				cpu_special_serve="Hybrid spin to float"
-				style=TOPSPIN_SERVE
-			elif athlete.effective_rating("Spin serve")>=68 and roll<(.65 if tier==2 else .49):
-				style=TOPSPIN_SERVE
+		if cpu_serve_override>=0:
+			style=cpu_serve_override
+		elif external_point_reset:
+			style=cpu_policy.choose_serve(team(server),players[server])
+		else:
+			var choice:=cpu_policy.choose_jump_serve(scouting_id(server),players[server])
+			style=2 if choice.flight==3 else TOPSPIN_SERVE
 			cpu_policy.decisions[team(server)]["serve type"]=style
 	prepare_serve(style)
 	if manual: manual.new_point()
@@ -1822,6 +1814,10 @@ func begin_point() -> void:
 	if measure_step_costs: measure_point_slice(3,point_started)
 
 func prepare_serve(style: int, station := Vector3.INF) -> void:
+	if is_instance_valid(jump_serve_gaze):
+		jump_serve_gaze.target=ball
+		jump_serve_gaze.track_fast_motion=false
+	jump_serve_gaze=null
 	serve_run_rotations.clear()
 	if is_instance_valid(serve):
 		serve.hide()
@@ -1837,6 +1833,12 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
 		serve.cpu_match_serve=not is_human(index) and not external_point_reset
+	var choice:Dictionary=cpu_policy.current_jump_serve
+	if style>=2 and not choice.is_empty():
+		var actor:=players[index]
+		serve.toss_hand_override=choice.toss
+		var reach:=lerpf(.93,1.34,smoothstep(40.,95.,actor.effective_rating("Spin serve")))
+		serve.toss_distance_override=(reach if style==TOPSPIN_SERVE else .72)*(1.10 if choice.long_toss else .90)
 	if style==TOPSPIN_SERVE:
 		serve.compact_toss=not is_human(index)
 		serve.ball_spin_response=ball_spin_response
@@ -1845,6 +1847,9 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if style == TOPSPIN_SERVE:
 		serve.apply_spin_rating(players[index].effective_rating("Spin serve"))
 		serve.set_serve_speed(1.12)
+		if not choice.is_empty():
+			var spin_rating:float=players[index].effective_rating("Spin serve")
+			serve.set_sidespin([0.,.85,-.85][choice.flight]*lerpf(.25,1.,spin_rating/100.))
 	InteractionTrace.end_work("serve_driver_setup")
 	var aim := Vector3(0.0,Flight.FLOOR,10.7)
 	if not is_human(index):
@@ -1852,14 +1857,26 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		aim.x = randf_range(-3.35,3.35)
 		if placement != 0: aim.x = clampf(aim.x*0.35+placement*2.45,-3.35,3.35)
 		aim.z = randf_range(9.2,12.4)
+		if not choice.is_empty() and choice.short: aim.z=randf_range(Net.NET_Z+2.1,Net.NET_Z+3.15)
 		if not external_point_reset: aim=pick_serve_lane(index,aim,placement)
 	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
+	if style==TOPSPIN_SERVE and not choice.is_empty():
+		serve.test_speed_mps=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(players[index])*poise_multiplier(index)/3.6
 	serve.safe_cpu_serve=not is_human(index) and not external_point_reset
 	serve.aim(aim)
 	serve.aim_ring.visible = is_human(index)
 	serve.path_preview.visible = is_human(index)
 	serve_pending = false
+	if style>=2:
+		players[index].watch_ball(null)
+		jump_serve_gaze=players[index].skeleton.get_node("BallGaze")
+		jump_serve_gaze.angles=Vector2.ZERO
+		jump_serve_gaze.track_fast_motion=true
 	info.text = "" if six_on_six() and not external_point_reset else ("Your serve" if is_human(index) else str(side_names[side])+" serving")
+
+func track_jump_serve_ball(target: Node3D) -> void:
+	if is_instance_valid(jump_serve_gaze) and jump_serve_gaze.target!=target:
+		jump_serve_gaze.target=target
 
 func pick_serve_lane(server: int, fallback: Vector3, preferred_lane: int) -> Vector3:
 	var side := team(server)
@@ -2426,6 +2443,10 @@ func award(side: int, reason: String) -> void:
 	lost_point_runs[side]=0
 	lost_point_runs[1-side]+=1
 	score[side] += 1
+	if not cpu_policy.current_jump_serve.is_empty() and cpu_policy.applied[service_team].has("serve type"):
+		var reward:=.60 if side==service_team else .40
+		if flight_kind=="serve": reward=1.0 if side==service_team else 0.0
+		cpu_policy.observe_jump_serve(reward)
 	cpu_policy.finish_point(side)
 	rallies += 1
 	if rallies%8==0: scouting.flush()
@@ -7658,6 +7679,8 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		else: pose_serve_receive_wait(delta)
 		if not serve_pending: return
 		serve.step(delta)
+		if is_instance_valid(jump_serve_gaze) and serve.swing_time>serve.takeoff_time():
+			track_jump_serve_ball(serve.ball)
 		if not is_finite(serve.contact_clock): return
 		serve.external_rally = true
 		serve.ball.hide()
@@ -7672,27 +7695,14 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		var strike: Vector3 = serve.to_global(serve.origin)
 		var serve_motion: Vector3 = serve.global_basis*serve.velocity
 		var spin_rate: float = serve.reception_spin_rps()
-		var acceleration := Vector3.INF
-		if not is_human(server_index()) and not cpu_special_serve.is_empty():
-			var target: Vector3 = serve.to_global(serve.target)
-			match cpu_special_serve:
-				"Hybrid float to spin":
-					var duration_ := maxf(.48,strike.distance_to(target)/23.)
-					acceleration=Vector3.DOWN*ball_spike_gravity(8.)
-					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
-					spin_rate=8.
-				"Hybrid spin to float":
-					var duration_ := maxf(.58,strike.distance_to(target)/20.)
-					acceleration=Vector3.DOWN*Flight.GRAVITY
-					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
-					spin_rate=0.
-			serve_spin=Flight.spin_axis(serve_motion,"Topspin")*spin_rate
-			stroke=cpu_special_serve
-		launch(strike,serve_motion,"serve",server_index(),spin_rate,-1,Vector3.ZERO,acceleration,serve_spin,true)
+		launch(strike,serve_motion,"serve",server_index(),spin_rate,-1,Vector3.ZERO,Vector3.INF,serve_spin,true)
+		track_jump_serve_ball(ball)
 		return
 	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	if manual and manual.service.launched: manual.service.follow(self,delta)
 	else: serve.step(delta)
+	if is_instance_valid(jump_serve_gaze) and jump_serve_gaze.track_fast_motion and serve.can_run_after_contact():
+		jump_serve_gaze.track_fast_motion=false
 	var previous := elapsed
 	var current_flight := flight_number
 	elapsed += delta

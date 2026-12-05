@@ -25,7 +25,9 @@ func remember_drive_contact(rig:Skeleton3D) -> void:
 
 var follow_through_scale := 1.
 var leg_extension_rate := 1.
-const JUMP_FLOAT_TUCK_SCALE := .0875
+const JUMP_FLOAT_TUCK_SCALE := .30
+const JUMP_FLOAT_TOSS_SCALE := .65
+var body_finish_scale := 1.
 var leg_tuck_scale := 1.
 const GUIDE_JOINTS := ["upperarm_l","lowerarm_l","hand_l"]
 const GUIDE_DEGREES_PER_SECOND := [720.,600.,420.]
@@ -139,10 +141,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var intensity := lerpf(.13,1.,maxf(drive,hardness))
 	var peak_time := lerpf(.235,.175,drive*(.55+.45*athleticism))
 	var pike := smoothstep(.015,peak_time,since_hit)*(1.-smoothstep(peak_time,.38,since_hit))
-	var chest_fold := minf(deg_to_rad((lerpf(26.,60.,athleticism)+15.*hardness))*spike_pike_scale,net_angle)*intensity*pike
+	var chest_fold := minf(deg_to_rad((lerpf(26.,60.,athleticism)+15.*hardness))*spike_pike_scale,net_angle)*intensity*pike*body_finish_scale
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,chest_fold*.65)
 	author.rotate_world(pose,"spine_02",Vector3.RIGHT,chest_fold*.35)
-	var leg_angle := minf(deg_to_rad((lerpf(24.,53.,athleticism)+12.*hardness))*spike_pike_scale,net_angle)*minf(1.,intensity*spike_pike_scale)
+	var leg_angle := minf(deg_to_rad((lerpf(24.,53.,athleticism)+12.*hardness))*spike_pike_scale,net_angle)*minf(1.,intensity*spike_pike_scale)*body_finish_scale
 	var heel_rise := smoothstep(2./60.,16./60.,air_age)
 	var knee_load := leg_weight*(1.-extension)
 	var lift_pose := knee_load

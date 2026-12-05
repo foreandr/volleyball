@@ -179,7 +179,8 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	if not plant.active: return
 	var height:float=plant.assisted_height*plant.takeoff_effectiveness
 	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
-	swing.leg_extension_rate=.10 if g.serve_style==2 else 1.
+	swing.body_finish_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
+	if plant.elapsed>plant.load_duration(): g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,1.,20.,1.45,spin,-1.,false,false,0.)
 
 func step(g,dt:float) -> void:
@@ -197,7 +198,7 @@ func step(g,dt:float) -> void:
 		if not airborne:
 			driver.pose(toss)
 			toss_origin=driver.ball.position
-			endpoint=g.human.position+Vector3.BACK*2.15
+			endpoint=g.human.position+Vector3.BACK*2.15*(swing.JUMP_FLOAT_TOSS_SCALE if g.serve_style==2 else 1.)
 			var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
 			endpoint.y=.04+g.human.height_cm*.0118+height
 			var apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint,spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))

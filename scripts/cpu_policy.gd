@@ -118,10 +118,62 @@ func choose_serve(side: int, athlete: Node = null) -> int:
 	decisions[side][context] = selected
 	return selected
 
+var jump_serve_history: Dictionary = {}
+var current_jump_serve: Dictionary = {}
+
+func choose_jump_serve(identity: String, athlete: Node) -> Dictionary:
+	var spin:float=athlete.effective_rating("Spin serve")
+	var float_skill:float=athlete.effective_rating("Jump float")
+	var power:float=.55*athlete.effective_rating("Arm swing")+.45*athlete.effective_rating("Strength")
+	var reach:=clampf((float(athlete.height_cm)-185.)*.002,-.04,.06)
+	var spin_prior:=.49+(spin-float_skill)*.005+(power-60.)*.002+reach
+	var history:Dictionary=jump_serve_history.get_or_add(identity,{})
+	var flight:=best_serve_option(history,"flight",[spin_prior+.035,spin_prior-.02,spin_prior-.02,.52])
+	var preferred_hand:=int(posmod(hash(identity),3))
+	var toss_priors:Array[float]=[.50,.50,.50]
+	toss_priors[preferred_hand]+=.13
+	var toss:=best_serve_option(history,"toss_%d"%flight,toss_priors)
+	var distance_bias:=clampf((power-65.)*.002,-.07,.07)
+	var long_toss:=best_serve_option(history,"toss_distance_%d"%flight,[.55-distance_bias,.53+distance_bias])==1
+	var depth:=0
+	if flight==3:
+		depth=best_serve_option(history,"float_depth",[.53,.53+clampf((70.-power)*.003,-.08,.12)])
+	current_jump_serve={"identity":identity,"flight":flight,"toss":toss,"long_toss":long_toss,"short":depth==1}
+	return current_jump_serve
+
+func best_serve_option(history: Dictionary, group: String, priors: Array[float]) -> int:
+	var samples:Dictionary=history.get(group,{})
+	var best:=-INF
+	var selected:=0
+	for option in priors.size():
+		var result:Vector2=samples.get(option,Vector2.ZERO)
+		var value:float=(result.y+4.*priors[option])/(result.x+4.)
+		value+=randf_range(-.12,.12)/sqrt(1.+result.x*.2)+.07/sqrt(result.x+1.)
+		if value>best:
+			best=value
+			selected=option
+	return selected
+
+func observe_jump_serve(reward: float) -> void:
+	if current_jump_serve.is_empty(): return
+	var choice:=current_jump_serve
+	var history:Dictionary=jump_serve_history[choice.identity]
+	record_serve_sample(history,"flight",choice.flight,reward)
+	record_serve_sample(history,"toss_%d"%choice.flight,choice.toss,reward)
+	record_serve_sample(history,"toss_distance_%d"%choice.flight,int(choice.long_toss),reward)
+	if choice.flight==3: record_serve_sample(history,"float_depth",int(choice.short),reward)
+	current_jump_serve={}
+
+func record_serve_sample(history: Dictionary, group: String, option: int, reward: float) -> void:
+	var samples:Dictionary=history.get_or_add(group,{})
+	var previous:Vector2=samples.get(option,Vector2.ZERO)
+	samples[option]=previous*.97+Vector2(1.,reward)
+
 func used(side: int, context: String) -> void:
 	if (context == "serve type" or training or demo_recording) and decisions[side].has(context): applied[side][context] = decisions[side][context]
 
 func begin_point() -> void:
+	current_jump_serve={}
 	for side in decisions.size():
 		decisions[side].clear()
 		applied[side].clear()

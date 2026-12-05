@@ -14,6 +14,12 @@ static func serve_kmh(actor:Node3D, jump_spin:bool) -> float:
 	var technique:=float(actor.attributes.get("Spin serve",65))
 	return (20.+.60*technique+.40*(rested_kmh(actor)-20.))*fatigue(actor)
 
+static func jump_spin_launch_kmh(actor: Node3D) -> float:
+	var arm_rating:=clampf(float(actor.attributes["Arm swing"])/100.,0.,1.)
+	var kmh:=lerpf(45.,85.,arm_rating*2.) if arm_rating<=.5 else 85.+45.*pow((arm_rating-.5)*2.,1.30)
+	var support:=lerpf(.85,1.,(.7*float(actor.attributes["Spin serve"])+.3*float(actor.attributes.Strength))/100.)
+	return kmh*support*fatigue(actor)
+
 static func rested_kmh(actor:Node3D) -> float:
 	return 20.+.75*float(actor.attributes.get("Arm swing",65))+.25*float(actor.attributes.get("Strength",65))
 

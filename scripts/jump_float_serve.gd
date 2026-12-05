@@ -54,3 +54,12 @@ func begin_serve_curve() -> void:
 func toss_curve_height() -> float:
 	var apex := maxf(toss_origin.y,preview_origin.y)+TOSS_CLEARANCE+toss_height_bonus
 	return pow(sqrt(apex-toss_origin.y)+sqrt(apex-preview_origin.y),2.)*.25
+
+func prepare_spike_driver() -> void:
+	super.prepare_spike_driver()
+	var swing=spike_pose_driver.camp_swing
+	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE
+	swing.body_finish_scale=swing.JUMP_FLOAT_TUCK_SCALE
+
+func spike_contact_forward_reach() -> float:
+	return super.spike_contact_forward_reach()*spike_pose_driver.camp_swing.JUMP_FLOAT_TOSS_SCALE
