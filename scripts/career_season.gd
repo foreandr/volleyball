@@ -375,13 +375,19 @@ static func appoint_agent(world: Dictionary, profile: Dictionary, id: String) ->
 		return true
 	return false
 
+static func recruiting_score(player: Dictionary, agent: Dictionary) -> float:
+	return selection(player) + float(agent.negotiation) * .08
+
+static func recruiting_cutoff(tier: int) -> int:
+	return TIER_RATING[tier] - 6
+
 static func interested_clubs(world: Dictionary) -> Array:
 	var player: Dictionary = world.players.user
 	var agent: Dictionary = world.agents[player.agent]
-	var appeal := selection(player) + float(agent.negotiation) * .08
+	var appeal := recruiting_score(player,agent)
 	var offers := []
 	for tier in HIGH_SCHOOL:
-		if tier > 0 and appeal < TIER_RATING[tier] - 6: continue
+		if tier > 0 and appeal < recruiting_cutoff(tier): continue
 		var candidates := []
 		for team_id: String in world.teams:
 			var club: Dictionary = world.teams[team_id]

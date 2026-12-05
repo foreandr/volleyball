@@ -189,12 +189,48 @@ func show_offseason(world: Dictionary) -> void:
 		season_text(box, "Choose your club")
 		var agent: Dictionary = world.agents[world.players.user.agent]
 		season_text(box,"Represented by %s" % agent.name)
+		box.custom_minimum_size.x = minf(700, get_viewport_rect().size.x * .9)
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size.y = minf(370,get_viewport_rect().size.y*.48)
+		scroll.follow_focus = true
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		box.add_child(scroll)
+		var offers := VBoxContainer.new()
+		offers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(offers)
+		var details := season_text(box,"")
 		var first: Button
+		var last_tier := -1
 		for deal: Dictionary in world.offseason_offers:
 			var team: Dictionary = world.teams[deal.team]
-			var button := add_button("%s  ·  %s" % [team.name,CareerSession.Season.LeagueNames[team.tier]],func(): offseason_choice("teams",deal.team),"team",box)
-			season_text(box,"%d years   ·   %s  per season" % [deal.contract.years,money(deal.contract.annual)])
-			if not first: first = button
+			var tier := int(team.tier)
+			if tier != last_tier:
+				MenuPresentation.section_label(offers,"★".repeat(tier+1)+"  "+CareerSession.Season.LeagueNames[tier])
+				last_tier = tier
+			var terms := "%d years   ·   %s  / year" % [deal.contract.years,money(deal.contract.annual)]
+			var pick := add_button("",func(): offseason_choice("teams",deal.team),"",offers)
+			pick.accessibility_name = "%s, %s, %d years, %s VP per year" % [team.name,CareerSession.Season.LeagueNames[tier],deal.contract.years,money(deal.contract.annual)]
+			var row := HBoxContainer.new()
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pick.add_child(row)
+			row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			row.offset_left = 12
+			row.offset_right = -12
+			var badge := preload("res://scripts/editor_art.gd").logo(team,30.)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(badge)
+			var club_name := season_text(row,team.name)
+			club_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var salary := season_text(row,terms)
+			salary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			salary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var explain := func():
+				var appeal := CareerSession.Season.recruiting_score(world.players.user,agent)
+				var cutoff := "Open recruiting" if tier == 0 else "Recruiting cutoff %d" % CareerSession.Season.recruiting_cutoff(tier)
+				details.text = "%s   ·   Your recruiting score %.1f\nLeague base %s  / year   ·   Agent fee %.1f%%" % [cutoff,appeal,money(CareerSession.Season.Salaries[tier]),100.*deal.contract.commission]
+			pick.focus_entered.connect(explain)
+			pick.mouse_entered.connect(explain)
+			if not first: first = pick
 		first.grab_focus()
 	else:
 		season_text(box,"Summer Beach Tour")
