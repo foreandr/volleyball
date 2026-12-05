@@ -63,6 +63,13 @@ static func rotate_toss(ball_: Node3D, direction: Vector3, air_time: float) -> v
 func spin_toss_ball(previous: float, time: float, rate: float) -> void:
 	rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
 
+func spike_contact_forward_reach() -> float:
+	return .26
+
+func retime_hitting_arm(_rig: Skeleton3D) -> void:
+	# Keep the normal spike follow-through and let the sampled landing pose take over.
+	pass
+
 func preview_lane_count() -> int:
 	return 1
 
