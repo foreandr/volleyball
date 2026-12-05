@@ -16,14 +16,14 @@ func toss_release_time() -> float:
 	return FLOAT_TOSS
 
 func approach_start_time() -> float:
-	return FLOAT_APPROACH+(CPU_TOSS_WAIT if cpu_match_serve else 0.)+toss_height_bonus*.16
+	return schedule_approach(FLOAT_APPROACH+(CPU_TOSS_WAIT if cpu_match_serve else 0.)+toss_height_bonus*.16)
 
 func takeoff_time() -> float:
-	return FLOAT_TAKEOFF+(CPU_TOSS_WAIT if cpu_match_serve else 0.)+toss_height_bonus*.16
+	return approach_start_time()+(FLOAT_TAKEOFF-FLOAT_APPROACH)
 
 func contact_time() -> float:
 	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.45
-	return FLOAT_STRIKE+toss_height_bonus*.16
+	return takeoff_time()+(FLOAT_STRIKE-FLOAT_TAKEOFF)
 
 func front_start_limit() -> float:
 	return -7.12

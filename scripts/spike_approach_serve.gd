@@ -23,6 +23,9 @@ const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
 
 var compact_toss := false
+var approach_delay_override := -1.0
+var toss_distance_override := -1.0
+var toss_distance_correction := 0.0
 var cpu_match_serve := false
 var jump_height := JUMP_HEIGHT
 var jump_carry_enabled := true
@@ -59,7 +62,10 @@ func takeoff_time() -> float:
 	return SPIN_TAKEOFF
 
 func approach_start_time() -> float:
-	return APPROACH_START
+	return schedule_approach(APPROACH_START)
+
+func schedule_approach(default_start:float) -> float:
+	return default_start if approach_delay_override<0. else toss_release_time()+approach_delay_override
 
 func strike_spin_mode() -> int:
 	return 0
@@ -190,6 +196,8 @@ func float_step_pose(time: float) -> Array:
 	var next := mini(index+1,approach_poses.size()-1)
 	var weight := frame-index
 	player.position = serve_start-approach_sample_origin+approach_positions[index].lerp(approach_positions[next],weight)
+	if toss_distance_correction!=0.:
+		player.position+=forward*toss_distance_correction*smoothstep(approach_start_time(),takeoff_time(),time)
 	var pose: Array[Transform3D] = []
 	var rig: Skeleton3D = player.skeleton
 	for bone in rig.get_bone_count():
@@ -212,7 +220,14 @@ func reset() -> void:
 	active_forward_lean_degrees = forward_lean_degrees
 	active_jump_height = jump_height
 	active_jump_carry = jump_carry_enabled
+	toss_distance_correction=0.
 	super.reset()
+	if toss_distance_override>=0. and not approach_positions.is_empty():
+		toss_distance_correction=toss_distance_override-(preview_origin-toss_origin).dot(forward)
+		pose(contact_time())
+		preview_origin=ball.position
+		pose(0.)
+		update_path_preview()
 	ball.rotation = Vector3.ZERO
 
 func toss_palm(pose: Array, rig: Skeleton3D, author: RefCounted, _time: float) -> Vector3:

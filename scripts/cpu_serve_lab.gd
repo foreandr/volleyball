@@ -15,6 +15,8 @@ var style:=0
 var spin:=0
 var values:=Skills.duplicate()
 var toss_height:=0.0
+var approach_delay:=0.69
+var toss_distance:=1.15
 var wait:=0.0
 var readout:Label
 var toss_readout:Label
@@ -56,6 +58,8 @@ func build_controls() -> void:
 	spin_picker.item_selected.connect(func(value:int): spin=value)
 	column.add_child(spin_picker)
 	make_slider(column,"toss_height","Extra toss height","m",0.,1.8,.05,0.)
+	make_slider(column,"approach_delay","Approach after release","s",0.,1.40,.01,approach_delay)
+	make_slider(column,"toss_distance","Toss forward distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -88,6 +92,8 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 	slider.value_changed.connect(func(value:float):
 		show_value.call(value)
 		if key=="toss_height": toss_height=value
+		elif key=="approach_delay": approach_delay=value
+		elif key=="toss_distance": toss_distance=value
 		else: values[key]=value)
 
 func change_style(value:int) -> void:
@@ -104,6 +110,8 @@ func change_style(value:int) -> void:
 	driver.aim(Vector3(0.,Flight.FLOOR,10.35))
 	spin_picker.disabled=style!=0
 	rows.toss_height.visible=style!=3
+	rows.approach_delay.visible=style in [0,1]
+	rows.toss_distance.visible=style in [0,1]
 	rows.vertical_in.visible=style in [0,1]
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
@@ -114,6 +122,8 @@ func start_rep() -> void:
 	server.stamina.restore_full()
 	if style!=3: driver.toss_height_bonus=toss_height
 	if style in [0,1]:
+		driver.approach_delay_override=approach_delay
+		driver.toss_distance_override=toss_distance
 		driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
 		driver.cache_match_approach=true
 	if style==0:

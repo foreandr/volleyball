@@ -44,13 +44,13 @@ func reset() -> void:
 
 func contact_time() -> float:
 	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.48
-	return super.contact_time()+toss_wait+toss_height_bonus*.16
+	return takeoff_time()+(SPIN_CONTACT-SPIN_TAKEOFF)
 
 func takeoff_time() -> float:
-	return super.takeoff_time()+toss_wait+(.33 if cpu_match_serve else 0.)+toss_height_bonus*.16
+	return approach_start_time()+(SPIN_TAKEOFF-APPROACH_START)
 
 func approach_start_time() -> float:
-	return super.approach_start_time()+toss_wait+(.33 if cpu_match_serve else 0.)+toss_height_bonus*.16
+	return schedule_approach(APPROACH_START+toss_wait+(.33 if cpu_match_serve else 0.)+toss_height_bonus*.16)
 
 func set_serve_speed(value: float) -> void:
 	serve_speed = value
