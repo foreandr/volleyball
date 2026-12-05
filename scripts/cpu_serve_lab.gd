@@ -10,11 +10,13 @@ const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
 const SERVE_PLANT_TIME := .38
 const SERVE_CURVE := 4.0
+const GAZE_RELEASE_RISE := .2032
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
 var court_root := Node3D.new()
 var camera := Camera3D.new()
 var server:Node3D
+var serve_gaze:Node
 var driver:Node3D
 var attack:Node3D
 var toss_live:=false
@@ -198,15 +200,17 @@ func change_style(value:int) -> void:
 	court_root.add_child(driver)
 	driver.configure(server,server_start())
 	driver.aim(serve_aim())
-	server.watch_ball(driver.ball)
-	var gaze:Node=server.skeleton.get_node("BallGaze")
-	gaze.track_fast_motion=true
+	server.watch_ball(null)
+	serve_gaze=server.skeleton.get_node("BallGaze")
+	serve_gaze.track_fast_motion=true
 	toss_picker.select(toss_hands)
 	update_server_marker()
 	save_settings()
 	start_rep()
 
 func start_rep() -> void:
+	serve_gaze.target=null
+	serve_gaze.angles=Vector2.ZERO
 	toss_live=false
 	toss_age=0.
 	strike_age=-1.
@@ -290,6 +294,8 @@ func step_jump_serve(delta:float) -> void:
 		step_set_attack(delta)
 		if strike_age>=0.: return
 		driver.ball.position=driver.independent_toss_point(toss_age)
+		if serve_gaze.target==null and driver.ball.position.y-driver.independent_toss_origin.y>=GAZE_RELEASE_RISE:
+			serve_gaze.target=driver.ball
 		if style==0:
 			driver.rotate_toss(driver.ball,driver.forward,delta)
 		if toss_age>=driver.independent_toss_floor and not attack.jump.active:
