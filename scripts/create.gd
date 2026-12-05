@@ -911,7 +911,11 @@ func confirm_prestige(skill: String) -> void:
 	if not staged_training.is_empty(): return
 	var dialog:=ConfirmationDialog.new()
 	dialog.title="Prestige "+Profile.rating_label(skill)
-	dialog.dialog_text="Reset this skill to zero and raise its ceiling by two?"
+	dialog.dialog_text="Reset this skill to 0?\n\n+1 equipped perk slot for this skill"
+	if skill!="vertical_in":
+		dialog.dialog_text+="\n+2 skill cap"
+	else:
+		dialog.dialog_text+="\nVertical jump cap stays at %d inches."%Profile.MAX_VERTICAL
 	dialog.ok_button_text="Prestige"
 	add_child(dialog)
 	dialog.confirmed.connect(func():
