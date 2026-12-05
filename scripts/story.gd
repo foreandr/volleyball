@@ -437,20 +437,24 @@ func show_athlete() -> void:
 			if not best.is_empty():
 				var grade:=CareerSession.practice_grade(best.hits,best.attempts,int(best.get("special",0)))
 				sim.text="Sim · Best grade"
-				activity_amounts(sim,{"grade":grade,"vp":CareerSession.practice_payout(best.hits,best.attempts,0,career_hits)})
+				activity_amounts(sim,{"grade":grade,"vp":CareerSession.practice_payout(best.hits,best.attempts,0,career_hits,CareerSession.training_quality(world))})
 				var simulate:=func():
 					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete()
 				sim.pressed.connect(off_day_choice.bind("Sim practice",maxi(25,condition-20),maximum,simulate))
 			var media:=activity_dropdown(daily,"Media")
-			var media_reward := CareerSession.media_rewards(world)
-			var after_media:=CareerSession.media_readiness(world,maximum)
-			var do_interview:=func():
-				if CareerSession.media_activity(): show_athlete()
-			var interview:=add_button("Interview",off_day_choice.bind("Interview",after_media,maximum,do_interview),"mic",media)
-			activity_amounts(interview,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":media_reward.x,"vp":media_reward.y})
+			var choices:Dictionary={"Sim":sim if not sim.disabled else next_activity}
+			for media_name:String in CareerSession.MEDIA_OPTIONS:
+				var media_reward:=CareerSession.media_rewards(world,media_name)
+				var after_media:=CareerSession.media_readiness(world,maximum,media_name)
+				var do_media:=func():
+					if CareerSession.media_activity(media_name): show_athlete()
+				var media_button:=add_button(media_name,off_day_choice.bind(media_name,after_media,maximum,do_media),"mic",media)
+				activity_amounts(media_button,{"stamina":roundi(maximum*after_media*.01)-current_stamina,"fans":media_reward.x,"vp":media_reward.y})
+				choices[media_name]=media_button
 			var rest:=add_button("Rest",func():
 				if CareerSession.rest_activity(): show_athlete(),"rest",daily)
-			preferred={"Rest":rest,"Interview":interview,"Sim":sim if not sim.disabled else next_activity}.get(world.get("last_off_day_choice","Play"),next_activity)
+			choices["Rest"]=rest
+			preferred=choices.get(world.get("last_off_day_choice","Play"),next_activity)
 			activity_amounts(rest,{"stamina":roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina})
 		elif today is Dictionary and today.has("media"):
 			season_text(daily,"Media interview · +%d fans · +%d "%[today.media.fans,today.media.get("vp",0)])

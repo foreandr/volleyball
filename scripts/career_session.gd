@@ -143,9 +143,9 @@ func base_profile() -> Dictionary:
 
 const PRICES := {"Charisma":1,"Spike placement":3,"Arm swing":3,"Athleticism":3,"Strength":3,"Stamina":3,"Endurance":3,"Speed":6,"vertical_in":5}
 
-func price(key:String,value:float) -> int:
+func price(key:String,value:float,prestige_rank:=0) -> int:
 	var levels:=maxf(0.,(value-Profile.MIN_VERTICAL)/Profile.VERTICAL_STEP+.00001 if key=="vertical_in" else value-40.)
-	return int(PRICES.get(key,2))*(1+floori(levels/15.))
+	return int(PRICES.get(key,2))*(1+floori(levels/15.))*(1<<prestige_rank)
 
 func creation_budgets(values:Dictionary) -> Vector2i:
 	var remaining:=Vector2i.ONE*CREATION_POOL_VP
@@ -382,6 +382,7 @@ func simulate_season(until: int) -> bool:
 	if not Season.offseason_stage(world).is_empty(): return false
 	var reward := 0
 	while world.day <= until and Season.offseason_stage(world).is_empty():
+		if off_day_available(world): reward+=simulate_off_day(world)
 		reward += Season.advance(world,world.day)
 	return save_season(world,reward)
 
@@ -428,28 +429,59 @@ func apply_rest(world:Dictionary) -> void:
 	world.readiness=before+rest_gain(world)
 	world.practice[str(world.day)]={"rest":{"gain":world.readiness-before}}
 
-const MEDIA_VP := 5
-const MEDIA_FANS := 3
+const MEDIA_OPTIONS := {
+	"Interview":Vector3i(3,5,10),
+	"Fan Q&A":Vector3i(5,3,12),
+	"Club promo":Vector3i(4,8,16),
+}
 
-func media_rewards(world: Dictionary) -> Vector2i:
-	var tier := int(world.teams.get(world.user_team,{}).get("tier",Season.HIGH_SCHOOL))
-	var multiplier := tier+2 if tier in [0,1,2] else 1
-	return Vector2i(MEDIA_FANS,MEDIA_VP)*multiplier
+func club_tier(world:Dictionary) -> int:
+	return int(world.teams.get(world.user_team,{}).get("tier",Season.HIGH_SCHOOL))
 
-func media_readiness(world:Dictionary,maximum:int) -> int:
-	return maxi(0,Season.readiness(world)-roundi(1000./maxi(1,maximum)))
+func training_quality(world:Dictionary) -> float:
+	var club:Dictionary=world.teams.get(world.user_team,{})
+	return clampf(float(club.get("training_quality",[1.15,1.30,1.50,1.0][club_tier(world)])),1.0,1.75)
 
-func media_activity() -> bool:
-	var world:=season_world().duplicate(true)
-	if not off_day_available(world): return false
-	var build:=preload("res://scripts/player_profile.gd").clean(profile())
-	var rating:=preload("res://scripts/player_profile.gd").effective_skill(build,"Stamina",preload("res://scripts/player_profile.gd").build_rules(build))
-	world.readiness=media_readiness(world,roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating)))
-	var reward := media_rewards(world)
-	world.practice[str(world.day)]={"media":{"fans":reward.x,"vp":reward.y}}
-	world.last_off_day_choice="Interview"
+func media_rewards(world: Dictionary, activity:="Interview") -> Vector2i:
+	var base:Vector3i=MEDIA_OPTIONS[activity]
+	var tier:=club_tier(world)
+	var reach:=float(tier+2 if tier in [0,1,2] else 1)
+	var audience:=1.+.75*smoothstep(0.,3.,log(1.+float(world.players.user.fame))/log(10.))
+	return Vector2i(roundi(base.x*reach*audience),roundi(base.y*reach*audience))
+
+func media_readiness(world:Dictionary,maximum:int,activity:="Interview") -> int:
+	var cost:Vector3i=MEDIA_OPTIONS[activity]
+	return maxi(0,Season.readiness(world)-roundi(100.*cost.z/maxi(1,maximum)))
+
+func media_stamina_capacity() -> int:
+	var build:=Profile.clean(profile())
+	var rating:=Profile.effective_skill(build,"Stamina",Profile.build_rules(build))
+	return roundi(preload("res://scripts/player_stamina.gd").capacity_for_rating(rating))
+
+func record_media(world:Dictionary, activity:String) -> int:
+	world.readiness=media_readiness(world,media_stamina_capacity(),activity)
+	var reward:=media_rewards(world,activity)
+	world.practice[str(world.day)]={"media":{"activity":activity,"fans":reward.x,"vp":reward.y}}
+	world.last_off_day_choice=activity
 	world.players.user.fame+=reward.x
-	return finish_off_day(world,reward.y)
+	return reward.y
+
+func media_activity(activity:="Interview") -> bool:
+	var world:=season_world().duplicate(true)
+	if not MEDIA_OPTIONS.has(activity) or not off_day_available(world): return false
+	return finish_off_day(world,record_media(world,activity))
+
+func simulate_off_day(world:Dictionary) -> int:
+	var readiness:=Season.readiness(world)
+	var next_match:=Season.next_match_day(world)
+	if readiness<55 or next_match==int(world.day)+Season.Day:
+		apply_rest(world)
+		return 0
+	var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
+	var media_day:=posmod(floori(float(world.day)/Season.Day),3)==0
+	if readiness>=75 and not best.is_empty() and not media_day:
+		return record_practice_score(world,"hitting_lesson",best.hits,best.attempts,true,int(best.get("special",0))).vp
+	return record_media(world,"Fan Q&A" if media_day else "Club promo")
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return
@@ -467,9 +499,9 @@ static func practice_grade(hits:int, attempts:int, special:=0) -> String:
 	if pct>=.30: return "D"
 	return "F"
 
-static func practice_payout(hits:int, attempts:int, credited:int, career_hits:int) -> int:
+static func practice_payout(hits:int, attempts:int, credited:int, career_hits:int, quality:=1.0) -> int:
 	var gain:=maxi(0,hits-credited)
-	var vp:=roundi(15.*(credited+gain)/attempts)-roundi(15.*credited/attempts)
+	var vp:=roundi(15.*quality*(credited+gain)/attempts)-roundi(15.*quality*credited/attempts)
 	for milestone in Season.milestones_crossed(career_hits,career_hits+gain):
 		if milestone>career_hits and milestone<=career_hits+gain:
 			vp+=Season.milestone_reward(milestone)
@@ -483,12 +515,18 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	var records:Dictionary=world.get_or_add("practice_records",{})
 	var best:Dictionary=records.get(drill,{})
 	if simulated and (best.is_empty() or hits!=best.hits or attempts!=best.attempts): return false
+	if simulated: special=int(best.get("special",0))
+	var score:=record_practice_score(world,drill,hits,attempts,simulated,special)
+	if not finish_off_day(world,score.vp): return false
+	pending_practice_result=score.duplicate(true)
+	return true
+
+func record_practice_score(world:Dictionary,drill:String,hits:int,attempts:int,simulated:bool,special:int) -> Dictionary:
+	var records:Dictionary=world.get_or_add("practice_records",{})
+	var best:Dictionary=records.get(drill,{})
 	var date_key:=str(world.day)
 	var prior=world.practice.get(date_key,{})
-	if prior is bool: return false
 	var old:Dictionary=prior.get(drill,{})
-	if simulated and not old.is_empty(): return false
-	if simulated: special=int(best.get("special",0))
 	var score:={"hits":hits,"attempts":attempts,"special":special,"grade":practice_grade(hits,attempts,special)}
 	var grades:=["F","D","C","B","A","S","SS","SSS"]
 	var old_rank:=-1 if best.is_empty() else grades.find(practice_grade(best.hits,best.attempts,int(best.get("special",0))))
@@ -496,21 +534,20 @@ func finish_practice_score(drill:String,hits:int,attempts:int,simulated:=false,s
 	if rank>old_rank or (rank==old_rank and (hits*int(best.attempts)>int(best.hits)*attempts or (hits*int(best.attempts)==int(best.hits)*attempts and special>int(best.get("special",0))))):
 		records[drill]=score.duplicate()
 	var previous_hits:=int(old.get("credited_hits",0))
-	var practice_possible_vp:=practice_payout(attempts,attempts,previous_hits,int(world.players.user.career.get("practice_targets",0)))
+	var quality:=training_quality(world)
+	var practice_possible_vp:=practice_payout(attempts,attempts,previous_hits,int(world.players.user.career.get("practice_targets",0)),quality)
 	var earned:=maxi(0,hits-previous_hits)
 	score["credited_hits"]=maxi(hits,int(old.get("credited_hits",0)))
 	score["simulated"]=simulated
 	prior[drill]=score
 	world.practice[date_key]=prior
 	world.readiness=maxi(0,Season.readiness(world)-20)
-	var vp:=roundi(15.*score.credited_hits/attempts)-roundi(15.*int(old.get("credited_hits",0))/attempts)
+	var vp:=roundi(15.*quality*score.credited_hits/attempts)-roundi(15.*quality*previous_hits/attempts)
 	vp+=Season.credit(world,"user",{"practice_targets":earned})
 	score["vp"]=vp
 	score["possible_vp"]=practice_possible_vp
 	world.last_off_day_choice="Sim" if simulated else "Play"
-	if not finish_off_day(world,vp): return false
-	pending_practice_result=score.duplicate(true)
-	return true
+	return score
 
 func checkpoint_path(fixture:Dictionary) -> String:
 	var world:Dictionary=data.get_value("seasons",athlete_id,{})
@@ -806,7 +843,7 @@ func training_quote(upgrades: Dictionary) -> Dictionary:
 		var ceiling: float=Profile.MAX_VERTICAL if skill=="vertical_in" else Profile.training_limit(rule)+2*int(athlete.prestige[skill])
 		for point in int(upgrades[skill]):
 			if athlete[skill]>=ceiling: return {}
-			total+=price(skill,athlete[skill])
+			total+=price(skill,athlete[skill],int(athlete.prestige[skill]))
 			if total>balance(): return {}
 			athlete[skill]=minf(ceiling,float(athlete[skill])+(Profile.VERTICAL_STEP if skill=="vertical_in" else 1.))
 	return {"profile":athlete,"cost":total}

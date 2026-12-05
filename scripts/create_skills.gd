@@ -141,7 +141,7 @@ func refresh(points: int, pending: Dictionary = {}) -> void:
 			row.current.value=current
 			row.cap.value=maximum
 			row.value.text="%d / %d"%[current,maximum]
-		var price := CareerSession.price(skill,trained)
+		var price := CareerSession.price(skill,trained,int(profile.prestige[skill]) if training else 0)
 		row.decrease.disabled=int(pending.get(skill,0))==0 if training else trained<=bounds.x
 		var capped:=trained>=bounds.y
 		var prestige:=training and pending.is_empty() and capped and int(profile.prestige[skill])<Profile.Perks.MAX_PRESTIGE

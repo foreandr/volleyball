@@ -1794,10 +1794,7 @@ func begin_point() -> void:
 		if tier in [1,2]:
 			var athlete: Player = players[server]
 			var roll := randf()
-			if athlete.effective_rating("Sky ball")>=70 and roll<.045:
-				cpu_special_serve="Sky ball"
-				style=0
-			elif athlete.effective_rating("Hybrid float to spin")>=70 and roll<.13:
+			if athlete.effective_rating("Hybrid float to spin")>=70 and roll<.13:
 				cpu_special_serve="Hybrid float to spin"
 				style=2
 			elif athlete.effective_rating("Hybrid spin to float")>=70 and roll<.21:
@@ -3023,7 +3020,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var clean:bool=drive.strike_sample.is_empty() or (part==0 and drive.release_transfer>=drive_threshold)
 		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean and not drive.controlled_outlet else {}
 		var reaimed := false
-		var needs_alternative: bool = tactic.get("type","")=="Roll shot"
+		var needs_alternative: bool = tactic.get("type","")=="Roll shot" and not tactic.get("change_of_pace",false)
 		if tactic.is_empty():
 			var blockers := 0
 			if six_on_six():
@@ -3046,13 +3043,15 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			local_motion = tactic.motion
 			drive.shot_plan=tactic.type
 			spin_rate=tactic.get("spin",spin_rate)
-			if tactic.type=="Roll shot": stroke="Roll shot"
+			if tactic.type in ["Tip","Roll shot"]:
+				stroke=tactic.type
+				drive.rally_shot="tip" if stroke=="Tip" else "roll"
 			trace.write("cpu_attack_choice",match_clock,{"type":tactic.type,"contact":start,"target":tactic.target,"motion":local_motion,"reaimed_from_palm":reaimed})
 		var glancing_pin_palm: bool = absf(start.x)>2.5 and part==0 and drive.release_transfer>=.24
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
 		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,Flight.spike_gravity(spin_rate))
-		if six_on_six() and part==0 and drive.shot_plan!="Wipe block" and not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate)):
+		if six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,Flight.spike_gravity(spin_rate)):
 			var soft_spin := 2.
 			var controlled := CpuShots.short_palm_return(start,local_motion,Flight.spike_gravity(soft_spin))
 			var planned := (shot-start).slide(Vector3.UP)
@@ -3169,6 +3168,11 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 		# On a fast middle feed, keep the drive in front of the hitting shoulder.
 		var crossing_speed := absf(attackers[side].pass_motion.x)
 		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
+	if committed and palm.is_empty() and six_on_six() and not is_human(index) and walls.size()>=2:
+		var variation := (flight_number+index*7)%10
+		if variation<2:
+			var change:=CpuShots.change_of_pace(contact,defenders,walls,variation==0)
+			if not change.is_empty(): return change
 	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
 		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false))
 
@@ -5898,6 +5902,8 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		var route:=opponent_route_slot(attack_route_for(index))
 		if route>=0:
 			stage=HitterLocations.angled_start(lane,stage,opponent_entry_angles[route])
+	if front and role==3 and not is_human(index) and (rallies+index)%5!=0:
+		stage.x=-CourtDimensions.HALF_WIDTH
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)
 	return stage
@@ -7605,11 +7611,6 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		if not is_human(server_index()) and not cpu_special_serve.is_empty():
 			var target: Vector3 = serve.to_global(serve.target)
 			match cpu_special_serve:
-				"Sky ball":
-					var duration_ := 2.8
-					acceleration=Vector3.DOWN*Flight.GRAVITY
-					serve_motion=(target-strike)/duration_-acceleration*duration_*.5
-					spin_rate=0.
 				"Hybrid float to spin":
 					var duration_ := maxf(.48,strike.distance_to(target)/23.)
 					acceleration=Vector3.DOWN*Flight.spike_gravity(8.)

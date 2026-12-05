@@ -175,6 +175,33 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				best={"type":"Roll shot","target":target,"motion":motion,"spin":roll_spin}
 	return best
 
+# Look for an open patch beyond the hands when a well-formed block takes away the hit.
+static func change_of_pace(contact:Vector3, defenders:Array[Vector3], walls:Array[Vector3], tip:bool) -> Dictionary:
+	if contact.z>=Net.NET_Z-.12 or contact.y<Net.NET_TOP+.18: return {}
+	var spin := 0.0 if tip else 2.0
+	var gravity := Flight.spike_gravity(spin)
+	var best:Dictionary={}
+	var best_gap:=1.8
+	for x in [-3.0,0.0,3.0]:
+		var target := Vector3(x,Flight.FLOOR,Net.NET_Z+(2.25 if tip else 4.5))
+		var duration := .89 if tip else 1.02
+		var motion := (target-contact)/duration+Vector3.UP*.5*gravity*duration
+		if not clears_tape(contact,motion,gravity): continue
+		var blocked:=false
+		for wall in walls:
+			var at_wall:=path(contact,motion,gravity,(wall.z-contact.z)/motion.z)
+			if absf(at_wall.x-wall.x)<.83 and at_wall.y<wall.y+.23:
+				blocked=true
+				break
+		if blocked: continue
+		var gap:=5.0
+		for defender in defenders:
+			gap=minf(gap,(target-defender).slide(Vector3.UP).length())
+		if gap>best_gap:
+			best_gap=gap
+			best={"type":"Tip" if tip else "Roll shot","target":target,"motion":motion,"spin":spin,"change_of_pace":true}
+	return best
+
 static func seam_at(target:Vector3,defenders:Array[Vector3]) -> bool:
 	var left := false
 	var right := false

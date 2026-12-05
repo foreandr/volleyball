@@ -787,6 +787,8 @@ func write_checkpoint() -> void:
 	for key in MATCH_FIELDS: state[key]=game.get(key)
 	state.finished=game.phase==game.Phase.FINISHED
 	state.last_timeout=last_timeout_rally
+	state.challenge_counts=challenges_left
+	state.challenge_set=challenge_set
 	state.opening=opening_rotation_pending
 	state.energy=[]
 	state.middle_energy=[]
@@ -812,6 +814,8 @@ func restore_checkpoint() -> void:
 	for key in state.report: game.match_report.set(key,state.report[key])
 	game.report_portraits=state.get("portraits",{})
 	last_timeout_rally=state.last_timeout
+	challenges_left=state.get("challenge_counts",Vector2i(CHALLENGES_PER_SET,CHALLENGES_PER_SET))
+	challenge_set=int(state.get("challenge_set",-1))
 	var bench_state: Array=state.get("performance_bench",[-1,-1,-8])
 	temporary_bench_slot=bench_state[0]
 	temporary_bench_until=bench_state[1]
@@ -854,7 +858,7 @@ func restart_activity() -> void:
 
 var score_rows: Array[PanelContainer]=[]
 var point_labels: Array[Label]=[]
-var set_labels: Array[Label]=[]
+var set_tracks: Array[HBoxContainer]=[]
 var timeout_labels: Array[Label]=[]
 var score_rally := -1
 var opening_rotation_pending := false
@@ -1037,14 +1041,28 @@ func build_score_rows(box: VBoxContainer) -> void:
 		nameplate.add_theme_font_size_override("font_size",18)
 		nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		strip.add_child(nameplate)
-		for group in [timeout_labels,set_labels,point_labels]:
+		for group in [timeout_labels,point_labels]:
 			var label:=Label.new()
 			strip.add_child(label)
 			group.append(label)
 		timeout_labels[side].add_theme_font_size_override("font_size",13)
 		timeout_labels[side].modulate=Color("9ab9c8")
-		set_labels[side].add_theme_font_size_override("font_size",14)
-		set_labels[side].modulate=Color("a8d9d7")
+		var sets:=HBoxContainer.new()
+		sets.add_theme_constant_override("separation",4)
+		strip.add_child(sets)
+		strip.move_child(sets,point_labels[side].get_index())
+		set_tracks.append(sets)
+		var caption:=Label.new()
+		caption.text="SETS"
+		caption.add_theme_font_size_override("font_size",10)
+		caption.modulate=Color("9ab9c8")
+		sets.add_child(caption)
+		for slot in game.sets_to_win:
+			var pip:=Panel.new()
+			pip.custom_minimum_size=Vector2(13,10)
+			pip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+			pip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			sets.add_child(pip)
 		var score_tile:=PanelContainer.new()
 		score_tile.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091723"),Color("091723"),0))
 		strip.add_child(score_tile)
@@ -1056,17 +1074,18 @@ func build_score_rows(box: VBoxContainer) -> void:
 		box.move_child(score_rows[1],score_rows[0].get_index())
 
 const LineCourt=preload("res://scripts/court_dimensions.gd")
-var challenges_left:=2
+const CHALLENGES_PER_SET := 2
+var challenges_left:=Vector2i(2,2)
 var challenge_set:=-1
 var reviewed_point:=-1.
 
 func challenges_enabled() -> bool:
 	return season_match and StorySession.offline_clubs.size()==2 and int(StorySession.offline_clubs[0].get("tier",-1)) in [1,2]
 
-func can_challenge() -> bool:
-	if not challenges_enabled() or challenges_left<=0 or game.replay.active: return false
+func can_challenge(side:=0) -> bool:
+	if not challenges_enabled() or challenges_left[side]<=0 or game.replay.active: return false
 	if game.phase not in [game.Phase.DEAD,game.Phase.READY] or not game.last_point.has("line_landing"): return false
-	return game.last_point.winner==1 and game.last_point.time!=reviewed_point and (game.replay.current.size()>=2 or game.replay.previous.size()>=2)
+	return game.last_point.winner==1-side and game.last_point.time!=reviewed_point and (game.replay.current.size()>=2 or game.replay.previous.size()>=2)
 
 func challenge_line() -> void:
 	if not can_challenge(): return
@@ -1081,7 +1100,7 @@ func challenge_line() -> void:
 		crowd_loop.stream=BOO
 		crowd_loop.volume_db=crowd_base_volume-5.
 		crowd_loop.play()
-	challenges_left-=1
+	challenges_left.x-=1
 	shown_timeouts=Vector2i(-1,-1)
 	var edge:=Vector2(absf(impact.x)-LineCourt.HALF_WIDTH,absf(impact.z-LineCourt.NET_Z)-LineCourt.HALF_LENGTH)-Vector2.ONE*LineCourt.LINE_MARGIN
 	var gap:=edge.max(Vector2.ZERO).length() if edge.x>0. or edge.y>0. else maxf(edge.x,edge.y)
@@ -1150,12 +1169,25 @@ var shown_sets:=Vector2i(-1,-1)
 var shown_timeouts:=Vector2i(-1,-1)
 var shown_timeout_visibility:=false
 
+func update_set_track(side:int, wins:int) -> void:
+	var track:=set_tracks[side]
+	track.tooltip_text="%d of %d sets needed to win"%[wins,game.sets_to_win]
+	for i in game.sets_to_win:
+		var pip:=track.get_child(i+1) as Panel
+		var style:=StyleBoxFlat.new()
+		style.set_corner_radius_all(2)
+		style.bg_color=Color("ffd080") if i<wins else Color("102332")
+		if i>=wins:
+			style.set_border_width_all(1)
+			style.border_color=Color("658392")
+		pip.add_theme_stylebox_override("panel",style)
+
 func update_score_rows() -> void:
 	if score_rows.is_empty(): return
 	var set_index:int=game.sets_won.x+game.sets_won.y
 	if challenge_set!=set_index and game.phase==game.Phase.READY:
 		challenge_set=set_index
-		challenges_left=2
+		challenges_left=Vector2i(CHALLENGES_PER_SET,CHALLENGES_PER_SET)
 		reviewed_point=float(game.last_point.get("time",-1.))
 		shown_timeouts=Vector2i(-1,-1)
 	var replaying: bool=game.replay.active and not game.replay.frames.is_empty()
@@ -1168,11 +1200,12 @@ func update_score_rows() -> void:
 		game.present_wall_score(points)
 		for side in 2:
 			point_labels[side].text=str(points[side])
-			set_labels[side].text="%d sets"%sets[side]
+			if sets[side]!=shown_sets[side]: update_set_track(side,sets[side])
 			timeout_labels[side].visible=show_counts
 			timeout_labels[side].text="TO "+("●".repeat(2-counts[side])+"○".repeat(counts[side]))
-			if side==0 and not game.spectator and challenges_enabled():
-				timeout_labels[side].text+="  CH "+("●".repeat(challenges_left)+"○".repeat(2-challenges_left))
+			if challenges_enabled():
+				var left:=challenges_left[side]
+				timeout_labels[side].text+="  CH "+("●".repeat(left)+"○".repeat(CHALLENGES_PER_SET-left))
 		shown_points=points
 		shown_sets=sets
 		shown_timeouts=counts
@@ -2236,7 +2269,11 @@ func try_cinematic_replay() -> bool:
 	if game.dead_age<(1.2 if deciding else 1.): return false
 	var is_ace := title in ["Spin serve ace","Float serve ace"]
 	if deciding: title="Set winner" if title.is_empty() else "Set winner · "+title
-	if not deciding and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
+	var line_margin:=float(game.last_point.get("line_clearance",INF))
+	var cpu_challenge:=absf(line_margin)<=.06 and can_challenge(1)
+	if not deciding and not cpu_challenge and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
+	if cpu_challenge:
+		title="%s challenge | %s by %.1f cm"%[game.side_names[1],"IN" if line_margin>=0. else "OUT",absf(line_margin)*100.]
 	var point_time:float=game.last_point.time
 	var cut_start:=point_time-(3.6 if is_ace else 2.8)
 	var clip:Array[Dictionary]=[]
@@ -2247,7 +2284,11 @@ func try_cinematic_replay() -> bool:
 		for sample:Dictionary in game.replay.previous:
 			if sample.time>=cut_start and sample.time<=point_time+1.2: clip.append(sample)
 	if clip.size()<2: return false
-	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding): return false
+	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding or cpu_challenge): return false
+	if cpu_challenge:
+		challenges_left.y-=1
+		reviewed_point=point_time
+		shown_timeouts=Vector2i(-1,-1)
 	replay_event_point=game.rallies
 	return true
 

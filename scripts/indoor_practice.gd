@@ -265,6 +265,7 @@ func _ready() -> void:
 		var club: Dictionary = career.teams.get(career.user_team,{})
 		if not club.is_empty():
 			gym.club_name = club.training_gym
+			gym.league_tier = CareerSession.club_tier(career)
 			gym.club_color = club.kit
 			gym.club_mark = preload("res://scripts/club_emblem.gd").texture(str(club.mark),club.kit)
 	world.add_child(gym)
