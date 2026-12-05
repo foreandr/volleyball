@@ -153,12 +153,24 @@ func first_block_touch(start:Vector3,finish:Vector3,ball_radius:float) -> Dictio
 			if hit.is_empty() or (not best.is_empty() and hit.fraction>=best.fraction): continue
 			best=hit
 			best.merge({"arm":arm,"side":side,"segment":part,"part":["upper arm","forearm","hand"][part] if arm else BODY_PARTS[part]})
+			if arm and part==2:
+				# Split along the wrist-to-tip axis, retaining a continuous swept collider.
+				var hand_axis:Vector3=hands[side]-wrists[side]
+				var upper:bool=(hit.point-wrists[side]).dot(hand_axis)>=hand_axis.length_squared()*.5
+				best["upper_hand"]=upper
+				if upper: best["part"]="fingertips"
 	return best
 
 func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocking_skill:=50.) -> Dictionary:
 	var normal:Vector3=hit.normal
 	if normal.is_zero_approx(): normal=-incoming.normalized()
 	var travel := incoming.normalized()
+	if hit.get("upper_hand",false) and incoming.dot(Vector3.BACK)*attack_direction>0.:
+		var glance:=incoming.bounce(normal)
+		var pace:=incoming.length()
+		# Roll over the fingers with pace instead of forcing the palm's soft rebound.
+		var carry:=Vector3(lerpf(incoming.x,glance.x,.55)*.62,maxf(pace*.26,glance.y*.6),attack_direction*maxf(pace*.29,absf(incoming.z)*.54))
+		return {"stuff":false,"velocity":carry}
 	var incidence := -travel.dot(normal)
 	var skill_seal := smoothstep(50.,100.,blocking_skill)
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2

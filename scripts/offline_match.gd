@@ -24,7 +24,7 @@ func sample_montage_camera() -> void:
 	if DisplayServer.get_name()=="headless" or not season_match or warmup or not GameRecording.capture_available: return
 	if game.replay.active or game.phase not in [game.Phase.LIVE,game.Phase.DEAD] or not game.is_human(0): return
 	var now:=Time.get_ticks_msec()
-	if now<montage_next_sample or montage_read_pending or not GameRecording.allow_video_readback(now,InteractionTrace.display_fps): return
+	if now<montage_next_sample or montage_read_pending or not GameRecording.allow_video_readback(now,InteractionTrace.display_fps,70): return
 	if game.phase==game.Phase.DEAD and game.dead_age>1.: return
 	if not montage_view:
 		montage_view=SubViewport.new()
@@ -45,7 +45,7 @@ func sample_montage_camera() -> void:
 	var subjects: Array[Vector3]=[athlete+Vector3.UP,athlete-Vector3.UP*1.45,ball_at]
 	frame_replay_subjects(montage_camera,eye,focus,subjects,16./9.)
 	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	montage_next_sample=now+(250 if montage_compat_read or not RenderingServer.get_rendering_device() else 100)
+	montage_next_sample=now+(350 if montage_compat_read or not RenderingServer.get_rendering_device() else 150)
 	montage_read_pending=true
 	var job:=MontageRead.new()
 	job.done=finish_montage_read.bind(montage_rally)

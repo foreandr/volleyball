@@ -287,8 +287,9 @@ var next_request := 0
 var capture_pressure_until := 0
 var capture_resume_at := 0
 
-func allow_video_readback(now: int, fps: int) -> bool:
-	if fps<50 or (capture_resume_at>0 and fps<=55):
+func allow_video_readback(now: int, fps: int, minimum:=55) -> bool:
+	if fps<minimum: return false
+	if fps<60 and capture_resume_at>0:
 		capture_resume_at=now+CAPTURE_RECOVERY_MS
 	if capture_resume_at>now: return false
 	capture_resume_at=0
@@ -341,7 +342,9 @@ func _process(_dt: float) -> void:
 	# Keep video readbacks off the court's frame budget until rendering recovers.
 	# Editable match replays are recorded independently.
 	var fps := InteractionTrace.display_fps
-	if fps<=55: capture_pressure_until=now+CAPTURE_RECOVERY_MS
+	if fps<55:
+		capture_resume_at=now+CAPTURE_RECOVERY_MS
+		capture_pressure_until=capture_resume_at
 	if not allow_video_readback(now,fps):
 		if live_write<0 and now-last_capture_at>CAPTURE_GAP_MS: queue_live_segment()
 		return

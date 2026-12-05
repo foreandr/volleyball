@@ -586,7 +586,7 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	if index==warmup_hitter and not warmup_route.is_empty(): return warmup_route
 	var side:=team(index)
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
-	return Formation.attack_route(lineup_role(index),rotation,side==service_team)
+	return Formation.attack_route(lineup_role(index),rotation,side==service_team and is_human(index))
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
@@ -1718,7 +1718,7 @@ func begin_point() -> void:
 			var defense:=Formation.layout(StorySession.game_options,setter_zones[side],true)
 			if setter_zones[side]==1:
 				var outside_on_left:=defense[1].x<defense[3].x
-				if outside_on_left!=(side==service_team):
+				if outside_on_left:
 					var outside_spot:=defense[1]
 					defense[1]=defense[3]
 					defense[3]=outside_spot
@@ -2114,7 +2114,7 @@ signal career_milestone(title:String, count:int, vp:int)
 var user_grade_revision:=0
 var grade_notice := ""
 var grade_notice_until := -1.
-const GRADE_PLAYS:={"forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","middle_help":"+ Helped seal the middle","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+const GRADE_PLAYS:={"forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","bounce":"+ Bounce","kong_block":"+ Kong block","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","middle_help":"+ Helped seal the middle","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -4154,8 +4154,12 @@ func begin_recovery(index: int) -> void:
 	var actor := players[index]
 	var rig: Skeleton3D = actor.skeleton
 	var pose: Array[Transform3D] = []
-	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
-	var recovery := {"started":match_clock,"pose":pose,"animation":receive_animation_labels.get(index,"")}
+	var rotations: Array[Quaternion] = []
+	for bone in rig.get_bone_count():
+		var sample:=rig.get_bone_pose(bone)
+		pose.append(sample)
+		rotations.append(sample.basis.orthonormalized().get_rotation_quaternion().normalized())
+	var recovery := {"started":match_clock,"pose":pose,"rotations":rotations,"animation":receive_animation_labels.get(index,"")}
 	var previous_recovery:Dictionary=recoveries.get(index,{})
 	if previous_recovery.has("dig_heading"):
 		recovery["dig_heading"]=previous_recovery.dig_heading
@@ -4238,9 +4242,8 @@ func advance_recoveries(delta: float) -> void:
 				if name_.begins_with("thigh_") or name_.begins_with("calf_") or name_.begins_with("foot_") or name_.begins_with("ball_") or name_ in ["root","pelvis"]: continue
 			var bone_weight := spine_weight if spine_rise > rise and rig.get_bone_name(bone).begins_with("spine_") else weight
 			var pose: Transform3D = recovery.pose[bone]
-			var idle := rig.get_bone_pose(bone)
-			rig.set_bone_pose_position(bone,idle.origin.lerp(pose.origin,bone_weight))
-			var rotation := pose.basis.orthonormalized().get_rotation_quaternion().normalized()
+			rig.set_bone_pose_position(bone,rig.get_bone_pose_position(bone).lerp(pose.origin,bone_weight))
+			var rotation:Quaternion=recovery.rotations[bone]
 			if wrist_goals.has(bone):
 				var elapsed_at_release: float = recovery.wrist_elapsed
 				var turn_end: float = recovery.wrist_turn_end
@@ -4249,7 +4252,7 @@ func advance_recoveries(delta: float) -> void:
 				rotation = rotation.slerp(wrist_goals[bone],(progress-initial)/maxf(0.0001,1.0-initial))
 				var wrist_hold := maxf(hold,turn_end-elapsed_at_release)
 				bone_weight = 1.0-smoothstep(wrist_hold,hold+rise,age)
-			rig.set_bone_pose_rotation(bone,idle.basis.orthonormalized().get_rotation_quaternion().normalized().slerp(rotation,bone_weight))
+			rig.set_bone_pose_rotation(bone,rig.get_bone_pose_rotation(bone).slerp(rotation,bone_weight))
 		if recovery.get("elbow_bend",0.)>0. and age > 0.0 and age < FAST_DIG_ELBOW_DURATION:
 			ForearmDrive.recoil_platform(rig,age,recovery.elbow_bend)
 		if recovery.has("bump_set"):
@@ -4386,7 +4389,7 @@ func block_pin_switch_target(index: int) -> Vector3:
 	var home:=formation_home(index,true)
 	var middle_home:=formation_home(front_middle(side),true)
 	var center:=middle_home.x
-	var direction:=1. if role==1 else -1.
+	var direction:=1. if role==3 else -1.
 	var current:=players[index].position
 	if direction*(current.x-center)>=Formation.BLOCKER_SPACING:
 		pending_pin_exchange.erase(index)
@@ -5747,6 +5750,9 @@ func tick_blocks(delta: float, previous: float) -> void:
 
 func career_block_touch(index: int, incoming: Vector3, rebound: Vector3) -> void:
 	career_count(index,"block_touch")
+	if blocks.has(index):
+		var reach:Vector2=blocks[index].reach_input
+		if reach.x>=.5 or reach.y>=.5: career_count(index,"kong_block")
 	if rebound.y>0. and rebound.length_squared()<incoming.length_squared()*.25:
 		career_count(index,"slowdown")
 
@@ -7369,7 +7375,7 @@ func save_pending_highlight() -> void:
 	pending_highlight={}
 
 const LIVE_STEP := 1./60.
-const MAX_LIVE_STEPS := 3
+const MAX_LIVE_STEPS := 2
 var live_step_debt := 0.
 var reflex_flight := -1
 var reflex_until := -INF
