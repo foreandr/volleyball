@@ -219,6 +219,15 @@ func run() -> void:
 	game.last_point={"reason":"Ball down","highlight":"Stuff block","set_winner":true}
 	page.update_crowd_sound(.016)
 	assert(page.crowd_cheer.playing and page.crowd_cheer.volume_db>normal_cheer)
+	assert(not page.crowd_vocal.playing)
+	game.rallies+=1
+	game.last_point={"winner":1-game.venue_home_side,"reason":"Ball down","highlight":"Stuff block"}
+	page.update_crowd_sound(.016)
+	assert(page.crowd_vocal.playing and page.crowd_cheer.playing and page.crowd_clap.playing)
+	game.rallies+=1
+	game.last_point={"winner":1-game.venue_home_side,"reason":"Under the net"}
+	page.update_crowd_sound(.016)
+	assert(page.crowd_vocal.playing and not page.crowd_cheer.playing)
 	game.last_point=previous_point
 	game.phase=previous_phase
 	game.rallies=crowd_rally

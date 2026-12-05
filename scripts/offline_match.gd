@@ -1806,14 +1806,21 @@ func update_crowd_sound(delta:float) -> void:
 			var highlight:String=game.last_point.get("highlight","")
 			var big:bool=highlight in CROWD_HIGHLIGHTS or (highlight in ["Clean kill","Deflected kill"] and game.last_point.get("speed_kmh",0.)>=70.)
 			var late:bool=maxi(game.score[0],game.score[1])>=game.win_score-2 or game.last_point.get("set_winner",false)
+			var home_point:bool=game.last_point.get("winner",game.venue_home_side)==game.venue_home_side
 			var peak:=crowd_base_volume-5.+(4. if big else 0.)+(3. if late else 0.)+3.*smoothstep(3.,18.,rally_noise_age)
 			cheer_hold=4.5 if big or late else 2.4
-			crowd_cheer.volume_db=minf(-6.,peak-3.)
-			crowd_cheer.pitch_scale=randf_range(.95,1.06)
-			crowd_cheer.play(randf_range(0.,.5))
-			if big or late or rally_noise_age>=6. or randf()<.32:
+			var supporter_gain:=minf(-6.,peak-3.)-(0. if home_point else 6.)
+			if home_point or not highlight.is_empty():
+				crowd_cheer.volume_db=supporter_gain
+				crowd_cheer.pitch_scale=randf_range(.97,1.03)
+				crowd_cheer.play()
+			else:
+				crowd_cheer.stop()
+			if home_point:
+				crowd_vocal.stop()
+			else:
 				play_crowd_vowel(highlight=="Stuff block" or randf()<.5,peak-5.)
-			crowd_clap.volume_db=crowd_cheer.volume_db-3.
+			crowd_clap.volume_db=supporter_gain-3.
 			crowd_clap.play()
 		crowd_sound_rally=game.rallies
 		rally_noise_age=0.
