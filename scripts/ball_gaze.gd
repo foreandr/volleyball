@@ -1,6 +1,7 @@
 extends SkeletonModifier3D
 
 var target: Node3D
+var track_fast_motion := false
 var angles := Vector2.ZERO
 var previous_origin := Vector3.INF
 
@@ -23,9 +24,11 @@ func _process_modification() -> void:
 		var pitch := atan2(local.y,Vector2(local.x,local.z).length())
 		var weight := (1.-smoothstep(1.6,2.5,absf(yaw)))*(1.-smoothstep(3.6,6.2,speed))
 		desired=Vector2(clampf(yaw,-.85,.85),clampf(pitch,-.48,.68))*weight
-	angles=angles.move_toward(desired,dt*2.6)
+		if track_fast_motion:
+			desired=Vector2(clampf(yaw,-1.15,1.15),clampf(pitch,-.72,1.25))
+	angles=angles.move_toward(desired,dt*(9.0 if track_fast_motion else 2.6))
 	if angles.length_squared()<.00001: return
 	var rotation := Basis(Vector3.UP,angles.x)*Basis(Vector3.RIGHT,-angles.y)
 	var aimed := parent.inverse()*neutral_frame*rotation*neutral_frame.inverse()*parent*rest
 	var authored := rig.get_bone_pose_rotation(head)
-	rig.set_bone_pose_rotation(head,authored.slerp(aimed.orthonormalized().get_rotation_quaternion(),smoothstep(0.,.15,angles.length())*.85))
+	rig.set_bone_pose_rotation(head,authored.slerp(aimed.orthonormalized().get_rotation_quaternion(),smoothstep(0.,.15,angles.length())*(1.0 if track_fast_motion else .85)))
