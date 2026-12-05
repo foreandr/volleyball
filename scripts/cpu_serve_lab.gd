@@ -8,6 +8,8 @@ const Profile := preload("res://scripts/player_profile.gd")
 const CameraControls := preload("res://scripts/replay_controls.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
+const SERVE_PLANT_TIME := .38
+const SERVE_CURVE := 4.0
 const Styles := ["Jump spin","Jump float","Standing float","Underhand"]
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
@@ -30,8 +32,6 @@ var rep_delay:=0.0
 var rep_spin:=0
 var aim_x:=0.0
 var aim_depth:=6.35
-var curve_strength:=1.0
-var rep_curve:=1.0
 var aim_marker:=MeshInstance3D.new()
 var server_marker:=MeshInstance3D.new()
 var server_spot:=Vector2.INF
@@ -85,6 +85,7 @@ func _ready() -> void:
 	attack.front_lift_from_plant=true
 	attack.maximum_approach_steps=2
 	attack.approach_radius_bonus=.55
+	attack.minimum_serve_plant=SERVE_PLANT_TIME
 	attack.struck.connect(on_set_attack)
 	change_style(style)
 
@@ -121,7 +122,6 @@ func build_controls() -> void:
 	spin_picker.select(spin)
 	spin_picker.item_selected.connect(func(value:int):
 		spin=value
-		update_curve_control()
 		save_settings())
 	column.add_child(spin_picker)
 	var handedness:=OptionButton.new()
@@ -143,7 +143,6 @@ func build_controls() -> void:
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
 	make_slider(column,"aim_depth","Aim beyond net","m",1.,8.7,.1,aim_depth)
-	make_slider(column,"curve","Curve strength","x",0.,10.,.05,curve_strength)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -192,7 +191,6 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 		elif key=="aim_depth":
 			aim_depth=value
 			update_aim_marker()
-		elif key=="curve": curve_strength=value
 		else: values[key]=value
 		if dragging==0: save_settings())
 
@@ -220,17 +218,9 @@ func change_style(value:int) -> void:
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
 	sliders.toss_height.min_value=-2. if style in [0,1] else -.35
-	rows.curve.visible=style==0
-	update_curve_control()
 	update_server_marker()
 	save_settings()
 	start_rep()
-
-func update_curve_control() -> void:
-	var has_side_spin:=spin in [1,2]
-	sliders.curve.editable=has_side_spin
-	rows.curve.get_child(0).text="Curve strength" if has_side_spin else "Curve (side spin)"
-	rows.curve.tooltip_text="" if has_side_spin else "Select left or right curve in the spin menu."
 
 func start_rep() -> void:
 	toss_live=false
@@ -240,7 +230,6 @@ func start_rep() -> void:
 	toss_plant_pose.clear()
 	rep_delay=approach_delay
 	rep_spin=spin
-	rep_curve=curve_strength
 	driver.serve_start=server_start()
 	driver.aim(serve_aim())
 	attack.enabled=false
@@ -258,7 +247,7 @@ func start_rep() -> void:
 		driver.cache_match_approach=true
 	if style==0:
 		driver.spin_enabled=spin!=3
-		driver.set_sidespin([0.,.30,-.30,0.][spin]*minf(rep_curve,2.))
+		driver.set_sidespin([0.,.30,-.30,0.][spin]*minf(SERVE_CURVE,2.))
 		driver.apply_spin_rating(values["Spin serve"])
 	driver.test_speed_mps=Camp.SwingSpeed.serve_kmh(server,style==0 and spin!=3)*pow(Camp.TOSS_POWER_STEP,style)/3.6
 	driver.reset()
@@ -319,6 +308,11 @@ func step_jump_serve(delta:float) -> void:
 			var bone:=rig.find_bone(joint)
 			if bone>=0: toss_stride[bone]=rig.get_bone_pose(bone)
 		attack.start_set(server,origin,motion,driver.preview_origin,driver.target,toss_age,false)
+		var early_contact:Vector3=attack.find_approach_intercept(false,0)
+		if early_contact.is_finite():
+			var rise:float=attack.jump.flight_duration(attack.approach_jump_height()*attack.approach_jump_effectiveness(),true)*.54+attack.approach_takeoff_lead()
+			var contact_at:float=attack.approach_contact_time(early_contact,attack.approach_jump_height())
+			rep_delay=minf(rep_delay,maxf(0.,contact_at-rise-SERVE_PLANT_TIME-.05))
 		attack.stride_pose=toss_stride
 		attack.stride_age=0.
 		attack.attack_contact_lean=Vector2(0.,deg_to_rad(-9.))
@@ -333,7 +327,7 @@ func step_jump_serve(delta:float) -> void:
 		driver.ball.position=driver.independent_toss_point(toss_age)
 		if style==0 and rep_spin!=3:
 			driver.rotate_toss(driver.ball,driver.forward,delta)
-		if toss_age>=driver.independent_toss_floor:
+		if toss_age>=driver.independent_toss_floor and not attack.jump.active:
 			readout.text="Missed toss"
 			wait=.65
 		return
@@ -379,7 +373,8 @@ func on_set_attack(_actor:Node3D,point:Vector3,motion:Vector3,_spins:float) -> v
 	strike_acceleration=gravity
 	if spinning:
 		var bend:Vector3=attack.spike_acceleration(driver.target-point,attack.struck_spike_spin)-gravity
-		var side_curve:=2.25*rep_curve
+		var arm_swing:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
+		var side_curve:=2.25*SERVE_CURVE*lerpf(.08,1.,arm_swing)
 		strike_acceleration+=Vector3(bend.x*side_curve,bend.y,bend.z*side_curve)
 	var offset:Vector3=driver.target-point
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
@@ -423,7 +418,7 @@ func update_server_marker() -> void:
 func save_settings() -> void:
 	StorySession.save_drill_setup("cpu_serve_lab",{
 		"style":style,"spin":spin,"left_handed":left_handed,"toss_hands":toss_hands,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
-		"aim_x":aim_x,"depth":aim_depth,"curve":curve_strength,"station":server_spot,
+		"aim_x":aim_x,"depth":aim_depth,"station":server_spot,
 	})
 
 func restore_settings() -> void:
@@ -438,7 +433,6 @@ func restore_settings() -> void:
 	toss_distance=float(settings.get("distance",toss_distance))
 	aim_x=float(settings.get("aim_x",aim_x))
 	aim_depth=float(settings.get("depth",aim_depth))
-	curve_strength=clampf(float(settings.get("curve",curve_strength)),0.,10.)
 	server_spot=settings.get("station",Vector2.INF)
 
 func drag_court_marker(mouse:Vector2) -> void:

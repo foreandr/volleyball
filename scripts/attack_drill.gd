@@ -528,6 +528,7 @@ func queue_jump(direction: Vector2) -> void:
 
 var maximum_approach_steps := 4
 var approach_radius_bonus := 0.0
+var minimum_serve_plant := 0.0
 
 func try_queue_approach(log_rejection: bool) -> void:
 	if stage not in [Stage.PASS,Stage.SET] or is_finite(approach_pressed_at) or setter_is_diving(): return
@@ -585,7 +586,7 @@ func find_approach_intercept(respect_timing := true, tier := 2) -> Vector3:
 	if respect_timing and stage == Stage.SET:
 		var minimum_plant := 0.115 if adaptive_approach_timing() else APPROACH_MIN_PLANT_TIME
 		var minimum_step := jump.LEAD_STEP_TIME*(0.55 if adaptive_approach_timing() else 1.0)
-		earliest = maxf(earliest,clock-stage_start+minimum_plant+0.10+minimum_step*tier)
+		earliest = maxf(earliest,clock-stage_start+maxf(minimum_plant,minimum_serve_plant)+0.10+minimum_step*tier)
 	if earliest > latest: return Vector3.INF
 	for sample in 7:
 		var point := flight_point(origin,velocity,lerpf(earliest,latest,sample/6.0))
@@ -626,11 +627,14 @@ func time_approach_plant(delta: float) -> void:
 		var ground_budget := remaining-nominal_rise
 		var rush := 1.0-smoothstep(minimum_plant+lead_time*0.55,plant_time+lead_time,ground_budget)
 		air_fraction = lerpf(0.54,0.43,rush)
+	if minimum_serve_plant>0.:
+		minimum_plant=maxf(minimum_plant,minimum_serve_plant)
+		plant_time=maxf(plant_time,minimum_plant)
 	var time_before_lift := contact_at-(clock-stage_start)-air_duration*air_fraction-approach_takeoff_lead()
 	if time_before_lift > plant_time+lead_time+delta: return
 	var lead_scale := 1.0
 	if adaptive_approach_timing():
-		lead_scale = lerpf(0.55,1.0,clampf((time_before_lift-minimum_plant)/(lead_time+plant_time-minimum_plant),0.0,1.0))
+		lead_scale = lerpf(0.55,1.0,clampf((time_before_lift-minimum_plant)/maxf(.001,lead_time+plant_time-minimum_plant),0.0,1.0))
 	lead_time *= lead_scale
 	approach_jump_queued = false
 	approach_expected_hit_at = stage_start+contact_at
