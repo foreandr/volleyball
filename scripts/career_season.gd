@@ -13,9 +13,9 @@ const ROSTER_SIZE := 12
 const TIER_RATING := [59,69,78,59]
 const PLAYOFF_SPOTS := 8
 const ROSTER_VERSION := 1
-const Salaries := [1200,3000,6000]
+const Salaries := [3600,9000,18000]
 const LegacySalaryBases := [24000,78000,230000]
-const SALARY_VERSION := 3
+const SALARY_VERSION := 4
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
 const Ratings := {
@@ -299,7 +299,10 @@ static func club_id(tier: int, index: int) -> String:
 
 static func migrate_salaries(world: Dictionary) -> void:
 	if int(world.get("salary_version",1)) >= SALARY_VERSION: return
-	var previous_bases := [120,300,600] if int(world.get("salary_version",1)) == 2 else LegacySalaryBases
+	var previous_bases := LegacySalaryBases
+	match int(world.get("salary_version",1)):
+		2: previous_bases = [120,300,600]
+		3: previous_bases = [1200,3000,6000]
 	for team: Dictionary in world.teams.values():
 		if team.tier == HIGH_SCHOOL: continue
 		var ratio: float = float(Salaries[team.tier]) / previous_bases[team.tier]
@@ -308,7 +311,11 @@ static func migrate_salaries(world: Dictionary) -> void:
 		rescale_contract(world,player.team,player.contract,previous_bases)
 	var offers: Array = world.get("offseason_offers",[]).duplicate()
 	if not world.offer.is_empty(): offers.append(world.offer)
-	for deal: Dictionary in offers: rescale_contract(world,deal.team,deal.contract,previous_bases)
+	for deal: Dictionary in offers:
+		rescale_contract(world,deal.team,deal.contract,previous_bases)
+		if deal.has("cap_room"):
+			var tier: int = world.teams[deal.team].tier
+			deal.cap_room = roundi(float(deal.cap_room)*Salaries[tier]/previous_bases[tier])
 	world.salary_version = SALARY_VERSION
 
 static func rescale_contract(world: Dictionary, team_id: String, contract: Dictionary, previous_bases: Array) -> void:
