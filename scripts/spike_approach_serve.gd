@@ -217,13 +217,14 @@ func reset() -> void:
 	ball.rotation = Vector3.ZERO
 
 func configure_independent_toss(reference_airtime:float) -> void:
-	var settings:=[reference_airtime,toss_height_bonus,toss_distance_override,jump_height,serve_start]
+	var settings:=[reference_airtime,toss_height_bonus,toss_origin,preview_origin]
 	if settings==independent_toss_settings: return
 	independent_toss_settings=settings
 	independent_toss_origin=toss_origin
 	var rise_to_contact:=preview_origin.y-toss_origin.y
 	var reference_speed:=rise_to_contact/reference_airtime+.5*Flight.GRAVITY*reference_airtime
-	independent_toss_apex=toss_origin.y+reference_speed*reference_speed/(2.*Flight.GRAVITY)+toss_height_bonus
+	independent_toss_apex=maxf(maxf(preview_origin.y,toss_origin.y)+.05,
+		toss_origin.y+reference_speed*reference_speed/(2.*Flight.GRAVITY)+toss_height_bonus)
 	var up_speed:=sqrt(2.*Flight.GRAVITY*(independent_toss_apex-toss_origin.y))
 	var drop_time:=sqrt(2.*maxf(0.,independent_toss_apex-preview_origin.y)/Flight.GRAVITY)
 	independent_toss_velocity=(preview_origin-toss_origin).slide(Vector3.UP)/(up_speed/Flight.GRAVITY+drop_time)

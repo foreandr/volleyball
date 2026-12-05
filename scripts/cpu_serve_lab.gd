@@ -138,7 +138,7 @@ func build_controls() -> void:
 		toss_hands=value
 		save_settings())
 	column.add_child(toss_picker)
-	make_slider(column,"toss_height","Toss height","m",0.,1.8,.05,0.)
+	make_slider(column,"toss_height","Toss height","m",-2.,1.8,.05,toss_height)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
@@ -219,6 +219,7 @@ func change_style(value:int) -> void:
 	rows.vertical_in.visible=style in [0,1]
 	rows["Serve jump"].visible=style in [0,1]
 	rows["Spin serve"].visible=style==0
+	sliders.toss_height.min_value=-2. if style in [0,1] else -.35
 	rows.curve.visible=style==0
 	update_curve_control()
 	update_server_marker()
@@ -432,7 +433,7 @@ func restore_settings() -> void:
 	left_handed=bool(settings.get("left_handed",false))
 	toss_hands=clampi(int(settings.get("toss_hands",-1)),-1,2)
 	values.merge(settings.get("skills",{}),true)
-	toss_height=float(settings.get("height",toss_height))
+	toss_height=clampf(float(settings.get("height",toss_height)),-2.,1.8)
 	approach_delay=float(settings.get("delay",approach_delay))
 	toss_distance=float(settings.get("distance",toss_distance))
 	aim_x=float(settings.get("aim_x",aim_x))
