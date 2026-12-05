@@ -262,32 +262,41 @@ func build_premier_bowl() -> void:
 	arena_batch("Concourse ribbons",ribbons,ribbon)
 	var occupied := mini(arena_attendance,seat_backs.size())
 	seat_backs.sort_custom(func(a: Transform3D,b: Transform3D): return a.origin.y < b.origin.y)
-	var heads: Array[Transform3D] = []
 	var animated: Array[MeshInstance3D] = []
 	var fan_mesh = preload("res://scripts/seated_fan_mesh.gd")
-	var shirts := [[],[],[],[]]
+	var groups := []
+	for variant in 12: groups.append([])
 	for fan in occupied:
 		var seat := seat_backs[fan]
 		var facing := seat.basis.orthonormalized()
 		var position := seat.origin-facing.x*.26
+		var inward := -facing.x
+		var yaw := atan2(inward.x,inward.z)
+		var variant := posmod(fan*37+int(position.z*13.),12)
 		if fan < 1344 and fan%7 == 0:
 			var spectator := MeshInstance3D.new()
-			spectator.mesh = fan_mesh.for_seat(fan/7)
+			spectator.mesh = fan_mesh.for_seat(variant)
 			spectator.position = position
-			spectator.rotation.y = atan2(-facing.x.x,-facing.x.z)
+			spectator.rotation.y = yaw
 			spectator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(spectator)
 			animated.append(spectator)
-			continue
-		var body := Transform3D(facing.scaled_local(Vector3(.34,.56,.40)),position+Vector3.UP*.27)
-		shirts[posmod(fan*37+int(seat.origin.z*13.),shirts.size())].append(body)
-		heads.append(Transform3D(facing.scaled_local(Vector3(.21,.23,.21)),position+Vector3.UP*.66))
-	var colors := ["e3e8ed",club_color.lightened(.52).to_html(false),"efbb5d","526a95"]
-	for index in shirts.size():
-		var batch: Array[Transform3D] = []
-		batch.assign(shirts[index])
-		arena_batch("Crowd shirts %d"%index,batch,material(colors[index]))
-	arena_batch("Crowd heads",heads,material("c08f72"))
+		else:
+			groups[variant].append(Transform3D(Basis(Vector3.UP,yaw),position))
+	var crowd_batches: Array[MultiMeshInstance3D] = []
+	for variant in groups.size():
+		if groups[variant].is_empty(): continue
+		var mesh := MultiMesh.new()
+		mesh.transform_format = MultiMesh.TRANSFORM_3D
+		mesh.mesh = fan_mesh.for_seat(variant,true)
+		mesh.instance_count = groups[variant].size()
+		for index in mesh.instance_count: mesh.set_instance_transform(index,groups[variant][index])
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mesh
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+		crowd_batches.append(batch)
+	set_meta("bowl_crowd_batches",crowd_batches)
 	set_meta("bowl_attendance",occupied)
 	set_meta("crowd_fans",animated)
 	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)

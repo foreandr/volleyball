@@ -48,17 +48,19 @@ static func horn(surface:SurfaceTool) -> void:
 		surface.add_vertex(transform*arrays[Mesh.ARRAY_VERTEX][index])
 	part(surface,base+direction*.396,Vector3(.092,.092,.012),Color("80501d"),Vector3.UP)
 
-static func for_seat(seat:int) -> ArrayMesh:
+static func for_seat(seat:int, distant := false) -> ArrayMesh:
 	var variant:=posmod(seat,12)
-	if meshes.has(variant): return meshes[variant]
-	if not sphere:
+	var key := variant+12 if distant else variant
+	if meshes.has(key): return meshes[key]
+	if not fabric:
 		sphere=SphereMesh.new()
 		sphere.radius=1.
 		sphere.height=2.
-		sphere.radial_segments=10
-		sphere.rings=4
+		
 		fabric=StandardMaterial3D.new()
 		fabric.vertex_color_use_as_albedo=true
+	sphere.radial_segments=6 if distant else 10
+	sphere.rings=1 if distant else 4
 	var shirt:=Color(["748da2","567c78","ad625d","c9b692","526b98","85748b"][variant%6])
 	var skin:=Color(["e5b99b","ac7654","754e3c","f0ccb1","b9876c"][variant%5])
 	var pants:=Color(["384766","4a4140","536070"][variant%3])
@@ -96,5 +98,5 @@ static func for_seat(seat:int) -> ArrayMesh:
 	st.index()
 	st.set_material(fabric)
 	var mesh:=st.commit()
-	meshes[variant]=mesh
+	meshes[key]=mesh
 	return mesh
