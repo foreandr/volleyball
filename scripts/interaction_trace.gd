@@ -111,6 +111,7 @@ var frame_times:=PackedFloat64Array()
 var live_ticks := 0
 var match_ticks := 0
 var cpu_moves := 0
+var deferred_support_poses := 0
 
 # A fixed amount of CPU work once per reporting interval. Wall time includes
 # preemption, so compare several intervals when interpreting a slowdown.
@@ -201,7 +202,7 @@ func profile_frame(now: int,elapsed:int) -> void:
 	var scene:=get_tree().current_scene
 	frame_times.sort()
 	var record_ := {"unix_ms":roundi(Time.get_unix_time_from_system()*1000.),"pid":OS.get_process_id(),
-		"cpu_reference_us":cpu_reference_us(),"match_ticks":match_ticks,"live_ticks":live_ticks,"cpu_moves":cpu_moves,
+		"cpu_reference_us":cpu_reference_us(),"match_ticks":match_ticks,"live_ticks":live_ticks,"cpu_moves":cpu_moves,"deferred_support_poses":deferred_support_poses,
 		"worst_frame":worst_details,"node_process_pass_us":node_pass_us,"after_nodes_before_draw_us":tail_to_draw_us,"node_pass_samples":tail_samples,
 		"frame_phase_samples":phase_samples,"process_to_pre_draw_us":before_draw_us,"pre_to_post_draw_us":drawing_us,"post_draw_to_process_us":after_draw_us,
 		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
@@ -228,6 +229,7 @@ func profile_frame(now: int,elapsed:int) -> void:
 	live_ticks=0
 	match_ticks=0
 	cpu_moves=0
+	deferred_support_poses=0
 	work_us={}
 	gpu_sum=0.
 	render_sum=0.

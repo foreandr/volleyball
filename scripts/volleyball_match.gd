@@ -234,6 +234,8 @@ var block_line := [true,true]
 var pocket_x := [0.0,0.0]
 var last_set_apex := 0.0
 var animated := [false,false,false,false]
+var deferred_cpu_pose := PackedFloat32Array()
+var intermediate_match_step := false
 var elapsed := 0.0
 var origin := Vector3.ZERO
 var velocity := Vector3.ZERO
@@ -330,6 +332,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	key_until.resize(team_size + away_size)
 	jump_set_started.resize(team_size + away_size)
 	animated.resize(team_size + away_size)
+	deferred_cpu_pose.resize(team_size + away_size)
 	trace.open(build)
 	if six_on_six() and DisplayServer.get_name()!="headless": pin_depth_reads.load_reads()
 	cpu_policy.demo_recording = learn_from_demo
@@ -4272,10 +4275,22 @@ func guarding_net(index: int, target_depth: float) -> bool:
 	if flight_kind in ["spike","dump"]: return side == receiving_team and index != cpu_choice
 	return side != receiving_team and flight_kind in ["serve","pass","set","block","free"]
 
+func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
+	var deferred := float(deferred_cpu_pose[index])
+	if intermediate_match_step and not guard_net and not is_human(index) and team(index)!=receiving_team \
+		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
+		and actor.global_position.distance_squared_to(ball.global_position)>16.:
+		InteractionTrace.deferred_support_poses+=1
+		deferred_cpu_pose[index]=deferred+delta
+		return 0.
+	deferred_cpu_pose[index]=0.
+	actor.animator.advance(delta+deferred)
+	return delta+deferred
+
 func advance_idle_players(delta: float) -> void:
 	for index in players.size():
 		if animated[index] or owns_action(index): continue
-		var actor := players[index]
+		var actor: Player = players[index]
 		var ready_block := not is_human(index) and guarding_net(index,actor.position.z)
 		if phase == Phase.LIVE and not is_human(index):
 			var sight:=frames[team(index)].to_local(ball.global_position)-actor.position
@@ -4288,10 +4303,10 @@ func advance_idle_players(delta: float) -> void:
 			actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*GymPaths.TURN_RATE)
 		actor.animator.speed_scale = 1.0
 		actor.play_action("idle")
-		actor.animator.advance(delta)
-		if not is_human(index):
+		var pose_delta := advance_support_pose(index,actor,delta,ready_block)
+		if pose_delta>0. and not is_human(index):
 			var steps := footwork[index]
-			steps.step(Vector3.ZERO,delta,1.0,true,ready_block,ready_block)
+			steps.step(Vector3.ZERO,pose_delta,1.0,true,ready_block,ready_block)
 
 func advance_attackers(delta: float) -> void:
 	for driver in attackers:
@@ -4537,18 +4552,18 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
 	# Multiple positioning passes can steer the same actor within one match tick.
-	if advance_pose: actor.animator.advance(delta)
+	var pose_delta := advance_support_pose(index,actor,delta,block_stance) if advance_pose else 0.
 	InteractionTrace.end_work("cpu_move_animation")
 	var steps := footwork[index]
 	if sprint or reverse:
 		steps.weight = 0.0
-	else:
+	elif pose_delta>0.:
 		InteractionTrace.begin_work()
-		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),delta,clampf(pace/2.06,0.65,2.25),true,block_stance,block_stance)
+		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),pose_delta,clampf(pace/2.06,0.65,2.25),true,block_stance,block_stance)
 		InteractionTrace.end_work("cpu_move_footwork")
-	if not previous_body_pose.is_empty():
+	if pose_delta>0. and not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
-		var weight := 1.0-exp(-delta/0.066)
+		var weight := 1.0-exp(-pose_delta/0.066)
 		for bone in previous_body_pose:
 			var pose: Transform3D = previous_body_pose[bone].interpolate_with(rig.get_bone_pose(bone),weight)
 			rig.set_bone_pose_rotation(bone,pose.basis.get_rotation_quaternion())
@@ -7349,7 +7364,9 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var previous_incidents:=incident_count
 	var defense_roots := save_defender_roots()
 	InteractionTrace.begin_work()
+	intermediate_match_step=phase==Phase.LIVE and not record_rendered_frame
 	step_match(delta,controls,record_rendered_frame)
+	intermediate_match_step=false
 	InteractionTrace.end_work("rally_simulation")
 	limit_defender_roots(defense_roots,delta)
 	for actor in players: actor.step_live_turn(delta)
@@ -7482,6 +7499,8 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	if not players.is_empty() and roundi(players[0].stamina.value)!=displayed_stamina: update_score()
 	if trace.file != null and match_clock >= trace.next_sample: trace.sample(match_clock,trace_snapshot())
 	animated.fill(false)
+	for index in deferred_cpu_pose.size():
+		if deferred_cpu_pose[index]>0. and owns_action(index): deferred_cpu_pose[index]=0.
 	if not spectator and phase==Phase.LIVE: aim_receive(0)
 	if record_rendered_frame: update_player_guide()
 	if phase in [Phase.DEAD,Phase.FINISHED]:
