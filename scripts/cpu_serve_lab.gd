@@ -12,6 +12,7 @@ const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
 const SERVE_PLANT_TIME := .38
 const SERVE_CURVE := 4.0
+const MANUAL_CAMERA_BACK_LIMIT := -15.4
 const Skills := {"vertical_in":36.0,"Serve jump":75.0,"Arm swing":80.0,"Strength":80.0,"Spin serve":85.0}
 
 var court_root := Node3D.new()
@@ -72,10 +73,7 @@ func _ready() -> void:
 	court_root.add_child(server)
 	preload("res://scripts/practice_kit.gd").apply(server,false,0,false)
 	court_root.add_child(camera)
-	var station:=server_start()
-	camera.position=station+Vector3(-6.8,3.4,1.35)
-	camera.look_at(station+Vector3(.55,2.40,1.25))
-	camera.fov=54.
+	frame_serve_camera()
 	camera.current=true
 	var ring:=TorusMesh.new()
 	ring.inner_radius=.20
@@ -100,6 +98,17 @@ func _ready() -> void:
 	attack.minimum_serve_plant=SERVE_PLANT_TIME
 	attack.struck.connect(on_set_attack)
 	change_style(style)
+
+func frame_serve_camera() -> void:
+	var station:=server_start()
+	if manual_mode:
+		camera.position=Vector3(station.x,3.6,maxf(MANUAL_CAMERA_BACK_LIMIT,station.z-5.25))
+		camera.look_at(Vector3(station.x*.65,1.05,station.z+4.0))
+		camera.fov=55.
+	else:
+		camera.position=station+Vector3(-6.8,3.4,1.35)
+		camera.look_at(station+Vector3(.55,2.40,1.25))
+		camera.fov=54.
 
 func build_controls() -> void:
 	var panel:=PanelContainer.new()
@@ -304,6 +313,7 @@ func serve_left_handed() -> bool:
 func set_manual_mode(enabled: bool) -> void:
 	if manual_mode==enabled: return
 	manual_mode=enabled
+	frame_serve_camera()
 	manual_toggle.set_pressed_no_signal(enabled)
 	hand_picker.disabled=enabled
 	hand_picker.select(int(serve_left_handed()))
@@ -314,7 +324,7 @@ func set_manual_mode(enabled: bool) -> void:
 
 func _process(delta:float) -> void:
 	CameraControls.move_camera(camera,-1,delta,false)
-	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,-14.),Vector3(15.,12.,18.))
+	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,MANUAL_CAMERA_BACK_LIMIT if manual_mode else -14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
 	var step:=minf(delta,.04)
 	if wait>0.:
@@ -358,6 +368,7 @@ func move_or_aim(delta:float) -> void:
 			var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
 			var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-4.4,.04,-12.),Vector3(4.4,.04,-5.5))
 			camera.position+=next-ready_station
+			camera.position.z=maxf(camera.position.z,MANUAL_CAMERA_BACK_LIMIT)
 			server.position=next
 			ready_station=next
 			server_spot=Vector2(next.x,next.z)
