@@ -170,7 +170,7 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 		var pace:=incoming.length()
 		# Roll over the fingers with pace instead of forcing the palm's soft rebound.
 		var carry:=Vector3(lerpf(incoming.x,glance.x,.70)*.57,maxf(pace*.29,glance.y*.56),attack_direction*maxf(pace*.22,absf(incoming.z)*.42))
-		return {"stuff":false,"velocity":carry.normalized()*pace*.50}
+		return {"stuff":false,"velocity":carry.normalized()*pace*.30}
 	var incidence := -travel.dot(normal)
 	var skill_seal := smoothstep(50.,100.,blocking_skill)
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2

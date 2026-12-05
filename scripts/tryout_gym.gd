@@ -229,6 +229,22 @@ func add_bowl_ball_stop(body:StaticBody3D,center:Vector3,facing:Basis,size_:Vect
 	collider.transform=Transform3D(facing,center)
 	body.add_child(collider)
 
+func add_bowl_tier_collision(body:StaticBody3D,front:Vector3,back:Vector3,tangent:Vector3,width:float,outer_width:float) -> void:
+	# One solid ramp per seating section catches balls above the front railing.
+	var vertices:=PackedVector3Array()
+	for edge:float in [-1.,1.]:
+		var near_corner:=front+tangent*width*.58*edge
+		var far_corner:=back+tangent*outer_width*.58*edge
+		vertices.append(near_corner)
+		vertices.append(far_corner)
+		vertices.append(Vector3(near_corner.x,0.,near_corner.z))
+		vertices.append(Vector3(far_corner.x,0.,far_corner.z))
+	var shape:=ConvexPolygonShape3D.new()
+	shape.points=vertices
+	var collider:=CollisionShape3D.new()
+	collider.shape=shape
+	body.add_child(collider)
+
 func build_premier_bowl() -> void:
 	var structure := material("263447")
 	var seating := material(club_color.darkened(.30).to_html(false))
@@ -268,9 +284,12 @@ func build_premier_bowl() -> void:
 					seat_backs.append(Transform3D(facing.scaled_local(Vector3(.25,.34,.45)),seat_at))
 
 				if row == 0:
-					var front:=origin-radial*.48
-					var top:=height+.24
-					add_bowl_ball_stop(bowl_contacts,Vector3(front.x,top*.5,front.z),facing,Vector3(.20,top,width*1.10))
+					var front:=origin-radial*.48+Vector3.UP*.24
+					var row_span:=float(11+level)*.72
+					var back:=origin+radial*Vector3(row_span,0.,row_span)+radial*.40+Vector3.UP*(float(11+level)*.45+.24)
+					var rim_tangent:=Vector3(-radial.z*radius,0.,radial.x*(radius+5.))
+					var back_tangent:=Vector3(-radial.z*(radius+row_span),0.,radial.x*(radius+row_span+5.))
+					add_bowl_tier_collision(bowl_contacts,front,back,rim_tangent.normalized(),TAU*rim_tangent.length()/SECTIONS,TAU*back_tangent.length()/SECTIONS)
 					ribbons.append(Transform3D(facing.scaled_local(Vector3(.16,.62,width*1.10)),origin-radial*.48+Vector3.DOWN*.54))
 	arena_batch("Oval enclosure",shell,structure)
 	arena_batch("Bowl terraces",terraces,structure)

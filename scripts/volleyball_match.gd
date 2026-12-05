@@ -162,6 +162,7 @@ var wall_audio: AudioStreamPlayer
 var gym_wall_contacts := false
 var wall_rebound := false
 var wall_rebound_velocity := Vector3.ZERO
+var wall_rebound_until := 0.
 var wall_floor_pending := false
 var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := 0
@@ -1680,6 +1681,7 @@ func begin_point() -> void:
 	bounce_end = 0.0
 	bounce_start = 0.0
 	wall_rebound=false
+	wall_rebound_until=0.
 	wall_floor_pending=false
 	dead_flight_from = INF
 	key_until.fill(0.0)
@@ -7245,6 +7247,7 @@ func check_gym_wall(start:Vector3,finish:Vector3,seconds:float) -> bool:
 	wall_rebound=true
 	dead_flight_from=INF
 	wall_rebound_velocity=impact.bounce(normal)*.55
+	wall_rebound_until=maxf(wall_rebound_until,dead_age+.45)
 	play_ball_impact(&"wall",linear_to_db(clampf(-impact.dot(normal)/15.,.12,1.)))
 	trace.write("wall_impact",match_clock,{"position":ball.global_position,"speed":-impact.dot(normal),"normal":normal})
 	return true
@@ -7636,7 +7639,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 			if bounce_end>0. or wall_rebound:
 				var damping := 6.0 if ball.global_position.y<=Flight.FLOOR+.004 else .6
 				ball_spin*=exp(-damping*delta)
-		if warmup_hitter<0 and not external_point_reset and phase == Phase.DEAD and not hold_deciding_point and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(1.35 if track_match_report else .85,bounce_start+bounce_end+.25):
+		if warmup_hitter<0 and not external_point_reset and phase == Phase.DEAD and not hold_deciding_point and (not is_finite(dead_flight_from) or bounce_end > 0.0) and dead_age >= maxf(wall_rebound_until,maxf(1.35 if track_match_report else .85,bounce_start+bounce_end+.25)):
 			var settling := false
 			for index in players.size(): settling = settling or owns_action(index)
 			if not settling or dead_age >= 1.55: begin_point()
