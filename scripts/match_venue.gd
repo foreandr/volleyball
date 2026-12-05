@@ -29,6 +29,7 @@ static func build(world: Node3D, venue: int, attendance: int, full_indoor_match 
 		court = Gym.new()
 		if arena.has("club"):
 			court.league_tier=arena.get("tier",-1)
+			court.arena_occupancy=float(attendance)/CLUB_SEATS
 			court.club_name=arena.club
 			court.club_color=arena.color
 			court.club_mark=preload("res://scripts/club_emblem.gd").texture(str(arena.get("mark",arena.club)),arena.color)

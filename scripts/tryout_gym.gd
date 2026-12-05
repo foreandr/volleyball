@@ -3,6 +3,7 @@ extends "res://scripts/preview_court.gd"
 var club_name := "F A L C O N S"
 var league_tier:=-1
 var club_mark:Texture2D
+var arena_occupancy := 0.0
 var club_color := Color("8b2035")
 
 const Contacts = preload("res://scripts/gym_physics.gd")
@@ -58,6 +59,9 @@ func _ready() -> void:
 	maple.set_shader_parameter("perimeter",club_color)
 	get_node("Runoff").material_override = maple
 	get_node("Floorboard0").material_override = maple
+	if league_tier == 2:
+		build_premier_bowl()
+		return
 	var block := ShaderMaterial.new()
 	block.shader = preload("res://assets/gym/masonry.gdshader")
 	var venue_key := 0 if club_name=="F A L C O N S" else club_name.hash()
@@ -216,6 +220,79 @@ func _ready() -> void:
 	probe.interior = true
 	probe.intensity = 0.65
 	add_child(probe)
+
+func build_premier_bowl() -> void:
+	var structure := material("263447")
+	var seating := material(club_color.darkened(.30).to_html(false))
+	var ribbon := StandardMaterial3D.new()
+	ribbon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ribbon.albedo_color = club_color.lightened(.30)
+	var center := Vector3(0,0,4)
+	box("Arena apron",Vector3(92,.24,102),center+Vector3.DOWN*.22,structure)
+	box("Arena roof",Vector3(116,.8,128),center+Vector3.UP*36.,structure)
+	# Keep the near seats compatible with the court-level spectator animation.
+	for side in [-1,1]:
+		for row in stand_rows:
+			for z in [-6.,3.,12.]:
+				box("Bleacher bench",Vector3(.65,.15,8.),Vector3(side*(FRONT_BENCH_X+row*.69),.48+row*.37,z),seating)
+	batch_static_geometry()
+
+	var terraces: Array[Transform3D] = []
+	var seat_backs: Array[Transform3D] = []
+	var ribbons: Array[Transform3D] = []
+	var shell: Array[Transform3D] = []
+	var spectators: Array[Transform3D] = []
+	const SECTIONS := 36
+	for section in SECTIONS:
+		var angle := TAU*(section+.5)/SECTIONS
+		var radial := Vector3(cos(angle),0,sin(angle))
+		var facing := Basis(Vector3.UP,-angle)
+		var wall_origin := center+radial*Vector3(52,0,57)+Vector3.UP*18.
+		shell.append(Transform3D(facing.scaled_local(Vector3(1.,36.,10.4)),wall_origin))
+		for level in 3:
+			for row: int in range(12+level):
+				var radius := 16.+level*10.+row*.72
+				var height := 1.6+level*6.8+row*.45
+				var origin := center+radial*Vector3(radius,0,radius+5.)+Vector3.UP*height
+				var width := TAU*radius/SECTIONS
+				terraces.append(Transform3D(facing.scaled_local(Vector3(.80,.48,width*1.06)),origin))
+				for seat in maxi(1,int(width/.55)-1):
+					var along := (seat+.5)*.55-width*.5
+					var seat_at := origin+facing.z*along+Vector3(.0,.38,.0)
+					seat_backs.append(Transform3D(facing.scaled_local(Vector3(.25,.34,.45)),seat_at))
+					if posmod(section*73+level*41+row*37+seat*53,997)<arena_occupancy*997.:
+						spectators.append(Transform3D(facing.scaled_local(Vector3(.32,.63,.32)),seat_at+Vector3.UP*.28))
+				if row == 0:
+					ribbons.append(Transform3D(facing.scaled_local(Vector3(.16,.62,width*1.10)),origin-radial*.48+Vector3.DOWN*.54))
+	arena_batch("Oval enclosure",shell,structure)
+	arena_batch("Bowl terraces",terraces,structure)
+	arena_batch("Individual seats",seat_backs,seating)
+	arena_batch("Concourse ribbons",ribbons,ribbon)
+	arena_batch("Upper bowl spectators",spectators,material("c1a799"))
+	box("Center video board",Vector3(8.,3.8,8.),center+Vector3.UP*14.,structure)
+	box("Video board ribbon",Vector3(8.15,.32,8.15),center+Vector3.UP*12.2,ribbon)
+	for side in 4:
+		var angle := side*PI*.5
+		var outward := Vector3(sin(angle),0,cos(angle))
+		var screen := center+outward*4.04
+		wall_text(club_name.to_upper(),screen+Vector3.UP*15.,.009,Color.WHITE).rotation.y=angle
+		var scores := wall_text("",screen+Vector3.UP*13.65,.008,Color.WHITE)
+		scores.rotation.y=angle
+		suspended_scores.append(scores)
+	set_match_score(Vector2i.ZERO)
+
+func arena_batch(title: String, transforms: Array[Transform3D], surface: Material) -> void:
+	if transforms.is_empty(): return
+	var mesh := MultiMesh.new()
+	mesh.transform_format = MultiMesh.TRANSFORM_3D
+	mesh.mesh = BoxMesh.new()
+	mesh.instance_count = transforms.size()
+	for i in transforms.size(): mesh.set_instance_transform(i,transforms[i])
+	var batch := MultiMeshInstance3D.new()
+	batch.name = title
+	batch.multimesh = mesh
+	batch.material_override = surface
+	add_child(batch)
 
 func seat_teammates(create_player: Callable, profile: Callable = Callable(), limit := 10, partners := false, seat_plan:Array = [], spectators:=false) -> Array:
 	var occupied := []
@@ -417,11 +494,13 @@ func update_board(made: int) -> void:
 	display_board(Vector2i(made,9))
 
 func set_match_score(points:Vector2i) -> void:
-	board_headings[0].text="HOME"
-	board_headings[1].text="AWAY"
+	if board_headings.size() >= 2:
+		board_headings[0].text="HOME"
+		board_headings[1].text="AWAY"
 	for panel in suspended_scores:
 		panel.text="HOME  %02d     %02d  AWAY"%[points.x,points.y]
-	display_board(points)
+	if not digits.is_empty(): display_board(points)
+	else: board_values = points
 
 func display_board(points:Vector2i) -> void:
 	if points==board_values: return
