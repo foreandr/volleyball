@@ -580,13 +580,15 @@ func pose_jump(actor: Node3D, first: float, second: float, load: float, impact: 
 		if approach_plant and arm_load > 0.0:
 			var upper_direction := elbow-shoulder
 			var tucked_direction := upper_direction
-			tucked_direction.x *= 1.0-0.65*arm_load
+			tucked_direction.x += (1.0 if left else -1.0)*upper_direction.length()*.20*arm_load
 			var upper_pose: Transform3D = author.world_pose(pose,rig.find_bone(upper_arm))
 			var tuck_rotation := Quaternion(upper_direction.normalized(),tucked_direction.normalized())
 			author.set_world_basis(pose,upper_arm,Basis(tuck_rotation)*upper_pose.basis)
 			elbow = author.point(pose,forearm)
 		var wrist: Vector3 = author.point(pose,"hand_"+side)
 		var extension := (0.52+0.20*arm_load if approach_plant else 0.52)*smoothstep(0.02,0.16,(shoulder.z-elbow.z)*scale_)
+		if approach_plant:
+			extension = maxf(extension,smoothstep(.05,.65,arm_load))
 		if extension > 0.0:
 			var forearm_pose: Transform3D = author.world_pose(pose,rig.find_bone(forearm))
 			var straighten := Quaternion((wrist-elbow).normalized(),(elbow-shoulder).normalized())

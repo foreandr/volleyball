@@ -554,3 +554,5 @@ Club jerseys carry team-color shoulders, side panels and binding on both kits. C
 Serve reception placement depends on incoming speed and the applicable passing rating even with perfect timing. A perfect serve pass also has to reach the setter’s zone. Menu and gym music fade in when playback starts or resumes.
 Holding Y in Player Development confirms pending upgrades. With no edits it keeps the career sim shortcut. On Windows the game opens on the middle monitor by default, with explicit display selection taking priority. The calendar shows the club record, league rank and playoff standing alongside marked postseason dates. Matchday lineup status sits under the athlete’s team.
 Indoor venue equipment follows the host club. School galleries and upper-league arena bowls vary the end stands, banner banks, lighting, floor finish and courtside equipment without changing the legal court or net.
+
+For narrated animation reviews, inspect the footage alongside the spoken feedback and apply the requested pose and timing changes.

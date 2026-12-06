@@ -608,10 +608,20 @@ func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 		for side in ["l","r"]:
 			var upper := rig.find_bone("upperarm_"+side)
 			var wrist := rig.find_bone("hand_"+side)
-			var extension := rig.get_bone_global_pose(wrist).origin-rig.get_bone_global_pose(upper).origin
+			var elbow := rig.find_bone("lowerarm_"+side)
+			var shoulder_pos := rig.get_bone_global_pose(upper).origin
+			var elbow_pos := rig.get_bone_global_pose(elbow).origin
+			var upper_inverse := rig.get_bone_global_pose(upper).basis.orthonormalized().inverse()
+			var forearm_axis := upper_inverse*(rig.get_bone_global_pose(wrist).origin-elbow_pos).normalized()
+			var upper_axis := upper_inverse*(elbow_pos-shoulder_pos).normalized()
+			var straighten := Quaternion.IDENTITY.slerp(Quaternion(forearm_axis,upper_axis),draw)
+			rig.set_bone_pose_rotation(elbow,(straighten*rig.get_bone_pose_rotation(elbow)).normalized())
+			var opposite := rig.find_bone("upperarm_r" if side=="l" else "upperarm_l")
+			var outward := (shoulder_pos-rig.get_bone_global_pose(opposite).origin).slide(Vector3.UP).normalized()
+			var extension := rig.get_bone_global_pose(wrist).origin-shoulder_pos
 			var parent := rig.get_bone_global_pose(rig.get_bone_parent(upper)).basis.orthonormalized().inverse()
 			var from := parent*extension.normalized()
-			var swept := parent*(extension.normalized()+rear*draw*.62).normalized()
+			var swept := parent*(extension.normalized()+(rear*.62+outward*.24)*draw).normalized()
 			rig.set_bone_pose_rotation(upper,(Quaternion(from,swept)*rig.get_bone_pose_rotation(upper)).normalized())
 
 func inherit_quick_windup(swing_phase: float) -> void:

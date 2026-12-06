@@ -43,7 +43,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	var lift_target := Vector3(-0.095,0.035,-0.065) if overhead_entry else Vector3(-0.08,0.40,0.22)
 	var raised_draw := draw.lerp(lift_target,arm_lift)
 	raised_draw.z -= backswing_reach
-	if raised_chamber: raised_draw.y+=.16*(1.0-smoothstep(.12,.78,extension))
+	if raised_chamber: raised_draw.y = .40
 	raised_draw=raised_draw.rotated(Vector3.UP,draw_yaw)
 	var target := (shoulder+raised_draw).lerp(wrist_target,extension)
 	target += Vector3(-0.05,0.14,-0.10)*sin(PI*extension)
@@ -89,7 +89,8 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 		pose = base.duplicate()
 	var solve_weight := 1.0 if finish > 0.0 else weight
 	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",target,elbow_pole,solve_weight,elbow_limit,contact_palm and finish>0.)
-	drop_low_bow_elbow(pose,author,weight*draw_progress*(1.0-arm_lift)*(1.0-smoothstep(0.0,0.48,extension)),elbow_clearance)
+	if not raised_chamber:
+		drop_low_bow_elbow(pose,author,weight*draw_progress*(1.0-arm_lift)*(1.0-smoothstep(0.0,0.48,extension)),elbow_clearance)
 	if contact_palm:
 		var turnover := smoothstep(0.31,0.88,extension)*(1.0-smoothstep(0.23,0.83,follow))*(1.-straight)
 		rotate_strike_shoulder_inward(pose,author,deg_to_rad(42.0)*release_roll*turnover*solve_weight)
