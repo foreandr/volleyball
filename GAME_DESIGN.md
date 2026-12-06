@@ -556,3 +556,5 @@ Holding Y in Player Development confirms pending upgrades. With no edits it keep
 Indoor venue equipment follows the host club. School galleries and upper-league arena bowls vary the end stands, banner banks, lighting, floor finish and courtside equipment without changing the legal court or net.
 
 For narrated animation reviews, inspect the footage alongside the spoken feedback and apply the requested pose and timing changes.
+
+During every spike windup, the non-hitting arm points toward the anticipated hitting-hand contact area. It lowers as the hitting arm accelerates. Mirror the guide for left-handed hitters.

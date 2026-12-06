@@ -47,7 +47,7 @@ var guide_age := -INF
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF, guide_contact := Vector3.INF) -> void:
 	if swing_time>.65:
 		if attack_jump.active: limit_guide_arm(hitter.skeleton,attack_jump.elapsed)
 		if last_shoulder_time>=0.:
@@ -275,7 +275,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var wrap_axis := attack_spin_axis(shot_axis,spin_choice)
 		var wrap_degrees := [24.,33.,33.,0.,-16.]
 		author.rotate_world(pose,"hand_r",wrap_axis,deg_to_rad(float(wrap_degrees[spin_choice]))*wrap)
-	var guide_target := rig.to_local(strike_point if phase=="spike" else ball_world)
+	var expected_contact := guide_contact if guide_contact.is_finite() else endpoint
+	var guide_target := rig.to_local(strike_point if phase=="spike" else expected_contact)
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
 	var guide_drop := maxf(reach,follow)
 	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne,165.)
