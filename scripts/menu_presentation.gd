@@ -1108,9 +1108,11 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(loading_screen):
 		if is_instance_valid(match_lineup):
-			var accept:bool=event is InputEventJoypadButton and event.pressed and event.button_index==preload("res://scripts/xbox_controls.gd").physical(JOY_BUTTON_A)
-			if event is InputEventKey: accept=event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]
-			if match_lineup.ready_to_enter and accept: dismiss_fact=true
+			if event is InputEventMouseMotion: return
+			if event is InputEventJoypadButton and event.button_index==preload("res://scripts/xbox_controls.gd").physical(JOY_BUTTON_A):
+				match_lineup.hold_input("pad_%d"%event.device,event.pressed)
+			if event is InputEventKey and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+				match_lineup.hold_input("key_%d"%event.keycode,event.pressed)
 			if event.is_action_pressed("ui_down"): match_lineup.scroll.scroll_vertical+=80
 			if event.is_action_pressed("ui_up"): match_lineup.scroll.scroll_vertical-=80
 			if event is InputEventMouseButton and event.pressed:
