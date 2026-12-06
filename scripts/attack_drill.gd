@@ -1492,7 +1492,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 		var roll_step := deg_to_rad(2700.0)*delta
 		var compact_finish := SpikeArm.compact_finish_weight(shot_aim,contact,line_weight < 0.5)
 		var arm_weight := 1.0 if uses_assisted_approach() and stage == Stage.SET else weight
-		swing_palm_roll = SpikeArm.apply(pose,author,ball_target,arm_weight,extension,follow,draw_progress,arm_lift,line_weight,elbow_clearance,swing_palm_roll,roll_step,shot_direction,compact_finish,backswing_reach*backswing_weight,uses_assisted_approach(),keeps_strike_palm_presented(),stage == Stage.HIT and keeps_strike_palm_presented())
+		swing_palm_roll = SpikeArm.apply(pose,author,ball_target,arm_weight,extension,follow,draw_progress,arm_lift,line_weight,elbow_clearance,swing_palm_roll,roll_step,shot_direction,compact_finish,backswing_reach*backswing_weight,uses_assisted_approach(),keeps_strike_palm_presented(),stage == Stage.HIT and keeps_strike_palm_presented(),1.,0.,true,0.,true,180.,SpikeArm.PLAYER_ELBOW_BEND if stage==Stage.SET else 0.)
 		var guide_drop := maxf(smoothstep(0.07,0.83,extension),smoothstep(0.0,0.62,follow))
 		if uses_assisted_approach() and stage == Stage.SET:
 			guide_drop = maxf(guide_drop*0.75,0.72*smootherstep(0.28,0.49,clock-swing_started))
@@ -1596,7 +1596,7 @@ func pose_hitting_elbow(rig: Skeleton3D, pose: Array[Transform3D], world_contact
 	if keeps_strike_palm_presented():
 		var ball_axis := (rig.to_local(world_contact)-shoulder).normalized()
 		axis = axis.slerp(ball_axis,smoothstep(0.34,0.86,drive))
-	var angle := lerpf(lerpf(86.0,80.0,load),179.0,opening)
+	var angle := lerpf(lerpf(86.0,clampf(112.-SpikeArm.PLAYER_ELBOW_BEND,25.,178.),load),179.0,opening)
 	var pole := Vector3(-1.0,0.05,0.30).slide(axis).normalized()
 	var loaded_pole := (Vector3.DOWN+out*0.24).slide(axis).normalized()
 	pole = pole.rotated(axis,pole.signed_angle_to(loaded_pole,axis)*cocked)

@@ -66,7 +66,7 @@ static func rotate_toss(ball_: Node3D, direction: Vector3, air_time: float) -> v
 	if not axis.is_zero_approx(): ball_.rotate(axis,TAU*TOSS_TOPSPIN_RPS*air_time)
 
 func spin_toss_ball(previous: float, time: float, rate: float) -> void:
-	if spin_enabled: rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
+	if spin_toss_override==1 or (spin_toss_override<0 and spin_enabled): rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
 
 func spike_contact_forward_reach() -> float:
 	return .26

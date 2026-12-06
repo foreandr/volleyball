@@ -12,6 +12,10 @@ func _init() -> void:
 	serve_approach_steps = 2
 	toss_stride = 0.
 
+func spin_toss_ball(previous: float, time: float, rate: float) -> void:
+	if spin_toss_override==1:
+		preload("res://scripts/spin_serve.gd").rotate_toss(ball,forward,(time-maxf(previous,toss_release_time()))/rate)
+
 func toss_release_time() -> float:
 	return FLOAT_TOSS
 

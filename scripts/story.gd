@@ -472,6 +472,9 @@ func show_athlete() -> void:
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	MenuPresentation.prepare_development()
 	add_button("Player development",development,"growth")
+	var animations:=add_button("Animations",Callable(),"profile")
+	animations.disabled=true
+	animations.tooltip_text="Planned: elbow bend and finger spread"
 	var directories:=HBoxContainer.new()
 	column.add_child(directories)
 	var team_button:=add_button("Team",show_season_club.bind(career_world.get("user_team",""),true),"team",directories)

@@ -1538,6 +1538,10 @@ func reset_match() -> void:
 	rallies = 0
 	begin_point()
 
+func striking_elbow_bend(index: int) -> float:
+	var swing:=preload("res://scripts/spike_arm_swing.gd")
+	return swing.PLAYER_ELBOW_BEND if is_human(index) else swing.cpu_elbow_bend(scouting_id(index))
+
 func scouting_id(index: int) -> String:
 	if StorySession.career_scrimmage and is_human(index):
 		return "career:"+CareerSession.athlete_id
@@ -1836,6 +1840,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if serve.has_method("set_jump_height"):
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
+		serve.chamber_extra_bend=striking_elbow_bend(index)
 		serve.cpu_match_serve=not is_human(index) and not external_point_reset
 	var choice:Dictionary=cpu_policy.current_jump_serve
 	if style>=2 and is_human(index) and manual:
@@ -1844,6 +1849,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if style>=2 and not choice.is_empty():
 		var actor:=players[index]
 		serve.toss_hand_override=choice.toss
+		serve.spin_toss_override=int(choice.spin_toss)
 		var reach:=lerpf(.93,1.34,smoothstep(40.,95.,actor.effective_rating("Spin serve")))
 		serve.toss_distance_override=(reach if style==TOPSPIN_SERVE else .72)*(1.10 if choice.long_toss else .90)
 	if style==TOPSPIN_SERVE:
@@ -2824,6 +2830,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
 		var attack := attackers[side]
+		attack.camp_swing.chamber_extra_bend=striking_elbow_bend(hitter)
 		attack.start_set(players[hitter],frame.to_local(origin),frame.global_basis.inverse()*velocity,frame.to_local(set_pin),shot,0.0,is_human(hitter) and (manual.attack_lane>=0 if manual else space_held))
 		if quick_contact_time>0.: attack.pin_arrival=quick_contact_time
 		if kind=="set" and six_on_six():
@@ -5064,6 +5071,7 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	driver.middle_zero=false
 	driver.off_net_shovel=false
 	driver.deferred_shot_read=false
+	driver.camp_swing.chamber_extra_bend=striking_elbow_bend(index)
 	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false)
 	if not driver.find_approach_intercept(true).is_finite():
 		driver.enabled = false

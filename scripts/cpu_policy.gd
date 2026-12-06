@@ -128,7 +128,12 @@ func choose_jump_serve(identity: String, athlete: Node) -> Dictionary:
 	var reach:=clampf((float(athlete.height_cm)-185.)*.002,-.04,.06)
 	var spin_prior:=.49+(spin-float_skill)*.005+(power-60.)*.002+reach
 	var history:Dictionary=jump_serve_history.get_or_add(identity,{})
-	var flight:=best_serve_option(history,"flight",[spin_prior+.035,spin_prior-.02,spin_prior-.02,.52])
+	var hybrid_float:float=athlete.effective_rating("Hybrid spin to float")
+	var hybrid_spin:float=athlete.effective_rating("Hybrid float to spin")
+	var technique:=best_serve_option(history,"technique",[spin_prior,.52,.50+(hybrid_float-float_skill)*.012,.48+(hybrid_spin-float_skill)*.012])
+	var float_contact:=technique in [1,2]
+	var flight:=3 if float_contact else best_serve_option(history,"flight",[.55,.50,.50])
+	var spin_toss:=technique in [0,2]
 	var preferred_hand:=int(posmod(hash(identity),3))
 	var toss_priors:Array[float]=[.50,.50,.50]
 	toss_priors[preferred_hand]+=.13
@@ -138,7 +143,7 @@ func choose_jump_serve(identity: String, athlete: Node) -> Dictionary:
 	var depth:=0
 	if flight==3:
 		depth=best_serve_option(history,"float_depth",[.53,.53+clampf((70.-power)*.003,-.08,.12)])
-	current_jump_serve={"identity":identity,"flight":flight,"toss":toss,"long_toss":long_toss,"short":depth==1}
+	current_jump_serve={"identity":identity,"technique":technique,"spin_toss":spin_toss,"flight":flight,"toss":toss,"long_toss":long_toss,"short":depth==1}
 	return current_jump_serve
 
 func best_serve_option(history: Dictionary, group: String, priors: Array[float]) -> int:
@@ -158,7 +163,8 @@ func observe_jump_serve(reward: float) -> void:
 	if current_jump_serve.is_empty(): return
 	var choice:=current_jump_serve
 	var history:Dictionary=jump_serve_history[choice.identity]
-	record_serve_sample(history,"flight",choice.flight,reward)
+	record_serve_sample(history,"technique",choice.technique,reward)
+	if choice.flight!=3: record_serve_sample(history,"flight",choice.flight,reward)
 	record_serve_sample(history,"toss_%d"%choice.flight,choice.toss,reward)
 	record_serve_sample(history,"toss_distance_%d"%choice.flight,int(choice.long_toss),reward)
 	if choice.flight==3: record_serve_sample(history,"float_depth",int(choice.short),reward)

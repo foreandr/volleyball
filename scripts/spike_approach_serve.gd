@@ -18,6 +18,8 @@ const LEG_BONES := ["thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"]
 const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
 
+var spin_toss_override := -1
+var chamber_extra_bend := SpikeArm.PLAYER_ELBOW_BEND
 var compact_toss := false
 var approach_delay_override := -1.0
 var toss_distance_override := -1.0
@@ -99,7 +101,7 @@ func prepare_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 func prepare_serve_reset() -> void:
 	if not approach_poses.is_empty(): return
 	var cache_slot:=StringName("serve_approach_"+get_script().resource_path.get_file().get_basename())
-	var recipe: Array=[active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,toss_height_bonus,approach_start_time(),takeoff_time(),contact_time()]
+	var recipe: Array=[chamber_extra_bend,active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,toss_height_bonus,approach_start_time(),takeoff_time(),contact_time()]
 	if cache_match_approach and player.has_meta(cache_slot):
 		var saved:Dictionary=player.get_meta(cache_slot)
 		if saved.recipe==recipe:
@@ -303,6 +305,7 @@ func prepare_spike_driver() -> void:
 	var expected_kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player) if compact_toss else 0.
 	spike_pose_driver.camp_swing.serve_power_motion=spike_pose_driver.camp_swing.power_serve_motion(expected_kmh)
 	spike_pose_driver.camp_swing.serve_arm_motion=true
+	spike_pose_driver.camp_swing.chamber_extra_bend=chamber_extra_bend
 	spike_pose_driver.camp_swing.follow_through_scale=lerpf(.80,.62,spike_pose_driver.camp_swing.serve_power_motion)
 	spike_pose_driver.approach_steps = serve_approach_steps
 	spike_pose_driver.force_contact_tilt = true
