@@ -57,6 +57,7 @@ var rep_active:=false
 var serve_hold:=-1.
 var release_error:=INF
 var ready_station:=Vector3.ZERO
+var ready_walking:=false
 var values:=Skills.duplicate()
 var toss_height:=0.0
 var approach_delay:=0.69
@@ -169,11 +170,11 @@ func build_controls() -> void:
 		toss_hands=value
 		save_settings())
 	column.add_child(toss_picker)
-	make_slider(column,"toss_height","Toss height","m",-2.,1.8,.05,toss_height)
+	make_slider(column,"toss_height","Toss height","m",Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX,.05,toss_height)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
-	make_slider(column,"aim_x","Aim left / right","m",-4.,4.,.1,aim_x)
-	make_slider(column,"aim_depth","Aim beyond net","m",1.,8.7,.1,aim_depth)
+	make_slider(column,"aim_x","Aim left / right","m",-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH,.1,aim_x)
+	make_slider(column,"aim_depth","Aim beyond net","m",Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH,.1,aim_depth)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -285,6 +286,7 @@ func start_rep(launch_toss:=true) -> void:
 	rep_spin=spin
 	driver.serve_start=server_start()
 	ready_station=driver.serve_start
+	ready_walking=false
 	driver.aim(serve_aim())
 	attack.enabled=false
 	for skill in values: server.attributes[skill]=values[skill]
@@ -373,23 +375,12 @@ func serve_meter() -> Dictionary:
 
 func move_or_aim(delta:float) -> void:
 	var pads:=Input.get_connected_joypads()
-	if pads.is_empty(): return
+	if pads.is_empty():
+		if not rep_active: move_ready_server(Vector2.ZERO,delta)
+		return
 	var id:=pads[0]
 	if not rep_active:
-		var move:=CameraControls.replay_stick(id,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
-		if move.length_squared()>0.:
-			var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
-			var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-4.4,.04,-12.),Vector3(4.4,.04,-5.5))
-			camera.position+=next-ready_station
-			camera.position.z=maxf(camera.position.z,MANUAL_CAMERA_BACK_LIMIT)
-			server.position=next
-			ready_station=next
-			server_spot=Vector2(next.x,next.z)
-			server.play_ground_gait(velocity.length())
-			server.animator.advance(delta)
-			driver.ball.global_position=preload("res://scripts/gym_physics.gd").palm(server,server.animation_side("r"))+Vector3.UP*.1
-			update_server_marker()
-			update_match_aim_preview()
+		move_ready_server(CameraControls.replay_stick(id,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y),delta)
 	elif strike_age>=0.:
 		return
 	var aim:=CameraControls.replay_stick(id,JOY_AXIS_LEFT_X if rep_active else JOY_AXIS_RIGHT_X,JOY_AXIS_LEFT_Y if rep_active else JOY_AXIS_RIGHT_Y)
@@ -398,11 +389,33 @@ func move_or_aim(delta:float) -> void:
 	if Input.is_joy_button_pressed(id,Xbox.physical(aim_click)):
 		aim_clearance=clampf(aim_clearance-aim.y*delta*1.25,.03,2.2)
 		aim.y=0.
-	aim_x=clampf(aim_x-aim.x*5.*delta,-4.,4.)
-	aim_depth=clampf(aim_depth-aim.y*5.*delta,1.,8.7)
+	aim_x=clampf(aim_x-aim.x*5.*delta,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
+	aim_depth=clampf(aim_depth-aim.y*5.*delta,Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH)
 	sliders.aim_x.set_value_no_signal(aim_x)
 	sliders.aim_depth.set_value_no_signal(aim_depth)
 	update_aim_marker()
+
+func move_ready_server(move:Vector2,delta:float) -> void:
+	var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
+	var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-4.4,.04,-12.),Vector3(4.4,.04,-5.5))
+	if next.is_equal_approx(ready_station):
+		if ready_walking:
+			ready_walking=false
+			driver.serve_start=ready_station
+			driver.reset()
+			update_match_aim_preview()
+		return
+	ready_walking=true
+	camera.position+=next-ready_station
+	camera.position.z=maxf(camera.position.z,MANUAL_CAMERA_BACK_LIMIT)
+	server.position=next
+	ready_station=next
+	server_spot=Vector2(next.x,next.z)
+	server.play_ground_gait(velocity.length())
+	server.animator.advance(delta)
+	driver.ball.global_position=preload("res://scripts/gym_physics.gd").palm(server,server.animation_side("r"))+Vector3.UP*.1
+	update_server_marker()
+	update_match_aim_preview()
 
 func step_jump_serve(delta:float) -> void:
 	if not toss_live:
@@ -596,7 +609,7 @@ func restore_settings() -> void:
 	toss_hands=clampi(int(settings.get("toss_hands",1 if style==1 else 0)),0,2)
 	if left_handed and not settings.get("absolute_toss_hand",false): toss_hands=2-toss_hands
 	values.merge(settings.get("skills",{}),true)
-	toss_height=clampf(float(settings.get("height",toss_height)),-2.,1.8)
+	toss_height=clampf(float(settings.get("height",toss_height)),Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX)
 	approach_delay=float(settings.get("delay",approach_delay))
 	toss_distance=float(settings.get("distance",toss_distance))
 	aim_x=float(settings.get("aim_x",aim_x))
@@ -610,8 +623,8 @@ func drag_court_marker(mouse:Vector2) -> void:
 		server_spot=Vector2(clampf(hit.x,-4.4,4.4),clampf(hit.z,-12.,-5.5))
 		update_server_marker()
 	elif dragging==2:
-		sliders.aim_x.set_value_no_signal(clampf(hit.x,-4.,4.))
-		sliders.aim_depth.set_value_no_signal(clampf(hit.z-Net.NET_Z,1.,8.7))
+		sliders.aim_x.set_value_no_signal(clampf(hit.x,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH))
+		sliders.aim_depth.set_value_no_signal(clampf(hit.z-Net.NET_Z,Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH))
 		aim_x=sliders.aim_x.value
 		aim_depth=sliders.aim_depth.value
 		sliders.aim_x.value_changed.emit(aim_x)
@@ -619,7 +632,7 @@ func drag_court_marker(mouse:Vector2) -> void:
 
 func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 	var button:=event.button_index
-	for logical in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_START]:
+	for logical in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_START,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 		if Xbox.physical(logical)==event.button_index:
 			button=logical
 			break
@@ -628,7 +641,8 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 		return true
 	var flight:=Camp.flight_button(button)
 	var toss:=Camp.toss_button(button)
-	if flight<0 and toss<0 and button!=JOY_BUTTON_A: return false
+	var bumper:=button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]
+	if flight<0 and toss<0 and button!=JOY_BUTTON_A and not bumper: return false
 	if not manual_mode:
 		if not event.pressed: return false
 		set_manual_mode(true)
@@ -641,6 +655,10 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 				release_error=live_serve_error()
 		return true
 	if not event.pressed or rep_active: return true
+	if bumper:
+		sliders.toss_height.value=Camp.toss_height_adjusted(toss_height,1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
+		start_rep(false)
+		readout.text="Toss apex %.2f m | Hold A"%driver.independent_toss_apex
 	if flight>=0:
 		flight_picker.select(flight)
 		spin=flight if flight<3 else 0

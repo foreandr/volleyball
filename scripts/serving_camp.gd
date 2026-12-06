@@ -28,6 +28,15 @@ var toss_style := SPIN_SERVE
 var serve_hold := preload("res://scripts/spike_hold.gd").new()
 var release_time := INF
 const SERVE_HOLD_SECONDS := .25
+const AIM_HALF_WIDTH := 6.0
+const AIM_MIN_DEPTH := .2
+const AIM_MAX_DEPTH := 10.5
+const TOSS_HEIGHT_MIN := -2.0
+const TOSS_HEIGHT_MAX := 1.8
+const TOSS_HEIGHT_STEP := .15
+
+static func toss_height_adjusted(height:float,direction:int) -> float:
+	return clampf(height+direction*TOSS_HEIGHT_STEP,TOSS_HEIGHT_MIN,TOSS_HEIGHT_MAX)
 var pending_serve := -1
 var held_seconds := 0.0
 var grip_angle := 0.0

@@ -1444,7 +1444,7 @@ func refresh_prompts() -> void:
 		var prompt_context:String=game.manual.context()
 		if prompt_context=="serve":
 			entries=Xbox.serve_prompt_entries()
-			keys="↑  Topspin   ←  Left spin   →  Right spin   ↓  Float   J / I / L  Toss hand   Space  Hold / release"
+			keys="↑  Topspin   ←  Left spin   →  Right spin   ↓  Float   J / I / L  Toss hand   Z / C  Toss height   Space  Hold / release"
 		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
 			var driver:Node3D=game.attackers[0]
@@ -1904,6 +1904,7 @@ func step_match_view(delta: float) -> void:
 	elif game.phase!=game.Phase.READY or game.serve_pending: banner.hide()
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
 		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]
+		if not is_zero_approx(game.manual.service.toss_height): status.text+="  /  Toss %+.2f m"%game.manual.service.toss_height
 	status.visible=game.replay.active or (authorized and (game.phase!=game.Phase.LIVE))
 	if game.track_match_report and game.phase==game.Phase.FINISHED and game.dead_age>=1.25 and not game.replay.active and not is_instance_valid(match_summary):
 		open_match_summary()

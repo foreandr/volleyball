@@ -84,7 +84,7 @@ static func glyph(control: Variant) -> Texture2D:
 
 static func serve_prompt_entries() -> Array:
 	return [[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"],
-		[JOY_BUTTON_X,"Left toss"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right toss"],[JOY_BUTTON_A,"Hold / release"],["LS","Move"],["RS","Aim"]]
+		[JOY_BUTTON_X,"Left toss"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right toss"],[JOY_BUTTON_A,"Hold / release"],["LS","Move"],["RS","Aim"],[JOY_BUTTON_LEFT_SHOULDER,"Lower toss"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise toss"]]
 
 static func prompts(parent: Container,entries: Array) -> void:
 	for node in parent.get_children():

@@ -23,8 +23,7 @@ var station:=Vector3.ZERO
 var clearance:=.20
 var arc:=0.
 var grip:=0.
-var turning:=0
-var turn_age:=0.
+var toss_height:=0.
 var launched:=false
 var toss_origin:=Vector3.ZERO
 var endpoint:=Vector3.ZERO
@@ -51,7 +50,6 @@ func reset(g) -> void:
 	preview_inputs.clear()
 	spike_hold.clear()
 	pending=-1
-	turning=0
 	release_at=INF
 	clock=0.
 	contact_time=INF
@@ -85,18 +83,8 @@ func button(g,style:int,down:bool) -> void:
 		hold_time=0.
 	elif pending==style: pending=-1
 
-func turn(direction:int,down:bool) -> void:
-	if down:
-		turning=direction
-		grip=wrapf(grip+direction*deg_to_rad(5.),-PI,PI)
-		turn_age=0.
-	elif turning==direction:
-		turning=0
-		save_grip()
-
-func save_grip() -> void:
-	StorySession.game_options.set_value("serving","grip_angle",grip)
-	StorySession.save_options()
+func adjust_toss_height(direction:int) -> void:
+	toss_height=Camp.toss_height_adjusted(toss_height,direction)
 
 func error() -> float:
 	if not spike_hold.buttons.is_empty() or is_finite(spike_hold.frozen_error): return spike_hold.meter_error(clock)-(contact_time-Camp.SERVE_LATE)
@@ -123,8 +111,8 @@ func aim(g,dt:float) -> void:
 				arc=clampf(arc-stick.y*dt*1.25,-1.7,2.)
 			stick.y=0.
 		if stick.length()>.16:
-			target.x=clampf(target.x-stick.x*5.*dt,-6.,6.)
-			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+.2,Net.NET_Z+10.5)
+			target.x=clampf(target.x-stick.x*5.*dt,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
+			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+Camp.AIM_MIN_DEPTH,Net.NET_Z+Camp.AIM_MAX_DEPTH)
 	var driver=g.serve
 	var origin:Vector3=endpoint if airborne else driver.preview_origin
 	if g.serve_style>=2 and not airborne: origin=station+Vector3(0,g.human.height_cm*.0118+g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254,2.15)
@@ -148,9 +136,6 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	g.serve.preview_origin+=pos-station
 	station=pos
 	g.human.position=pos
-	if turning:
-		turn_age+=dt
-		if turn_age>.18: grip=wrapf(grip+turning*deg_to_rad(100.)*dt,-PI,PI)
 	if velocity.length()>.01 or g.human.get_meta("walked_to_serve",false):
 		Ground.face(g.human,Vector3.BACK if controls.focus_requested else velocity,dt)
 		g.human.play_ground_gait(0. if controls.focus_requested else velocity.length())
@@ -165,8 +150,6 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	hold_time+=dt
 	if not can_toss or hold_time<Camp.SERVE_HOLD_SECONDS: return
 	pending=-1
-	if turning: save_grip()
-	turning=0
 	g.serve.serve_start=station
 	if g.serve_style>=2:
 		g.serve.toss_hand_override=2-toss_hands if g.human.mirror_animation else toss_hands
@@ -206,7 +189,8 @@ func step(g,dt:float) -> void:
 			endpoint=g.human.position+Vector3.BACK*2.15*(swing.JUMP_FLOAT_TOSS_SCALE if g.serve_style==2 else 1.)
 			var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
 			endpoint.y=.04+g.human.height_cm*.0118+height
-			var apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint,spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
+			var base_apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint,spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
+			var apex:=maxf(maxf(toss_origin.y,endpoint.y)+.05,base_apex+toss_height)
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 			contact_time=toss+toss_time
 			airborne=true

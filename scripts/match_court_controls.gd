@@ -102,8 +102,6 @@ func clear_input() -> void:
 	owners.clear()
 	modifiers.clear()
 	service.pending=-1
-	if service.turning: service.save_grip()
-	service.turning=0
 	reception.held=false
 	load_block.cancel()
 	block_buffer=-1.
@@ -318,7 +316,8 @@ func handle(event:InputEvent) -> bool:
 					g.serve.toss_hand_override=2-toss if g.human.mirror_animation else toss
 					g.serve.serve_start=service.station
 					g.serve.reset()
-		if not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]: service.turn(1 if button==JOY_BUTTON_LEFT_SHOULDER else -1,down)
+		if down and not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+			service.adjust_toss_height(1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
 		return true
 	if button==JOY_BUTTON_A:
 		if mode=="free":
