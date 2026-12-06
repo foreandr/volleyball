@@ -156,7 +156,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	var stick:Vector2=controls.movement_input()
 	var velocity:Vector3=controls.match_move_direction(stick)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
-	pos.x=clampf(pos.x,-CourtDimensions.HALF_WIDTH,CourtDimensions.HALF_WIDTH)
+	pos.x=clampf(pos.x,-Camp.SERVE_STATION_HALF_WIDTH,Camp.SERVE_STATION_HALF_WIDTH)
 	pos.z=clampf(pos.z,-15.1,-5.1)
 	velocity=(pos-station)/dt
 	g.serve.preview_origin+=pos-station
@@ -199,6 +199,7 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	if is_finite(release_at): predicted*=Camp.serve_timing_power(error())
 	swing.serve_power_motion=swing.power_serve_motion(served_kmh if after else predicted) if g.serve_style==3 else 0.
 	swing.serve_arm_motion=true
+	swing.serve_frame_delta=dt
 	swing.follow_through_scale=lerpf(.80,.62,swing.serve_power_motion)
 	if plant.elapsed>plant.load_duration(): g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)

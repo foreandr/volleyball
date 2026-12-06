@@ -31,6 +31,7 @@ var body_finish_scale := 1.
 var float_windup_bend := 0.
 var serve_power_motion := 0.
 var serve_arm_motion := false
+var serve_frame_delta := 1./60.
 
 static func power_serve_motion(kmh:float) -> float:
 	return smoothstep(95.,130.,kmh)
@@ -244,11 +245,17 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	if phase=="spike":
 		arm_target=author.point(pose,"upperarm_r")+strike_shoulder_offset
 	if phase=="spike" and finish_hip<0.: finish_hip=1. if shot_axis.x>.12 else 0.
+	var elbow_cap:=180.
+	if serve_arm_motion and phase=="set":
+		if is_finite(contact_offset_seconds):
+			elbow_cap=lerpf(129.,176.,smoothstep(-.073,.016,contact_offset_seconds))
+		else:
+			elbow_cap=lerpf(129.,177.,smoothstep(.48,.99,reach))
 	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,serve_arm_motion)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,serve_arm_motion,elbow_cap)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
-	if palm_weight>0. and follow==0. and not quick_stroke:
+	if palm_weight>0. and follow==0. and not quick_stroke and not serve_arm_motion:
 		var hand: Vector3=author.point(pose,"hand_r")
 		var elbow_point: Vector3=author.point(pose,"lowerarm_r")
 		var arm_axis := elbow_point.direction_to(hand)
@@ -261,7 +268,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			author.rotate_world(pose,"lowerarm_r",arm_axis,turn*palm_weight)
 	var wrap := smoothstep(.055,.14,swing_time)*(1.-smoothstep(.34,.54,swing_time))
 	if phase=="spike" and straight_finish: wrap*=1.-smoothstep(PALM_CONTACT,.10,swing_time-contact_swing_time)
-	if wrap>0. and not tip_shot:
+	if wrap>0. and not tip_shot and (not serve_arm_motion or phase=="spike"):
 		var wrap_axis := attack_spin_axis(shot_axis,spin_choice)
 		var wrap_degrees := [24.,33.,33.,0.,-16.]
 		author.rotate_world(pose,"hand_r",wrap_axis,deg_to_rad(float(wrap_degrees[spin_choice]))*wrap)
@@ -335,6 +342,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var outside := (shoulder_r-Vector3(author.point(pose,"upperarm_l"))).normalized()
 		# Use the same bend plane when handing the chamber over to contact IK.
 		pole=(outside+Vector3.UP*.18) if quick_stroke else pole.normalized().lerp((outside+Vector3.UP*.30).normalized(),smoothstep(.10,.54,reach))
+		if serve_arm_motion:
+			pole=Swing.serve_elbow_pole(-outside)
 		var weight:=smoothstep(.10,.60 if quick_stroke else .72,reach)
 		if not precise_pad_contact:
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",wrist_at+(desired-pad).limit_length(.27),pole,weight,178.,true)
@@ -364,7 +373,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var pad_offset:Vector3 = hand_pose_r.basis.inverse()*(author.point(pose,"middle_01_r")-hand_pose_r.origin)*.64
 			var pad_target := desired-hand_basis*pad_offset-face_goal*.014
 			var fitted_wrist := wrist_at.lerp(wrist_at+(pad_target-wrist_at).limit_length(.48),weight)
-			if pad_target.y>shoulder_r.y+.07 and is_finite(previous_drive_wrist_height):
+			if not serve_arm_motion and pad_target.y>shoulder_r.y+.07 and is_finite(previous_drive_wrist_height):
 				# Keep the chamber rising, then track the real drop through pin contact.
 				var downward_travel := .01
 				if drive_palm and is_finite(previous_drive_ball_height):
@@ -373,7 +382,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 					var drop := clampf(previous_drive_ball_height-ball_world.y,0.,.13)
 					downward_travel+=drop*smoothstep(.080,.120,swing_time*speed_factor)
 				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-downward_travel)
-			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,1.,178.,true)
+			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,1.,minf(178.,elbow_cap),true)
 			author.set_world_basis(pose,"hand_r",hand_basis)
 			# Keep extended fingertips behind the pad until the ball clears the hand.
 			for digit in ["index","middle","ring","pinky"]:
@@ -386,6 +395,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	if tracked_drive:
 		previous_drive_ball_height=ball_world.y
 		previous_drive_wrist_height=float(author.point(pose,"hand_r").y)-float(author.point(pose,"upperarm_r").y)
+	var had_previous_arm:=last_shoulder_time>=0.
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
 	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
@@ -422,8 +432,21 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 				var gap := last_elbow.angle_to(rotation)
 				var budget := deg_to_rad(840.)*clampf(speed_factor,1.,3.50)*arm_dt
 				if gap>budget: rotation=last_elbow.slerp(rotation,budget/gap)
-			last_elbow=rotation
-			rotation=elbow_compensation*rotation
+			if serve_arm_motion:
+				rotation=elbow_compensation*rotation
+				if had_previous_arm:
+					var wrist_axis:=rig.get_bone_pose_position(rig.find_bone("hand_r")).normalized()
+					var roll_budget:=deg_to_rad(lerpf(760.,1060.,serve_power_motion))*serve_frame_delta
+					rotation=limit_shoulder_twist(last_elbow,rotation,wrist_axis,roll_budget)
+					if phase=="set":
+						var bend_budget:=deg_to_rad(lerpf(1430.,1880.,serve_power_motion))*serve_frame_delta
+						rotation=limit_shoulder_step(last_elbow,rotation,bend_budget)
+				last_elbow=rotation
+			else:
+				last_elbow=rotation
+				rotation=elbow_compensation*rotation
+		if serve_arm_motion and joint=="hand_r":
+			rotation=limit_shoulder_step(rig.get_bone_pose_rotation(id),rotation,deg_to_rad(1440.)*serve_frame_delta)
 		rig.set_bone_pose_rotation(id,rotation)
 	if attack_jump.active: limit_guide_arm(rig,attack_jump.elapsed)
 	if phase=="spike" and since_hit>PALM_CONTACT: protect_hitting_arm(hitter)

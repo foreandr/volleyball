@@ -1445,7 +1445,7 @@ func refresh_prompts() -> void:
 		var prompt_context:String=game.manual.context()
 		if prompt_context=="serve":
 			serving=true
-			keys="↑  Topspin   ←  Left spin   →  Right spin   ↓  Float   J / I / L  Toss hand   Z / C  Toss height   Space  Hold / release"
+			keys="↑  Topspin   ←  Right spin   →  Left spin   ↓  Float   J / I / L  Toss hand   Z / C  Toss height   Space  Hold / release"
 		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
 			var driver:Node3D=game.attackers[0]

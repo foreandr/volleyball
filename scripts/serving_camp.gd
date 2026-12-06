@@ -29,6 +29,7 @@ var serve_hold := preload("res://scripts/spike_hold.gd").new()
 var release_time := INF
 const SERVE_HOLD_SECONDS := .25
 const AIM_HALF_WIDTH := 6.0
+const SERVE_STATION_HALF_WIDTH := 7.0
 const AIM_MIN_DEPTH := .2
 const AIM_MAX_DEPTH := 10.5
 const TOSS_HEIGHT_MIN := -2.0
@@ -353,7 +354,7 @@ static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.,ar
 		ServeProfile.rating_label(skill),rating,ServeProfile.serve_drift(rating),base,toss_factor,power,path_factor,result]
 
 static func flight_button(button: int) -> int:
-	return [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN].find(button)
+	return [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_DOWN].find(button)
 
 static func toss_button(button: int) -> int:
 	return [JOY_BUTTON_B,JOY_BUTTON_Y,JOY_BUTTON_X].find(button)
@@ -558,9 +559,9 @@ func _input(event: InputEvent) -> void:
 			save_grip()
 			get_viewport().set_input_as_handled()
 			return
-		var directions := [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN]
-		if phase in ["serve_ready","serve_toss"] and event.button_index in directions and event.pressed:
-			spin_selection=directions.find(event.button_index)
+		var flight := flight_button(event.button_index)
+		if phase in ["serve_ready","serve_toss"] and flight >= 0 and event.pressed:
+			spin_selection=flight
 			message.text=SPIN_LABELS[spin_selection]
 			update_serve_aim(0.)
 			get_viewport().set_input_as_handled()
@@ -677,7 +678,8 @@ func walk_server(delta: float, defending := false) -> void:
 	var velocity := direction.normalized()*amount*GroundControls.speed(focus,sprint)
 	var old := hitter.position if defending else serve_station
 	var point := old+velocity*delta
-	point.x=clampf(point.x,-5.8 if defending else -CourtDimensions.HALF_WIDTH,5.8 if defending else CourtDimensions.HALF_WIDTH)
+	var half_width := 5.8 if defending else SERVE_STATION_HALF_WIDTH
+	point.x=clampf(point.x,-half_width,half_width)
 	point.z=clampf(point.z,-15.1,BallNet.NET_Z-.35 if defending else -5.1)
 	velocity=(point-old)/maxf(delta,.001)
 	if sprint and velocity.length()>.1: hitter.stamina.spend(delta*hitter.stamina.SPRINT_DRAIN,"Sprint")

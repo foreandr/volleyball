@@ -91,7 +91,7 @@ static func serve_prompts(parent: Container) -> void:
 	parent.add_child(rows)
 	for group in [
 		["Toss",[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_LEFT_SHOULDER,"Lower"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise"],[JOY_BUTTON_A,"Serve"]]],
-		["Flight",[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left curve"],[JOY_BUTTON_DPAD_RIGHT,"Right curve"],[JOY_BUTTON_DPAD_DOWN,"Float"]]],
+		["Flight",[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Right curve"],[JOY_BUTTON_DPAD_RIGHT,"Left curve"],[JOY_BUTTON_DPAD_DOWN,"Float"]]],
 		["Move / aim",[["LS","Move"],["RS","Aim"]]]
 	]:
 		var row:=HBoxContainer.new()
@@ -130,7 +130,7 @@ static func prompts(parent: Container,entries: Array,compact:=false) -> void:
 static func context_controls() -> Dictionary:
 	return {
 		"Serving":[[JOY_BUTTON_A,"Hold to toss, release to strike"],[JOY_BUTTON_X,"Left-hand toss"],[JOY_BUTTON_Y,"Two-hand toss"],[JOY_BUTTON_B,"Right-hand toss"],
-			[JOY_BUTTON_DPAD_UP,"Straight topspin"],[JOY_BUTTON_DPAD_LEFT,"Left curve"],[JOY_BUTTON_DPAD_RIGHT,"Right curve"],[JOY_BUTTON_DPAD_DOWN,"Float"],
+			[JOY_BUTTON_DPAD_UP,"Straight topspin"],[JOY_BUTTON_DPAD_LEFT,"Right curve"],[JOY_BUTTON_DPAD_RIGHT,"Left curve"],[JOY_BUTTON_DPAD_DOWN,"Float"],
 			[JOY_BUTTON_LEFT_SHOULDER,"Lower toss"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise toss"],["LS","Move before the toss, aim after"],["RS","Aim before the toss"]],
 		"Attacking":[[JOY_BUTTON_A,"Call for a set"],[JOY_BUTTON_X,"Hold and release to hit left"],[JOY_BUTTON_Y,"Hold and release to hit middle"],[JOY_BUTTON_B,"Hold and release to hit right"],
 			["D-pad Up/Down","Adjust requested set height"],["D-pad Left/Right","Adjust set location or attack spin"]],

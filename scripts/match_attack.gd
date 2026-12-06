@@ -713,6 +713,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var release_axis := swing_contact.direction_to(swing_contact_aim)
 		if not planned_axis.is_zero_approx() and not release_axis.is_zero_approx():
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
+	camp_swing.serve_frame_delta=delta
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
 		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(lerpf(880.,1260.,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
@@ -728,7 +729,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			rig.set_bone_pose_rotation(bone,Quaternion(quick_entry_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))
 		if blend>=1.: quick_entry_arm.clear()
 	if hit and not contact_arm.is_empty():
-		var blend:=smoothstep(0.,.095,clock-stage_start)
+		var blend:=smoothstep(0.,.042 if camp_swing.serve_arm_motion else .095,clock-stage_start)
 		var rig:Skeleton3D=setter.skeleton
 		for bone:int in contact_arm:
 			rig.set_bone_pose_rotation(bone,Quaternion(contact_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))

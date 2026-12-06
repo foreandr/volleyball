@@ -31,7 +31,7 @@ static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, 
 	author.rotate_world(pose,"spine_01",Vector3.UP,chest_angle*chest_drive*.45)
 	author.rotate_world(pose,"spine_02",Vector3.UP,chest_angle*chest_drive*.55)
 
-static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0, raised_chamber := false) -> float:
+static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0, raised_chamber := false, serve_elbow_limit := 180.0) -> float:
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var draw := Vector3(-0.04,0.40,0.08).lerp(Vector3(0.02,0.05,-0.12),draw_progress)
 	var wrist_target := ball-(ball-shoulder).normalized()*0.06-shot_direction*0.11
@@ -81,6 +81,9 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	elbow_limit=lerpf(elbow_limit,179.,straight)
 	elbow_limit-=windup_elbow_bend*(1.0-smoothstep(.38,.88,extension))*(1.0-smoothstep(0.,.18,follow))
 	elbow_pole = elbow_pole.lerp(finish_elbow_pole(same_side),finish)
+	if raised_chamber:
+		elbow_pole=serve_elbow_pole(across)
+		elbow_limit=minf(elbow_limit,serve_elbow_limit)
 	var base := pose
 	if finish > 0.0:
 		pose = base.duplicate()
@@ -132,6 +135,9 @@ static func open_strike_hand(pose: Array, author: RefCounted, weight: float) -> 
 			var current: Quaternion = pose[index].basis.get_rotation_quaternion()
 			var relaxed: Quaternion = author.rig.get_bone_rest(index).basis.get_rotation_quaternion()
 			pose[index].basis = Basis(current.slerp(relaxed,weight))
+
+static func serve_elbow_pole(across:Vector3) -> Vector3:
+	return (-across+Vector3.UP*.20+Vector3.FORWARD*.26).normalized()
 
 static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, reach_pole: Vector3, drop: float, weight: float, reach_limit: float, strike_reach := 0.0) -> void:
 	if weight <= 0.0: return

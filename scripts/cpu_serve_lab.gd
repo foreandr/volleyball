@@ -415,7 +415,7 @@ func move_or_aim(delta:float) -> void:
 
 func move_ready_server(move:Vector2,delta:float) -> void:
 	var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
-	var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-4.4,.04,-12.),Vector3(4.4,.04,-5.5))
+	var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-Camp.SERVE_STATION_HALF_WIDTH,.04,-12.),Vector3(Camp.SERVE_STATION_HALF_WIDTH,.04,-5.5))
 	if next.is_equal_approx(ready_station):
 		if ready_walking:
 			ready_walking=false
@@ -535,13 +535,15 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	strike_point=point
 	var spinning:=style==0
 	var power:=Camp.serve_timing_power(release_error) if manual_mode else 1.
-	var path:=solve_serve_path(point,target,power,attack.struck_spike_spin,attack.spike_topspin_rps)
+	var spin_rating:=clampf(float(server.attributes["Spin serve"])/100.,0.,1.)
+	var spin_rps:=maxf(attack.spike_topspin_rps,lerpf(2.5,7.0,spin_rating)*power)
+	var path:=solve_serve_path(point,target,power,attack.struck_spike_spin,spin_rps)
 	strike_acceleration=path.acceleration
 	strike_motion=path.motion
 	if spinning: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(strike_motion.length()*3.6)
 	attack.camp_swing.follow_through_scale=lerpf(.80,.62,attack.camp_swing.serve_power_motion)
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
-	strike_spin=attack.strike_angular_velocity(strike_motion)*spin_gain if spinning else Vector3.ZERO
+	strike_spin=SpikeSpin.rotation_axis(strike_motion,attack.struck_spike_spin)*spin_rps*spin_gain if spinning else Vector3.ZERO
 	strike_floor=path.duration
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
@@ -643,7 +645,7 @@ func drag_court_marker(mouse:Vector2) -> void:
 	var hit=Plane(Vector3.UP,.04).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
 	if hit==null: return
 	if dragging==1:
-		server_spot=Vector2(clampf(hit.x,-4.4,4.4),clampf(hit.z,-12.,-5.5))
+		server_spot=Vector2(clampf(hit.x,-Camp.SERVE_STATION_HALF_WIDTH,Camp.SERVE_STATION_HALF_WIDTH),clampf(hit.z,-12.,-5.5))
 		update_server_marker()
 	elif dragging==2:
 		sliders.aim_x.set_value_no_signal(clampf(hit.x,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH))
