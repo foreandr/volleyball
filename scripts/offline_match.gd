@@ -347,6 +347,7 @@ func _ready() -> void:
 	opening_rotation_pending=season_match and game.six_on_six() and not game.career_waiting_for_sub and not game.spectator
 	if opening_rotation_pending:
 		next_rotation=posmod(3-game.lineup_role(0),6)+1
+	if not season_match: MenuPresentation.populate_match_lineup(game)
 	MenuPresentation.court_load_stage(85,"Preparing match")
 	var roster_ready:=Time.get_ticks_usec()
 	if building_court: await get_tree().process_frame
@@ -432,6 +433,7 @@ func _ready() -> void:
 	if season_match:
 		checkpoint_file=CareerSession.checkpoint_path(CareerSession.season_fixture)
 		restore_checkpoint()
+		MenuPresentation.populate_match_lineup(game)
 		game.set_completed.connect(write_checkpoint)
 	building_court=false
 	court_ready.emit()

@@ -40,6 +40,52 @@ const FLAT_NAMES := {
 	"Hybrid spin to float":"Hold the Spin","Hybrid float to spin":"Late Turn","Sky ball":"Cloud Cover",
 }
 
+const BADGE_GLYPHS := {
+ "Speed": "m4 12 6-7-2 6h8l-7 8 2-7z",
+ "Strength": "M4 8v8m3-10v12m10-12v12m3-10v8M7 12h10",
+ "Athleticism": "m4 17 5-6 4 2 6-8m-5 0h5v5",
+ "Reflexes": "m5 16 5-7 3 5 6-9",
+ "Stamina": "M4 12h4l2-5 3 10 2-5h5",
+ "Endurance": "M12 5c-8 0-8 13 0 13s8-13 0-13zm0 4v4l3 1",
+ "Confidence": "m5 13 4 4L19 7",
+ "Charisma": "M5 6h14v9h-7l-5 4v-4H5z",
+ "Volleyball IQ": "M6 17V8l4-3h5l4 5-3 3v4h-5m-1-8h4",
+ "vertical_in": "M6 19h12m-6-3V5m-5 5 5-5 5 5",
+ "Attack jump": "m5 18 7-13 6 7m-9 2 3-9",
+ "Block jump": "M6 17V7m4 6V5m4 8V5m4 12V7",
+ "Serve jump": "m5 17 8-7m-4 1 4-1-1 4 M15 5a2 2 0 1 0 .1 0",
+ "Blocking": "M5 17h14m-12-3V8m4 6V5m4 9V6m3 8v-4",
+ "Arm swing": "M5 6q13-3 14 11m-5-3 5 3-1-6",
+ "Spike placement": "M5 6l10 9m-6 3h9v-9m-5 9v-4h5",
+ "Forearm reception": "M4 17l12-7m-9 9 12-7m-5-6 2 2",
+ "Hand reception": "m5 13 4 5 3-3 3 3 4-5m-7-8v6m-3-3 3 3 3-3",
+ "Forearm defense": "m4 17 12-6 3 2-13 6zm3-9 2 2",
+ "Hand defense": "M6 15 5 9l4 2 1-6 3 5 3-4 1 7-4 5z",
+ "Forearm setting": "m4 16 10-5 5 1-12 6zm8-9 2-3 3 2",
+ "Hand setting": "m4 14 4 4 1-6-3-3m14 5-4 4-1-6 3-3m-8-2 2-2 2 2",
+ "Underhand serve": "M4 15q5 7 14-4m-4 0h4v4m-8-9h2",
+ "Standing float": "M4 10q3-4 7 0t8 0M4 15q3-4 7 0t8 0",
+ "Jump float": "M4 15q3-4 7 0t8 0m-7-4V5m-3 3 3-3 3 3",
+ "Spin serve": "M5 13a7 7 0 1 1 7 6m0-4a3 3 0 1 0-3-3",
+ "Hybrid spin to float": "M4 10a4 4 0 1 1 4 4q3-4 6 0t6 0",
+ "Hybrid float to spin": "M4 10q3-4 6 0t5 0a4 4 0 1 1-2 6",
+ "Sky ball": "M5 17q7-22 14 0m-5-8 2-3 2 3"
+}
+static var badge_textures:Dictionary={}
+
+static func badge_texture(id:String) -> Texture2D:
+	if badge_textures.has(id): return badge_textures[id]
+	var parts:=id.split("/")
+	var kind:=parts[1]
+	var path:String=BADGE_GLYPHS[parts[0]]
+	var frames:={"rating":"M4 1h16l3 4v13l-11 5-11-5V5z","flat":"M12 1 23 12 12 23 1 12z","special":"m12 1 3.5 5 6 1-2.5 6 1 7-8-2-8 2 1-7-2.5-6 6-1z"}
+	var inks:={"rating":"#77dcce","flat":"#e4b461","special":"#bd9ef9"}
+	var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="%s" fill="#152c39" stroke="%s"/><path d="%s" fill="none" stroke="%s" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'%[frames[kind],inks[kind],path,inks[kind]]
+	var image:=Image.new()
+	image.load_svg_from_string(svg,2.)
+	badge_textures[id]=ImageTexture.create_from_image(image)
+	return badge_textures[id]
+
 static func choices(skill: String) -> Array[Dictionary]:
 	var entry: Array=TRAINING.get(skill,[])
 	if entry.is_empty(): return []

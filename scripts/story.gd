@@ -366,7 +366,7 @@ func show_athlete() -> void:
 	var overall_row:=HBoxContainer.new()
 	facts.add_child(overall_row)
 	overall_row.add_child(details)
-	add_perk_stars(overall_row,athlete)
+	preload("res://scripts/match_loading_lineup.gd").add_perk_stars(overall_row,athlete)
 	var balances:=HBoxContainer.new()
 	balances.add_theme_constant_override("separation",10)
 	facts.add_child(balances)
@@ -1213,25 +1213,6 @@ func show_leaders(tier:int,stat:String) -> void:
 		if row.total!=previous: rank=i+1
 		previous=row.total
 		add_button("%d.   %s   ·   %s   ·   %d"%[rank,row.player,row.team,row.total],show_season_player.bind(world.players[row.id].team,row.id,false,show_leaders.bind(tier,stat)),"jersey",pane)
-
-func add_perk_stars(row: Container, profile: Dictionary) -> void:
-	var count:=0
-	for rank in profile.get("owned_perks",{}).values(): count+=int(rank)
-	var names:=["Bronze","Silver","Gold"]
-	var max_stars:=names.size()*3
-	var milestones:=mini(max_stars,floori(count/5.0))
-	var tier:=floori(maxi(0,milestones-1)/3.0)
-	var stars:=0 if milestones==0 else 1+(milestones-1)%3
-	var colors:=["cd946e","c3cbd4","f6c855"]
-	var badge:=Label.new()
-	badge.text="☆" if stars==0 else "★".repeat(stars)
-	badge.add_theme_color_override("font_color",Color("88949d") if stars==0 else Color(colors[tier]))
-	badge.tooltip_text="%d perk ranks earned"%count
-	if stars>0: badge.tooltip_text+=" · %s %s"%[names[tier],str(stars)+"★"]
-	if milestones<max_stars: badge.tooltip_text+=" · Next star at %d"%((milestones+1)*5)
-	badge.accessibility_name=badge.tooltip_text
-	badge.mouse_filter=Control.MOUSE_FILTER_PASS
-	row.add_child(badge)
 
 func progression_summary(profile:Dictionary) -> Vector2i:
 	var prestige_total:=0

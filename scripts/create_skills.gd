@@ -100,7 +100,8 @@ func refresh_slots(skill: String, row: Dictionary) -> void:
 		for option in Profile.Perks.choices(skill):
 			if option.id!=id: continue
 			button.text=""
-			MenuPresentation.ActionIcons.apply(button,option.icon)
+			button.icon=Profile.Perks.badge_texture(option.id)
+			button.add_theme_constant_override("icon_max_width",20)
 			button.tooltip_text=option.name+" · Equipped"
 
 func adjustment(symbol: String, description: String, action: Callable) -> Button:

@@ -3,6 +3,8 @@ extends VBoxContainer
 const Profile = preload("res://scripts/player_profile.gd")
 const Perks = preload("res://scripts/career_perks.gd")
 const Controls = preload("res://scripts/xbox_controls.gd")
+var studio:=preload("res://scripts/lineup_portrait_studio.gd").new()
+var next_slot:=0
 var teams := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var status := Label.new()
@@ -12,6 +14,25 @@ var hold_source := ""
 var held_seconds := 0.0
 var hold_meter := ProgressBar.new()
 const HOLD_SECONDS := 0.7
+
+static func add_perk_stars(row: Container, profile: Dictionary) -> void:
+	var count:=0
+	for rank in profile.get("owned_perks",{}).values(): count+=int(rank)
+	var names:=["Bronze","Silver","Gold"]
+	var max_stars:=names.size()*3
+	var milestones:=mini(max_stars,floori(count/5.0))
+	var tier:=floori(maxi(0,milestones-1)/3.0)
+	var stars:=0 if milestones==0 else 1+(milestones-1)%3
+	var colors:=["cd946e","c3cbd4","f6c855"]
+	var badge:=Label.new()
+	badge.text="☆" if stars==0 else "★".repeat(stars)
+	badge.add_theme_color_override("font_color",Color("88949d") if stars==0 else Color(colors[tier]))
+	badge.tooltip_text="%d perk ranks earned"%count
+	if stars>0: badge.tooltip_text+=" · %s %s"%[names[tier],str(stars)+"★"]
+	if milestones<max_stars: badge.tooltip_text+=" · Next star at %d"%((milestones+1)*5)
+	badge.accessibility_name=badge.tooltip_text
+	badge.mouse_filter=Control.MOUSE_FILTER_PASS
+	row.add_child(badge)
 
 static func portrait_frame(picture: TextureRect, profile: Dictionary) -> PanelContainer:
 	var frame:=PanelContainer.new()
@@ -53,9 +74,9 @@ func _ready() -> void:
 	prompt.hide()
 
 func fill(rosters: Array, clubs: Array) -> void:
-	for child in teams.get_children():
-		teams.remove_child(child)
-		child.queue_free()
+	if teams.get_child_count()>0: return
+	add_child(studio)
+	studio.configure(rosters[0].size()+rosters[1].size())
 	for side in 2:
 		var column:=VBoxContainer.new()
 		column.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -69,9 +90,10 @@ func fill(rosters: Array, clubs: Array) -> void:
 		cards.size_flags_vertical=Control.SIZE_EXPAND_FILL
 		cards.alignment=BoxContainer.ALIGNMENT_CENTER
 		column.add_child(cards)
-		for athlete in rosters[side]: player_card(cards,athlete,club)
+		for athlete in rosters[side]:
+			player_card(cards,athlete,club,int(athlete.get("lineup_variant",side*6+cards.get_child_count())))
 
-func player_card(column: Container, values: Dictionary, club: Dictionary) -> void:
+func player_card(column: Container, values: Dictionary, club: Dictionary, variant:int) -> void:
 	var p:=Profile.clean(values)
 	var rules:=Profile.build_rules(p)
 	var sums:=[0,0,0]
@@ -82,7 +104,7 @@ func player_card(column: Container, values: Dictionary, club: Dictionary) -> voi
 		sums[group]+=value
 		counts[group]+=1
 	var panel:=PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("162b39"),Color("324955"),1))
+
 	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	column.add_child(panel)
 	var row:=VBoxContainer.new()
@@ -91,13 +113,13 @@ func player_card(column: Container, values: Dictionary, club: Dictionary) -> voi
 	pic.custom_minimum_size=Vector2(54,100)
 	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if club.has("kit"):
-		var jersey:Color=club.get("match_jersey",club.get("home_jersey",club.kit))
-		pic.texture=SchoolHeadshots.request(values,0,jersey,true,StorySession.club_kit_accent(club.kit,jersey),str(club.get("mark","")),club.kit)
-	else:
-		pic.texture=SchoolHeadshots.request(values,0,Color("e97937"),true)
+	pic.texture=studio.portrait(values,club,next_slot,variant)
+	next_slot+=1
 	var framed:=portrait_frame(pic,p)
 	framed.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var edge:StyleBoxFlat=framed.get_theme_stylebox("panel").duplicate()
+	edge.bg_color=Color("162b39")
+	panel.add_theme_stylebox_override("panel",edge)
 	row.add_child(framed)
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -107,7 +129,12 @@ func player_card(column: Container, values: Dictionary, club: Dictionary) -> voi
 	nameplate.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	nameplate.text=str(values.get("name","Player"))
 	nameplate.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	info.add_child(nameplate)
+	var identity:=HBoxContainer.new()
+	identity.alignment=BoxContainer.ALIGNMENT_CENTER
+	info.add_child(identity)
+	nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	identity.add_child(nameplate)
+	add_perk_stars(identity,p)
 	var ratings:=Label.new()
 	ratings.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	ratings.add_theme_font_size_override("font_size",13)
@@ -121,7 +148,7 @@ func player_card(column: Container, values: Dictionary, club: Dictionary) -> voi
 		for option in Perks.choices(skill):
 			if option.id not in p.perk_slots[skill] or int(p.owned_perks.get(option.id,0))<=0: continue
 			var icon:=TextureRect.new()
-			icon.texture=MenuPresentation.ActionIcons.texture(option.icon)
+			icon.texture=Perks.badge_texture(option.id)
 			icon.custom_minimum_size=Vector2(25,25)
 			icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED

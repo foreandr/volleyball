@@ -973,7 +973,16 @@ static func update_sponsor(world: Dictionary, player: Dictionary, rng: RandomNum
 
 static func match_profile(world: Dictionary, id: String) -> Dictionary:
 	var player: Dictionary = world.players[id]
-	var profile := Profile.clean(player.profile)
+	var values:Dictionary=player.profile.duplicate(true)
+	if id!="user":
+		# Older rosters store only explicitly assigned gear. Derive the rest per athlete.
+		var rng:=random_for(hash(str(world.seed)+"/kit/"+id))
+		var options:={"Underlayer":["None","None","T-shirt","Long compression shirt","Custom sleeves"],"Left shoulder":["Bare","Short sleeve","Long sleeve"],"Right shoulder":["Bare","Short sleeve","Long sleeve"],"Top":["Team jersey","Team jersey","Training tee"],"Jersey fit":["Tucked","Untucked"],"Jersey length":["Standard","Standard","Short","Long"],"Finger tape":["Team","None","Left","Right","Both"],"Sock height":["Ankle","Below calf","Calf","Knee"],"Left ankle":["Team","None","Brace"],"Right ankle":["Team","None","Brace"],"Left knee":["Team","Pad","Tape"],"Right knee":["Team","Pad","Tape"]}
+		for field in options:
+			var choices:Array=options[field]
+			var choice=choices[rng.randi_range(0,choices.size()-1)]
+			if not values.has(field): values[field]=choice
+	var profile := Profile.clean(values)
 	if id=="user": profile["career_readiness"]=readiness(world)
 	var brand: Dictionary = world.brands.get(player.brand,{})
 	if not brand.is_empty():

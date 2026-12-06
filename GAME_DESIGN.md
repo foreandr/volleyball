@@ -566,3 +566,5 @@ Career's athlete menu reserves a disabled Animations entry for future customizat
 Career perk stars beside OVR currently end at three gold stars (45 earned perk ranks). Future feature: add platinum and diamond tiers if the perk catalog grows enough to warrant them.
 
 A career portrait border represents the highest prestige reached in any one skill. Each pair of prestige levels advances the border from bronze through diamond. The tooltip lists individual skills. Match loading shows one horizontal row per team with portrait cards, player names, OFF, DEF and ATH, and equipped perk icons with hover descriptions. Hold A or Enter for 0.7 seconds to enter once ready.
+
+Match lineup cards use live idle portraits in the actual match kit, owned-perk stars and a prestige border. Build the cards once per match and retain them through entry. Equipped perks use individual glyphs shared with player development.

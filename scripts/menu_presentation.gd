@@ -1005,10 +1005,6 @@ func show_loading(destination: String, hold_court:=false) -> void:
 		match_lineup=preload("res://scripts/match_loading_lineup.gd").new()
 		loading_screen.add_child(match_lineup)
 		loading_detail=match_lineup.status
-		var split:=StorySession.offline_size
-		var roster:=StorySession.offline_roster
-		var clubs:=StorySession.offline_clubs
-		match_lineup.fill([roster.slice(0,split),roster.slice(split)],clubs if clubs.size()==2 else [{},{}])
 		return
 	if hold_court:
 		var cover := TextureRect.new()
@@ -1064,6 +1060,23 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	var fit := func(): fact.custom_minimum_size.x = clampf(center.size.x - 56,120,580)
 	center.resized.connect(fit)
 	fit.call()
+
+func populate_match_lineup(game:Node) -> void:
+	if not is_instance_valid(match_lineup): return
+	var rosters:=[[],[]]
+	var clubs:=[{},{}]
+	for side in 2:
+		var venue_side:int=side if game.venue_home_side==0 else 1-side
+		if StorySession.offline_clubs.size()==2: clubs[side]=StorySession.offline_clubs[venue_side].duplicate()
+		clubs[side]["name"]=game.side_names[side]
+		for offset in game.count_for(side):
+			var actor=game.players[game.first_on(side)+offset]
+			if not clubs[side].has("kit"): clubs[side]["kit"]=actor.team_color
+			var profile:Dictionary=actor.base_attributes.duplicate()
+			profile.lineup_variant=actor.get_meta("kit_variant",venue_side*6+offset)
+			profile.name=actor.display_name
+			rosters[side].append(profile)
+	match_lineup.fill(rosters,clubs)
 
 func court_load_stage(_value: float, caption: String) -> void:
 	if not is_instance_valid(loading_screen): return
@@ -1185,19 +1198,7 @@ func load_scene(path: String) -> void:
 					await opened.court_ready
 				loading_detail.text="Ready"
 				if is_instance_valid(match_lineup):
-					var rosters:=[[],[]]
-					var clubs:=[{},{}]
-					for side in 2:
-						var venue_side:int=side if opened.game.venue_home_side==0 else 1-side
-						if StorySession.offline_clubs.size()==2: clubs[side]=StorySession.offline_clubs[venue_side].duplicate()
-						clubs[side]["name"]=opened.game.side_names[side]
-						for offset in opened.game.count_for(side):
-							var actor=opened.game.players[opened.game.first_on(side)+offset]
-							if not clubs[side].has("kit"): clubs[side]["kit"]=actor.team_color
-							var profile:Dictionary=actor.attributes.duplicate()
-							profile.name=actor.display_name
-							rosters[side].append(profile)
-					match_lineup.fill(rosters,clubs)
+					while not match_lineup.studio.pending.is_empty(): await get_tree().process_frame
 					var previously_paused:=get_tree().paused
 					get_tree().paused=true
 					match_lineup.mark_ready()

@@ -66,7 +66,7 @@ static func apply(actor: Node3D) -> void:
 		actor.get_meta("underlayer_material").set_shader_parameter("sleeve_end",[0.,.42,.66,0.,0.][v%5] if shirt==0 else [0.,.42,.66,0.][shirt-1])
 
 	var top: MeshInstance3D=actor.get_meta("kit_top")
-	var is_tee: bool=not actor.has_meta("match_uniform") and actor.attributes.Top=="Training tee"
+	var is_tee: bool=actor.attributes.Top=="Training tee"
 	var top_mesh: Mesh=TRAINING_TEE if is_tee else actor.get_meta("kit_team_jersey")
 	if top.mesh!=top_mesh:
 		top.mesh=top_mesh

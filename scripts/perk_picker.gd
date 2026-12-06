@@ -46,7 +46,7 @@ func render() -> void:
 		card.add_theme_constant_override("separation",12)
 		plate.add_child(card)
 		var icon := TextureRect.new()
-		icon.texture=MenuPresentation.ActionIcons.texture(perk.icon)
+		icon.texture=Perks.badge_texture(perk.id)
 		icon.custom_minimum_size=Vector2(46,46)
 		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
