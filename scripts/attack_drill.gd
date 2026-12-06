@@ -1498,7 +1498,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 			guide_drop = maxf(guide_drop*0.75,0.72*smootherstep(0.28,0.49,clock-swing_started))
 		guide_drop = lerpf(guide_drop,1.0,0.90*strike_reach)
 		var guide := (ball_target-Vector3(author.point(pose,"upperarm_l"))).normalized()*.76
-		SpikeArm.apply_guide_arm(pose,author,guide,Vector3(0.26,-0.55,0.15),guide_drop,arm_weight,172.0,strike_reach)
+		SpikeArm.apply_guide_arm(pose,author,guide,Vector3(0.26,-0.55,0.15),guide_drop,arm_weight,strike_reach)
 		if stage == Stage.HIT and follow >= 0.90:
 			swing_finish_pose = pose.duplicate()
 	if uses_assisted_approach() and not approach_arm_transition.is_empty():
@@ -1521,7 +1521,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 				var front := (forward*sin(deg_to_rad(80.0))-up*cos(deg_to_rad(80.0))).normalized()
 				var overhead_axis := shoulder.direction_to(ball_target) if side=="l" else Vector3.UP
 				var lift_direction := front.slerp(overhead_axis,overhead)
-				var front_reach := 0.43 if side == "r" else 0.54
+				var front_reach := 0.43 if side == "r" else arm_length
 				var inward := lerpf(0.16 if side == "r" else 0.07,0.02,overhead*overhead if side == "r" else overhead)
 				var target := shoulder+lift_direction*lerpf(front_reach,arm_length*0.995,overhead)-outward*inward
 				# Keep the elbow bend on the same side as the hand passes overhead.
@@ -1559,7 +1559,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 						front_weight *= 1.0-smootherstep(0.18,0.67,extension)
 					source_weight = 0.0
 				else:
-					author.limb(front_pose,upper,"lowerarm_"+side,"hand_"+side,target,bend,1.0,lerpf(155.0,174.0,overhead))
+					author.limb(front_pose,upper,"lowerarm_"+side,"hand_"+side,target,bend,1.0,180.0 if side=="l" else lerpf(155.0,174.0,overhead))
 				SpikeArm.blend_arm(pose,front_pose,author,front_weight,side)
 				SpikeArm.blend_arm(pose,approach_arm_transition,author,source_weight,side)
 		elif stage == Stage.HIT:
@@ -1567,6 +1567,8 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 			if source_weight > 0.0:
 				SpikeArm.blend_arm(pose,approach_arm_transition,author,source_weight)
 				SpikeArm.blend_arm(pose,approach_arm_transition,author,source_weight,"l")
+	for side in ["l","r"]:
+		SpikeArm.extend_pointing_hand(pose,author,side,weight*(1.0-smoothstep(.1,.8,extension))*(1.0-follow))
 	return pose
 
 func pose_hitting_elbow(rig: Skeleton3D, pose: Array[Transform3D], world_contact: Vector3, follow: float) -> void:
@@ -1638,7 +1640,8 @@ func apply_two_arm_lift(pose: Array, author: RefCounted, age: float, extension: 
 		var outward := Vector3.RIGHT if side == "l" else Vector3.LEFT
 		var stable_pole := (outward+Vector3.BACK*0.35).slide(axis).normalized()
 		pole = pole.rotated(axis,pole.signed_angle_to(stable_pole,axis)*raise)
-		var elbow_limit := lerpf(119.0,86.0,smootherstep(0.0,0.27,lift_age)) if side == "r" else 174.0
+		var elbow_limit := lerpf(119.0,86.0,smootherstep(0.0,0.27,lift_age)) if side == "r" else 180.0
+		if side=="l": target=shoulder+axis*arm_length
 		author.limb(source,upper,lower,hand,target,pole,1.0,elbow_limit,true)
 		var palm_lift := smoothstep(0.05,0.24,lift_age)
 		if palm_lift > 0.0:

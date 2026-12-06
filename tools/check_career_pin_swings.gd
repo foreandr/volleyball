@@ -28,7 +28,7 @@ func run() -> void:
 	var pose:Array=[]
 	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
 	var author:RefCounted=g.human.get_pose_author()
-	preload("res://scripts/spike_arm_swing.gd").apply_guide_arm(pose,author,Vector3.UP*.8,Vector3.RIGHT,1.,1.,165.)
+	preload("res://scripts/spike_arm_swing.gd").apply_guide_arm(pose,author,Vector3.UP*.8,Vector3.RIGHT,1.,1.)
 	var shoulder:Vector3=author.point(pose,"upperarm_l")
 	var elbow:Vector3=author.point(pose,"lowerarm_l")
 	var wrist:Vector3=author.point(pose,"hand_l")

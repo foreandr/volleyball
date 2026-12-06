@@ -148,10 +148,25 @@ static func open_strike_hand(pose: Array, author: RefCounted, weight: float) -> 
 			var relaxed: Quaternion = author.rig.get_bone_rest(index).basis.get_rotation_quaternion()
 			pose[index].basis = Basis(current.slerp(relaxed,weight))
 
+static func extend_pointing_hand(pose: Array, author: RefCounted, side: String, weight: float) -> void:
+	if weight <= 0.0: return
+	for digit in ["thumb","index","middle","ring","pinky"]:
+		var base := "%s_01_%s" % [digit,side]
+		var middle := "%s_02_%s" % [digit,side]
+		var tip := "%s_03_%s" % [digit,side]
+		for joint in [base,middle,tip]:
+			var id: int = author.rig.find_bone(joint)
+			var rest: Basis = author.rig.get_bone_rest(id).basis
+			pose[id].basis = pose[id].basis.slerp(rest,weight)
+		var knuckle: Vector3 = author.point(pose,middle)
+		var axis: Vector3 = author.point(pose,base).direction_to(knuckle)
+		var current: Vector3 = knuckle.direction_to(author.point(pose,tip))
+		author.aim_joint(pose,middle,tip,knuckle+current.slerp(axis,weight))
+
 static func serve_elbow_pole(across:Vector3) -> Vector3:
 	return (-across+Vector3.UP*.20+Vector3.FORWARD*.26).normalized()
 
-static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, reach_pole: Vector3, drop: float, weight: float, reach_limit: float, strike_reach := 0.0) -> void:
+static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, reach_pole: Vector3, drop: float, weight: float, strike_reach := 0.0) -> void:
 	if weight <= 0.0: return
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
 	var elbow: Vector3 = author.point(pose,"lowerarm_l")
@@ -169,9 +184,14 @@ static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, rea
 	# Move around the shoulder on an arc. A straight wrist path through the
 	# shoulder collapses the elbow halfway through the swing.
 	var axis:=reach.normalized().slerp(tuck.normalized(),lowering) if reach.length_squared()>.00001 else tuck.normalized()
-	var radius:=lerpf(minf(reach.length(),upper_length+lower_length),tuck.length(),lowering)
+	var radius:=lerpf(upper_length+lower_length,tuck.length(),lowering)
 	var target:=shoulder+axis*radius
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,lowering)),weight,lerpf(reach_limit,90.0,lowering))
+	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,lowering)),weight,lerpf(180.0,90.0,lowering))
+	# The IK solver leaves a small bend at maximum reach. Finish the pointing pose explicitly.
+	elbow = author.point(pose,"lowerarm_l")
+	var lower_axis: Vector3 = elbow.direction_to(author.point(pose,"hand_l"))
+	var extension_weight := weight*(1.0-smoothstep(0.0,.12,lowering))
+	author.aim_joint(pose,"lowerarm_l","hand_l",elbow+lower_axis.slerp(shoulder.direction_to(elbow),extension_weight))
 
 static func blend_arm(base: Array, target: Array, author: RefCounted, weight: float, side := "r") -> void:
 	# Fade local joint rotations so the IK pole cannot twist the elbow as the wrist comes to rest.
