@@ -30,7 +30,7 @@ func configure(host: Node, layer: Node = null) -> void:
 	add_child(song)
 	song.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	song.offset_left = -360
-	song.offset_right = -24
+	song.offset_right = -195 if host.has_method("toggle_match_replay") else -24
 	song.offset_top = 24
 	song.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	song.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -57,7 +57,7 @@ func configure(host: Node, layer: Node = null) -> void:
 	var dock := PanelContainer.new()
 	dock.add_theme_stylebox_override("panel",MenuPresentation.skin.get_stylebox("panel","AcceptDialog"))
 	center.add_child(dock)
-	MenuPresentation.menu_footer(self)
+	if not host.has_method("toggle_match_replay"): MenuPresentation.menu_footer(self)
 	dock.add_child(home)
 	dock.add_child(options)
 	home.custom_minimum_size.x = 370

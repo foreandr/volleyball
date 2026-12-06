@@ -186,7 +186,6 @@ var camera_settings:=CAMERA_DEFAULTS.duplicate()
 var replay_event_point := -1
 var replay_speed_before_cut := .25
 const CROWD_HIGHLIGHTS := ["Stuff block","Bounce","Spin serve ace"]
-var last_prompt := ""
 var banner := Label.new()
 var match_summary: Control
 var summary_queue: Array = []
@@ -547,7 +546,7 @@ func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 func build_hud() -> void:
 	if show_match_debug_controls(): build_match_debug_controls()
 	var plate:=PanelContainer.new()
-	plate.position=Vector2(22,55)
+	plate.position=Vector2(6,44)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091522f7"),Color("54cbb8"),3))
 	add_child(plate)
@@ -555,7 +554,7 @@ func build_hud() -> void:
 	plate.add_child(box)
 	var format:="MATCH   ·   %dv%d   ·   FIRST TO %d"%[StorySession.offline_size,StorySession.offline_away_size,game.win_score]
 	if game.sets_to_win>1: format+="   ·   BEST OF %d"%(2*game.sets_to_win-1)
-	MenuPresentation.section_label(box,format)
+	MenuPresentation.section_label(box,format).add_theme_font_size_override("font_size",11)
 	box.add_child(board)
 	if not game.external_point_reset:
 		build_score_rows(box)
@@ -566,7 +565,7 @@ func build_hud() -> void:
 		box.add_child(game.sets_label)
 		game.sets_label.visible=score_rows.is_empty()
 	box.add_child(status)
-	status.add_theme_font_size_override("font_size",15)
+	status.add_theme_font_size_override("font_size",12)
 	if season_match:
 		grade_tone=AudioStreamPlayer.new()
 		grade_tone.volume_db=-9.
@@ -574,9 +573,9 @@ func build_hud() -> void:
 		grade_card=PanelContainer.new()
 		add_child(grade_card)
 		grade_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		grade_card.offset_left=-220
-		grade_card.offset_right=-18
-		grade_card.offset_top=46
+		grade_card.offset_left=-185
+		grade_card.offset_right=-5
+		grade_card.offset_top=5
 		grade_card.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112433ed"),Color("5fb9ad"),2))
 		var grade_stack:=VBoxContainer.new()
 		grade_card.add_child(grade_stack)
@@ -1013,26 +1012,29 @@ func build_score_rows(box: VBoxContainer) -> void:
 		box.add_child(row)
 		score_rows.append(row)
 		var strip:=HBoxContainer.new()
-		strip.add_theme_constant_override("separation",12)
+		strip.add_theme_constant_override("separation",5)
 		row.add_child(strip)
-		strip.add_child(preload("res://scripts/editor_art.gd").logo(club,28.))
+		strip.add_child(preload("res://scripts/editor_art.gd").logo(club,20.))
 		var nameplate:=Label.new()
-		nameplate.text=game.side_names[side]
+		var full_name:String=game.side_names[side]
+		var city:=str(club.get("city",full_name.get_slice(" ",0)))
+		nameplate.text=city.left(1)+". "+full_name.trim_prefix(city+" ") if full_name.begins_with(city+" ") else full_name
+		nameplate.tooltip_text=full_name
 		if side==0 and not game.spectator:
 			var badge:=Label.new()
 			badge.text="YOUR TEAM"
-			badge.add_theme_font_size_override("font_size",11)
+			badge.add_theme_font_size_override("font_size",9)
 			badge.modulate=Color("80f6cc")
 			strip.add_child(badge)
-		nameplate.custom_minimum_size.x=145
-		nameplate.add_theme_font_size_override("font_size",18)
+		nameplate.custom_minimum_size.x=74
+		nameplate.add_theme_font_size_override("font_size",14)
 		nameplate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		strip.add_child(nameplate)
 		for group in [timeout_labels,point_labels]:
 			var label:=Label.new()
 			strip.add_child(label)
 			group.append(label)
-		timeout_labels[side].add_theme_font_size_override("font_size",13)
+		timeout_labels[side].add_theme_font_size_override("font_size",10)
 		timeout_labels[side].modulate=Color("9ab9c8")
 		var sets:=HBoxContainer.new()
 		sets.add_theme_constant_override("separation",4)
@@ -1046,7 +1048,7 @@ func build_score_rows(box: VBoxContainer) -> void:
 		sets.add_child(caption)
 		for slot in game.sets_to_win:
 			var pip:=Panel.new()
-			pip.custom_minimum_size=Vector2(13,10)
+			pip.custom_minimum_size=Vector2(9,7)
 			pip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			pip.mouse_filter=Control.MOUSE_FILTER_IGNORE
 			sets.add_child(pip)
@@ -1054,9 +1056,9 @@ func build_score_rows(box: VBoxContainer) -> void:
 		score_tile.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091723"),Color("091723"),0))
 		strip.add_child(score_tile)
 		point_labels[side].reparent(score_tile)
-		point_labels[side].custom_minimum_size.x=47
+		point_labels[side].custom_minimum_size.x=22
 		point_labels[side].horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		point_labels[side].add_theme_font_size_override("font_size",30)
+		point_labels[side].add_theme_font_size_override("font_size",21)
 	if game.venue_home_side==1:
 		box.move_child(score_rows[1],score_rows[0].get_index())
 
@@ -1430,61 +1432,8 @@ func leave_match() -> void:
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func refresh_prompts() -> void:
-	if not game.replay.active and not cinematic_replay and not game.is_human(0) and not (setter_playbook and setter_playbook.visible) and not (game.manual and game.manual.can_send_free_ball()):
-		if last_prompt!="spectator_hidden":
-			footer.get_parent().get_parent().hide()
-			last_prompt="spectator_hidden"
-		return
-	var entries:Array=[]
-	var keys:=""
-	var serving:=false
-	if cinematic_replay:
-		entries=[["A","Skip replay"]]
-		keys="Space  Skip replay"
-	elif game.replay.active:
-		entries=[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_Y,"Save replay"],[JOY_BUTTON_RIGHT_STICK,"Speed"],["View","Return"]]
-		keys="Space  Play / pause      ← / →  Frame      F5  Save      Tab  Speed      R  Return"
-	if not game.replay.active and game.is_human(0):
-		var prompt_context:String=game.manual.context()
-		if prompt_context=="serve":
-			serving=true
-			keys="↑  Topspin   ←  Right spin   →  Left spin   ↓  Float   J / I / L  Toss hand   Z / C  Toss height   Space  Hold / release"
-		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
-			var tempo_label:="Set tempo %d"%game.manual.requested_tempo
-			var driver:Node3D=game.attackers[0]
-			var spin_label:String=driver.SpikeSpin.LABELS[driver.selected_spike_spin]
-			if game.attack_route_for(0) in game.manual.Locations.ROUTES and not game.manual.playbook_enabled(): spin_label=game.manual.location_label(game.attack_route_for(0))
-			entries=[[JOY_BUTTON_DPAD_UP,"Higher"],[JOY_BUTTON_DPAD_DOWN,tempo_label+" · Lower"],["D-pad Left/Right",spin_label]]
-			keys="↑ / ↓   "+tempo_label+"     ← / →   "+spin_label
-		else:
-			entries=[]
-			keys=""
-	elif not game.is_human(0) and not game.replay.active:
-		entries=[]
-		keys=""
-	if setter_playbook and setter_playbook.visible and not game.replay.active:
-		entries=[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Middle"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_LEFT_SHOULDER,"Jump set"]]
-		keys="Hold J / I / L  Set left / middle / right     Z  Jump set     Release to time"
-	footer.get_parent().get_parent().visible=not keys.is_empty()
-	if not game.replay.active and game.manual and game.manual.can_send_free_ball():
-		entries.append([JOY_BUTTON_A,"Hold / release for free ball"])
-		keys+="     Q  Hold / release for free ball"
-	var token:=keys+str(game.serve_style)+str(Xbox.keyboard_prompts())
-	if token==last_prompt: return
-	last_prompt=token
-	MenuPresentation.fit_match_prompt_rail(footer.get_parent().get_parent(),serving and not Xbox.keyboard_prompts())
-	if serving and not Xbox.keyboard_prompts():
-		Xbox.serve_prompts(footer)
-	else:
-		Xbox.prompts(footer,[] if Xbox.keyboard_prompts() else entries)
-	if Xbox.keyboard_prompts():
-		var label:=Label.new()
-		label.text=keys
-		label.custom_minimum_size.x=1.
-		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		footer.add_child(label)
+	footer.hide()
+	footer.get_parent().get_parent().visible=game.replay.active
 
 var greeting_rally := -1
 var greeting_age := 0.
