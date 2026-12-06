@@ -28,6 +28,19 @@ func run() -> void:
 	var pose:Array=[]
 	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
 	var author:RefCounted=g.human.get_pose_author()
+	var swing=preload("res://scripts/spike_arm_swing.gd")
+	for flexion in [50.,80.,95.]:
+		var chamber=pose.duplicate()
+		var shoulder_r:Vector3=author.point(chamber,"upperarm_r")
+		swing.apply(chamber,author,shoulder_r+Vector3.UP*.8,1.,0.,0.,1.,0.,0.,swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,Vector3.BACK,0.,.23,false,true,false,0.,0.,true,0.,true,180.,flexion,true)
+		var elbow_r:Vector3=author.point(chamber,"lowerarm_r")
+		var wrist_r:Vector3=author.point(chamber,"hand_r")
+		var opening:=rad_to_deg(elbow_r.direction_to(shoulder_r).angle_to(elbow_r.direction_to(wrist_r)))
+		if opening<180.-flexion-1.:
+			push_error("CPU chamber overfolded at %d degrees: %.1f opening"%[flexion,opening])
+			quit(1)
+			return
+		print("PASS CPU chamber at ",flexion," degrees flexion: ",opening," degrees opening")
 	preload("res://scripts/spike_arm_swing.gd").apply_guide_arm(pose,author,Vector3.UP*.8,Vector3.RIGHT,1.,1.)
 	var shoulder:Vector3=author.point(pose,"upperarm_l")
 	var elbow:Vector3=author.point(pose,"lowerarm_l")

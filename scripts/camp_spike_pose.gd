@@ -190,6 +190,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		# Unfold in the forward/back plane; a 3D arc can swing an ankle sideways mid-stroke.
 		var folded := atan2(heel.z,-heel.y)
 		if folded>0.: folded-=TAU
+		if not serve_arm_motion: folded+=deg_to_rad(10.)*lift_pose
 		# Let the heels begin to drop as the tuck peaks, before the full extension.
 		folded+=deg_to_rad(12.)*smoothstep(16./60.,28./60.,air_age)
 		var fold_angle := lerpf(folded,atan2(extended.z,-extended.y),extension)
@@ -256,7 +257,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		else:
 			elbow_cap=lerpf(129.,177.,smoothstep(.48,.99,reach))
 	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,chamber_extra_bend if phase=="set" else 0.0)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,chamber_extra_bend if phase=="set" else 0.0,extra_draw>0. and track_contact and not serve_arm_motion)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
 	if palm_weight>0. and follow==0. and not quick_stroke and not serve_arm_motion:
@@ -349,7 +350,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var outside := (shoulder_r-Vector3(author.point(pose,"upperarm_l"))).normalized()
 		# Use the same bend plane when handing the chamber over to contact IK.
 		pole=(outside+Vector3.UP*.18) if quick_stroke else pole.normalized().lerp((outside+Vector3.UP*.30).normalized(),smoothstep(.10,.54,reach))
-		if serve_arm_motion:
+		if raised:
 			pole=Swing.serve_elbow_pole(-outside)
 		var weight:=smoothstep(.10,.60 if quick_stroke else .72,reach)
 		if not precise_pad_contact:
@@ -389,7 +390,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 					var drop := clampf(previous_drive_ball_height-ball_world.y,0.,.13)
 					downward_travel+=drop*smoothstep(.080,.120,swing_time*speed_factor)
 				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-downward_travel)
-			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,1.,minf(178.,elbow_cap),true)
+			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,weight,minf(178.,elbow_cap),true)
 			author.set_world_basis(pose,"hand_r",hand_basis)
 			# Keep extended fingertips behind the pad until the ball clears the hand.
 			for digit in ["index","middle","ring","pinky"]:
