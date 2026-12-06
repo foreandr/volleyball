@@ -3,8 +3,6 @@ extends VBoxContainer
 const Profile = preload("res://scripts/player_profile.gd")
 const Perks = preload("res://scripts/career_perks.gd")
 const Controls = preload("res://scripts/xbox_controls.gd")
-var studio:=preload("res://scripts/lineup_portrait_studio.gd").new()
-var next_slot:=0
 var teams := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var status := Label.new()
@@ -75,8 +73,6 @@ func _ready() -> void:
 
 func fill(rosters: Array, clubs: Array) -> void:
 	if teams.get_child_count()>0: return
-	add_child(studio)
-	studio.configure(rosters[0].size()+rosters[1].size())
 	for side in 2:
 		var column:=VBoxContainer.new()
 		column.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -113,8 +109,8 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 	pic.custom_minimum_size=Vector2(54,100)
 	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.texture=studio.portrait(values,club,next_slot,variant)
-	next_slot+=1
+	# Let the complete card layout paint before any uncached portrait work.
+	load_portrait.call_deferred(pic,values,club,variant)
 	var framed:=portrait_frame(pic,p)
 	framed.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var edge:StyleBoxFlat=framed.get_theme_stylebox("panel").duplicate()
@@ -156,6 +152,23 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 			icon.accessibility_name=icon.tooltip_text
 			icon.mouse_filter=Control.MOUSE_FILTER_STOP
 			icons.add_child(icon)
+
+func load_portrait(pic:TextureRect, profile:Dictionary, club:Dictionary, variant:int) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(pic) or not pic.is_inside_tree(): return
+	var primary:Color=club.get("kit",Color("287fda"))
+	var jersey:Color=club.get("match_jersey",club.get("home_jersey",primary))
+	pic.modulate.a=0.0
+	var photo:=SchoolHeadshots.request(profile,variant,jersey,false,club.get("match_accent",StorySession.club_kit_accent(primary,jersey)),str(club.get("mark","")),primary)
+	pic.texture=photo
+	if photo.get_width()>0:
+		reveal_portrait(pic)
+	else:
+		photo.changed.connect(reveal_portrait.bind(pic),CONNECT_ONE_SHOT)
+
+func reveal_portrait(pic:TextureRect) -> void:
+	if not is_instance_valid(pic) or not pic.is_inside_tree(): return
+	pic.create_tween().tween_property(pic,"modulate:a",1.0,.15)
 
 func hold_input(source:String, pressed:bool) -> void:
 	if not ready_to_enter: return

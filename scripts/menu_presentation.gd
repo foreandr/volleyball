@@ -994,11 +994,12 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	fact_started_ms = Time.get_ticks_msec()
 	dismiss_fact = false
 	var court_frame: Texture2D
-	if hold_court: court_frame = capture_court_frame()
+	if hold_court and destination!="Match court": court_frame = capture_court_frame()
 	loading_screen = ColorRect.new()
 	loading_screen.modulate.a = 1.
 	loading_screen.color = Color("112433")
 	loading_screen.process_mode = Node.PROCESS_MODE_ALWAYS
+	if destination=="Match court": overlay.layer=110
 	overlay.add_child(loading_screen)
 	loading_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if destination=="Match court":
@@ -1163,6 +1164,7 @@ func close_loading() -> void:
 	loading_screen.hide()
 	loading_screen.queue_free()
 	loading_screen = null
+	overlay.layer=20
 	match_lineup=null
 
 func load_stage(destination: String, build: Callable) -> void:
@@ -1209,10 +1211,6 @@ func load_scene(path: String) -> void:
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			if is_instance_valid(match_lineup) and match_lineup.teams.get_child_count()>0:
-				# Finish the visible lineup while the court scene is still offscreen.
-				while not match_lineup.studio.pending.is_empty(): await get_tree().process_frame
-				await painted()
 			loading_detail.text = "Preparing court…" if key in chapters or key in ["offline_match","setter_tryout","story_animations","court"] else "Opening menu…"
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
@@ -1222,7 +1220,6 @@ func load_scene(path: String) -> void:
 					await opened.court_ready
 				loading_detail.text="Ready"
 				if is_instance_valid(match_lineup):
-					while not match_lineup.studio.pending.is_empty(): await get_tree().process_frame
 					var previously_paused:=get_tree().paused
 					get_tree().paused=true
 					match_lineup.mark_ready()

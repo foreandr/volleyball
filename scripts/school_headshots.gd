@@ -57,7 +57,7 @@ func render_queue() -> void:
 		actor.team_color = job.color
 		studio.add_child(actor)
 		actor.apply_profile(job.profile)
-		Kit.apply(actor,false,job.variant,true)
+		Kit.apply(actor,false,job.variant,job.primary.a<=0.)
 		actor.shirt_fabric.set_shader_parameter("club_accent",job.accent)
 		if job.accent.a>0.: actor.shirt_fabric.set_shader_parameter("fabric",job.color)
 		if job.primary.a>0.:
