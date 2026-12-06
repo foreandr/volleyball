@@ -163,6 +163,20 @@ static func extend_pointing_hand(pose: Array, author: RefCounted, side: String, 
 		var current: Vector3 = knuckle.direction_to(author.point(pose,tip))
 		author.aim_joint(pose,middle,tip,knuckle+current.slerp(axis,weight))
 
+	relax_thumb_spread(pose,author,side,weight)
+
+static func relax_thumb_spread(pose: Array, author: RefCounted, side: String, weight: float) -> void:
+	var base := "thumb_01_"+side
+	var middle := "thumb_02_"+side
+	var origin: Vector3 = author.point(pose,base)
+	var thumb: Vector3 = origin.direction_to(author.point(pose,middle))
+	var index_axis: Vector3 = author.point(pose,"index_01_"+side).direction_to(author.point(pose,"index_02_"+side))
+	# Narrow the spread at the base while keeping the outer thumb joints extended.
+	var angle := thumb.angle_to(index_axis)
+	if angle > deg_to_rad(25.0):
+		var turn := minf(deg_to_rad(18.0),angle-deg_to_rad(25.0))
+		author.aim_joint(pose,base,middle,origin+thumb.slerp(index_axis,weight*turn/angle))
+
 static func serve_elbow_pole(across:Vector3) -> Vector3:
 	return (-across+Vector3.UP*.20+Vector3.FORWARD*.26).normalized()
 

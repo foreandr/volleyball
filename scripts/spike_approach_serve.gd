@@ -287,6 +287,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 	var fingers := Vector3(-sin(hand_yaw)*cos(hand_pitch),sin(hand_pitch),cos(hand_yaw)*cos(hand_pitch))
 	var across := fingers.cross(Vector3.UP).normalized()
 	orient_palm(pose,rig,author,"r",fingers,across,weight)
+	SpikeArm.relax_thumb_spread(pose,author,"r",weight)
 	var cup := weight*(1.0-release)
 	for digit in ["index","middle","ring","pinky"]:
 		author.rotate_world(pose,digit+"_01_r",across,deg_to_rad(12.0)*cup)
