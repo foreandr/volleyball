@@ -1569,6 +1569,7 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 				SpikeArm.blend_arm(pose,approach_arm_transition,author,source_weight,"l")
 	for side in ["l","r"]:
 		SpikeArm.extend_pointing_hand(pose,author,side,weight*(1.0-smoothstep(.1,.8,extension))*(1.0-follow))
+	SpikeArm.shape_attack_hand(pose,author,weight)
 	return pose
 
 func pose_hitting_elbow(rig: Skeleton3D, pose: Array[Transform3D], world_contact: Vector3, follow: float) -> void:

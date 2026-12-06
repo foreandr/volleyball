@@ -177,6 +177,32 @@ static func relax_thumb_spread(pose: Array, author: RefCounted, side: String, we
 		var turn := minf(deg_to_rad(18.0),angle-deg_to_rad(25.0))
 		author.aim_joint(pose,base,middle,origin+thumb.slerp(index_axis,weight*turn/angle))
 
+# Per-finger offsets from the middle finger, measured across the palm.
+const ATTACK_FINGER_SPREAD_DEG := {"index":8.0,"ring":-5.0,"pinky":-12.0}
+
+static func shape_attack_hand(pose: Array, author: RefCounted, weight: float) -> void:
+	if weight <= 0.0: return
+	var wrist: Vector3 = author.point(pose,"hand_r")
+	var forward: Vector3 = wrist.direction_to(author.point(pose,"middle_01_r"))
+	var across: Vector3 = author.point(pose,"index_01_r")-author.point(pose,"pinky_01_r")
+	across=across.slide(forward).normalized()
+	var normal := forward.cross(across).normalized()
+	var middle: Vector3 = author.point(pose,"middle_01_r").direction_to(author.point(pose,"middle_02_r"))
+	var center := middle.slide(normal).normalized()
+	for digit: String in ATTACK_FINGER_SPREAD_DEG:
+		var base := digit+"_01_r"
+		var end := digit+"_02_r"
+		var origin: Vector3 = author.point(pose,base)
+		var axis: Vector3 = origin.direction_to(author.point(pose,end))
+		var fan := center.rotated(normal,deg_to_rad(ATTACK_FINGER_SPREAD_DEG[digit]))
+		var target := (fan*axis.slide(normal).length()+normal*axis.dot(normal)).normalized()
+		author.aim_joint(pose,base,end,origin+axis.slerp(target,weight))
+	# Lay the extended thumb along the index side, in the plane of the palm.
+	var thumb: Vector3 = author.point(pose,"thumb_01_r")
+	var thumb_axis: Vector3 = thumb.direction_to(author.point(pose,"thumb_02_r"))
+	var thumb_goal := forward.rotated(normal,deg_to_rad(32.0))
+	author.aim_joint(pose,"thumb_01_r","thumb_02_r",thumb+thumb_axis.slerp(thumb_goal,weight))
+
 static func serve_elbow_pole(across:Vector3) -> Vector3:
 	return (-across+Vector3.UP*.20+Vector3.FORWARD*.26).normalized()
 

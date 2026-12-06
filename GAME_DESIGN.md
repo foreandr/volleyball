@@ -558,3 +558,5 @@ Indoor venue equipment follows the host club. School galleries and upper-league 
 For narrated animation reviews, inspect the footage alongside the spoken feedback and apply the requested pose and timing changes.
 
 During every spike windup, the non-hitting arm points toward the anticipated hitting-hand contact area. Keep the guide elbow straight through the point, with both hands open and the thumbs extended. The guide elbow bends as the swing begins and the arm pulls back. Mirror the guide for left-handed hitters.
+
+Planned animation customization includes individual settings for attacking elbow bend and attacking-hand finger spread.
