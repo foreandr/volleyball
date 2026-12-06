@@ -33,6 +33,7 @@ var strike_spin:=Vector3.ZERO
 var strike_floor:=0.0
 var toss_plant_pose:Dictionary={}
 var lift_entry: Array[Quaternion] = []
+var forearm_reference: Array[Quaternion] = []
 var strike_net:Dictionary={}
 var rep_delay:=0.0
 var rep_spin:=0
@@ -299,6 +300,7 @@ func change_style(value:int) -> void:
 
 func start_rep(launch_toss:=true) -> void:
 	lift_entry.clear()
+	forearm_reference.clear()
 	serve_replay.next_rep()
 	rep_active=launch_toss
 	serve_hold=-1.
@@ -394,7 +396,13 @@ func _process(delta:float) -> void:
 				if serve_hold>=Camp.SERVE_HOLD_SECONDS:
 					start_rep()
 			return
+	if toss_live and strike_age<0.0 and forearm_reference.is_empty():
+		for side in ["l","r"]:
+			var rig: Skeleton3D = server.skeleton
+			forearm_reference.append(rig.get_bone_pose_rotation(rig.find_bone("lowerarm_"+side)))
 	step_jump_serve(step)
+	if toss_live and strike_age<0.0 and not forearm_reference.is_empty():
+		delay_forearm_turn()
 	serve_replay.record(server,driver.ball,serve_meter(),step)
 	if wait>0.: serve_replay.rep_finished=true
 
@@ -563,6 +571,21 @@ func step_set_attack(delta:float) -> void:
 		var paired := smoothstep(.42,.65,plant_phase)*(1.0-smoothstep(.045,.165,air_age))
 		if paired>0.0:
 			mirror_serve_lift(rig,paired)
+
+func delay_forearm_turn() -> void:
+	var next_frame := serve_replay.frames.size()+1
+	var release := smoothstep(75.0,84.0,float(next_frame))
+	if release>=1.0: return
+	var rig: Skeleton3D = server.skeleton
+	for i in 2:
+		var side := "l" if i==0 else "r"
+		var elbow := rig.find_bone("lowerarm_"+side)
+		var wrist := rig.find_bone("hand_"+side)
+		var axis := rig.get_bone_pose_position(wrist).normalized()
+		var goal := rig.get_bone_pose_rotation(elbow)
+		var reference := forearm_reference[i]
+		var aligned := Quaternion(reference*axis,goal*axis)*reference
+		rig.set_bone_pose_rotation(elbow,aligned.slerp(goal,release).normalized())
 
 func mirror_serve_lift(rig: Skeleton3D, weight: float) -> void:
 	var left := rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin
