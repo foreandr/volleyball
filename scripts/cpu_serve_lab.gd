@@ -313,6 +313,7 @@ func start_rep(launch_toss:=true) -> void:
 	attack.camp_swing.follow_through_scale=.80
 	attack.camp_swing.float_windup_bend=attack.camp_swing.JUMP_FLOAT_WINDUP_BEND if style==1 else 0.
 	driver.toss_distance_override=toss_distance*(attack.camp_swing.JUMP_FLOAT_TOSS_SCALE if style==1 else 1.)
+	if manual_mode: driver.toss_distance_override=Camp.CONTROLLER_TOSS_DISTANCE
 	driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
 	driver.cache_match_approach=true
 	if style==0:

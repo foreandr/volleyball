@@ -30,6 +30,7 @@ var release_time := INF
 const SERVE_HOLD_SECONDS := .25
 const AIM_HALF_WIDTH := 6.0
 const SERVE_STATION_HALF_WIDTH := 7.0
+const CONTROLLER_TOSS_DISTANCE := 1.25
 const AIM_MIN_DEPTH := .2
 const AIM_MAX_DEPTH := 10.5
 const TOSS_HEIGHT_MIN := -2.0

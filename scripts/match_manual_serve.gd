@@ -105,10 +105,9 @@ func prepare_curve(g,origin:Vector3):
 	shot.target=target
 	return shot
 
-func jump_toss_endpoint(g,from:Vector3) -> Vector3:
-	var forward:=2.15*(swing.JUMP_FLOAT_TOSS_SCALE if g.serve_style==2 else 1.)
+func jump_toss_endpoint(g,from:Vector3,release:Vector3) -> Vector3:
 	var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
-	return Vector3(from.x,.04+g.human.height_cm*.0118+height,from.z+forward)
+	return Vector3(from.x,.04+g.human.height_cm*.0118+height,release.z+Camp.CONTROLLER_TOSS_DISTANCE)
 
 func adjusted_toss_apex(g,release:Vector3,contact:Vector3) -> float:
 	var boost:=spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve")
@@ -117,8 +116,8 @@ func adjusted_toss_apex(g,release:Vector3,contact:Vector3) -> float:
 
 func preview_toss_apex(g) -> float:
 	if g.serve_style<2: return g.serve.apex
-	var contact:=endpoint if airborne else jump_toss_endpoint(g,station)
 	var release:Vector3=toss_origin if airborne else g.serve.toss_origin+station-g.serve.serve_start
+	var contact:=endpoint if airborne else jump_toss_endpoint(g,station,release)
 	return adjusted_toss_apex(g,release,contact)
 
 func aim(g,dt:float) -> void:
@@ -135,13 +134,12 @@ func aim(g,dt:float) -> void:
 			target.x=clampf(target.x-stick.x*5.*dt,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
 			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+Camp.AIM_MIN_DEPTH,Net.NET_Z+Camp.AIM_MAX_DEPTH)
 	var driver=g.serve
-	if g.serve_style>=2 and not launched:
-		var contact:=endpoint if airborne else jump_toss_endpoint(g,station)
-		var release:Vector3=toss_origin if airborne else driver.toss_origin+station-driver.serve_start
-		toss_guide.show_path(driver.to_global(release),driver.to_global(contact),adjusted_toss_apex(g,release,contact))
-	else: toss_guide.hide()
 	var origin:Vector3=endpoint if airborne else driver.preview_origin
-	if g.serve_style>=2 and not airborne: origin=station+Vector3(0,g.human.height_cm*.0118+g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254,2.15)
+	if g.serve_style>=2 and not launched:
+		var release:Vector3=toss_origin if airborne else driver.toss_origin+station-driver.serve_start
+		origin=endpoint if airborne else jump_toss_endpoint(g,station,release)
+		toss_guide.show_path(driver.to_global(release),driver.to_global(origin),adjusted_toss_apex(g,release,origin))
+	else: toss_guide.hide()
 	var shot=prepare_curve(g,origin)
 	var inputs: Array=[driver.get_instance_id(),origin,target,spin,shot.test_speed_mps,shot.tape_clearance,shot.apex,g.serve_style]
 	if inputs==preview_inputs: return
@@ -219,7 +217,7 @@ func step(g,dt:float) -> void:
 		if not airborne:
 			driver.pose(toss)
 			toss_origin=driver.ball.position
-			endpoint=jump_toss_endpoint(g,g.human.position)
+			endpoint=jump_toss_endpoint(g,g.human.position,toss_origin)
 			var apex:=adjusted_toss_apex(g,toss_origin,endpoint)
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 			contact_time=toss+toss_time
