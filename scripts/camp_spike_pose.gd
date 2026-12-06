@@ -395,7 +395,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 				var finger: Vector3 = author.point(pose,digit+"_01_r").direction_to(author.point(pose,digit+"_02_r"))
 				var layback := finger.cross(-face_goal)
 				if layback.length_squared()>.001:
-					author.rotate_world(pose,digit+"_01_r",layback.normalized(),deg_to_rad(38. if early_palm else 24.)*weight)
+					author.rotate_world(pose,digit+"_01_r",layback.normalized(),deg_to_rad(30. if early_palm else 17.)*weight)
 		elif tilt.length_squared()>.0001:
 			author.rotate_world(pose,"hand_r",tilt.normalized(),minf(1.35 if pin_contact else .92,palm_face.angle_to(face_goal))*weight)
 	if tracked_drive:
