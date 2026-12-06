@@ -300,8 +300,9 @@ func refresh_kit() -> void:
 		if shorts_fabric: shorts_fabric.set_shader_parameter("leg_number",print_number)
 	if shirt_fabric:
 		if not shirt_fabric.get_shader_parameter("jacket"): refresh_surname_print()
-		shirt_fabric.set_shader_parameter("hem_shift",{"Short":.052,"Long":-.065}.get(attributes["Jersey length"],0.))
-		shirt_fabric.set_shader_parameter("tucked",attributes["Jersey fit"]=="Tucked")
+		var old_match_fit:bool=has_meta("match_uniform") and not CareerSession.athlete_id.is_empty() and attributes.get("scouting_id","")=="career:"+CareerSession.athlete_id
+		shirt_fabric.set_shader_parameter("hem_shift",0. if old_match_fit else {"Short":.052,"Long":-.065}.get(attributes["Jersey length"],0.))
+		shirt_fabric.set_shader_parameter("tucked",not old_match_fit and attributes["Jersey fit"]=="Tucked")
 		var sponsored := attributes.has("sponsor_mark")
 		shirt_fabric.set_shader_parameter("has_sponsor",sponsored)
 		if sponsored:

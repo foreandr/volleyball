@@ -1005,6 +1005,7 @@ func show_loading(destination: String, hold_court:=false) -> void:
 		match_lineup=preload("res://scripts/match_loading_lineup.gd").new()
 		loading_screen.add_child(match_lineup)
 		loading_detail=match_lineup.status
+		show_selected_match_rosters()
 		return
 	if hold_court:
 		var cover := TextureRect.new()
@@ -1061,8 +1062,27 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	center.resized.connect(fit)
 	fit.call()
 
+func show_selected_match_rosters() -> void:
+	var sizes:=[StorySession.offline_size,StorySession.offline_away_size]
+	var roster:=StorySession.offline_roster
+	if roster.size()!=sizes[0]+sizes[1]: return
+	var rosters:=[[],[]]
+	var clubs:=[{},{}]
+	for side in 2:
+		var venue_side:=1-side if StorySession.offline_controller==1 else side
+		var club:Dictionary=StorySession.offline_clubs[venue_side].duplicate() if StorySession.offline_clubs.size()==2 else {}
+		if not club.has("name"): club.name="Home" if venue_side==0 else "Away"
+		if not club.has("kit"): club.kit=StorySession.kit_colors[venue_side]
+		clubs[side]=club
+		var start:int=0 if venue_side==0 else sizes[0]
+		for slot in int(sizes[venue_side]):
+			var profile:Dictionary=roster[start+slot].duplicate()
+			profile.lineup_variant=venue_side*6+slot
+			rosters[side].append(profile)
+	match_lineup.fill(rosters,clubs)
+
 func populate_match_lineup(game:Node) -> void:
-	if not is_instance_valid(match_lineup): return
+	if not is_instance_valid(match_lineup) or match_lineup.teams.get_child_count()>0: return
 	var rosters:=[[],[]]
 	var clubs:=[{},{}]
 	for side in 2:
@@ -1189,7 +1209,11 @@ func load_scene(path: String) -> void:
 			await get_tree().process_frame
 			status = ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
-			loading_detail.text = "Preparing court…" if key in chapters or key in ["setter_tryout","story_animations","court"] else "Opening menu…"
+			if is_instance_valid(match_lineup) and match_lineup.teams.get_child_count()>0:
+				# Finish the visible lineup while the court scene is still offscreen.
+				while not match_lineup.studio.pending.is_empty(): await get_tree().process_frame
+				await painted()
+			loading_detail.text = "Preparing court…" if key in chapters or key in ["offline_match","setter_tryout","story_animations","court"] else "Opening menu…"
 			error = get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
 			if error == OK:
 				await get_tree().scene_changed

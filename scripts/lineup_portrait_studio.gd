@@ -48,6 +48,7 @@ func _process(delta:float) -> void:
 		var club:Dictionary=job.club
 		actor.team_color=club.get("match_jersey",club.get("home_jersey",club.get("kit",Color("287fda"))))
 		add_child(actor)
+		actor.set_meta("match_uniform",true)
 		actor.apply_profile(job.profile)
 		Kit.apply(actor,false,job.variant,false)
 		Kit.match_uniform(actor,actor.team_color,club.get("match_accent",StorySession.club_kit_accent(club.get("kit",actor.team_color),actor.team_color)))

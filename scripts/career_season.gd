@@ -977,7 +977,7 @@ static func match_profile(world: Dictionary, id: String) -> Dictionary:
 	if id!="user":
 		# Older rosters store only explicitly assigned gear. Derive the rest per athlete.
 		var rng:=random_for(hash(str(world.seed)+"/kit/"+id))
-		var options:={"Underlayer":["None","None","T-shirt","Long compression shirt","Custom sleeves"],"Left shoulder":["Bare","Short sleeve","Long sleeve"],"Right shoulder":["Bare","Short sleeve","Long sleeve"],"Top":["Team jersey","Team jersey","Training tee"],"Jersey fit":["Tucked","Untucked"],"Jersey length":["Standard","Standard","Short","Long"],"Finger tape":["Team","None","Left","Right","Both"],"Sock height":["Ankle","Below calf","Calf","Knee"],"Left ankle":["Team","None","Brace"],"Right ankle":["Team","None","Brace"],"Left knee":["Team","Pad","Tape"],"Right knee":["Team","Pad","Tape"]}
+		var options:={"Underlayer":["None","None","T-shirt","Long compression shirt","Custom sleeves"],"Left shoulder":["Bare","Short sleeve","Long sleeve"],"Right shoulder":["Bare","Short sleeve","Long sleeve"],"Jersey fit":["Tucked","Untucked"],"Jersey length":["Standard","Standard","Short","Long"],"Finger tape":["Team","None","Left","Right","Both"],"Sock height":["Ankle","Below calf","Calf","Knee"],"Left ankle":["Team","None","Brace"],"Right ankle":["Team","None","Brace"],"Left knee":["Team","Pad","Tape"],"Right knee":["Team","Pad","Tape"]}
 		for field in options:
 			var choices:Array=options[field]
 			var choice=choices[rng.randi_range(0,choices.size()-1)]
