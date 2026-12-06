@@ -783,6 +783,7 @@ func write_checkpoint() -> void:
 		var reserves:={}
 		for id in team: reserves[id]=capture_energy(team[id])
 		state.middle_energy.append(reserves)
+	state.loading_rosters=MenuPresentation.active_loading_rosters(game)
 	state.portraits=game.report_portraits
 	state.report={"players":game.match_report.players,"sets":game.match_report.sets,"current":game.match_report.current,"winner":game.match_report.winner}
 	var config:=ConfigFile.new()

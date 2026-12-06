@@ -117,6 +117,15 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 	edge.bg_color=Color("162b39")
 	panel.add_theme_stylebox_override("panel",edge)
 	row.add_child(framed)
+	var role:=str(values.get("position",""))
+	const Formation=preload("res://scripts/six_rotations.gd")
+	var role_index:int=Formation.ROLES.find(role)
+	var badge:=Label.new()
+	badge.text=str(values.get("loading_position",Formation.SHORT[role_index] if role_index>=0 else ("L" if role=="Libero" else role)))
+	badge.position=Vector2(4,2)
+	badge.add_theme_constant_override("outline_size",4)
+	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pic.add_child(badge)
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation",0)

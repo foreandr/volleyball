@@ -231,6 +231,9 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 	var release := toss_release_time()
 	var weight := 1.0-smoothstep(release+.06,release+.27,time)
 	if weight <= 0.0: return
+	if time<=release:
+		rig.set_meta("toss_pose_frame",Engine.get_process_frames())
+		rig.set_meta("toss_pose_hand",toss_hand_override)
 	var carrying:=1.0-smoothstep(.01,.16,time)
 	var load := smoothstep(release-.62,release-.36,time)
 	var lift := smoothstep(release-.38,release+.02,time)

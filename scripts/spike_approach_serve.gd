@@ -367,6 +367,8 @@ func shape_float_strike(_pose: Array, _rig: Skeleton3D, _author: RefCounted, _ti
 	pass
 
 func finish_float_wrist(pose: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
+	if time>=takeoff_time() and time<=contact_time()+.44:
+		rig.set_meta("driven_arm_frame",Engine.get_process_frames())
 	var weight := smoothstep(toss_release_time()+0.09,toss_release_time()+0.25,time)*(1.0-smoothstep(toss_release_time()+0.22,approach_start_time(),time))
 	SpikeArm.align_wrist_to_forearm(pose,author,0.82*weight)
 	var contact:=contact_time()

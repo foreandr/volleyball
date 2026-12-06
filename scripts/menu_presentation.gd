@@ -1066,6 +1066,15 @@ func show_loading(destination: String, hold_court:=false) -> void:
 func show_selected_match_rosters() -> void:
 	var sizes:=[StorySession.offline_size,StorySession.offline_away_size]
 	var roster:=StorySession.offline_roster
+	var saved_sides:Array=[]
+	if not CareerSession.season_fixture.is_empty():
+		var path:=CareerSession.checkpoint_path(CareerSession.season_fixture)
+		if FileAccess.file_exists(path):
+			var checkpoint:=ConfigFile.new()
+			if checkpoint.load(path)==OK:
+				saved_sides=checkpoint.get_value("match","v1",{}).get("loading_rosters",[])
+				# Older checkpoints get their cards from the restored court actors.
+				if saved_sides.size()!=2: return
 	if roster.size()!=sizes[0]+sizes[1]: return
 	var rosters:=[[],[]]
 	var clubs:=[{},{}]
@@ -1080,24 +1089,33 @@ func show_selected_match_rosters() -> void:
 			var profile:Dictionary=roster[start+slot].duplicate()
 			profile.lineup_variant=venue_side*6+slot
 			rosters[side].append(profile)
+		if saved_sides.size()==2: rosters[side]=saved_sides[side]
 	match_lineup.fill(rosters,clubs)
 
 func populate_match_lineup(game:Node) -> void:
 	if not is_instance_valid(match_lineup) or match_lineup.teams.get_child_count()>0: return
-	var rosters:=[[],[]]
 	var clubs:=[{},{}]
 	for side in 2:
 		var venue_side:int=side if game.venue_home_side==0 else 1-side
 		if StorySession.offline_clubs.size()==2: clubs[side]=StorySession.offline_clubs[venue_side].duplicate()
 		clubs[side]["name"]=game.side_names[side]
+		if not clubs[side].has("kit"): clubs[side]["kit"]=game.players[game.first_on(side)].team_color
+	match_lineup.fill(active_loading_rosters(game),clubs)
+
+func active_loading_rosters(game:Node) -> Array:
+	var rosters:=[[],[]]
+	for side in 2:
+		var venue_side:int=side if game.venue_home_side==0 else 1-side
 		for offset in game.count_for(side):
-			var actor=game.players[game.first_on(side)+offset]
-			if not clubs[side].has("kit"): clubs[side]["kit"]=actor.team_color
+			var index:int=game.first_on(side)+offset
+			var actor=game.players[index]
 			var profile:Dictionary=actor.base_attributes.duplicate()
 			profile.lineup_variant=actor.get_meta("kit_variant",venue_side*6+offset)
 			profile.name=actor.display_name
+			if game.count_for(side)==6:
+				profile.loading_position="L" if game.active_identities.get(index,-1)==6 else game.Formation.SHORT[game.lineup_role(index)]
 			rosters[side].append(profile)
-	match_lineup.fill(rosters,clubs)
+	return rosters
 
 func court_load_stage(_value: float, caption: String) -> void:
 	if not is_instance_valid(loading_screen): return

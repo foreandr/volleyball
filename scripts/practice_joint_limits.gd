@@ -125,11 +125,13 @@ func measured_joint_constraints() -> void:
 	if strike_center.is_finite(): before_contact.assign(previous)
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
 	var driven_arm := int(rig.get_meta("driven_arm_frame",-1))==Engine.get_process_frames()
+	var toss_hand:=int(rig.get_meta("toss_pose_hand",-1)) if int(rig.get_meta("toss_pose_frame",-1))==Engine.get_process_frames() else -1
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
 		var q := original.normalized()
-		if driven_arm and right_arm[j]:
+		var carrying:bool=push_arm[j] and (toss_hand==1 or toss_hand==(0 if right_arm[j] else 2))
+		if carrying or (driven_arm and right_arm[j]):
 			previous[j]=q
 			continue
 		if absf(neutral[j].dot(q))<excursion_cos[j]:

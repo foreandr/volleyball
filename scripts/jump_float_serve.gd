@@ -44,7 +44,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 		var wrist := cradle+outward*.072/scale_
 		var fingers := (Vector3.BACK-outward*.25+Vector3.UP*.10).normalized()
 		author.limb(pose,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,wrist,outward+Vector3.DOWN*.65,weight)
-		orient_palm(pose,rig,author,side,fingers,fingers.cross(Vector3.UP).normalized(),weight)
+		orient_palm(pose,rig,author,side,fingers,fingers.cross(Vector3.UP).normalized()*(1. if side=="r" else -1.),weight)
 
 func toss_palm(pose: Array, _rig: Skeleton3D, author: RefCounted, _time: float) -> Vector3:
 	var left: Vector3 = author.point(pose,"hand_l").lerp(author.point(pose,"middle_01_l"),.75)

@@ -682,9 +682,9 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var distance := shoulder.distance_to(meet)
 		var arm_length: float=setter.height_cm*.0042
 		var proximity := 1.-smoothstep(arm_length+.10,arm_length+.65,distance)
-		if camp_swing.serve_arm_motion and not sampled_serve:
+		if camp_swing.serve_arm_motion:
 			# Use the serve's descending contact clock through chamber and drive.
-			var remaining:=pin_arrival-(clock-stage_start)
+			var remaining:=stage_start-clock if sampled_serve else pin_arrival-(clock-stage_start)
 			var drive_rate:=lerpf(1.18,1.56,camp_swing.serve_power_motion)
 			var drive_phase:=clampf(.144-remaining*drive_rate,FIRST_AIR_PHASE,.21)/factor
 			swing_age=maxf(live_swing_phase,drive_phase)
