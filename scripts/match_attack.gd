@@ -672,8 +672,14 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var distance := shoulder.distance_to(meet)
 		var arm_length: float=setter.height_cm*.0042
 		var proximity := 1.-smoothstep(arm_length+.10,arm_length+.65,distance)
-		var chamber_limit:=.072 if camp_swing.serve_arm_motion else .025
-		swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(chamber_limit,.21,proximity)/factor))
+		if camp_swing.serve_arm_motion and not sampled_serve:
+			# Use the serve's descending contact clock through chamber and drive.
+			var remaining:=pin_arrival-(clock-stage_start)
+			var drive_rate:=lerpf(1.18,1.56,camp_swing.serve_power_motion)
+			var drive_phase:=clampf(.144-remaining*drive_rate,FIRST_AIR_PHASE,.21)/factor
+			swing_age=maxf(live_swing_phase,drive_phase)
+		else:
+			swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(.025,.21,proximity)/factor))
 		live_swing_phase=swing_age
 	if inherited_quick_jump and not hit and not sampled_serve:
 		# Key one forward drive to the set arrival while holding the chamber during the feed.

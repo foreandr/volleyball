@@ -214,18 +214,32 @@ func pose(time: float) -> void:
 		var portion := (time-toss_release)/(contact-toss_release)
 		ball.position = toss_origin.lerp(preview_origin,portion)+Vector3.UP*toss_curve_height()*4.0*portion*(1.0-portion)
 
+func set_toss_carry_hand(hand:int) -> void:
+	toss_hand_override=2-hand if player.mirror_animation else hand
+
+func hold_selected_toss_ball() -> void:
+	if toss_hand_override<0: return
+	var rig:Skeleton3D=player.skeleton
+	var author:RefCounted=player.get_pose_author()
+	var bones:Array=[]
+	for bone in rig.get_bone_count(): bones.append(rig.get_bone_pose(bone))
+	apply_toss_hand_override(bones,rig,author,0.)
+	for bone in rig.get_bone_count(): rig.set_bone_pose_rotation(bone,bones[bone].basis.get_rotation_quaternion())
+	ball.global_position=rig.to_global(toss_ball_center(bones,rig,author))
+
 func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted, time: float) -> void:
 	var release := toss_release_time()
 	var weight := 1.0-smoothstep(release+.06,release+.27,time)
 	if weight <= 0.0: return
+	var carrying:=1.0-smoothstep(.01,.16,time)
 	var load := smoothstep(release-.62,release-.36,time)
 	var lift := smoothstep(release-.38,release+.02,time)
 	var lean := smoothstep(release-.45,release-.16,time)*(1.0-smoothstep(release-.12,release+.12,time))
-	author.rotate_world(bones,"spine_01",Vector3.RIGHT,deg_to_rad(30.)*lean)
+	author.rotate_world(bones,"spine_01",Vector3.RIGHT,deg_to_rad(30.)*lean*(1.0-carrying))
 	var follow := smoothstep(release-.025,release+.13,time)
 	var cup := 1.0-smoothstep(release-.13,release+.04,time)
 	var pitch := deg_to_rad(-32.*load*(1.-lift)+28.*follow)
-	var fingers := Vector3(0.,sin(pitch),cos(pitch))
+	var fingers := Vector3(0.,sin(pitch),cos(pitch)).lerp(Vector3.BACK,carrying).normalized()
 	var scale_: float = rig.global_basis.y.length()
 	var middle:Vector3=(author.point(bones,"upperarm_l")+author.point(bones,"upperarm_r"))*.5
 	for side in ["r","l"]:
@@ -250,7 +264,11 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 			var arc_radius:=sqrt(maxf(0.,reach*reach-x*x))
 			var arm_pitch:=atan2(wrist.z,-wrist.y)
 			target=shoulder+Vector3(x,-cos(arm_pitch)*arc_radius,sin(arm_pitch)*arc_radius)
-		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight)
+			var carry_base:=middle if toss_hand_override==1 else shoulder
+			var carry_width:=.075 if toss_hand_override==1 else .025
+			var carry_wrist:=carry_base+Vector3(outward*carry_width,-.30,.31)/scale_
+			target=target.lerp(carry_wrist,carrying)
+		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight if active else weight*(1.0-carrying))
 		if active:
 			var normal:=Vector3.UP
 			if toss_hand_override==1: normal=Vector3(-outward*.42,.91,0.)

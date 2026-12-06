@@ -313,9 +313,8 @@ func handle(event:InputEvent) -> bool:
 			if toss>=0:
 				service.toss_hands=toss
 				if g.serve_style>=2:
-					g.serve.toss_hand_override=2-toss if g.human.mirror_animation else toss
-					g.serve.serve_start=service.station
-					g.serve.reset()
+					g.serve.set_toss_carry_hand(toss)
+					g.serve.hold_selected_toss_ball()
 		if down and not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 			service.adjust_toss_height(1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
 		return true

@@ -31,7 +31,7 @@ static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, 
 	author.rotate_world(pose,"spine_01",Vector3.UP,chest_angle*chest_drive*.45)
 	author.rotate_world(pose,"spine_02",Vector3.UP,chest_angle*chest_drive*.55)
 
-static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0) -> float:
+static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0, raised_chamber := false) -> float:
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var draw := Vector3(-0.04,0.40,0.08).lerp(Vector3(0.02,0.05,-0.12),draw_progress)
 	var wrist_target := ball-(ball-shoulder).normalized()*0.06-shot_direction*0.11
@@ -43,6 +43,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	var lift_target := Vector3(-0.095,0.035,-0.065) if overhead_entry else Vector3(-0.08,0.40,0.22)
 	var raised_draw := draw.lerp(lift_target,arm_lift)
 	raised_draw.z -= backswing_reach
+	if raised_chamber: raised_draw.y+=.16*(1.0-smoothstep(.12,.78,extension))
 	raised_draw=raised_draw.rotated(Vector3.UP,draw_yaw)
 	var target := (shoulder+raised_draw).lerp(wrist_target,extension)
 	target += Vector3(-0.05,0.14,-0.10)*sin(PI*extension)

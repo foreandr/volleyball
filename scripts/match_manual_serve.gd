@@ -168,7 +168,8 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 		g.human.animator.advance(dt)
 		Ground.shuffle(g.human,g.footwork[0],velocity,controls.focus_requested,dt)
 		g.human.set_meta("walked_to_serve",true)
-		g.serve.ball.global_position=Contact.palm(g.human,"l")+Vector3.UP*.10
+		if g.serve_style>=2: g.serve.hold_selected_toss_ball()
+		else: g.serve.ball.global_position=Contact.palm(g.human,"l")+Vector3.UP*.10
 	if controls.sprint_requested and velocity.length()>.1: g.human.stamina.spend(g.human.stamina.SPRINT_DRAIN*dt,"Sprint")
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	aim(g,dt)
@@ -178,7 +179,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	pending=-1
 	g.serve.serve_start=station
 	if g.serve_style>=2:
-		g.serve.toss_hand_override=2-toss_hands if g.human.mirror_animation else toss_hands
+		g.serve.set_toss_carry_hand(toss_hands)
 	g.serve.reset()
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	g.start_serve()

@@ -175,9 +175,7 @@ func build_controls() -> void:
 	column.add_child(hand_picker)
 	toss_picker=OptionButton.new()
 	for label in ["Toss: right hand","Toss: both hands","Toss: left hand"]: toss_picker.add_item(label)
-	toss_picker.item_selected.connect(func(value:int):
-		toss_hands=value
-		save_settings())
+	toss_picker.item_selected.connect(select_toss_hands)
 	column.add_child(toss_picker)
 	make_slider(column,"toss_height","Toss height","m",Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX,.05,toss_height)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
@@ -306,7 +304,7 @@ func start_rep(launch_toss:=true) -> void:
 	server.set_animation_mirror(left)
 	server.stamina.restore_full()
 	driver.toss_height_bonus=toss_height
-	driver.toss_hand_override=2-toss_hands if left else toss_hands
+	driver.set_toss_carry_hand(toss_hands)
 	driver.approach_delay_override=approach_delay
 	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
 	attack.camp_swing.leg_tuck_scale=float_scale
@@ -433,7 +431,7 @@ func move_ready_server(move:Vector2,delta:float) -> void:
 	server_spot=Vector2(next.x,next.z)
 	server.play_ground_gait(velocity.length())
 	server.animator.advance(delta)
-	driver.ball.global_position=preload("res://scripts/gym_physics.gd").palm(server,server.animation_side("r"))+Vector3.UP*.1
+	driver.hold_selected_toss_ball()
 	update_server_marker()
 	update_match_aim_preview()
 
@@ -655,6 +653,15 @@ func drag_court_marker(mouse:Vector2) -> void:
 		sliders.aim_x.value_changed.emit(aim_x)
 		sliders.aim_depth.value_changed.emit(aim_depth)
 
+func select_toss_hands(hand:int) -> void:
+	toss_hands=hand
+	toss_picker.select(hand)
+	save_settings()
+	if not is_instance_valid(driver) or rep_active: return
+	driver.set_toss_carry_hand(toss_hands)
+	if ready_walking: driver.hold_selected_toss_ball()
+	else: start_rep(false)
+
 func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 	var button:=event.button_index
 	for logical in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_START,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
@@ -687,10 +694,7 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 		flight_picker.select(flight)
 		spin=flight if flight<3 else 0
 		change_style(int(flight==3))
-	if toss>=0:
-		toss_hands=toss
-		toss_picker.select(toss)
-		save_settings()
+	if toss>=0: select_toss_hands(toss)
 	return true
 
 func _input(event:InputEvent) -> void:
