@@ -597,7 +597,7 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	if index==warmup_hitter and not warmup_route.is_empty(): return warmup_route
 	var side:=team(index)
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
-	return Formation.attack_route(lineup_role(index),rotation,switches_setter_one_pins(side))
+	return Formation.attack_route(lineup_role(index),rotation,side==service_team and switches_setter_one_pins(side))
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
@@ -2734,7 +2734,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	net_hit = Net.first_hit(flight_point,0.0,duration)
 	# Below the mesh, brushing its projected thickness cannot end a block.
 	# The swept ball centre must actually cross the plane before touching down.
-	if last_was_block and net_hit.get("kind","")=="under": net_hit={}
+	if last_was_block and (net_hit.get("kind","")=="under" or (origin.z-Net.NET_Z)*velocity.z>=0.): net_hit={}
 	if warmup_hitter<0 and (exhibition or six_on_six()) and kind=="spike" and from>=0:
 		var side := team(from)
 		var rotation := setter_zones[side] if six_on_six() else 0
@@ -5802,6 +5802,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 				if absf(center.x) > 3.4 and edge > 0.16 and (point.x-center.x)*outward > 0.025 and power < 0.56:
 					rebound.x = outward*maxf(rebound.x*outward,speed*0.28)
 				rebound = Block.block_exit_velocity(rebound,incoming_velocity,block_absorption_skill(index))
+				rebound=Block.deep_rebound(point,rebound,incoming_velocity.z)
 				career_block_touch(index,incoming_velocity,rebound)
 				trace.write("block_contact",match_clock,{"power":power,"palm_gap":palm_gap,"along":along,"tight":tight,"point":point,"rebound":rebound})
 				stroke = "Stuff block" if power > 0.56 else "Block"
@@ -5816,6 +5817,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 				var rebound := velocity*.22
 				rebound.y=maxf(3.2,absf(rebound.y))
 				rebound=Block.block_exit_velocity(rebound,incoming_velocity,block_absorption_skill(index))
+				rebound=Block.deep_rebound(body.point,rebound,incoming_velocity.z)
 				career_block_touch(index,incoming_velocity,rebound)
 				stroke="Block touch / "+str(body.part)
 				trace.write("block_contact",match_clock,{"blocker":index,"part":body.part,"point":body.point,"rebound":rebound})

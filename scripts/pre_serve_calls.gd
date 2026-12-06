@@ -5,6 +5,7 @@ const ROUTES := ["Go 4","Quick 51","Gap 31","Pipe","Back 2"]
 const TACTICS := ["Base","Take line","Take cross"]
 const RouteCourt = preload("res://scripts/serve_routes_court.gd")
 const ScoutCourt = preload("res://scripts/match_plan_court.gd")
+const TossDiagram=preload("res://scripts/serve_toss_guide.gd").TossDiagram
 var game:Node3D
 var remaining := 0.
 var receiving := false
@@ -26,6 +27,7 @@ var column := VBoxContainer.new()
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	grow_vertical=Control.GROW_DIRECTION_BEGIN
+	resized.connect(func(): pivot_offset=size)
 	offset_left=-352
 	offset_right=-20
 	offset_top=-238
@@ -44,6 +46,14 @@ func _ready() -> void:
 
 func open_call(match_game:Node3D) -> void:
 	game=match_game
+	var serving:bool=game.service_team==0 and game.is_human(game.server_index())
+	scale=Vector2.ONE*(.72 if serving else 1.)
+	var bottom:=-(TossDiagram.EDGE+TossDiagram.CARD_SIZE.y*TossDiagram.CARD_SCALE+8.) if serving else -66.
+	offset_right=-TossDiagram.EDGE if serving else -20.
+	offset_left=offset_right-332.
+	offset_bottom=bottom
+	offset_top=bottom-172.
+	pivot_offset=size
 	manual_call=game.service_team==1 and game.manual!=null and game.manual.playbook_enabled()
 	if manual_call:
 		remaining=5.

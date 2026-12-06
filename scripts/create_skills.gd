@@ -6,6 +6,9 @@ var profile: Dictionary
 var change_profile: Callable
 var uses_points: bool
 var rows: Dictionary = {}
+var repeat_button:Button
+var repeat_age:=0.
+var next_repeat:=0.
 var training := false
 var request_upgrade: Callable
 var request_prestige: Callable
@@ -66,6 +69,10 @@ func add_skill(skill: String) -> void:
 
 	var decrease := adjustment("−", "Decrease "+caption.text, change_skill.bind(skill,-1))
 	var increase := adjustment("+", "Increase "+caption.text, change_skill.bind(skill,1))
+	if training:
+		for button:Button in [decrease,increase]:
+			button.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
+			button.button_down.connect(start_repeat.bind(button))
 	controls.add_child(decrease)
 	controls.add_child(increase)
 	var cost := MenuPresentation.vp_amount(controls,"",13)
@@ -73,6 +80,21 @@ func add_skill(skill: String) -> void:
 	MenuPresentation.stat_help(decrease,caption,caption.text,func(): return Profile.rating_note(skill,profile),[increase,value])
 	rows[skill]={"caption":caption,"value":value,"current":current,"cap":cap,"decrease":decrease,"increase":increase,
 		"cost":cost,"perk":perk_slot,"extra":extra_slots}
+
+func start_repeat(button:Button) -> void:
+	repeat_button=button
+	repeat_age=0.
+	next_repeat=.40
+
+func _process(delta:float) -> void:
+	if not is_instance_valid(repeat_button): return
+	if not repeat_button.is_pressed() or repeat_button.disabled or not repeat_button.has_focus() or not repeat_button.is_visible_in_tree() or repeat_button.text=="Prestige":
+		repeat_button=null
+		return
+	repeat_age+=delta
+	if repeat_age>=next_repeat:
+		next_repeat=repeat_age+lerpf(.16,.055,smoothstep(.4,1.8,repeat_age))
+		repeat_button.pressed.emit()
 
 func make_slot(skill: String, slot: int) -> Button:
 	var button := adjustment("+","Open "+Profile.rating_label(skill)+" perks",request_perk.bind(skill,slot))

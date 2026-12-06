@@ -887,7 +887,7 @@ func check_transition_movement(page: Control) -> int:
 	if sprints!=2: failures+=1
 	var block = preload("res://scripts/match_block.gd").new()
 	var incoming:=Vector3(3.,-7.,-25.)
-	var touch: Dictionary = block.block_rebound({"arm":false,"normal":Vector3.FORWARD},incoming,-1.)
+	var touch: Dictionary = block.block_rebound({"arm":false,"normal":Vector3.FORWARD,"point":Vector3(0,2.7,game.Net.NET_Z)},incoming,-1.)
 	var expert: Vector3 = game.Block.block_exit_velocity(Vector3.UP,incoming,100.)
 	var firm: Vector3 = game.Block.block_exit_velocity(Vector3.DOWN,incoming,0.)
 	if not is_equal_approx(Vector3(touch.velocity).length(),incoming.length()*.15) or not is_equal_approx(expert.length(),incoming.length()*.10) or not is_equal_approx(firm.length(),incoming.length()*.50): failures+=1

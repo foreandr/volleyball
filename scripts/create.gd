@@ -380,7 +380,7 @@ func shift_camera(focus:Vector3,distance:float,yaw:float,pitch:float) -> void:
 	camera_blend.chain().tween_callback(update_camera)
 
 func close_grooming() -> void:
-	preview_player.apply_profile(profile)
+	preview_player.apply_profile(preview_profile())
 	grooming=""
 	pause_preview(body_view.paused)
 	shift_camera(body_view.focus,body_view.distance,body_view.yaw,body_view.pitch)
@@ -693,10 +693,10 @@ func build_preview(viewport: SubViewport) -> void:
 	preview_player = preload("res://scripts/volleyball_player.gd").new()
 	preview_player.name = "PreviewPlayer"
 	preview_player.position.y = 0.04
-	preview_player.apply_profile(profile)
+	preview_player.apply_profile(preview_profile())
 	world.add_child(preview_player)
 	var actor_ready:=Time.get_ticks_usec()
-	preload("res://scripts/practice_kit.gd").apply(preview_player,false)
+	apply_preview_kit()
 	preview_camera = Camera3D.new()
 	preview_camera.name = "PreviewCamera"
 	preview_camera.fov = 38.0
@@ -708,6 +708,29 @@ func build_preview(viewport: SubViewport) -> void:
 	update_camera()
 	if developing:
 		InteractionTrace.record("development_preview",{"stage_ms":(stage_ready-started)*.001,"athlete_ms":(actor_ready-stage_ready)*.001,"kit_ms":(Time.get_ticks_usec()-actor_ready)*.001})
+
+func preview_profile() -> Dictionary:
+	if not developing: return profile
+	var appearance:=profile.duplicate()
+	var world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
+	CareerSession.Season.apply_match_brand(appearance,world,world.get("players",{}).get("user",{}))
+	appearance.scouting_id="career:"+CareerSession.athlete_id
+	return appearance
+
+func apply_preview_kit() -> void:
+	const Kit=preload("res://scripts/practice_kit.gd")
+	if developing:
+		var season:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
+		var club:Dictionary=season.get("teams",{}).get(season.get("user_team",""),{})
+		if club.has("kit"):
+			var jersey:Color=club.get("home_jersey",club.kit)
+			preview_player.team_color=jersey
+			Kit.apply(preview_player,false,0,false)
+			Kit.match_uniform(preview_player,jersey,StorySession.club_kit_accent(club.kit,jersey))
+			if not str(club.get("mark","")).is_empty():
+				preview_player.shirt_fabric.set_shader_parameter("team_crest",preload("res://scripts/club_emblem.gd").texture(club.mark,club.kit))
+			return
+	Kit.apply(preview_player,false)
 
 func light_preview_stage(world: Node3D) -> void:
 	preload("res://scripts/preview_court.gd").add_preview_lighting(world)
@@ -865,7 +888,7 @@ func update_profile() -> void:
 		elif not creator_controls: Profile.save_profile(profile)
 	if is_instance_valid(save_button): save_button.disabled = profile.name.strip_edges().is_empty() or points<0
 	refresh_skills()
-	if is_instance_valid(preview_player): preview_player.apply_profile(profile)
+	if is_instance_valid(preview_player): preview_player.apply_profile(preview_profile())
 
 func refresh_skills() -> void:
 	var budgets:=CareerSession.creation_budgets(profile) if CareerSession.creating else Vector2i.ZERO

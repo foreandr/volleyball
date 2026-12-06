@@ -124,8 +124,8 @@ var approach_entry_yaw := 0.0
 const ATTACK_BODY_BONES := ["pelvis","spine_01","spine_02","spine_03","neck_01","head"]
 var swing_palm_roll := 0.0
 var plant_arm_lift_started := false
-const PLANT_ARM_LIFT_TIME := 0.165
-var plant_arm_lift_age := 0.30
+const PLANT_ARM_LIFT_TIME := 0.25
+var plant_arm_lift_age := 0.40
 var swing_contact: Vector3
 var swing_contact_extension := 1.0
 var swing_power := 0.0
@@ -1641,8 +1641,8 @@ func apply_two_arm_lift(pose: Array, author: RefCounted, age: float, extension: 
 		var outward := Vector3.RIGHT if side == "l" else Vector3.LEFT
 		var stable_pole := (outward+Vector3.BACK*0.35).slide(axis).normalized()
 		pole = pole.rotated(axis,pole.signed_angle_to(stable_pole,axis)*raise)
-		var elbow_limit := lerpf(119.0,86.0,smootherstep(0.0,0.27,lift_age)) if side == "r" else 180.0
-		if side=="l": target=shoulder+axis*arm_length
+		var elbow_limit := lerpf(140.,180.,raise)
+		target=shoulder+axis*arm_length
 		author.limb(source,upper,lower,hand,target,pole,1.0,elbow_limit,true)
 		var palm_lift := smoothstep(0.05,0.24,lift_age)
 		if palm_lift > 0.0:

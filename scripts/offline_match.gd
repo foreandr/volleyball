@@ -2551,15 +2551,25 @@ func step_career_substitution(delta: float) -> bool:
 	signaled_rally=-1
 	return false
 
+func open_match_replay() -> void:
+	if cinematic_replay or not game.replay.active: toggle_match_replay()
+
 func toggle_match_replay() -> void:
-	if game.replay.active:
+	if cinematic_replay:
+		cinematic_replay=false
+		cinematic_caption.hide()
+		game.replay.playing=false
+		game.replay.speed=replay_speed_before_cut
+	elif game.replay.active:
 		replay_notice_until=0
 		restore_live_camera()
+		game.replay.freeze_here(game)
+		if summary_replay: next_summary_clip()
 	else:
 		live_camera=camera.global_transform
 		live_fov=camera.fov
+		game.replay.freeze_here(game)
 	if game.manual: game.manual.clear_input()
-	game.replay.freeze_here(game)
 	if game.replay.active:
 		add_to_group("replay_soundtrack")
 		MenuPresentation.refresh_music()
@@ -2616,9 +2626,14 @@ func _input(event:InputEvent) -> void:
 				if pass_key and warmup.user_claimed: game.manual.handle(event)
 				return
 	if cinematic_replay:
-		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_R]
+		if get_tree().paused: return
+		if event.is_pressed() and not event.is_echo() and ((event is InputEventKey and event.physical_keycode==KEY_R) or (event is InputEventJoypadButton and event.button_index==JOY_BUTTON_BACK)):
+			open_match_replay()
+			get_viewport().set_input_as_handled()
+			return
+		var skip:bool=event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER]
 		if event is InputEventJoypadButton and event.pressed:
-			skip=event.button_index in [Xbox.physical(JOY_BUTTON_A),JOY_BUTTON_BACK]
+			skip=event.button_index==Xbox.physical(JOY_BUTTON_A)
 		if skip:
 			finish_cinematic_replay()
 			get_viewport().set_input_as_handled()

@@ -9,7 +9,7 @@ func show_contact_timing() -> bool:
 	return not timing_at_player and not personalized_contact and not timed_human
 var manual_release_valid := false
 var enabled := false
-var front_lift_from_plant := false
+var front_lift_from_plant := true
 # Rotation tracks sampled from Attack Camp's original right-handed approach.
 const GroundMovement = preload("res://scripts/player_ground_controls.gd")
 const SPIKE_CLIP: Animation = preload("res://assets/animations/attack_camp_approach.res")
@@ -462,28 +462,8 @@ func accepts_swing_contact(contact:Dictionary) -> bool:
 	if not cpu_middle_attack and not cpu_pipe_attack and relative.dot(surface)<.18:
 		# A pad already tracking the set at the same speed has no closing impact.
 		return false
-	# A real impact during a player swing must register even on a weak brush.
-	# The outgoing velocity already accounts for palm alignment and transfer.
-	if timed_human: return true
-	var point:Vector3=contact.point
-	var intended:=shovel_velocity(point) if off_net_shovel else (swing_aim-point).normalized()*22.
-	var outgoing := StrikePalm.outgoing(contact,intended,false,true)
-	var weak_palm := not inherited_quick_jump and StrikePalm.transfer(contact,intended,true)<.26
-	if (contact.part!=StrikePalm.PALM or weak_palm) and clock-stage_start<pin_arrival+.028:
-		# A grazing pad at the start of the sweep should not steal a reachable palm strike.
-		var palm_gap: float = point.distance_to(contact.pads[StrikePalm.PALM])
-		if palm_gap<.29 and not preload("res://scripts/cpu_attack_shots.gd").clears_tape(point,outgoing,Flight.spike_gravity(2.)):
-			return false
-	if not cpu_middle_attack: return true
-	# A closing palm physically struck the ball, even if the rebound goes into the net.
-	if contact.part==StrikePalm.PALM and relative.dot(surface)>.18: return true
-	if inherited_quick_jump and contact.part==StrikePalm.PALM and clock-stage_start<pin_arrival and not off_net_shovel:
-		var hand:Vector3=contact.hand_velocity
-		var reach:Vector3=contact.reach
-		# A crossing set can clip the palm during the lift, before the hand has driven through.
-		if hand.z<-.8 and reach.z<.06 and StrikePalm.transfer(contact,intended)<.08:
-			return false
-	return outgoing.z>.05
+	# Contact and shot quality are separate. A closing touch can still go into the net.
+	return true
 
 func accepts_last_fingertip(contact: Dictionary) -> bool:
 	if not personalized_contact or contact.is_empty() or contact.part!=StrikePalm.FINGERTIP: return false
@@ -645,7 +625,6 @@ func quick_crossing() -> float:
 	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
 
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
-	contact_hand_sample={}
 	var pose_frame: Node3D = self if frame==null else frame
 	var sampled_serve := frame!=null
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
@@ -745,7 +724,11 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			rig.set_bone_pose_rotation(bone,Quaternion(contact_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))
 		if blend>=1.: contact_arm.clear()
 
-	# Keep the swept contact sample before relaxing the presentation pose.
+	# Keep a hard drive in front of the turning rib cage at impact and release.
+	if not sampled_serve and rally_shot=="spike" and not off_net_shovel:
+		var drive_weight:=smoothstep(.07,.125,swing_age*factor) if not hit else 1.-smoothstep(.16,.28,clock-stage_start)
+		if drive_weight>0.: guide_front_drive(setter.skeleton,drive_weight)
+	# Finalize the visible wrist before the collision sweep reads the rig.
 	if not sampled_serve and rally_shot=="spike" and not off_net_shovel and swing_age>0.:
 		var rig:Skeleton3D=setter.skeleton
 		var hand:=rig.find_bone("hand_r")
@@ -755,16 +738,24 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var bend:=axis.angle_to(fingers)
 		var limit:=deg_to_rad(28.)
 		if bend>limit:
-			if not hit and not (cpu_middle_attack or human_middle_attack): contact_hand_sample=StrikePalm.sample(rig,self,track_palm_edges())
 			var parent:=rig.get_bone_global_pose(rig.get_bone_parent(hand)).basis.orthonormalized()
 			var relax:=Quaternion((parent.inverse()*fingers).normalized(),(parent.inverse()*axis).normalized())
 			var amount:=smoothstep(.0,.055,swing_age)*(1.-limit/bend)
 			rig.set_bone_pose_rotation(hand,Quaternion.IDENTITY.slerp(relax,amount)*rig.get_bone_pose_rotation(hand))
 
-var contact_hand_sample:Dictionary={}
-
-func sample_striking_hand() -> Dictionary:
-	return contact_hand_sample if not contact_hand_sample.is_empty() else super.sample_striking_hand()
+func guide_front_drive(rig:Skeleton3D,weight:float) -> void:
+	var arm:=rig.find_bone("upperarm_r")
+	var shoulder:=rig.get_bone_global_pose(arm)
+	var across:=rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin-shoulder.origin
+	var up:=rig.get_bone_global_pose(rig.find_bone("neck_01")).origin-rig.get_bone_global_pose(rig.find_bone("spine_03")).origin
+	var front:=across.cross(up).normalized()
+	var lever:=rig.get_bone_global_pose(rig.find_bone("middle_01_r")).origin-shoulder.origin
+	var gap:=across.length()*.28-lever.dot(front)
+	if gap<=0.: return
+	var turn:=Quaternion(lever.normalized(),(lever+front*gap).normalized())
+	var parent:=rig.get_bone_global_pose(rig.get_bone_parent(arm)).basis.orthonormalized().get_rotation_quaternion()
+	var local_turn:=parent.inverse()*Quaternion.IDENTITY.slerp(turn,weight)*parent
+	rig.set_bone_pose_rotation(arm,local_turn*rig.get_bone_pose_rotation(arm))
 
 func spike_spin_for_contact() -> int:
 	return selected_spike_spin if rally_shot=="spike" else SpikeSpin.TOPSPIN
@@ -773,6 +764,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
 	contact_phase=live_swing_phase
 	var rig: Skeleton3D=setter.skeleton
+	if rally_shot=="spike" and not off_net_shovel: guide_front_drive(rig,1.)
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
 	if cpu_middle_attack and not decoy_swing:
 		for joint in [&"pelvis",&"spine_01",&"spine_02"]:

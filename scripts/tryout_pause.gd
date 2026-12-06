@@ -68,7 +68,8 @@ func configure(host: Node, layer: Node = null) -> void:
 	if not practice and game.has_method("toggle_match_replay"):
 		var replay_button:=bar(home,"Replay",func():
 			hide()
-			game.toggle_match_replay())
+			if game.has_method("open_match_replay"): game.open_match_replay()
+			else: game.toggle_match_replay())
 		if game.has_method("can_toggle_match_replay"):
 			visibility_changed.connect(func(): if visible: replay_button.disabled=not game.can_toggle_match_replay())
 		if game.has_method("can_skip_warmup"):

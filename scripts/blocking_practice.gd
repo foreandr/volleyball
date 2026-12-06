@@ -561,6 +561,7 @@ func play_spike(time: float, delta: float) -> void:
 			var rebound := rebound_from_hand(incoming,block_contact,hit_hand)
 			var skill:float=blocker.effective_rating("Blocking")
 			block_velocity = BlockPose.block_exit_velocity(rebound,incoming,skill) if rebound.y>0. else rebound
+			block_velocity=BlockPose.deep_rebound(block_contact,block_velocity,incoming.z)
 			ball.position = block_contact
 			if last_block_hand == "chest":
 				status.text = "Chest deflection"

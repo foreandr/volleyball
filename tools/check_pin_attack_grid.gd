@@ -39,12 +39,13 @@ func run() -> void:
 	print("TOTAL ",JSON.stringify(totals))
 	quit()
 
-func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:int,phase:String) -> Dictionary:
+func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:int,phase:String, prepare_hitter:=Callable(), observe_contact:=Callable()) -> Dictionary:
 	var game=page.game
 	seed(9000+rotation*10+start)
 	game.start_attack_plan(3,rotation,{route:tempo},system)
 	game.set_peaks.clear()
 	var hitter:int=game.feed_hitter
+	if prepare_hitter.is_valid(): prepare_hitter.call(game.players[hitter])
 	var passer:int=game.first_on(1)
 	for slot:int in game.slots_for(1):
 		if game.Formation.zone(game.lineup_role(slot),rotation)==start+1:
@@ -101,6 +102,7 @@ func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:in
 			if game.flight_number>set_flight:
 				if game.flight_kind=="spike" and game.last_player==hitter and not attack.strike_sample.is_empty():
 					result.outcome="contact"
+					if observe_contact.is_valid(): observe_contact.call(page,game.players[hitter])
 					result.hand=attack.strike_sample.get("part",-1)
 					result.net=game.net_hit.get("kind","")
 				else:

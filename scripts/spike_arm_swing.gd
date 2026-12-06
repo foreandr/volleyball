@@ -4,7 +4,7 @@ const SWING_NAME := "06 Low Bow"
 const DEFAULT_DRAW_DELAY := 0.05
 const DEFAULT_ELBOW_CLEARANCE := 0.12
 
-const ARM_LIFT_PITCH := [-153.0,-148.0,-142.0,-134.0,-124.0,-113.0,-101.0,-88.0,-74.0,-59.0,-44.0,-29.0,-14.0,0.0,14.0,27.0,39.0,49.0,54.0]
+const ARM_LIFT_PITCH := [-153.0,-148.0,-142.0,-134.0,-124.0,-113.0,-101.0,-88.0,-74.0,-59.0,-44.0,-29.0,-14.0,0.0,14.0,27.0,39.0,49.0,57.0,65.0,73.0,80.0,85.0,88.0,90.0]
 
 static func front_lift_pitch(frame: float) -> float:
 	var last := ARM_LIFT_PITCH.size()-1
@@ -59,7 +59,8 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 	var across: Vector3 = (author.point(pose,"upperarm_l")-shoulder).normalized()
 	if contact_palm and finish>0.:
 		var hip: Vector3=author.point(pose,"thigh_r" if same_side else "thigh_l")
-		var front := across.cross(Vector3.UP).normalized()
+		var torso_up:Vector3=author.point(pose,"neck_01")-author.point(pose,"spine_03")
+		var front := across.cross(torso_up).normalized()
 		finish_point=hip+front*.085+across*(-.045 if same_side else .035)
 	var chest_center: Vector3 = shoulder.lerp(author.point(pose,"upperarm_l"),0.5)
 	var cross_body := (finish_point-chest_center).dot(across) > 0.0
@@ -211,32 +212,28 @@ static func shape_attack_hand(pose: Array, author: RefCounted, weight: float) ->
 static func serve_elbow_pole(across:Vector3) -> Vector3:
 	return (-across+Vector3.UP*.20+Vector3.FORWARD*.26).normalized()
 
-static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, reach_pole: Vector3, drop: float, weight: float, strike_reach := 0.0) -> void:
+static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, _reach_pole: Vector3, drop: float, weight: float, strike_reach := 0.0) -> void:
 	if weight <= 0.0: return
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
-	var elbow: Vector3 = author.point(pose,"lowerarm_l")
-	var wrist: Vector3 = author.point(pose,"hand_l")
-	var outside: Vector3 = (shoulder-author.point(pose,"upperarm_r")).normalized()
-	var up: Vector3 = (author.point(pose,"neck_01")-author.point(pose,"spine_03")).normalized()
-	var forward := outside.cross(up).normalized()
-	# The guide hand stays on its own side as the elbow descends beside the ribs.
-	var tuck_pole := (-up+outside*.12).normalized()
-	var forearm := forward.slide(tuck_pole).normalized()
-	var upper_length:=shoulder.distance_to(elbow)
-	var lower_length:=elbow.distance_to(wrist)
-	var tuck:=tuck_pole*upper_length+forearm*lower_length
+	var outside:Vector3=shoulder-author.point(pose,"upperarm_r")
+	var forward:=outside.cross(Vector3.UP).normalized()
+	var down:Vector3=(author.rig.global_basis.inverse()*Vector3.DOWN).normalized()
 	var lowering:=clampf(maxf(drop,strike_reach),0.,1.)
-	# Move around the shoulder on an arc. A straight wrist path through the
-	# shoulder collapses the elbow halfway through the swing.
-	var axis:=reach.normalized().slerp(tuck.normalized(),lowering) if reach.length_squared()>.00001 else tuck.normalized()
-	var radius:=lerpf(upper_length+lower_length,tuck.length(),lowering)
-	var target:=shoulder+axis*radius
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,lowering)),weight,lerpf(180.0,90.0,lowering))
-	# The IK solver leaves a small bend at maximum reach. Finish the pointing pose explicitly.
-	elbow = author.point(pose,"lowerarm_l")
-	var lower_axis: Vector3 = elbow.direction_to(author.point(pose,"hand_l"))
-	var extension_weight := weight*(1.0-smoothstep(0.0,.12,lowering))
-	author.aim_joint(pose,"lowerarm_l","hand_l",elbow+lower_axis.slerp(shoulder.direction_to(elbow),extension_weight))
+	var point_axis:=reach.normalized() if reach.length_squared()>.00001 else forward
+	# Sweep down on the guide side. Solve the upper arm first so wrist placement
+	# cannot pull the elbow across the shirt as the torso turns.
+	var elevation:=acos(clampf(point_axis.dot(down),-1.,1.))
+	var horizontal:=point_axis.slide(down)
+	if horizontal.length_squared()<.0001: horizontal=forward
+	var azimuth:=horizontal.normalized().slerp(forward,smoothstep(0.,.8,lowering))
+	var angle:=elevation*(1.-lowering)
+	var upper_axis:=down*cos(angle)+azimuth*sin(angle)
+	var elbow:Vector3=author.point(pose,"lowerarm_l")
+	author.aim_joint(pose,"upperarm_l","lowerarm_l",shoulder+shoulder.direction_to(elbow).slerp(upper_axis,weight))
+	elbow=author.point(pose,"lowerarm_l")
+	var wrist:Vector3=author.point(pose,"hand_l")
+	var forearm:=upper_axis.slerp(forward,lowering)
+	author.aim_joint(pose,"lowerarm_l","hand_l",elbow+elbow.direction_to(wrist).slerp(forearm,weight))
 
 static func blend_arm(base: Array, target: Array, author: RefCounted, weight: float, side := "r") -> void:
 	# Fade local joint rotations so the IK pole cannot twist the elbow as the wrist comes to rest.
@@ -301,7 +298,8 @@ static func follow_through_target(pose: Array, author: RefCounted, shoulder: Vec
 	var sweep_direction := Vector3(-0.22,-0.32,0.87) if same_side else Vector3(-0.10,-0.12,1.0)
 	if not shot_axis.is_zero_approx():
 		var chest_side: Vector3=author.point(pose,"upperarm_l")-shoulder
-		var chest_front := chest_side.cross(Vector3.UP).normalized()
+		var torso_up:Vector3=author.point(pose,"neck_01")-author.point(pose,"spine_03")
+		var chest_front := chest_side.cross(torso_up).normalized()
 		# Descend in front of the turning chest along one continuous arc to the hip.
 		var guide := shoulder+chest_front*start.length()*.82
 		return contact.lerp(guide,progress).lerp(guide.lerp(hip,progress),progress)

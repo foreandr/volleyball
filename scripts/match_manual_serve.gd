@@ -142,6 +142,7 @@ func aim(g,dt:float) -> void:
 	else: toss_guide.hide()
 	var shot=prepare_curve(g,origin)
 	var inputs: Array=[driver.get_instance_id(),origin,target,spin,shot.test_speed_mps,shot.tape_clearance,shot.apex,g.serve_style]
+	driver.aim_ring.position=Vector3(target.x,.062,target.z)
 	if inputs==preview_inputs: return
 	preview_inputs=inputs
 	shot.target=Camp.serve_target_at_pace(shot.target,spin!=3,shot.test_speed_mps)
@@ -149,7 +150,6 @@ func aim(g,dt:float) -> void:
 	shot.preview_origin=origin
 	shot.path_preview=driver.path_preview
 	shot.update_path_preview()
-	driver.aim_ring.position=Vector3(shot.preview_landing.x,.062,shot.preview_landing.z)
 
 func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	controls.read_pace_input()
@@ -183,6 +183,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	g.serve.reset()
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	g.start_serve()
+	g.serve.aim_ring.position=Vector3(target.x,.062,target.z)
 	if g.serve_style==3: spike_hold.press(3,clock)
 	contact_time=g.serve.contact_time()
 

@@ -170,7 +170,7 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 		var pace:=incoming.length()
 		# Roll over the fingers with pace instead of forcing the palm's soft rebound.
 		var carry:=Vector3(lerpf(incoming.x,glance.x,.70)*.57,maxf(pace*.29,glance.y*.56),attack_direction*maxf(pace*.22,absf(incoming.z)*.42))
-		return {"stuff":false,"velocity":carry.normalized()*pace*.30}
+		return {"stuff":false,"velocity":deep_rebound(hit.point,carry.normalized()*pace*.30,attack_direction)}
 	var incidence := -travel.dot(normal)
 	var skill_seal := smoothstep(50.,100.,blocking_skill)
 	var palm_contact:bool=hit.arm and hit.segment==2 and palm_faces.size()==2
@@ -197,7 +197,23 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 		outgoing=down
 	elif palm_contact and normal.y<-.2 and reflection.y<0.:
 		outgoing=reflection*.42
-	return {"stuff":stuff,"velocity":block_exit_velocity(outgoing,incoming,blocking_skill)}
+	return {"stuff":stuff,"velocity":deep_rebound(hit.point,block_exit_velocity(outgoing,incoming,blocking_skill),attack_direction)}
+
+# Preserve lateral deflection and lift while giving a block two metres of court depth.
+static func deep_rebound(point:Vector3,velocity:Vector3,fallback_direction:float) -> Vector3:
+	const Flight=preload("res://scripts/pass_flight.gd")
+	const Net=preload("res://scripts/net_collision.gd")
+	var direction:=signf(velocity.z) if absf(velocity.z)>.001 else (-1. if fallback_direction<0. else 1.)
+	var offset:=point.z-Net.NET_Z
+	var air_time:=maxf(.001,Flight.landing_time(point,velocity))
+	var travel:=maxf(2.,2.-offset*direction)
+	velocity.z=direction*maxf(absf(velocity.z),travel/air_time)
+	if offset*direction<0.:
+		var crossing:=-offset/velocity.z
+		if point.y+velocity.y*crossing-.5*Flight.GRAVITY*crossing*crossing<Net.NET_TOP+Net.RADIUS:
+			# A low touch stays on the near side when its exit would run into the mesh.
+			velocity.z=-velocity.z
+	return velocity
 
 static func block_exit_velocity(direction: Vector3,incoming: Vector3,blocking_skill:=50.) -> Vector3:
 	var retention := TOUCH_SPEED_RETENTION

@@ -57,7 +57,7 @@ func update(actor: Node3D,delta: float,pose_depth := 1., beach_block := false) -
 	var hips := rig.find_bone("pelvis")
 	var parent: Transform3D = author.world_pose(pose,rig.get_bone_parent(hips))
 	var bend := smoothstep(0,1,depth)*pose_depth
-	var sink:=.48 if beach_block else .54
+	var sink:=.336 if beach_block else .54
 	pose[hips].origin += parent.basis.inverse()*Vector3(0,-sink*bend,(-.17 if beach_block else -.09)*bend)
 	var stance_axis:=Vector3.RIGHT
 	if beach_block:

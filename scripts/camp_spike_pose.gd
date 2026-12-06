@@ -403,6 +403,22 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		previous_drive_ball_height=ball_world.y
 		previous_drive_wrist_height=float(author.point(pose,"hand_r").y)-float(author.point(pose,"upperarm_r").y)
 	Swing.shape_attack_hand(pose,author,airborne*(1.0-recovery))
+	# Lift both straight arms to the overhead position before the airborne draw.
+	if phase=="set" and raised and attack_jump.active:
+		var lift_end:=minf(.085,attack_jump.flight_duration(height,true)*.16)
+		var lift:=smoothstep(-.075,0.,air_age)*(1.-smoothstep(lift_end,lift_end+.075,air_age))
+		if lift>0.:
+			var vertical:Vector3=(rig.global_basis.inverse()*Vector3.UP).normalized()
+			for side in ["r","l"]:
+				var upper:String="upperarm_"+side
+				var lower:String="lowerarm_"+side
+				var hand:String="hand_"+side
+				var origin_:Vector3=author.point(pose,upper)
+				var elbow_:Vector3=author.point(pose,lower)
+				author.aim_joint(pose,upper,lower,origin_+origin_.direction_to(elbow_).slerp(vertical,lift))
+				elbow_=author.point(pose,lower)
+				var lower_axis:Vector3=elbow_.direction_to(author.point(pose,hand))
+				author.aim_joint(pose,lower,hand,elbow_+lower_axis.slerp(vertical,lift))
 	var had_previous_arm:=last_shoulder_time>=0.
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
@@ -459,7 +475,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		if serve_arm_motion and joint=="hand_r":
 			rotation=limit_shoulder_step(rig.get_bone_pose_rotation(id),rotation,deg_to_rad(1440.)*serve_frame_delta)
 		rig.set_bone_pose_rotation(id,rotation)
-	if attack_jump.active: limit_guide_arm(rig,attack_jump.elapsed)
+	if attack_jump.active and guide_drop<.98: limit_guide_arm(rig,attack_jump.elapsed)
 	if phase=="spike" and since_hit>PALM_CONTACT: protect_hitting_arm(hitter)
 
 func limit_guide_arm(rig:Skeleton3D,age:float) -> void:

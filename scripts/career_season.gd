@@ -984,12 +984,15 @@ static func match_profile(world: Dictionary, id: String) -> Dictionary:
 			if not values.has(field): values[field]=choice
 	var profile := Profile.clean(values)
 	if id=="user": profile["career_readiness"]=readiness(world)
-	var brand: Dictionary = world.brands.get(player.brand,{})
+	apply_match_brand(profile,world,player)
+	return profile
+
+static func apply_match_brand(profile:Dictionary,world:Dictionary,player:Dictionary) -> void:
+	var brand:Dictionary=world.get("brands",{}).get(player.get("brand",""),{})
 	if not brand.is_empty():
 		profile.merge(brand.kit,true)
 		profile.sponsor_mark=brand.mark
 		profile.sponsor_color=brand.color
-	return profile
 
 static func season_rank(player: Dictionary) -> float:
 	var s: Dictionary = player.season

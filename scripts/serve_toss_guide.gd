@@ -9,6 +9,8 @@ var contact_world:=Vector3.ZERO
 
 class TossDiagram extends Control:
 	const CARD_SIZE := Vector2(236,156)
+	const CARD_SCALE := .72
+	const EDGE := 12.
 	const GOLD := Color("ffce77")
 	const CONTACT := Color("8aefd8")
 	const INK := Color("091927")
@@ -29,7 +31,9 @@ class TossDiagram extends Control:
 
 	func _draw() -> void:
 		var viewport_size:=get_viewport_rect().size
-		var card:=viewport_size-CARD_SIZE-Vector2(16,16)
+		var origin:=viewport_size-CARD_SIZE*CARD_SCALE-Vector2.ONE*EDGE
+		draw_set_transform(origin,0.,Vector2.ONE*CARD_SCALE)
+		var card:=Vector2.ZERO
 		draw_style_box(background,Rect2(card,CARD_SIZE))
 		var font:=ThemeDB.fallback_font
 		draw_string(font,card+Vector2(14,24),"Toss",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
@@ -51,6 +55,7 @@ class TossDiagram extends Control:
 			draw_circle(line[-1],4.,CONTACT,true,-1.,true)
 		draw_string(font,card+Vector2(14,145),"Release",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("c8dce5"))
 		draw_string(font,card+Vector2(157,145),"Contact",HORIZONTAL_ALIGNMENT_RIGHT,64,13,CONTACT)
+		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 		if contact_screen.is_finite():
 			draw_arc(contact_screen,8.,0.,TAU,28,INK,4.,true)
 			draw_arc(contact_screen,8.,0.,TAU,28,CONTACT,1.6,true)

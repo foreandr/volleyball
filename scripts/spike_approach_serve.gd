@@ -326,7 +326,6 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.approach_expected_hit_at = contact_time()
 	spike_pose_driver.swing_aim = serve_start+forward*18.0
 	spike_pose_driver.swing_contact_aim = spike_pose_driver.swing_aim
-	spike_pose_driver.plant_arm_lift_age = 0.12
 	spike_pose_driver.plant_arm_lift_started = false
 	spike_pose_driver.swing_palm_roll = 0.0
 	spike_pose_driver.selected_spike_spin = strike_spin_mode()
@@ -357,6 +356,7 @@ func sample_spike_swing(time: float) -> void:
 	if age > 0.0 and not spike_pose_driver.swing_contact.is_finite():
 		spike_pose_driver.contact_phase=spike_pose_driver.live_swing_phase
 		spike_pose_driver.approach_arm_transition.assign(approach_poses.back())
+		spike_pose_driver.contact_offset=reach
 		spike_pose_driver.swing_contact = contact
 	if age > 0.0: contact = spike_pose_driver.swing_contact
 	var lift := spike_pose_driver.smootherstep(0.08,0.26,time-takeoff_time())
@@ -371,16 +371,6 @@ func finish_float_wrist(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 		rig.set_meta("driven_arm_frame",Engine.get_process_frames())
 	var weight := smoothstep(toss_release_time()+0.09,toss_release_time()+0.25,time)*(1.0-smoothstep(toss_release_time()+0.22,approach_start_time(),time))
 	SpikeArm.align_wrist_to_forearm(pose,author,0.82*weight)
-	var contact:=contact_time()
-	var settle:=smoothstep(contact-.12,contact-.015,time)*(1.-smoothstep(contact+.22,contact+.47,time))
-	if settle<=0.: return
-	var thigh:Vector3=author.point(pose,"thigh_l")
-	var outward:Vector3=(thigh-author.point(pose,"thigh_r")).slide(Vector3.UP).normalized()
-	var scale_:float=rig.global_basis.y.length()
-	var wrist:=thigh+(outward*.135+Vector3.DOWN*.24)/scale_
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",wrist,outward+Vector3.BACK*.20,settle)
-	var fingers:=Vector3.DOWN
-	orient_palm(pose,rig,author,"l",fingers,fingers.cross(-outward),settle)
 
 func set_forward_lean(value: float) -> void:
 	forward_lean_degrees = value
