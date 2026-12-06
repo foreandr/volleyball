@@ -205,6 +205,7 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
 
 func step(g,dt:float) -> void:
+	if g.check_service_foot_fault(not plant.active or plant.elapsed<=plant.load_duration()): return
 	var driver=g.serve
 	clock+=dt
 	driver.swing_time=clock
@@ -237,12 +238,14 @@ func step(g,dt:float) -> void:
 			plant.release()
 		if remaining<=.20 and swing_age<0.: swing_age=0.
 		jump_pose(g,dt,false)
+		if g.check_service_foot_fault(plant.active and plant.elapsed<=plant.load_duration()): return
 		var palm:=Contact.palm(g.human,"r")
 		var contact_ready:=swing_age>=.055 and palm.distance_to(Geometry3D.get_closest_point_to_segment(palm,old,driver.ball.position))<=.46
 		if (not is_finite(release_at) or not contact_ready) and remaining>=-.10:
 			return
 	else:
 		driver.pose(minf(clock,contact_time))
+		if g.check_service_foot_fault(true): return
 		if clock<contact_time: return
 	var grade:=error()
 	if not is_finite(grade) or not is_finite(release_at): grade=Camp.SERVE_LATE+.04

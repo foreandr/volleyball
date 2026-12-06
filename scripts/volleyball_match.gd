@@ -2080,6 +2080,22 @@ func input_receive(technique: int) -> void:
 	if receiving_team == 0 and not blocks.has(0):
 		queue_receive(0,technique)
 
+func check_service_foot_fault(grounded: bool) -> bool:
+	if not grounded or phase!=Phase.READY or not serve_pending: return false
+	var index := server_index()
+	var side := team(index)
+	if not CourtDimensions.grounded_service_foot_over_line(players[index].skeleton,frames[side]): return false
+	var at: Vector3 = serve.ball.global_position
+	serve.hide()
+	serve.contact_clock=serve.swing_time
+	serve.moved_after_contact=true
+	serve.external_rally=true
+	if manual and is_human(index): manual.service.toss_guide.hide()
+	phase=Phase.LIVE
+	launch(at,Vector3.DOWN*.5,"serve",index)
+	award(1-side,"Foot fault")
+	return true
+
 func start_serve() -> void:
 	if serve_pending: return
 	serve_pending = true
@@ -7689,7 +7705,10 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 			if is_human(server_index()): return
 		else: pose_serve_receive_wait(delta)
 		if not serve_pending: return
+		var jump_serve := serve.has_method("takeoff_time")
+		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
 		serve.step(delta)
+		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
 		if is_instance_valid(jump_serve_gaze) and serve.swing_time>serve.takeoff_time():
 			track_jump_serve_ball(serve.ball)
 		if not is_finite(serve.contact_clock): return

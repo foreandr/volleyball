@@ -401,6 +401,10 @@ func _process(delta:float) -> void:
 			var rig: Skeleton3D = server.skeleton
 			forearm_reference.append(rig.get_bone_pose_rotation(rig.find_bone("lowerarm_"+side)))
 	step_jump_serve(step)
+	if strike_age<0.0 and (not attack.jump.active or attack.jump.elapsed<=attack.jump.load_duration()):
+		if preload("res://scripts/court_dimensions.gd").grounded_service_foot_over_line(server.skeleton,court_root):
+			readout.text="Foot fault"
+			wait=.85
 	if toss_live and strike_age<0.0 and not forearm_reference.is_empty():
 		delay_forearm_turn()
 	if strike_age<0.0: hold_neutral_serve_wrists(serve_replay.frames.size()+1)
