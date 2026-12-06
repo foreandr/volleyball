@@ -82,11 +82,33 @@ static func glyph(control: Variant) -> Texture2D:
 	else: key = control
 	return GLYPHS[key]
 
-static func serve_prompt_entries() -> Array:
-	return [[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"],
-		[JOY_BUTTON_X,"Left toss"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right toss"],[JOY_BUTTON_A,"Hold / release"],["LS","Move"],["RS","Aim"],[JOY_BUTTON_LEFT_SHOULDER,"Lower toss"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise toss"]]
+static func serve_prompts(parent: Container) -> void:
+	for node in parent.get_children():
+		parent.remove_child(node)
+		node.queue_free()
+	var rows:=VBoxContainer.new()
+	rows.add_theme_constant_override("separation",2)
+	parent.add_child(rows)
+	for group in [
+		["Toss",[[JOY_BUTTON_X,"Left"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right"],[JOY_BUTTON_LEFT_SHOULDER,"Lower"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise"],[JOY_BUTTON_A,"Serve"]]],
+		["Flight",[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left curve"],[JOY_BUTTON_DPAD_RIGHT,"Right curve"],[JOY_BUTTON_DPAD_DOWN,"Float"]]],
+		["Move / aim",[["LS","Move"],["RS","Aim"]]]
+	]:
+		var row:=HBoxContainer.new()
+		row.add_theme_constant_override("separation",10)
+		rows.add_child(row)
+		var label:=Label.new()
+		label.text=group[0]
+		label.custom_minimum_size.x=72
+		label.add_theme_font_size_override("font_size",14)
+		label.add_theme_color_override("font_color",Color("74d7c7"))
+		row.add_child(label)
+		var buttons:=HBoxContainer.new()
+		buttons.add_theme_constant_override("separation",6)
+		row.add_child(buttons)
+		prompts(buttons,group[1],true)
 
-static func prompts(parent: Container,entries: Array) -> void:
+static func prompts(parent: Container,entries: Array,compact:=false) -> void:
 	for node in parent.get_children():
 		parent.remove_child(node)
 		node.queue_free()
@@ -98,11 +120,11 @@ static func prompts(parent: Container,entries: Array) -> void:
 		icon.texture = glyph(entry[0])
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(37,28)
+		icon.custom_minimum_size = Vector2(26,24) if compact else Vector2(37,28)
 		pair.add_child(icon)
 		var label := Label.new()
 		label.text = entry[1]
-		label.add_theme_font_size_override("font_size",15)
+		label.add_theme_font_size_override("font_size",13 if compact else 15)
 		pair.add_child(label)
 
 static func settings(parent: Container,refresh: Callable) -> void:

@@ -24,6 +24,8 @@ var clearance:=.20
 var arc:=0.
 var grip:=0.
 var toss_height:=0.
+var served_kmh:=0.
+var toss_guide:=preload("res://scripts/serve_toss_guide.gd").new()
 var launched:=false
 var toss_origin:=Vector3.ZERO
 var endpoint:=Vector3.ZERO
@@ -37,6 +39,7 @@ var struck_point:=Vector3.ZERO
 var shoulder_offset:=Vector3.ZERO
 
 func _ready() -> void:
+	add_child(toss_guide)
 	for style in [0,1]:
 		var driver=Camp.TECHNIQUES[style].new()
 		add_child(driver)
@@ -47,6 +50,7 @@ func _ready() -> void:
 	grip=StorySession.game_options.get_value("serving","grip_angle",0.)
 
 func reset(g) -> void:
+	toss_guide.hide()
 	preview_inputs.clear()
 	spike_hold.clear()
 	pending=-1
@@ -54,6 +58,7 @@ func reset(g) -> void:
 	clock=0.
 	contact_time=INF
 	launched=false
+	served_kmh=0.
 	airborne=false
 	plant.active=false
 	swing_age=-1.
@@ -100,6 +105,22 @@ func prepare_curve(g,origin:Vector3):
 	shot.target=target
 	return shot
 
+func jump_toss_endpoint(g,from:Vector3) -> Vector3:
+	var forward:=2.15*(swing.JUMP_FLOAT_TOSS_SCALE if g.serve_style==2 else 1.)
+	var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
+	return Vector3(from.x,.04+g.human.height_cm*.0118+height,from.z+forward)
+
+func adjusted_toss_apex(g,release:Vector3,contact:Vector3) -> float:
+	var boost:=spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve")
+	var apex:=Camp.jump_toss_apex(3-g.serve_style,release,contact,boost)
+	return maxf(maxf(release.y,contact.y)+.05,apex+toss_height)
+
+func preview_toss_apex(g) -> float:
+	if g.serve_style<2: return g.serve.apex
+	var contact:=endpoint if airborne else jump_toss_endpoint(g,station)
+	var release:Vector3=toss_origin if airborne else g.serve.toss_origin+station-g.serve.serve_start
+	return adjusted_toss_apex(g,release,contact)
+
 func aim(g,dt:float) -> void:
 	var device:=Input.get_connected_joypads()
 	if not device.is_empty():
@@ -114,6 +135,11 @@ func aim(g,dt:float) -> void:
 			target.x=clampf(target.x-stick.x*5.*dt,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
 			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+Camp.AIM_MIN_DEPTH,Net.NET_Z+Camp.AIM_MAX_DEPTH)
 	var driver=g.serve
+	if g.serve_style>=2 and not launched:
+		var contact:=endpoint if airborne else jump_toss_endpoint(g,station)
+		var release:Vector3=toss_origin if airborne else driver.toss_origin+station-driver.serve_start
+		toss_guide.show_path(driver.to_global(release),driver.to_global(contact),adjusted_toss_apex(g,release,contact))
+	else: toss_guide.hide()
 	var origin:Vector3=endpoint if airborne else driver.preview_origin
 	if g.serve_style>=2 and not airborne: origin=station+Vector3(0,g.human.height_cm*.0118+g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254,2.15)
 	var shot=prepare_curve(g,origin)
@@ -168,8 +194,11 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
 	swing.body_finish_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
 	swing.float_windup_bend=swing.JUMP_FLOAT_WINDUP_BEND if g.serve_style==2 else 0.
+	var predicted:float=Camp.SwingSpeed.jump_spin_launch_kmh(human)*g.poise_multiplier(0) if g.serve_style==3 else 0.
+	if is_finite(release_at): predicted*=Camp.serve_timing_power(error())
+	swing.serve_power_motion=swing.power_serve_motion(served_kmh if after else predicted) if g.serve_style==3 else 0.
 	if plant.elapsed>plant.load_duration(): g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
-	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,1.,20.,1.45,spin,-1.,false,false,0.)
+	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.,1.16,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
 
 func step(g,dt:float) -> void:
 	var driver=g.serve
@@ -186,11 +215,8 @@ func step(g,dt:float) -> void:
 		if not airborne:
 			driver.pose(toss)
 			toss_origin=driver.ball.position
-			endpoint=g.human.position+Vector3.BACK*2.15*(swing.JUMP_FLOAT_TOSS_SCALE if g.serve_style==2 else 1.)
-			var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
-			endpoint.y=.04+g.human.height_cm*.0118+height
-			var base_apex:float=Camp.jump_toss_apex(3-g.serve_style,toss_origin,endpoint,spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
-			var apex:=maxf(maxf(toss_origin.y,endpoint.y)+.05,base_apex+toss_height)
+			endpoint=jump_toss_endpoint(g,g.human.position)
+			var apex:=adjusted_toss_apex(g,toss_origin,endpoint)
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 			contact_time=toss+toss_time
 			airborne=true
@@ -227,6 +253,8 @@ func step(g,dt:float) -> void:
 	struck_point=hit
 	shoulder_offset=g.human.skeleton.to_local(hit)-g.human.skeleton.get_bone_global_pose(g.human.skeleton.find_bone("upperarm_r")).origin
 	launched=true
+	served_kmh=shot.velocity.length()*3.6
+	toss_guide.hide()
 	g.phase=g.Phase.LIVE
 	g.stroke="Serve"
 	g.play_touch(g.serve_style>=2)
@@ -240,6 +268,7 @@ func follow(g,dt:float) -> void:
 	elif not airborne and clock<g.serve.recovery_end() and not g.serve.moved_after_contact: g.serve.pose(clock)
 
 func fault(g) -> void:
+	toss_guide.hide()
 	var at:Vector3=g.serve.ball.global_position
 	g.serve.hide()
 	g.serve.contact_clock=clock

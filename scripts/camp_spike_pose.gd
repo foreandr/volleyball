@@ -29,6 +29,10 @@ const JUMP_FLOAT_TUCK_SCALE := .30
 const JUMP_FLOAT_TOSS_SCALE := .65
 var body_finish_scale := 1.
 var float_windup_bend := 0.
+var serve_power_motion := 0.
+
+static func power_serve_motion(kmh:float) -> float:
+	return smoothstep(95.,130.,kmh)
 const JUMP_FLOAT_WINDUP_BEND := 28.
 var leg_tuck_scale := 1.
 const GUIDE_JOINTS := ["upperarm_l","lowerarm_l","hand_l"]
@@ -100,15 +104,15 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	hip_turn+=heading*hip_share*smoothstep(-.20,.055,turn_phase)
 	twist+=heading*(1.-hip_share)*smoothstep(-.15,.085,turn_phase)
 	if phase=="spike" and not directed_finish:
-		var carry := smoothstep(PALM_CONTACT,.27,swing_time-contact_swing_time)
+		var carry := smoothstep(PALM_CONTACT,.27,(swing_time-contact_swing_time)*lerpf(1.,1.45,serve_power_motion))
 		if tip_shot: carry*=.18
 		if roll_shot: carry*=lerpf(.4,.65,roll_reach)
-		hip_turn+=(heading*.30+deg_to_rad(24.)*hardness)*carry
-		twist+=(heading*.13+deg_to_rad(12.)*hardness)*carry
+		hip_turn+=(heading*.30+deg_to_rad(24.)*hardness)*carry*lerpf(1.,1.23,serve_power_motion)
+		twist+=(heading*.13+deg_to_rad(12.)*hardness)*carry*lerpf(1.,1.25,serve_power_motion)
 	# Load the chest through the draw, then release the arch into the strike.
 	var draw_load := smoothstep(.055,attack_jump.flight_duration(height,true)*.48-.11,air_age)
 	draw_load *= 1.-smoothstep(-.11,.045,apex_offset)
-	var arch := (deg_to_rad(9.)*load_weight+deg_to_rad(11.)*draw_load)*spike_pike_scale
+	var arch := (deg_to_rad(9.)*load_weight+deg_to_rad(11.)*draw_load)*spike_pike_scale*lerpf(1.,1.50,serve_power_motion)
 	twist-=deg_to_rad(lerpf(18.,25.,hardness))*draw_load
 	if straight_finish:
 		var square:=smoothstep(.35,.96,reach)
@@ -131,7 +135,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		author.rotate_world(pose,"spine_02",Vector3.RIGHT,contact_lean.y*lean_weight)
 	var tuck_age := maxf(0.,air_age-.015)
 	var since_hit := swing_time-contact_swing_time if phase=="spike" else 0.
-	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate)
+	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate) + .06*serve_power_motion*smoothstep(0.,.13,since_hit)
 	var extension := smoothstep(-.085,.14,leg_apex_offset)
 	var landing_blend := 1.-smoothstep(.19,.33,since_hit)
 	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend*leg_tuck_scale if attack_jump.active else 0.
@@ -142,11 +146,12 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var drive := smoothstep(9.,40.,speed) if not (roll_shot or tip_shot) else .12
 	var intensity := lerpf(.13,1.,maxf(drive,hardness))
 	var peak_time := lerpf(.235,.175,drive*(.55+.45*athleticism))
-	var pike := smoothstep(.015,peak_time,since_hit)*(1.-smoothstep(peak_time,.38,since_hit))
-	var chest_fold := minf(deg_to_rad((lerpf(26.,60.,athleticism)+15.*hardness))*spike_pike_scale,net_angle)*intensity*pike*body_finish_scale
+	var crunch_time:=since_hit*lerpf(1.,1.65,serve_power_motion)
+	var pike := smoothstep(.015,peak_time,crunch_time)*(1.-smoothstep(peak_time,.38,crunch_time))
+	var chest_fold := minf(deg_to_rad((lerpf(26.,60.,athleticism)+15.*hardness))*spike_pike_scale,net_angle)*intensity*pike*body_finish_scale*lerpf(1.,1.45,serve_power_motion)
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,chest_fold*.65)
 	author.rotate_world(pose,"spine_02",Vector3.RIGHT,chest_fold*.35)
-	var leg_angle := minf(deg_to_rad((lerpf(24.,53.,athleticism)+12.*hardness))*spike_pike_scale,net_angle)*minf(1.,intensity*spike_pike_scale)*body_finish_scale
+	var leg_angle := minf(deg_to_rad((lerpf(24.,53.,athleticism)+12.*hardness))*spike_pike_scale,net_angle)*minf(1.,intensity*spike_pike_scale)*body_finish_scale*lerpf(1.,1.28,serve_power_motion)
 	var heel_rise := smoothstep(2./60.,16./60.,air_age)
 	var knee_load := leg_weight*(1.-extension)
 	var lift_pose := knee_load

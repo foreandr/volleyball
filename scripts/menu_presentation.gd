@@ -669,10 +669,7 @@ func match_prompt_rail(parent: Control, footer: HFlowContainer) -> VBoxContainer
 	var rail:=PanelContainer.new()
 	parent.add_child(rail)
 	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	var fit_rail:=func():
-		var inset:=maxf(12.,(parent.size.x-980.)*.5)
-		rail.offset_left=inset
-		rail.offset_right=-inset
+	var fit_rail:=func(): fit_match_prompt_rail(rail,bool(rail.get_meta("serve_layout",false)))
 	fit_rail.call()
 	parent.resized.connect(fit_rail)
 	rail.grow_vertical=Control.GROW_DIRECTION_BEGIN
@@ -685,6 +682,14 @@ func match_prompt_rail(parent: Control, footer: HFlowContainer) -> VBoxContainer
 	footer.alignment=FlowContainer.ALIGNMENT_CENTER
 	footer.add_theme_constant_override("h_separation",13)
 	return content
+
+func fit_match_prompt_rail(rail:Control,serving:bool) -> void:
+	var width:float=rail.get_parent().size.x
+	rail.set_meta("serve_layout",serving)
+	rail.anchor_right=0. if serving else 1.
+	var inset:=maxf(12.,(width-980.)*.5)
+	rail.offset_left=16. if serving else inset
+	rail.offset_right=minf(465.,width-16.) if serving else -inset
 
 func menu_footer(parent: Control, select_text:="Select", back_text:="Back") -> HBoxContainer:
 	var strip := PanelContainer.new()

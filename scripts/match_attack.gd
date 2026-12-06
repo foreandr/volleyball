@@ -639,7 +639,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var pose_frame: Node3D = self if frame==null else frame
 	var sampled_serve := frame!=null
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
-	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))
+	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))*lerpf(1.,1.16,camp_swing.serve_power_motion)
 	var hit := stage==Stage.HIT
 	# Fast crossing balls reach the striking shoulder before their nominal target.
 	var quick_lead := .040*smoothstep(3.25,4.10,absf(pass_motion.x)) if inherited_quick_jump else 0.

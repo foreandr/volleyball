@@ -68,6 +68,7 @@ var toss_readout:Label
 var controls_panel:PanelContainer
 var match_rail:Control
 var match_status:Label
+var toss_guide:=preload("res://scripts/serve_toss_guide.gd").new()
 var aim_preview_inputs:Array=[]
 
 func _ready() -> void:
@@ -79,6 +80,7 @@ func _ready() -> void:
 	court_root.add_child(server)
 	preload("res://scripts/practice_kit.gd").apply(server,false,0,false)
 	court_root.add_child(camera)
+	court_root.add_child(toss_guide)
 	frame_serve_camera()
 	camera.current=true
 	var ring:=TorusMesh.new()
@@ -198,7 +200,8 @@ func build_match_serve_hud() -> void:
 	var footer:=HFlowContainer.new()
 	var layout:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
 	match_rail=layout.get_parent()
-	Xbox.prompts(footer,Xbox.serve_prompt_entries())
+	MenuPresentation.fit_match_prompt_rail(match_rail,true)
+	Xbox.serve_prompts(footer)
 	match_status=Label.new()
 	match_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	match_status.add_theme_font_size_override("font_size",15)
@@ -309,6 +312,7 @@ func start_rep(launch_toss:=true) -> void:
 		driver.set_sidespin([0.,.60,-.60][spin])
 		driver.apply_spin_rating(values["Spin serve"])
 	driver.test_speed_mps=serve_speed_mps()
+	attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(driver.test_speed_mps*3.6) if style==0 else 0.
 	driver.reset()
 	driver.configure_independent_toss(1.816 if style==0 else 1.562)
 	if launch_toss: driver.serve()
@@ -342,7 +346,7 @@ func _process(delta:float) -> void:
 	if manual_mode:
 		var flight:String=Camp.SPIN_LABELS[3 if style==1 else spin]
 		var hands:String=["Right toss","Both hands","Left toss"][toss_hands]
-		match_status.text=flight+"  /  "+hands if not rep_active and readout.text.begins_with("Hold") else readout.text
+		match_status.text="%s  /  %s  /  Toss apex %.2f m"%[flight,hands,driver.independent_toss_apex] if not rep_active and readout.text.begins_with("Hold") else readout.text
 	var step:=minf(delta,.04)
 	if wait>0.:
 		wait-=delta
@@ -495,7 +499,7 @@ func step_set_attack(delta:float) -> void:
 	var drive_weight:=maxf(pace_weight,arm_rating)
 	var driving:=is_finite(attack.swing_drive_started)
 	var upper_rate:=lerpf(420.,1350.,drive_weight)
-	if driving: upper_rate=lerpf(280.,2500.,drive_weight)
+	if driving: upper_rate=lerpf(280.,2500.,drive_weight)+350.*attack.camp_swing.serve_power_motion
 	for index in arms.size():
 		var goal:=rig.get_bone_pose_rotation(arms[index])
 		var radians:=previous[index].angle_to(goal)
@@ -520,6 +524,7 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	var path:=solve_serve_path(point,target,power,attack.struck_spike_spin,attack.spike_topspin_rps)
 	strike_acceleration=path.acceleration
 	strike_motion=path.motion
+	if spinning: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(strike_motion.length()*3.6)
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
 	strike_spin=attack.strike_angular_velocity(strike_motion)*spin_gain if spinning else Vector3.ZERO
 	strike_floor=path.duration
@@ -560,12 +565,15 @@ func update_match_aim_preview() -> void:
 	var visible_:=manual_mode and strike_age<0.
 	driver.aim_ring.visible=visible_
 	driver.path_preview.visible=visible_
-	if not visible_: return
+	if not visible_:
+		toss_guide.hide()
+		return
 	if not driver.path_preview.multimesh:
 		driver.build_aim_preview()
 		driver.aim_ring.material_override.albedo_color=Color("64cfff")
-	var point:Vector3=driver.preview_origin
-	if not rep_active: point+=ready_station-driver.serve_start
+	var shift:Vector3=Vector3.ZERO if rep_active else ready_station-driver.serve_start
+	var point:Vector3=driver.preview_origin+shift
+	toss_guide.show_path(driver.independent_toss_origin+shift,point,driver.independent_toss_apex)
 	var target:=serve_aim()
 	var inputs:=[point,target,style,spin,driver.test_speed_mps,aim_clearance]
 	if inputs==aim_preview_inputs: return
@@ -653,6 +661,7 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 			serve_hold=-1.
 			if rep_active and strike_age<0. and not is_finite(release_error):
 				release_error=live_serve_error()
+				if style==0: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(driver.test_speed_mps*Camp.serve_timing_power(release_error)*3.6)
 		return true
 	if not event.pressed or rep_active: return true
 	if bumper:
