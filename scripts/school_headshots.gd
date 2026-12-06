@@ -10,9 +10,14 @@ var lineup_studio:SubViewport
 var lineup_actor:Node3D
 var lineup_camera:Camera3D
 
-func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false, accent:=Color.TRANSPARENT) -> Texture2D:
+func request_club(profile: Dictionary, club: Dictionary) -> Texture2D:
+	if club.is_empty(): return request(profile)
+	var jersey: Color = club.get("home_jersey",club.kit)
+	return request(profile,0,jersey,false,StorySession.club_kit_accent(club.kit,jersey),str(club.get("mark","")),club.kit)
+
+func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false, accent:=Color.TRANSPARENT, mark:="", primary:=Color.TRANSPARENT) -> Texture2D:
 	var profile := Profile.clean(values)
-	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + (accent.to_html() if accent.a>0. else "") + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
+	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + (mark+primary.to_html() if primary.a>0. else "") + (accent.to_html() if accent.a>0. else "") + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
 	if textures.has(key): return textures[key]
 	var path := DIRECTORY.path_join(key + ".png")
 	var texture := ImageTexture.new()
@@ -23,7 +28,7 @@ func request(values: Dictionary, variant := 0, color := Color("e97937"), full_le
 			texture.set_image(saved)
 			return texture
 	if DisplayServer.get_name() != "headless":
-		jobs.append({"accent":accent,"full_length":full_length,"profile":profile,"variant":variant,"color":color,"path":path,"texture":texture})
+		jobs.append({"mark":mark,"primary":primary,"accent":accent,"full_length":full_length,"profile":profile,"variant":variant,"color":color,"path":path,"texture":texture})
 		if not busy:
 			busy = true
 			render_queue.call_deferred()
@@ -55,6 +60,9 @@ func render_queue() -> void:
 		Kit.apply(actor,false,job.variant,true)
 		actor.shirt_fabric.set_shader_parameter("club_accent",job.accent)
 		if job.accent.a>0.: actor.shirt_fabric.set_shader_parameter("fabric",job.color)
+		if job.primary.a>0.:
+			Kit.match_uniform(actor,job.color,job.accent)
+			if not job.mark.is_empty(): actor.shirt_fabric.set_shader_parameter("team_crest",preload("res://scripts/club_emblem.gd").texture(job.mark,job.primary))
 		actor.play_action("base/Idle",0)
 		actor.animator.advance(0)
 		actor.animator.pause()

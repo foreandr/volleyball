@@ -328,7 +328,7 @@ func show_athlete() -> void:
 	var portrait:=TextureRect.new()
 	var career_world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
 	var club:Dictionary=career_world.get("teams",{}).get(career_world.get("user_team",""),{})
-	portrait.texture=SchoolHeadshots.request(saved,0,club.get("kit",Color("e97937")))
+	portrait.texture=SchoolHeadshots.request_club(saved,club)
 	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.custom_minimum_size=Vector2(96,96)
@@ -363,9 +363,10 @@ func show_athlete() -> void:
 	for skill:String in stats.RATINGS: total+=stats.effective_skill(athlete,skill,rules)
 	details.text="Age %d  ·  #%d  ·  %d OVR"%[age,int(saved.get("jersey_number",7)),roundi(float(total)/stats.RATINGS.size())]
 	details.tooltip_text="Overall · Average attribute and volleyball skill rating"
-	facts.add_child(details)
-	var progression:=progression_summary(athlete)
-	season_text(facts,"Prestige %d  ·  %d perks equipped"%[progression.x,progression.y])
+	var overall_row:=HBoxContainer.new()
+	facts.add_child(overall_row)
+	overall_row.add_child(details)
+	add_perk_stars(overall_row,athlete)
 	var balances:=HBoxContainer.new()
 	balances.add_theme_constant_override("separation",10)
 	facts.add_child(balances)
@@ -826,7 +827,8 @@ func choose_athlete() -> void:
 		var entry:=add_button(str(athlete.name),func():
 			if CareerSession.select(id): show_athlete(),"",row)
 		entry.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		entry.icon=SchoolHeadshots.request(athlete)
+		var season:Dictionary=CareerSession.data.get_value("seasons",id,{})
+		entry.icon=SchoolHeadshots.request_club(athlete,season.get("teams",{}).get(season.get("user_team",""),{}))
 		entry.add_theme_constant_override("icon_max_width",48)
 		entry.add_theme_constant_override("h_separation",12)
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1211,6 +1213,24 @@ func show_leaders(tier:int,stat:String) -> void:
 		if row.total!=previous: rank=i+1
 		previous=row.total
 		add_button("%d.   %s   ·   %s   ·   %d"%[rank,row.player,row.team,row.total],show_season_player.bind(world.players[row.id].team,row.id,false,show_leaders.bind(tier,stat)),"jersey",pane)
+
+func add_perk_stars(row: Container, profile: Dictionary) -> void:
+	var count:=0
+	for rank in profile.get("owned_perks",{}).values(): count+=int(rank)
+	var milestones:=mini(15,floori(count/5.0))
+	var tier:=floori(maxi(0,milestones-1)/3.0)
+	var stars:=0 if milestones==0 else 1+(milestones-1)%3
+	var names:=["Bronze","Silver","Gold","Platinum","Diamond"]
+	var colors:=["cd946e","c3cbd4","f6c855","c5f0df","88dcff"]
+	var badge:=Label.new()
+	badge.text=("☆" if stars==0 else "★".repeat(stars))+"  "+str(count)
+	badge.add_theme_color_override("font_color",Color("88949d") if stars==0 else Color(colors[tier]))
+	badge.tooltip_text="%d perk ranks earned"%count
+	if stars>0: badge.tooltip_text+=" · %s %s"%[names[tier],str(stars)+"★"]
+	if milestones<15: badge.tooltip_text+=" · Next star at %d"%((milestones+1)*5)
+	badge.accessibility_name=badge.tooltip_text
+	badge.mouse_filter=Control.MOUSE_FILTER_PASS
+	row.add_child(badge)
 
 func progression_summary(profile:Dictionary) -> Vector2i:
 	var prestige_total:=0
