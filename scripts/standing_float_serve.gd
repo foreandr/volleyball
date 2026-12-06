@@ -266,9 +266,9 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 			target=shoulder+Vector3(x,-cos(arm_pitch)*arc_radius,sin(arm_pitch)*arc_radius)
 			var carry_base:=middle if toss_hand_override==1 else shoulder
 			var carry_width:=.075 if toss_hand_override==1 else .025
-			var carry_wrist:=carry_base+Vector3(outward*carry_width,-.30,.31)/scale_
+			var carry_wrist:=carry_base+Vector3(outward*carry_width,-.48,.20)/scale_
 			target=target.lerp(carry_wrist,carrying)
-		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight if active else weight*(1.0-carrying))
+		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight)
 		if active:
 			var normal:=Vector3.UP
 			if toss_hand_override==1: normal=Vector3(-outward*.42,.91,0.)
