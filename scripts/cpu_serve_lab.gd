@@ -25,6 +25,7 @@ var driver:Node3D
 var attack:Node3D
 var toss_live:=false
 var toss_age:=0.0
+var serve_pose_frame:=0.
 var strike_age:=-1.0
 var strike_point:=Vector3.ZERO
 var strike_motion:=Vector3.ZERO
@@ -32,7 +33,6 @@ var strike_acceleration:=Vector3.ZERO
 var strike_spin:=Vector3.ZERO
 var strike_floor:=0.0
 var toss_plant_pose:Dictionary={}
-var lift_entry: Array[Quaternion] = []
 var forearm_reference: Array[Quaternion] = []
 var strike_net:Dictionary={}
 var rep_delay:=0.0
@@ -299,8 +299,8 @@ func change_style(value:int) -> void:
 	start_rep(not manual_mode)
 
 func start_rep(launch_toss:=true) -> void:
-	lift_entry.clear()
 	forearm_reference.clear()
+	serve_pose_frame=0.
 	serve_replay.next_rep()
 	rep_active=launch_toss
 	serve_hold=-1.
@@ -396,18 +396,11 @@ func _process(delta:float) -> void:
 				if serve_hold>=Camp.SERVE_HOLD_SECONDS:
 					start_rep()
 			return
-	if toss_live and strike_age<0.0 and forearm_reference.is_empty():
-		for side in ["l","r"]:
-			var rig: Skeleton3D = server.skeleton
-			forearm_reference.append(rig.get_bone_pose_rotation(rig.find_bone("lowerarm_"+side)))
 	step_jump_serve(step)
 	if strike_age<0.0 and (not attack.jump.active or attack.jump.elapsed<=attack.jump.load_duration()):
 		if preload("res://scripts/court_dimensions.gd").grounded_service_foot_over_line(server.skeleton,court_root):
 			readout.text="Foot fault"
 			wait=.85
-	if toss_live and strike_age<0.0 and not forearm_reference.is_empty():
-		delay_forearm_turn()
-	if strike_age<0.0: hold_neutral_serve_wrists(serve_replay.frames.size()+1)
 	serve_replay.record(server,driver.ball,serve_meter(),step)
 	if wait>0.: serve_replay.rep_finished=true
 
@@ -469,6 +462,17 @@ func move_ready_server(move:Vector2,delta:float) -> void:
 	update_match_aim_preview()
 
 func step_jump_serve(delta:float) -> void:
+	serve_pose_frame+=delta*60.
+	if toss_live and strike_age<0.0 and forearm_reference.is_empty():
+		for side in ["l","r"]:
+			var rig: Skeleton3D = server.skeleton
+			forearm_reference.append(rig.get_bone_pose_rotation(rig.find_bone("lowerarm_"+side)))
+	advance_jump_serve(delta)
+	if toss_live and strike_age<0.0 and not forearm_reference.is_empty():
+		delay_forearm_turn(roundi(serve_pose_frame))
+	if strike_age<0.0: hold_neutral_serve_wrists(roundi(serve_pose_frame))
+
+func advance_jump_serve(delta:float) -> void:
 	if not toss_live:
 		driver.step(delta)
 		if not is_finite(driver.toss_released_at): return
@@ -527,12 +531,6 @@ func step_jump_serve(delta:float) -> void:
 
 func step_set_attack(delta:float) -> void:
 	var rig:Skeleton3D=server.skeleton
-	var arms:=[rig.find_bone("upperarm_l"),rig.find_bone("upperarm_r"),rig.find_bone("lowerarm_l"),rig.find_bone("lowerarm_r")]
-	var previous:Array[Quaternion]=[]
-	var ground_axes:Array[Quaternion]=[]
-	if attack.jump.active and attack.jump.elapsed<=attack.jump.load_duration():
-		for bone in arms: ground_axes.append(rig.get_bone_global_pose(bone).basis.get_rotation_quaternion())
-	for bone in arms: previous.append(rig.get_bone_pose_rotation(bone))
 	if not attack.jump.active:
 		server.animator.advance(delta)
 		if attack.stage==attack.Stage.SET:
@@ -545,37 +543,7 @@ func step_set_attack(delta:float) -> void:
 				for bone in rig.get_bone_count():
 					var base := rig.get_bone_pose_rotation(bone)
 					rig.set_bone_pose_rotation(bone,base.slerp(bones[bone].basis.get_rotation_quaternion(),toss_weight))
-	var was_grounded: bool = not attack.jump.active or attack.jump.elapsed <= attack.jump.load_duration()
 	attack.tick_attack(delta)
-	if not attack.jump.active and strike_age<0.: return
-	var air_age: float = attack.jump.elapsed-attack.jump.load_duration()
-	if was_grounded and air_age>0.0 and strike_age<0.0:
-		lift_entry.assign(ground_axes)
-	var lift_blend := smoothstep(0.0,.14,air_age)
-	var pace_weight:=smoothstep(12.,36.,float(driver.test_speed_mps))
-	var arm_rating:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
-	var drive_weight:=maxf(pace_weight,arm_rating)
-	var driving:=is_finite(attack.swing_drive_started)
-	var upper_rate:=lerpf(420.,1350.,drive_weight)
-	if driving: upper_rate=lerpf(360.,2950.,drive_weight)+500.*attack.camp_swing.serve_power_motion
-	if not lift_entry.is_empty() and strike_age<0.:
-		upper_rate=lerpf(480.,upper_rate,smoothstep(.10,.22,air_age))
-	for index in arms.size():
-		var goal:=rig.get_bone_pose_rotation(arms[index])
-		if not lift_entry.is_empty() and strike_age<0.0 and lift_blend<1.0:
-			var parent_basis := rig.get_bone_global_pose(rig.get_bone_parent(arms[index])).basis.orthonormalized()
-			var entry := parent_basis.get_rotation_quaternion().inverse()*lift_entry[index]
-			goal=entry.slerp(goal,lift_blend)
-			rig.set_bone_pose_rotation(arms[index],goal)
-		var radians:=previous[index].angle_to(goal)
-		var budget:=deg_to_rad(upper_rate if index<2 else upper_rate+lerpf(90.,400.,drive_weight))*delta
-		if radians>budget: rig.set_bone_pose_rotation(arms[index],previous[index].slerp(goal,budget/radians))
-
-	if attack.jump.active and strike_age<0.0:
-		var plant_phase: float = attack.jump.elapsed/maxf(.001,attack.jump.load_duration())
-		var paired := smoothstep(.42,.65,plant_phase)*(1.0-smoothstep(.045,.165,air_age))
-		if paired>0.0:
-			mirror_serve_lift(rig,paired)
 
 func hold_neutral_serve_wrists(frame: int) -> void:
 	var hold := smoothstep(60.,65.,frame)*(1.-smoothstep(70.,76.,frame))
@@ -586,8 +554,7 @@ func hold_neutral_serve_wrists(frame: int) -> void:
 		var neutral := rig.get_bone_rest(wrist).basis.get_rotation_quaternion()
 		rig.set_bone_pose_rotation(wrist,rig.get_bone_pose_rotation(wrist).slerp(neutral,hold))
 
-func delay_forearm_turn() -> void:
-	var next_frame := serve_replay.frames.size()+1
+func delay_forearm_turn(next_frame:int) -> void:
 	var release := smoothstep(75.0,84.0,float(next_frame))
 	if release>=1.0: return
 	var rig: Skeleton3D = server.skeleton
@@ -600,21 +567,6 @@ func delay_forearm_turn() -> void:
 		var reference := forearm_reference[i]
 		var aligned := Quaternion(reference*axis,goal*axis)*reference
 		rig.set_bone_pose_rotation(elbow,aligned.slerp(goal,release).normalized())
-
-func mirror_serve_lift(rig: Skeleton3D, weight: float) -> void:
-	var left := rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin
-	var right := rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-	var across := left.direction_to(right)
-	for segment in [["upperarm","lowerarm"],["lowerarm","hand"],["hand","middle_01"]]:
-		var guide := rig.find_bone(segment[0]+"_l")
-		var guide_end := rig.find_bone(segment[1]+"_l")
-		var joint := rig.find_bone(segment[0]+"_r")
-		var end := rig.find_bone(segment[1]+"_r")
-		var guide_axis := rig.get_bone_global_pose(guide).origin.direction_to(rig.get_bone_global_pose(guide_end).origin)
-		var current := rig.get_bone_global_pose(joint).origin.direction_to(rig.get_bone_global_pose(end).origin)
-		var parent := rig.get_bone_global_pose(rig.get_bone_parent(joint)).basis.orthonormalized().inverse()
-		var align := Quaternion(parent*current,parent*guide_axis.bounce(across))
-		rig.set_bone_pose_rotation(joint,(Quaternion.IDENTITY.slerp(align,weight)*rig.get_bone_pose_rotation(joint)).normalized())
 
 func strike_path(time:float) -> Vector3:
 	return strike_point+strike_motion*time+strike_acceleration*.5*time*time

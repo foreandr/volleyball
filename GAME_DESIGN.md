@@ -568,3 +568,7 @@ Career perk stars beside OVR currently end at three gold stars (45 earned perk r
 A career portrait border represents the highest prestige reached in any one skill. Each pair of prestige levels advances the border from bronze through diamond. The tooltip lists individual skills. Match loading shows one horizontal row per team with portrait cards, player names, OFF, DEF and ATH, and equipped perk icons with hover descriptions. Hold A or Enter for 0.7 seconds to enter once ready.
 
 Match lineup cards use cached headshots in the actual match kit, owned-perk stars and a prestige border. Build the cards once per match and retain them through entry. Equipped perks use individual glyphs shared with player development.
+
+### CPU Serve to Attack
+
+The observation drill runs one server, one passer and three available hitters. A serve goes to the passer, who feeds the selected left, right or middle hitter directly. Each hitter targets zones 1, 5 and 6 over nine reps. Each rep ends at the first landing. Toss hand and jump serve type vary. The drill uses the match swing and owns animation playback while posing each athlete.

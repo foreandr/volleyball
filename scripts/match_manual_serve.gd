@@ -33,6 +33,7 @@ var toss_time:=0.
 var airborne:=false
 var plant:=preload("res://scripts/setter_jump.gd").new()
 var swing:=preload("res://scripts/camp_spike_pose.gd").new()
+var plant_pose:=preload("res://scripts/match_attack.gd").new()
 var swing_age:=-1.
 var struck_phase:=0.
 var struck_point:=Vector3.ZERO
@@ -40,6 +41,7 @@ var shoulder_offset:=Vector3.ZERO
 
 func _ready() -> void:
 	add_child(toss_guide)
+	plant_pose.jump=plant
 	for style in [0,1]:
 		var driver=Camp.TECHNIQUES[style].new()
 		add_child(driver)
@@ -48,6 +50,9 @@ func _ready() -> void:
 	plant.back_limit=-15.2
 	plant.load_lead_arm_clip()
 	grip=StorySession.game_options.get_value("serving","grip_angle",0.)
+
+func _exit_tree() -> void:
+	plant_pose.free()
 
 func reset(g) -> void:
 	toss_guide.hide()
@@ -202,8 +207,17 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	swing.serve_arm_motion=true
 	swing.serve_frame_delta=dt
 	swing.follow_through_scale=lerpf(.80,.62,swing.serve_power_motion)
-	if plant.elapsed>plant.load_duration(): g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
+	if plant.elapsed<=plant.load_duration():
+		if plant_pose.setter!=human:
+			plant_pose.setter=human
+			plant_pose.bind_plant_tracks(human)
+		plant_pose.play_authored_plant(human,plant)
+		plant_pose.lift_arms_during_plant()
+		swing.finish_lift(human,plant,dt,false,predicted/3.6)
+		return
+	g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
+	if not after: swing.finish_lift(human,plant,dt,swing_age>=0.,predicted/3.6)
 
 func step(g,dt:float) -> void:
 	if g.check_service_foot_fault(not plant.active or plant.elapsed<=plant.load_duration()): return
@@ -235,6 +249,7 @@ func step(g,dt:float) -> void:
 			var stance:=Vector3(endpoint.x+.09,.04,endpoint.z-.09)
 			var heading:Vector3=(stance-g.human.position).slide(Vector3.UP).normalized()
 			g.human.rotation.y=atan2(heading.x,heading.z)
+			plant_pose.plant_arm_lift_started=false
 			plant.begin(g.human,Vector2(-heading.x,heading.z),stance,.30*.94,height,3,false,.94,false,.38)
 			plant.release()
 		if remaining<=.20 and swing_age<0.: swing_age=0.

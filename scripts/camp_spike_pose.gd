@@ -403,22 +403,6 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		previous_drive_ball_height=ball_world.y
 		previous_drive_wrist_height=float(author.point(pose,"hand_r").y)-float(author.point(pose,"upperarm_r").y)
 	Swing.shape_attack_hand(pose,author,airborne*(1.0-recovery))
-	# Lift both straight arms to the overhead position before the airborne draw.
-	if phase=="set" and raised and attack_jump.active:
-		var lift_end:=minf(.085,attack_jump.flight_duration(height,true)*.16)
-		var lift:=smoothstep(-.075,0.,air_age)*(1.-smoothstep(lift_end,lift_end+.075,air_age))
-		if lift>0.:
-			var vertical:Vector3=(rig.global_basis.inverse()*Vector3.UP).normalized()
-			for side in ["r","l"]:
-				var upper:String="upperarm_"+side
-				var lower:String="lowerarm_"+side
-				var hand:String="hand_"+side
-				var origin_:Vector3=author.point(pose,upper)
-				var elbow_:Vector3=author.point(pose,lower)
-				author.aim_joint(pose,upper,lower,origin_+origin_.direction_to(elbow_).slerp(vertical,lift))
-				elbow_=author.point(pose,lower)
-				var lower_axis:Vector3=elbow_.direction_to(author.point(pose,hand))
-				author.aim_joint(pose,lower,hand,elbow_+lower_axis.slerp(vertical,lift))
 	var had_previous_arm:=last_shoulder_time>=0.
 	var arm_dt := maxf(0.,swing_time-last_shoulder_time)
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
@@ -477,6 +461,43 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		rig.set_bone_pose_rotation(id,rotation)
 	if attack_jump.active and guide_drop<.98: limit_guide_arm(rig,attack_jump.elapsed)
 	if phase=="spike" and since_hit>PALM_CONTACT: protect_hitting_arm(hitter)
+
+var lift_local:Array[Quaternion]=[]
+var lift_world:Array[Quaternion]=[]
+var lift_rig:=0
+var last_lift_age:=-INF
+const LIFT_BONES:=["upperarm_l","upperarm_r","lowerarm_l","lowerarm_r"]
+
+func finish_lift(actor:Node3D,plant:RefCounted,dt:float,driving:bool,pace:float) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	var age:float=plant.elapsed-plant.load_duration()
+	if lift_rig!=rig.get_instance_id() or age<last_lift_age-.001:
+		lift_local.clear()
+		lift_world.clear()
+	lift_rig=rig.get_instance_id()
+	last_lift_age=age
+	var drive:=maxf(smoothstep(12.,36.,pace),clampf(float(actor.attributes["Arm swing"])/100.,0.,1.))
+	var rate:=lerpf(360.,2950.,drive)+500.*serve_power_motion if driving else lerpf(420.,1350.,drive)
+	if age>0.: rate=lerpf(480.,rate,smoothstep(.10,.22,age))
+	var next_local:Array[Quaternion]=[]
+	var next_world:Array[Quaternion]=[]
+	for i in LIFT_BONES.size():
+		var bone:=rig.find_bone(LIFT_BONES[i])
+		var goal:=rig.get_bone_pose_rotation(bone)
+		if lift_world.size()==4 and age>0. and age<.14:
+			var parent:=rig.get_bone_global_pose(rig.get_bone_parent(bone)).basis.orthonormalized().get_rotation_quaternion()
+			goal=(parent.inverse()*lift_world[i]).slerp(goal,smoothstep(0.,.14,age))
+		if lift_local.size()==4:
+			goal=limit_shoulder_step(lift_local[i],goal,deg_to_rad(rate+(lerpf(90.,400.,drive) if i>=2 else 0.))*dt)
+		rig.set_bone_pose_rotation(bone,goal)
+	var paired:=smoothstep(.42,.65,plant.elapsed/maxf(.001,plant.load_duration()))*(1.-smoothstep(.045,.165,age))
+	if paired>0.: Swing.mirror_serve_lift(rig,paired)
+	for joint in LIFT_BONES:
+		var bone:=rig.find_bone(joint)
+		next_local.append(rig.get_bone_pose_rotation(bone))
+		if age<=0.: next_world.append(rig.get_bone_global_pose(bone).basis.orthonormalized().get_rotation_quaternion())
+	lift_local=next_local
+	if age<=0.: lift_world=next_world
 
 func limit_guide_arm(rig:Skeleton3D,age:float) -> void:
 	var id := rig.get_instance_id()

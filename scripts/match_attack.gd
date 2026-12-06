@@ -126,6 +126,9 @@ func configure_for_match(actor: Node3D, readout: Label) -> void:
 	approach_rings.hide()
 	region.hide()
 	set_ball_audio_muted(true)
+	bind_plant_tracks(actor)
+
+func bind_plant_tracks(actor:Node3D) -> void:
 	spike_pose_bones.resize(SPIKE_CLIP.get_track_count())
 	for track in SPIKE_CLIP.get_track_count():
 		var joint := SPIKE_CLIP.track_get_path(track).get_concatenated_subnames()
@@ -303,7 +306,9 @@ func tick_attack(delta: float) -> void:
 	clock += delta
 	if planting and jump.active:
 		play_authored_plant(setter,jump)
-		if front_lift_from_plant and jump.elapsed<=jump.load_duration(): lift_arms_during_plant()
+		if front_lift_from_plant and jump.elapsed<=jump.load_duration():
+			lift_arms_during_plant()
+			camp_swing.finish_lift(setter,jump,delta,false,drill_speed_mps)
 	var age := clock-stage_start
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)
@@ -724,6 +729,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			rig.set_bone_pose_rotation(bone,Quaternion(contact_arm[bone]).slerp(rig.get_bone_pose_rotation(bone),blend))
 		if blend>=1.: contact_arm.clear()
 
+	if not hit and jump.active and jump.elapsed>jump.load_duration():
+		camp_swing.finish_lift(setter,jump,delta,is_finite(swing_drive_started),speed)
 	# Keep a hard drive in front of the turning rib cage at impact and release.
 	if not sampled_serve and rally_shot=="spike" and not off_net_shovel:
 		var drive_weight:=smoothstep(.07,.125,swing_age*factor) if not hit else 1.-smoothstep(.16,.28,clock-stage_start)
@@ -779,7 +786,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if decoy_swing: return
 	if drill_speed_mps>0.:
 		var displacement := swing_contact_aim-point
-		var g := Flight.GRAVITY
+		var g := Flight.spike_gravity(spike_topspin_rps)
 		var term := drill_speed_mps*drill_speed_mps-g*displacement.y
 		var discriminant := term*term-g*g*displacement.length_squared()
 		if discriminant>=0. and displacement.length_squared()>.01:

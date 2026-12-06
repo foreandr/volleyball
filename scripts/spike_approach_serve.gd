@@ -140,7 +140,9 @@ func prepare_serve_reset() -> void:
 		if index > 0: approach.step(player,1.0/APPROACH_SAMPLE_RATE,Vector2.ZERO)
 		var time := approach_start_time()+index/APPROACH_SAMPLE_RATE
 		if time <= takeoff_time():
+			spike_pose_driver.play_authored_plant(player,approach)
 			spike_pose_driver.lift_arms_during_plant()
+			spike_pose_driver.camp_swing.finish_lift(player,approach,1./APPROACH_SAMPLE_RATE,false,test_speed_mps)
 		else:
 			landing_rotations.clear()
 			var blend := smoothstep(pike_time,feet_ready,time) if index>pike_frame else 0.
@@ -300,6 +302,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 
 func prepare_spike_driver() -> void:
 	spike_pose_driver.setter = player
+	spike_pose_driver.bind_plant_tracks(player)
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
 	var expected_kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player) if compact_toss else 0.
