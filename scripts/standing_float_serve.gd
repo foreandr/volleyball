@@ -273,11 +273,11 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 		var pole:=Vector3(outward,-.65,.1)
 		if not active: pole=pole.lerp(Vector3(outward*.12,-.60,-.70),carrying)
 		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,pole,weight)
-		if not active and carrying>0.0:
+		if not active:
 			var down:=Vector3(0.,-1.,.08).normalized()
 			var inward:=Vector3.LEFT*outward
 			var width:=down.cross(inward).normalized()
-			orient_palm(bones,rig,author,side,down,width if side=="r" else -width,carrying*weight)
+			orient_palm(bones,rig,author,side,down,width if side=="r" else -width,weight)
 		if active:
 			var normal:=Vector3.UP
 			if toss_hand_override==1: normal=Vector3(-outward*.42,.91,0.)
