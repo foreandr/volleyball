@@ -984,6 +984,7 @@ func next_fact() -> String:
 	fact_history.save("user://loading_facts.cfg")
 	return last_fact
 
+var match_lineup: VBoxContainer
 var loading_screen: ColorRect
 var loading_detail: Label
 var fact_started_ms := 0
@@ -1000,6 +1001,15 @@ func show_loading(destination: String, hold_court:=false) -> void:
 	loading_screen.process_mode = Node.PROCESS_MODE_ALWAYS
 	overlay.add_child(loading_screen)
 	loading_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if destination=="Match court":
+		match_lineup=preload("res://scripts/match_loading_lineup.gd").new()
+		loading_screen.add_child(match_lineup)
+		loading_detail=match_lineup.status
+		var split:=StorySession.offline_size
+		var roster:=StorySession.offline_roster
+		var clubs:=StorySession.offline_clubs
+		match_lineup.fill([roster.slice(0,split),roster.slice(split)],clubs if clubs.size()==2 else [{},{}])
+		return
 	if hold_court:
 		var cover := TextureRect.new()
 		cover.texture = court_frame
@@ -1097,7 +1107,16 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(loading_screen):
-		if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"): dismiss_fact = true
+		if is_instance_valid(match_lineup):
+			var accept:bool=event is InputEventJoypadButton and event.pressed and event.button_index==preload("res://scripts/xbox_controls.gd").physical(JOY_BUTTON_A)
+			if event is InputEventKey: accept=event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]
+			if match_lineup.ready_to_enter and accept: dismiss_fact=true
+			if event.is_action_pressed("ui_down"): match_lineup.scroll.scroll_vertical+=80
+			if event.is_action_pressed("ui_up"): match_lineup.scroll.scroll_vertical-=80
+			if event is InputEventMouseButton and event.pressed:
+				if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: match_lineup.scroll.scroll_vertical+=60
+				if event.button_index==MOUSE_BUTTON_WHEEL_UP: match_lineup.scroll.scroll_vertical-=60
+		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"): dismiss_fact = true
 		get_viewport().set_input_as_handled()
 
 func painted() -> void:
@@ -1109,6 +1128,7 @@ func close_loading() -> void:
 	loading_screen.hide()
 	loading_screen.queue_free()
 	loading_screen = null
+	match_lineup=null
 
 func load_stage(destination: String, build: Callable) -> void:
 	if is_instance_valid(loading_screen): return
@@ -1162,6 +1182,25 @@ func load_scene(path: String) -> void:
 				if opened and opened.has_signal("court_ready") and opened.building_court:
 					await opened.court_ready
 				loading_detail.text="Ready"
+				if is_instance_valid(match_lineup):
+					var rosters:=[[],[]]
+					var clubs:=[{},{}]
+					for side in 2:
+						var venue_side:int=side if opened.game.venue_home_side==0 else 1-side
+						if StorySession.offline_clubs.size()==2: clubs[side]=StorySession.offline_clubs[venue_side].duplicate()
+						clubs[side]["name"]=opened.game.side_names[side]
+						for offset in opened.game.count_for(side):
+							var actor=opened.game.players[opened.game.first_on(side)+offset]
+							if not clubs[side].has("kit"): clubs[side]["kit"]=actor.team_color
+							var profile:Dictionary=actor.attributes.duplicate()
+							profile.name=actor.display_name
+							rosters[side].append(profile)
+					match_lineup.fill(rosters,clubs)
+					var previously_paused:=get_tree().paused
+					get_tree().paused=true
+					match_lineup.mark_ready()
+					while not dismiss_fact: await get_tree().process_frame
+					get_tree().paused=previously_paused
 		else: error = ERR_CANT_OPEN
 	if error != OK:
 		push_error("Could not open "+path+": "+error_string(error))

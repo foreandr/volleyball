@@ -332,7 +332,7 @@ func show_athlete() -> void:
 	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.custom_minimum_size=Vector2(96,96)
-	row.add_child(portrait)
+	row.add_child(preload("res://scripts/match_loading_lineup.gd").portrait_frame(portrait,saved))
 	var facts:=VBoxContainer.new()
 	facts.alignment=BoxContainer.ALIGNMENT_CENTER
 	row.add_child(facts)
