@@ -152,6 +152,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var crunch_time:=since_hit*lerpf(1.,1.65,serve_power_motion)
 	var pike := smoothstep(.015,peak_time,crunch_time)*(1.-smoothstep(peak_time,.38,crunch_time))
 	var chest_fold := minf(deg_to_rad((lerpf(26.,60.,athleticism)+15.*hardness))*spike_pike_scale,net_angle)*intensity*pike*body_finish_scale*lerpf(1.,1.45,serve_power_motion)
+	if serve_arm_motion:
+		chest_fold *= .75
 	author.rotate_world(pose,"spine_01",Vector3.RIGHT,chest_fold*.65)
 	author.rotate_world(pose,"spine_02",Vector3.RIGHT,chest_fold*.35)
 	var leg_angle := minf(deg_to_rad((lerpf(24.,53.,athleticism)+12.*hardness))*spike_pike_scale,net_angle)*minf(1.,intensity*spike_pike_scale)*body_finish_scale*lerpf(1.,1.28,serve_power_motion)

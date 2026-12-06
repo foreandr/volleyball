@@ -529,7 +529,7 @@ func serve_speed_mps() -> float:
 	return Camp.SwingSpeed.jump_spin_launch_kmh(server)/3.6
 
 func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> void:
-	if manual_mode and not is_finite(release_error): return
+	if manual_mode and not is_finite(release_error): release_error=Camp.SERVE_LATE+.04
 	var target:=serve_aim()
 	strike_age=0.
 	update_match_aim_preview()
@@ -546,6 +546,9 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
 	strike_spin=SpikeSpin.rotation_axis(strike_motion,attack.struck_spike_spin)*spin_rps*spin_gain if spinning else Vector3.ZERO
 	strike_floor=path.duration
+	if manual_mode and Flight.black_timing(release_error,Camp.SERVE_EARLY,Camp.SERVE_LATE):
+		strike_motion=Flight.mistimed_velocity(target-point,strike_motion,strike_motion.length(),release_error<0.)
+		strike_floor=Flight.landing_time(point,strike_motion,-strike_acceleration.y)
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
@@ -556,6 +559,9 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 
 func solve_serve_path(point:Vector3,target:Vector3,power:float,spin_choice:int,spin_rps:float) -> Dictionary:
 	var spinning:=style==0
+	var pace:=float(driver.test_speed_mps)*power
+	target=Camp.serve_target_at_pace(target,spinning,pace)
+	if not spinning: pace*=Camp.float_depth_power(target)
 	var gravity:=Vector3.DOWN*Flight.GRAVITY
 	var acceleration:=gravity
 	if spinning:
@@ -567,7 +573,6 @@ func solve_serve_path(point:Vector3,target:Vector3,power:float,spin_choice:int,s
 	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
 	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+aim_clearance-lerpf(point.y,target.y,crossing_fraction))
 	var net_factor:=crossing_fraction*(1.-crossing_fraction)
-	var pace:=float(driver.test_speed_mps)*power
 	var skill:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
 
 	var desired_time:=maxf(.3,Flight.strike_time(offset,acceleration,pace))
@@ -604,7 +609,8 @@ func update_match_aim_preview() -> void:
 		var time:float=path.duration*(i+1)/float(count)
 		var at:Vector3=point+path.motion*time+path.acceleration*.5*time*time
 		dots.set_instance_transform(i,Transform3D(Basis.IDENTITY,at))
-	driver.aim_ring.position=Vector3(target.x,.062,target.z)
+	var landing:=Camp.serve_target_at_pace(target,style==0,driver.test_speed_mps)
+	driver.aim_ring.position=Vector3(landing.x,.062,landing.z)
 
 func serve_aim() -> Vector3:
 	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)

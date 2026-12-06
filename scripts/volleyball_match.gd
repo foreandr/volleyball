@@ -1869,6 +1869,10 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
 	if style==TOPSPIN_SERVE and not choice.is_empty():
 		serve.test_speed_mps=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(players[index])*poise_multiplier(index)/3.6
+	if not is_human(index) and style>=2:
+		var camp:=preload("res://scripts/serving_camp.gd")
+		aim=camp.serve_target_at_pace(aim,style==TOPSPIN_SERVE,serve.test_speed_mps)
+		if style!=TOPSPIN_SERVE: serve.test_speed_mps*=camp.float_depth_power(aim)
 	serve.safe_cpu_serve=not is_human(index) and not external_point_reset
 	serve.aim(aim)
 	serve.aim_ring.visible = is_human(index)

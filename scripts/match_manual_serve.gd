@@ -144,6 +144,8 @@ func aim(g,dt:float) -> void:
 	var inputs: Array=[driver.get_instance_id(),origin,target,spin,shot.test_speed_mps,shot.tape_clearance,shot.apex,g.serve_style]
 	if inputs==preview_inputs: return
 	preview_inputs=inputs
+	shot.target=Camp.serve_target_at_pace(shot.target,spin!=3,shot.test_speed_mps)
+	if spin==3: shot.test_speed_mps*=Camp.float_depth_power(shot.target)
 	shot.preview_origin=origin
 	shot.path_preview=driver.path_preview
 	shot.update_path_preview()
@@ -235,17 +237,16 @@ func step(g,dt:float) -> void:
 			plant.release()
 		if remaining<=.20 and swing_age<0.: swing_age=0.
 		jump_pose(g,dt,false)
-		if not is_finite(release_at) or swing_age<.055 or Contact.palm(g.human,"r").distance_to(Geometry3D.get_closest_point_to_segment(Contact.palm(g.human,"r"),old,driver.ball.position))>.46:
-			if remaining<-.12: fault(g)
+		var palm:=Contact.palm(g.human,"r")
+		var contact_ready:=swing_age>=.055 and palm.distance_to(Geometry3D.get_closest_point_to_segment(palm,old,driver.ball.position))<=.46
+		if (not is_finite(release_at) or not contact_ready) and remaining>=-.10:
 			return
 	else:
 		driver.pose(minf(clock,contact_time))
 		if clock<contact_time: return
 	var grade:=error()
-	if not is_finite(grade) or not is_finite(release_at):
-		fault(g)
-		return
-	var hit:Vector3=Contact.palm(g.human,"r") if airborne else driver.ball.position
+	if not is_finite(grade) or not is_finite(release_at): grade=Camp.SERVE_LATE+.04
+	var hit:Vector3=Contact.palm(g.human,"r") if airborne and absf(grade)<=Camp.SERVE_LATE else driver.ball.position
 	var shot=prepare_curve(g,hit)
 	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(Camp.serve_skill(3-g.serve_style,spin,arc)),true)
 	driver.contact_clock=clock

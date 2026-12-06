@@ -35,7 +35,7 @@ func _ready() -> void:
 	var footer:=HFlowContainer.new()
 	var stack:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
 	rail=stack.get_parent()
-	Xbox.prompts(footer,[[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_RIGHT_STICK,"Speed"],[JOY_BUTTON_B,"Return"]])
+	Xbox.prompts(footer,[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_RIGHT_STICK,"Speed"],[JOY_BUTTON_B,"Return"]])
 	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(caption)
 	stack.move_child(caption,0)
@@ -131,8 +131,13 @@ func apply_pose(first:Dictionary,second:Dictionary,weight:float) -> void:
 func _process(delta:float) -> void:
 	if not active: return
 	var pads:=Input.get_connected_joypads()
-	CameraControls.move_camera(camera,pads[0] if not pads.is_empty() else -1,delta,false)
-	if playing:
+	var pad:int=pads[0] if not pads.is_empty() else -1
+	CameraControls.move_camera(camera,pad,delta,false)
+	var scrub:=CameraControls.scrub(pad)
+	if scrub!=0.:
+		playing=false
+		seek(clock+delta*scrub)
+	elif playing:
 		seek(clock+delta*speed)
 		if clock>=timeline.max_value: playing=false
 

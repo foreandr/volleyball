@@ -364,6 +364,15 @@ static func serve_timing_power(error: float) -> float:
 	var edge:=absf(SERVE_EARLY) if error<0.0 else SERVE_LATE
 	return lerpf(1.0,.67,smoothstep(SERVE_PERFECT,edge,absf(error)))
 
+static func serve_target_at_pace(target:Vector3,spinning:bool,speed_mps:float) -> Vector3:
+	if spinning:
+		var minimum_depth:=lerpf(2.5,5.5,smoothstep(65.,120.,speed_mps*3.6))
+		target.z=maxf(target.z,BallNet.NET_Z+minimum_depth)
+	return target
+
+static func float_depth_power(target:Vector3) -> float:
+	return lerpf(.70,1.,smoothstep(.75,5.,target.z-BallNet.NET_Z))
+
 static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false,control:=65.,timed_power:=false) -> void:
 	shot.origin=origin
 	var drift := ServeProfile.serve_drift(control)
@@ -373,6 +382,10 @@ static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spi
 		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)*drift
 		shot.target+=Vector3(scatter.x,0.,scatter.y)
 	var power:=serve_timing_power(error) if timed_power else (lerpf(.84,1.,quality) if spin_toss else 1.)
+	if timed_power:
+		var spinning:bool=shot.get_script()==TECHNIQUES[0]
+		shot.target=serve_target_at_pace(shot.target,spinning,shot.test_speed_mps*power)
+		if not spinning: power*=float_depth_power(shot.target)
 	shot.velocity=shot.aimed_velocity(origin,power)
 	if preload("res://scripts/pass_flight.gd").black_timing(error,SERVE_EARLY,SERVE_LATE):
 		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(destination-origin,shot.velocity,shot.aimed_velocity(origin,power if timed_power else 1.).length(),error<0.)
