@@ -32,6 +32,7 @@ var strike_acceleration:=Vector3.ZERO
 var strike_spin:=Vector3.ZERO
 var strike_floor:=0.0
 var toss_plant_pose:Dictionary={}
+var lift_entry: Array[Quaternion] = []
 var strike_net:Dictionary={}
 var rep_delay:=0.0
 var rep_spin:=0
@@ -295,6 +296,7 @@ func change_style(value:int) -> void:
 	start_rep(not manual_mode)
 
 func start_rep(launch_toss:=true) -> void:
+	lift_entry.clear()
 	serve_replay.next_rep()
 	rep_active=launch_toss
 	serve_hold=-1.
@@ -512,6 +514,9 @@ func step_set_attack(delta:float) -> void:
 	var rig:Skeleton3D=server.skeleton
 	var arms:=[rig.find_bone("upperarm_l"),rig.find_bone("upperarm_r"),rig.find_bone("lowerarm_l"),rig.find_bone("lowerarm_r")]
 	var previous:Array[Quaternion]=[]
+	var ground_axes:Array[Quaternion]=[]
+	if attack.jump.active and attack.jump.elapsed<=attack.jump.load_duration():
+		for bone in arms: ground_axes.append(rig.get_bone_global_pose(bone).basis.get_rotation_quaternion())
 	for bone in arms: previous.append(rig.get_bone_pose_rotation(bone))
 	if not attack.jump.active:
 		server.animator.advance(delta)
@@ -521,17 +526,32 @@ func step_set_attack(delta:float) -> void:
 				var bones:Array=[]
 				for bone in rig.get_bone_count(): bones.append(rig.get_bone_pose(bone))
 				driver.apply_toss_hand_override(bones,rig,server.get_pose_author(),driver.toss_release_time()+toss_age)
-				for bone in rig.get_bone_count(): rig.set_bone_pose_rotation(bone,bones[bone].basis.get_rotation_quaternion())
+				var toss_weight := 1.0-smoothstep(.14,.27,toss_age)
+				for bone in rig.get_bone_count():
+					var base := rig.get_bone_pose_rotation(bone)
+					rig.set_bone_pose_rotation(bone,base.slerp(bones[bone].basis.get_rotation_quaternion(),toss_weight))
+	var was_grounded: bool = not attack.jump.active or attack.jump.elapsed <= attack.jump.load_duration()
 	attack.tick_attack(delta)
 	if not attack.jump.active and strike_age<0.: return
+	var air_age: float = attack.jump.elapsed-attack.jump.load_duration()
+	if was_grounded and air_age>0.0 and strike_age<0.0:
+		lift_entry.assign(ground_axes)
+	var lift_blend := smoothstep(0.0,.14,air_age)
 	var pace_weight:=smoothstep(12.,36.,float(driver.test_speed_mps))
 	var arm_rating:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
 	var drive_weight:=maxf(pace_weight,arm_rating)
 	var driving:=is_finite(attack.swing_drive_started)
 	var upper_rate:=lerpf(420.,1350.,drive_weight)
 	if driving: upper_rate=lerpf(360.,2950.,drive_weight)+500.*attack.camp_swing.serve_power_motion
+	if not lift_entry.is_empty() and strike_age<0.:
+		upper_rate=lerpf(480.,upper_rate,smoothstep(.10,.22,air_age))
 	for index in arms.size():
 		var goal:=rig.get_bone_pose_rotation(arms[index])
+		if not lift_entry.is_empty() and strike_age<0.0 and lift_blend<1.0:
+			var parent_basis := rig.get_bone_global_pose(rig.get_bone_parent(arms[index])).basis.orthonormalized()
+			var entry := parent_basis.get_rotation_quaternion().inverse()*lift_entry[index]
+			goal=entry.slerp(goal,lift_blend)
+			rig.set_bone_pose_rotation(arms[index],goal)
 		var radians:=previous[index].angle_to(goal)
 		var budget:=deg_to_rad(upper_rate if index<2 else upper_rate+lerpf(90.,400.,drive_weight))*delta
 		if radians>budget: rig.set_bone_pose_rotation(arms[index],previous[index].slerp(goal,budget/radians))
