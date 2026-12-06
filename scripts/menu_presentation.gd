@@ -665,6 +665,27 @@ func mount_menu(parent: Control, column: VBoxContainer) -> void:
 	column.set_meta("dock",center)
 	column.set_meta("scroll",scroll)
 
+func match_prompt_rail(parent: Control, footer: HFlowContainer) -> VBoxContainer:
+	var rail:=PanelContainer.new()
+	parent.add_child(rail)
+	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	var fit_rail:=func():
+		var inset:=maxf(12.,(parent.size.x-980.)*.5)
+		rail.offset_left=inset
+		rail.offset_right=-inset
+	fit_rail.call()
+	parent.resized.connect(fit_rail)
+	rail.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	rail.offset_top=-55
+	rail.offset_bottom=-14
+	rail.add_theme_stylebox_override("panel",box(Color("091927e8"),Color("61cfb6"),2))
+	var content:=VBoxContainer.new()
+	rail.add_child(content)
+	content.add_child(footer)
+	footer.alignment=FlowContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("h_separation",13)
+	return content
+
 func menu_footer(parent: Control, select_text:="Select", back_text:="Back") -> HBoxContainer:
 	var strip := PanelContainer.new()
 	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)

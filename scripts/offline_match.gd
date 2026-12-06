@@ -599,22 +599,7 @@ func build_hud() -> void:
 		fan_notice=MenuPresentation.section_label(box,"")
 		fan_notice.hide()
 		build_bench_card()
-	var rail:=PanelContainer.new()
-	add_child(rail)
-	rail.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	var fit_rail:=func():
-		var inset:=maxf(12.,(size.x-980.)*.5)
-		rail.offset_left=inset
-		rail.offset_right=-inset
-	fit_rail.call()
-	resized.connect(fit_rail)
-	rail.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	rail.offset_top=-55
-	rail.offset_bottom=-14
-	rail.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091927e8"),Color("61cfb6"),2))
-	var replay_layout:=VBoxContainer.new()
-	rail.add_child(replay_layout)
-	replay_layout.add_child(footer)
+	var replay_layout:=MenuPresentation.match_prompt_rail(self,footer)
 	replay_layout.add_child(timeline)
 	timeline.focus_mode=Control.FOCUS_NONE
 	timeline.step=.001
@@ -623,8 +608,6 @@ func build_hud() -> void:
 		if game.replay.active:
 			game.replay.playing=false
 			game.replay.seek(game,value))
-	footer.alignment=FlowContainer.ALIGNMENT_CENTER
-	footer.add_theme_constant_override("h_separation",13)
 	add_child(banner)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -1460,8 +1443,7 @@ func refresh_prompts() -> void:
 	if not game.replay.active and game.is_human(0):
 		var prompt_context:String=game.manual.context()
 		if prompt_context=="serve":
-			var spins:Array=[[JOY_BUTTON_DPAD_UP,"Topspin"],[JOY_BUTTON_DPAD_LEFT,"Left spin"],[JOY_BUTTON_DPAD_RIGHT,"Right spin"],[JOY_BUTTON_DPAD_DOWN,"Float"]]
-			entries=spins+[[JOY_BUTTON_X,"Left toss"],[JOY_BUTTON_Y,"Both"],[JOY_BUTTON_B,"Right toss"],[JOY_BUTTON_A,"Hold / release"],["LS","Move"],["RS","Aim"]]
+			entries=Xbox.serve_prompt_entries()
 			keys="↑  Topspin   ←  Left spin   →  Right spin   ↓  Float   J / I / L  Toss hand   Space  Hold / release"
 		elif prompt_context=="attack" or (prompt_context=="receive" and game.six_on_six() and not game.manual.playbook_enabled() and game.attack_route_for(0) in game.manual.Locations.ROUTES):
 			var tempo_label:="Set tempo %d"%game.manual.requested_tempo

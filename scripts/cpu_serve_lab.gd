@@ -9,6 +9,7 @@ const Xbox := preload("res://scripts/xbox_controls.gd")
 const PlayerRing := preload("res://scripts/tryout_player_ring.gd")
 const Ground := preload("res://scripts/player_ground_controls.gd")
 const CameraControls := preload("res://scripts/replay_controls.gd")
+const SpikeSpin := preload("res://scripts/spike_spin.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 const Net := preload("res://scripts/net_collision.gd")
 const SERVE_PLANT_TIME := .38
@@ -36,6 +37,7 @@ var rep_delay:=0.0
 var rep_spin:=0
 var aim_x:=0.0
 var aim_depth:=6.35
+var aim_clearance:=.08
 var aim_marker:=MeshInstance3D.new()
 var server_marker:=MeshInstance3D.new()
 var server_spot:=Vector2.INF
@@ -63,6 +65,9 @@ var wait:=0.0
 var readout:Label
 var toss_readout:Label
 var controls_panel:PanelContainer
+var match_rail:Control
+var match_status:Label
+var aim_preview_inputs:Array=[]
 
 func _ready() -> void:
 	manual_mode=OS.get_cmdline_user_args().has("--manual-serve-lab")
@@ -89,6 +94,7 @@ func _ready() -> void:
 	update_aim_marker()
 	update_server_marker()
 	build_controls()
+	build_match_serve_hud()
 	attack=MatchAttack.new()
 	court_root.add_child(attack)
 	attack.configure_for_match(server,readout)
@@ -187,6 +193,24 @@ func build_controls() -> void:
 	column.add_child(back)
 	if not manual_mode: flight_picker.grab_focus()
 
+func build_match_serve_hud() -> void:
+	var footer:=HFlowContainer.new()
+	var layout:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
+	match_rail=layout.get_parent()
+	Xbox.prompts(footer,Xbox.serve_prompt_entries())
+	match_status=Label.new()
+	match_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	match_status.add_theme_font_size_override("font_size",15)
+	layout.add_child(match_status)
+	layout.move_child(match_status,0)
+	update_serve_hud()
+
+func update_serve_hud() -> void:
+	controls_panel.visible=not manual_mode
+	match_rail.visible=manual_mode
+	aim_marker.visible=not manual_mode
+	server_marker.visible=not manual_mode
+
 func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimum:float,maximum:float,step_:float,initial:float) -> void:
 	var row:=HBoxContainer.new()
 	column.add_child(row)
@@ -236,6 +260,7 @@ func change_style(value:int) -> void:
 	if style==1: driver.toss_stride=1.0
 	court_root.add_child(driver)
 	driver.configure(server,server_start())
+	aim_preview_inputs.clear()
 	driver.aim(serve_aim())
 	server.watch_ball(null)
 	serve_gaze=server.skeleton.get_node("BallGaze")
@@ -288,6 +313,7 @@ func start_rep(launch_toss:=true) -> void:
 	toss_readout.text="Toss apex   %.2f m"%driver.independent_toss_apex
 	wait=0.
 	readout.text="Hold A, then release on green" if manual_mode and not launch_toss else "Serving..."
+	update_match_aim_preview()
 
 func serve_left_handed() -> bool:
 	if manual_mode and CareerSession.has_athlete():
@@ -297,6 +323,7 @@ func serve_left_handed() -> bool:
 func set_manual_mode(enabled: bool) -> void:
 	if manual_mode==enabled: return
 	manual_mode=enabled
+	update_serve_hud()
 	frame_serve_camera()
 	manual_toggle.set_pressed_no_signal(enabled)
 	hand_picker.disabled=enabled
@@ -310,6 +337,10 @@ func _process(delta:float) -> void:
 	CameraControls.move_camera(camera,-1,delta,false)
 	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,MANUAL_CAMERA_BACK_LIMIT if manual_mode else -14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
+	if manual_mode:
+		var flight:String=Camp.SPIN_LABELS[3 if style==1 else spin]
+		var hands:String=["Right toss","Both hands","Left toss"][toss_hands]
+		match_status.text=flight+"  /  "+hands if not rep_active and readout.text.begins_with("Hold") else readout.text
 	var step:=minf(delta,.04)
 	if wait>0.:
 		wait-=delta
@@ -358,10 +389,15 @@ func move_or_aim(delta:float) -> void:
 			server.animator.advance(delta)
 			driver.ball.global_position=preload("res://scripts/gym_physics.gd").palm(server,server.animation_side("r"))+Vector3.UP*.1
 			update_server_marker()
+			update_match_aim_preview()
 	elif strike_age>=0.:
 		return
 	var aim:=CameraControls.replay_stick(id,JOY_AXIS_LEFT_X if rep_active else JOY_AXIS_RIGHT_X,JOY_AXIS_LEFT_Y if rep_active else JOY_AXIS_RIGHT_Y)
 	if aim.length_squared()==0.: return
+	var aim_click:=JOY_BUTTON_LEFT_STICK if rep_active else JOY_BUTTON_RIGHT_STICK
+	if Input.is_joy_button_pressed(id,Xbox.physical(aim_click)):
+		aim_clearance=clampf(aim_clearance-aim.y*delta*1.25,.03,2.2)
+		aim.y=0.
 	aim_x=clampf(aim_x-aim.x*5.*delta,-4.,4.)
 	aim_depth=clampf(aim_depth-aim.y*5.*delta,1.,8.7)
 	sliders.aim_x.set_value_no_signal(aim_x)
@@ -464,32 +500,16 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	if manual_mode and not is_finite(release_error): return
 	var target:=serve_aim()
 	strike_age=0.
+	update_match_aim_preview()
 	strike_point=point
 	var spinning:=style==0
-	var gravity:=Vector3.DOWN*Flight.GRAVITY
-	strike_acceleration=gravity
-	if spinning:
-		var bend:Vector3=attack.spike_acceleration(target-point,attack.struck_spike_spin)-gravity
-		var arm_swing:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
-		var side_curve:=2.25*SERVE_CURVE*lerpf(.08,1.,arm_swing)
-		strike_acceleration+=Vector3(bend.x*side_curve,bend.y,bend.z*side_curve)
-	var offset:Vector3=target-point
-	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
-	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+.08-lerpf(point.y,target.y,crossing_fraction))
-	var net_factor:=crossing_fraction*(1.-crossing_fraction)
-	var pace:=float(driver.test_speed_mps)*(Camp.serve_timing_power(release_error) if manual_mode else 1.)
-	var skill:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
-
-	var desired_time:=maxf(.3,Flight.strike_time(offset,strike_acceleration,pace))
-	var needed_drop:=2.*rise/maxf(.01,net_factor*desired_time*desired_time)
-	var dip_limit:=lerpf(29.,58.,smoothstep(.80,1.0,skill)) if spinning else 14.
-	strike_acceleration.y=-maxf(-strike_acceleration.y,minf(dip_limit,needed_drop))
-	var clearance_time:=sqrt(2.*rise/maxf(.01,-strike_acceleration.y*net_factor))
-	var travel_time:=maxf(desired_time,clearance_time)
-	strike_motion=offset/travel_time-strike_acceleration*.5*travel_time
+	var power:=Camp.serve_timing_power(release_error) if manual_mode else 1.
+	var path:=solve_serve_path(point,target,power,attack.struck_spike_spin,attack.spike_topspin_rps)
+	strike_acceleration=path.acceleration
+	strike_motion=path.motion
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
 	strike_spin=attack.strike_angular_velocity(strike_motion)*spin_gain if spinning else Vector3.ZERO
-	strike_floor=travel_time
+	strike_floor=path.duration
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
 	if not strike_net.is_empty(): strike_floor=strike_net.end_time
 	driver.ball.position=point
@@ -498,11 +518,61 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 		var grade:="Perfect" if absf(release_error)<=Camp.SERVE_PERFECT else ("Early" if release_error<0. else "Late")
 		readout.text=grade+" | "+readout.text
 
+func solve_serve_path(point:Vector3,target:Vector3,power:float,spin_choice:int,spin_rps:float) -> Dictionary:
+	var spinning:=style==0
+	var gravity:=Vector3.DOWN*Flight.GRAVITY
+	var acceleration:=gravity
+	if spinning:
+		var bend:Vector3=SpikeSpin.curve(target-point,spin_choice,minf(13.,spin_rps)*.52)
+		var arm_swing:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
+		var side_curve:=2.25*SERVE_CURVE*lerpf(.08,1.,arm_swing)
+		acceleration+=Vector3(bend.x*side_curve,bend.y,bend.z*side_curve)
+	var offset:Vector3=target-point
+	var crossing_fraction:=clampf((Net.NET_Z-point.z)/maxf(.001,offset.z),.01,.99)
+	var rise:=maxf(0.,Net.NET_TOP+Net.RADIUS+aim_clearance-lerpf(point.y,target.y,crossing_fraction))
+	var net_factor:=crossing_fraction*(1.-crossing_fraction)
+	var pace:=float(driver.test_speed_mps)*power
+	var skill:=clampf(float(server.attributes["Arm swing"])/100.,0.,1.)
+
+	var desired_time:=maxf(.3,Flight.strike_time(offset,acceleration,pace))
+	var needed_drop:=2.*rise/maxf(.01,net_factor*desired_time*desired_time)
+	var dip_limit:=lerpf(29.,58.,smoothstep(.80,1.0,skill)) if spinning else 14.
+	acceleration.y=-maxf(-acceleration.y,minf(dip_limit,needed_drop))
+	var clearance_time:=sqrt(2.*rise/maxf(.01,-acceleration.y*net_factor))
+	var travel_time:=maxf(desired_time,clearance_time)
+	return {"acceleration":acceleration,"motion":offset/travel_time-acceleration*.5*travel_time,"duration":travel_time}
+
+func update_match_aim_preview() -> void:
+	if not is_instance_valid(driver): return
+	var visible_:=manual_mode and strike_age<0.
+	driver.aim_ring.visible=visible_
+	driver.path_preview.visible=visible_
+	if not visible_: return
+	if not driver.path_preview.multimesh:
+		driver.build_aim_preview()
+		driver.aim_ring.material_override.albedo_color=Color("64cfff")
+	var point:Vector3=driver.preview_origin
+	if not rep_active: point+=ready_station-driver.serve_start
+	var target:=serve_aim()
+	var inputs:=[point,target,style,spin,driver.test_speed_mps,aim_clearance]
+	if inputs==aim_preview_inputs: return
+	aim_preview_inputs=inputs
+	var path:=solve_serve_path(point,target,1.,spin if style==0 else SpikeSpin.FLOAT,8.)
+	var dots:MultiMesh=driver.path_preview.multimesh
+	var count:int=driver.PREVIEW_DOTS
+	if dots.instance_count!=count: dots.instance_count=count
+	for i in count:
+		var time:float=path.duration*(i+1)/float(count)
+		var at:Vector3=point+path.motion*time+path.acceleration*.5*time*time
+		dots.set_instance_transform(i,Transform3D(Basis.IDENTITY,at))
+	driver.aim_ring.position=Vector3(target.x,.062,target.z)
+
 func serve_aim() -> Vector3:
 	return Vector3(aim_x,Flight.FLOOR,Net.NET_Z+aim_depth)
 
 func update_aim_marker() -> void:
 	aim_marker.position=Vector3(aim_x,.075,Net.NET_Z+aim_depth)
+	update_match_aim_preview()
 
 func server_start() -> Vector3:
 	if server_spot.is_finite(): return Vector3(server_spot.x,.04,server_spot.y)
