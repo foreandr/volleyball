@@ -403,6 +403,7 @@ func _process(delta:float) -> void:
 	step_jump_serve(step)
 	if toss_live and strike_age<0.0 and not forearm_reference.is_empty():
 		delay_forearm_turn()
+	if strike_age<0.0: hold_neutral_serve_wrists(serve_replay.frames.size()+1)
 	serve_replay.record(server,driver.ball,serve_meter(),step)
 	if wait>0.: serve_replay.rep_finished=true
 
@@ -571,6 +572,15 @@ func step_set_attack(delta:float) -> void:
 		var paired := smoothstep(.42,.65,plant_phase)*(1.0-smoothstep(.045,.165,air_age))
 		if paired>0.0:
 			mirror_serve_lift(rig,paired)
+
+func hold_neutral_serve_wrists(frame: int) -> void:
+	var hold := smoothstep(60.,65.,frame)*(1.-smoothstep(70.,76.,frame))
+	if hold<=0.: return
+	var rig: Skeleton3D = server.skeleton
+	for side in ["l","r"]:
+		var wrist := rig.find_bone("hand_"+side)
+		var neutral := rig.get_bone_rest(wrist).basis.get_rotation_quaternion()
+		rig.set_bone_pose_rotation(wrist,rig.get_bone_pose_rotation(wrist).slerp(neutral,hold))
 
 func delay_forearm_turn() -> void:
 	var next_frame := serve_replay.frames.size()+1
