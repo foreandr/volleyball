@@ -30,6 +30,7 @@ const JUMP_FLOAT_TOSS_SCALE := .65
 var body_finish_scale := 1.
 var float_windup_bend := 0.
 var serve_power_motion := 0.
+var chamber_extra_bend := 0.0
 var serve_arm_motion := false
 var serve_frame_delta := 1./60.
 
@@ -254,7 +255,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		else:
 			elbow_cap=lerpf(129.,177.,smoothstep(.48,.99,reach))
 	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,serve_arm_motion,elbow_cap)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,serve_arm_motion,elbow_cap,chamber_extra_bend if phase=="set" else 0.0)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
 	if palm_weight>0. and follow==0. and not quick_stroke and not serve_arm_motion:

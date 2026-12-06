@@ -60,6 +60,7 @@ var ready_station:=Vector3.ZERO
 var ready_walking:=false
 var values:=Skills.duplicate()
 var toss_height:=0.0
+var chamber_extra_bend := 10.0
 var approach_delay:=0.69
 var toss_distance:=1.15
 var wait:=0.0
@@ -103,6 +104,7 @@ func _ready() -> void:
 	attack=MatchAttack.new()
 	court_root.add_child(attack)
 	attack.configure_for_match(server,readout)
+	attack.camp_swing.chamber_extra_bend=chamber_extra_bend
 	attack.front_lift_from_plant=true
 	attack.maximum_approach_steps=2
 	attack.approach_radius_bonus=.55
@@ -178,6 +180,7 @@ func build_controls() -> void:
 	toss_picker.item_selected.connect(select_toss_hands)
 	column.add_child(toss_picker)
 	make_slider(column,"toss_height","Toss height","m",Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX,.05,toss_height)
+	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",0.,35.,1.,chamber_extra_bend)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH,.1,aim_x)
@@ -246,6 +249,9 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 	slider.value_changed.connect(func(value:float):
 		show_value.call(value)
 		if key=="toss_height": toss_height=value
+		elif key=="chamber_extra_bend":
+			chamber_extra_bend=value
+			attack.camp_swing.chamber_extra_bend=value
 		elif key=="approach_delay": approach_delay=value
 		elif key=="toss_distance": toss_distance=value
 		elif key=="aim_x":
@@ -630,11 +636,12 @@ func update_server_marker() -> void:
 func save_settings() -> void:
 	StorySession.save_drill_setup("cpu_serve_lab",{
 		"style":style,"spin":spin,"left_handed":left_handed,"toss_hands":toss_hands,"absolute_toss_hand":true,"skills":values,"height":toss_height,"delay":approach_delay,"distance":toss_distance,
-		"aim_x":aim_x,"depth":aim_depth,"station":server_spot,
+		"aim_x":aim_x,"depth":aim_depth,"station":server_spot,"chamber_extra_bend":chamber_extra_bend,
 	})
 
 func restore_settings() -> void:
 	var settings:=StorySession.load_drill_setup("cpu_serve_lab")
+	chamber_extra_bend=clampf(float(settings.get("chamber_extra_bend",10.0)),0.,35.)
 	style=1 if int(settings.get("style",0))==1 or int(settings.get("spin",0))==3 else 0
 	spin=clampi(int(settings.get("spin",0)),0,2)
 	left_handed=bool(settings.get("left_handed",false))
