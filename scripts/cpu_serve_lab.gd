@@ -558,6 +558,27 @@ func step_set_attack(delta:float) -> void:
 		var budget:=deg_to_rad(upper_rate if index<2 else upper_rate+lerpf(90.,400.,drive_weight))*delta
 		if radians>budget: rig.set_bone_pose_rotation(arms[index],previous[index].slerp(goal,budget/radians))
 
+	if attack.jump.active and strike_age<0.0:
+		var plant_phase: float = attack.jump.elapsed/maxf(.001,attack.jump.load_duration())
+		var paired := smoothstep(.42,.65,plant_phase)*(1.0-smoothstep(.045,.165,air_age))
+		if paired>0.0:
+			mirror_serve_lift(rig,paired)
+
+func mirror_serve_lift(rig: Skeleton3D, weight: float) -> void:
+	var left := rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin
+	var right := rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
+	var across := left.direction_to(right)
+	for segment in [["upperarm","lowerarm"],["lowerarm","hand"],["hand","middle_01"]]:
+		var guide := rig.find_bone(segment[0]+"_l")
+		var guide_end := rig.find_bone(segment[1]+"_l")
+		var joint := rig.find_bone(segment[0]+"_r")
+		var end := rig.find_bone(segment[1]+"_r")
+		var guide_axis := rig.get_bone_global_pose(guide).origin.direction_to(rig.get_bone_global_pose(guide_end).origin)
+		var current := rig.get_bone_global_pose(joint).origin.direction_to(rig.get_bone_global_pose(end).origin)
+		var parent := rig.get_bone_global_pose(rig.get_bone_parent(joint)).basis.orthonormalized().inverse()
+		var align := Quaternion(parent*current,parent*guide_axis.bounce(across))
+		rig.set_bone_pose_rotation(joint,(Quaternion.IDENTITY.slerp(align,weight)*rig.get_bone_pose_rotation(joint)).normalized())
+
 func strike_path(time:float) -> Vector3:
 	return strike_point+strike_motion*time+strike_acceleration*.5*time*time
 
