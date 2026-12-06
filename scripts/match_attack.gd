@@ -170,6 +170,7 @@ func start_set(actor: Node3D, origin: Vector3, velocity: Vector3, target: Vector
 	live_swing_phase=-INF
 	first_air_pose=-INF
 	air_pose_rate=1.
+	camp_swing.begin_plant_frame(false)
 	camp_swing.last_shoulder_time = -1.
 	camp_swing.previous_drive_wrist_height = -INF
 	camp_swing.previous_drive_ball_height = -INF
@@ -305,10 +306,7 @@ func tick_attack(delta: float) -> void:
 	blend_ground_stride(delta)
 	clock += delta
 	if planting and jump.active:
-		play_authored_plant(setter,jump)
-		if front_lift_from_plant and jump.elapsed<=jump.load_duration():
-			lift_arms_during_plant()
-			camp_swing.finish_lift(setter,jump,delta,false,drill_speed_mps)
+		pose_ground_phases(camp_swing,delta,drill_speed_mps)
 	var age := clock-stage_start
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)
@@ -566,6 +564,14 @@ static func authored_plant_phase(phase: float, duration: float) -> float:
 	if phase < draw_start: return remap(phase,0.,draw_start,0.,.44)
 	if phase < draw_end: return remap(phase,draw_start,draw_end,.44,.65)
 	return remap(phase,draw_end,1.,.65,1.)
+
+func pose_ground_phases(swing:RefCounted,delta:float,pace:float) -> void:
+	play_authored_plant(setter,jump)
+	if not front_lift_from_plant or jump.elapsed>jump.load_duration(): return
+	var lifting:bool=jump.elapsed>maxf(0.,jump.load_duration()-PLANT_ARM_LIFT_TIME)
+	swing.begin_plant_frame(lifting)
+	if lifting: lift_arms_during_plant()
+	swing.finish_lift(setter,jump,delta,false,pace)
 
 func play_authored_plant(actor: Node3D, approach: RefCounted) -> void:
 	var duration: float = approach.load_duration()

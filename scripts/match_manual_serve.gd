@@ -211,9 +211,7 @@ func jump_pose(g,dt:float,after:bool) -> void:
 		if plant_pose.setter!=human:
 			plant_pose.setter=human
 			plant_pose.bind_plant_tracks(human)
-		plant_pose.play_authored_plant(human,plant)
-		plant_pose.lift_arms_during_plant()
-		swing.finish_lift(human,plant,dt,false,predicted/3.6)
+		plant_pose.pose_ground_phases(swing,dt,predicted/3.6)
 		return
 	g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)

@@ -140,9 +140,7 @@ func prepare_serve_reset() -> void:
 		if index > 0: approach.step(player,1.0/APPROACH_SAMPLE_RATE,Vector2.ZERO)
 		var time := approach_start_time()+index/APPROACH_SAMPLE_RATE
 		if time <= takeoff_time():
-			spike_pose_driver.play_authored_plant(player,approach)
-			spike_pose_driver.lift_arms_during_plant()
-			spike_pose_driver.camp_swing.finish_lift(player,approach,1./APPROACH_SAMPLE_RATE,false,test_speed_mps)
+			spike_pose_driver.pose_ground_phases(spike_pose_driver.camp_swing,1./APPROACH_SAMPLE_RATE,test_speed_mps)
 		else:
 			landing_rotations.clear()
 			var blend := smoothstep(pike_time,feet_ready,time) if index>pike_frame else 0.

@@ -108,12 +108,15 @@ func run() -> void:
 			g.manual.handle(press)
 			g.touches=2
 			g.launch(row[0],row[1],"set",1,0.,0,row[2])
+			var phases:Array[int]=[]
 			for tick in 180:
 				if press.pressed and g.manual.attack_offset()>=row[5]:
 					press.pressed=false
 					g.manual.handle(press)
 				g.step_match(1./60.,page.ground)
+				record_phase(g.attackers[0],phases)
 				if g.flight_kind!="set" or g.phase!=g.Phase.LIVE: break
+			if not has_full_swing(phases): return
 			var transfer:float=g.attackers[0].release_transfer
 			var hit:bool=g.flight_kind=="spike"
 			var land:Vector3=g.path_point(g.duration)
@@ -123,6 +126,42 @@ func run() -> void:
 			playable+=int(fair)
 			assert(fair and transfer>.48, "Lane %d, transfer %.2f, landing %s"%[lane,transfer,land])
 	print("PASS trace-derived pin fixture, ",tested," cases, ",clean," clean, ",playable," cleared")
+	# Feed the same descending set to the other team in the career scene.
+	g.begin_point()
+	var cpu:int=g.first_on(1)
+	var court:Node3D=g.frames[1]
+	g.phase=g.Phase.LIVE
+	g.possession_team=1
+	g.flight_kind="pass"
+	g.last_player=cpu+2
+	g.rally_setter=cpu+1
+	g.touches=2
+	g.players[cpu].position=Vector3(5.11906,.04,.94448)
+	g.players[cpu].rotation.y=-.88507
+	g.launch(court.to_global(Vector3(-1.31606,2.96874,2.61824)),court.global_basis*Vector3(5.08774,5.19521,-.84328),"set",cpu+1,0.,cpu,court.to_global(Vector3(4.06214,.065,1.72682)))
+	var cpu_phases:Array[int]=[]
+	for tick in 180:
+		g.step_match(1./60.,page.ground)
+		record_phase(g.attackers[1],cpu_phases)
+		if g.flight_kind!="set" or g.phase!=g.Phase.LIVE: break
+	if not has_full_swing(cpu_phases): return
+	if g.flight_kind!="spike" or g.last_player!=cpu:
+		push_error("CPU phase sequence ended without spike contact")
+		quit(1)
+		return
+	print("PASS career player and CPU used all four phases through contact")
 	page.queue_free()
 	await process_frame
 	quit()
+
+func record_phase(attack:Node,phases:Array[int]) -> void:
+	if not attack.jump.active: return
+	var current:int=attack.camp_swing.attack_phase
+	if phases.is_empty() or phases.back()!=current: phases.append(current)
+
+func has_full_swing(phases:Array[int]) -> bool:
+	var Phase=load("res://scripts/camp_spike_pose.gd").AttackPhase
+	if phases==[Phase.BACKSWING,Phase.LIFT,Phase.PULLBACK,Phase.SWING]: return true
+	push_error("Career attack skipped or repeated a phase: %s"%str(phases))
+	quit(1)
+	return false

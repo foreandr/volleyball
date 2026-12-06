@@ -30,6 +30,12 @@ const JUMP_FLOAT_TOSS_SCALE := .65
 var body_finish_scale := 1.
 var float_windup_bend := 0.
 var serve_power_motion := 0.
+enum AttackPhase { BACKSWING, LIFT, PULLBACK, SWING }
+var attack_phase := AttackPhase.BACKSWING
+
+func begin_plant_frame(lifting: bool) -> void:
+	attack_phase=AttackPhase.LIFT if lifting else AttackPhase.BACKSWING
+
 var chamber_extra_bend := Swing.PLAYER_ELBOW_BEND
 var serve_arm_motion := false
 var serve_frame_delta := 1./60.
@@ -71,14 +77,21 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		rig.set_meta("driven_arm_frame",Engine.get_process_frames())
 	var pose: Array=[]
 	for id in rig.get_bone_count(): pose.append(rig.get_bone_pose(id))
-	var reach := smoothstep(.025,.13,swing_time*speed_factor)
+	var drive_age := swing_time*speed_factor
+	var reach := smoothstep(.025,.13,drive_age)
 	# Give the elbow and ribs a real-time lead even on a very fast stroke.
 	# The final extension still uses the original contact clock.
 	var preparation := 0.
 	if phase=="set" and not (tip_shot or roll_shot or shovel) and is_finite(seconds_to_drive):
 		preparation=1.-smoothstep(.045,.26,seconds_to_drive)
 		var pre_reach:=.18 if serve_arm_motion else .45
-		reach=pre_reach*preparation+(1.-pre_reach*preparation)*reach
+		# Let the shoulder and ribs prepare during pullback. Ball tracking can
+		# extend the hitting arm only once the forward swing has begun.
+		var lead := pre_reach*preparation
+		if not serve_arm_motion: lead*=smoothstep(.025,.065,drive_age)
+		reach=lead+(1.-lead)*reach
+	if attack_jump.active and attack_jump.elapsed>attack_jump.load_duration():
+		attack_phase=AttackPhase.SWING if phase=="spike" or reach>0. else AttackPhase.PULLBACK
 	var follow := 0.0
 	var straight_finish := not (roll_shot or tip_shot or shovel)
 	var directed_finish := phase=="spike" and not contact_body.is_empty()
@@ -313,7 +326,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var axis := lever.cross(target)
 		if axis.length_squared()>.00000001:
 			author.rotate_world(pose,bone,axis.normalized(),minf(lever.angle_to(target),deg_to_rad(5. if bone=="spine_02" else 8.)))
-	var tracked_drive := track_contact and phase=="set" and not tip_shot
+	var tracked_drive := track_contact and phase=="set" and attack_phase==AttackPhase.SWING and not tip_shot
 	if tracked_drive and reach>.10:
 		# Accelerate from behind the ball into its back face. A vertical reach from
 		# underneath can brush a ball, but cannot drive it toward the target.
@@ -330,7 +343,6 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			if drive_palm:
 				# Keep driving the pad through the set's contact window,
 				# then ease it out into the authored follow-through.
-				var drive_age := swing_time*speed_factor
 				travel=lerpf(.28,-.12,smoothstep(.065,.150,drive_age))
 				travel+=clampf((.175-drive_age)*2.6,-.055,.095)*smoothstep(.097,.141,drive_age)
 		if is_finite(contact_offset_seconds) and not drive_palm and not roll_shot and not shovel:
