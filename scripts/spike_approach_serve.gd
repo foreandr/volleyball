@@ -301,6 +301,8 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.swing_practice = false
 	var expected_kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player) if compact_toss else 0.
 	spike_pose_driver.camp_swing.serve_power_motion=spike_pose_driver.camp_swing.power_serve_motion(expected_kmh)
+	spike_pose_driver.camp_swing.serve_arm_motion=true
+	spike_pose_driver.camp_swing.follow_through_scale=lerpf(.80,.62,spike_pose_driver.camp_swing.serve_power_motion)
 	spike_pose_driver.approach_steps = serve_approach_steps
 	spike_pose_driver.force_contact_tilt = true
 	spike_pose_driver.torso_forward_bias_degrees = active_forward_lean_degrees

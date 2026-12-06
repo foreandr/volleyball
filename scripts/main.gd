@@ -68,12 +68,13 @@ func show_home() -> void:
 		go("story"))
 	athlete.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	athlete.grab_focus()
-	var manager:=add_menu_button(careers,"MyGym","MyGym",Callable())
+	var manager:=add_menu_button(careers,"MyGym","My GM",Callable())
 	manager.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	manager.disabled=true
 	manager.focus_mode=Control.FOCUS_NONE
 	manager.tooltip_text="Future mode · Manage a team through its career."
-	add_menu_button(column,"Play","Play",show_play)
+	add_menu_button(column,"Play","Quick Play",show_quick_play)
+	add_menu_button(column,"Drills","Drills",go.bind("drills"))
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)
@@ -110,7 +111,7 @@ func show_quick_play() -> void:
 	match_tabs(false)
 	var browser:=LeagueBrowser.new()
 	column.add_child(browser)
-	browser.configure(false,go.bind("offline_match"),show_play)
+	browser.configure(false,go.bind("offline_match"),show_home)
 	section_prompts(false)
 
 func show_roster() -> void:
@@ -343,6 +344,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if route=="Match setup": setup.go_back()
-		elif route=="Quick Play": show_play()
+		elif route=="Quick Play": show_home()
 		else: open_page(MenuPresentation.PARENTS.get(route,"Home"))
 		get_viewport().set_input_as_handled()

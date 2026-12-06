@@ -197,8 +197,10 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	var predicted:float=Camp.SwingSpeed.jump_spin_launch_kmh(human)*g.poise_multiplier(0) if g.serve_style==3 else 0.
 	if is_finite(release_at): predicted*=Camp.serve_timing_power(error())
 	swing.serve_power_motion=swing.power_serve_motion(served_kmh if after else predicted) if g.serve_style==3 else 0.
+	swing.serve_arm_motion=true
+	swing.follow_through_scale=lerpf(.80,.62,swing.serve_power_motion)
 	if plant.elapsed>plant.load_duration(): g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
-	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.,1.16,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
+	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
 
 func step(g,dt:float) -> void:
 	var driver=g.serve

@@ -30,6 +30,7 @@ const JUMP_FLOAT_TOSS_SCALE := .65
 var body_finish_scale := 1.
 var float_windup_bend := 0.
 var serve_power_motion := 0.
+var serve_arm_motion := false
 
 static func power_serve_motion(kmh:float) -> float:
 	return smoothstep(95.,130.,kmh)
@@ -388,7 +389,8 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var joints := ["pelvis","spine_01","spine_02","thigh_r","thigh_l","calf_r","calf_l","foot_r","foot_l","clavicle_r","upperarm_r","lowerarm_r","hand_r","clavicle_l","upperarm_l","lowerarm_l","hand_l"]
 	if precise_pad_contact: joints.append_array(["index_01_r","middle_01_r","ring_01_r","pinky_01_r"])
 	var elbow_compensation := Quaternion.IDENTITY
-	var contact_blend := smoothstep(0.,.095,since_hit) if drive_palm and phase=="spike" else 1.
+	var settle_contact:=lerpf(.063,.039,serve_power_motion) if serve_arm_motion else .095
+	var contact_blend := smoothstep(0.,settle_contact,since_hit) if drive_palm and phase=="spike" else 1.
 	for joint in joints:
 		var id := rig.find_bone(joint)
 		var release_blend := recovery

@@ -68,6 +68,8 @@ var toss_readout:Label
 var controls_panel:PanelContainer
 var match_rail:Control
 var match_status:Label
+var pause_menu:Control
+var serve_replay:=preload("res://scripts/serve_lab_replay.gd").new()
 var toss_guide:=preload("res://scripts/serve_toss_guide.gd").new()
 var aim_preview_inputs:Array=[]
 
@@ -110,6 +112,11 @@ func _ready() -> void:
 	serve_indicators.participants=[server] if manual_mode else []
 	serve_indicators.match_meter=serve_meter
 	add_child(serve_indicators)
+	add_child(serve_replay)
+	serve_replay.return_to_pause.connect(func():
+		leave_replay_for_pause()
+		pause_menu.show())
+	pause_menu=MenuPresentation.attach_pause(self)
 	change_style(style)
 
 func frame_serve_camera() -> void:
@@ -275,6 +282,7 @@ func change_style(value:int) -> void:
 	start_rep(not manual_mode)
 
 func start_rep(launch_toss:=true) -> void:
+	serve_replay.next_rep()
 	rep_active=launch_toss
 	serve_hold=-1.
 	release_error=INF
@@ -303,6 +311,8 @@ func start_rep(launch_toss:=true) -> void:
 	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
 	attack.camp_swing.leg_tuck_scale=float_scale
 	attack.camp_swing.body_finish_scale=float_scale
+	attack.camp_swing.serve_arm_motion=true
+	attack.camp_swing.follow_through_scale=.80
 	attack.camp_swing.float_windup_bend=attack.camp_swing.JUMP_FLOAT_WINDUP_BEND if style==1 else 0.
 	driver.toss_distance_override=toss_distance*(attack.camp_swing.JUMP_FLOAT_TOSS_SCALE if style==1 else 1.)
 	driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
@@ -315,7 +325,9 @@ func start_rep(launch_toss:=true) -> void:
 	attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(driver.test_speed_mps*3.6) if style==0 else 0.
 	driver.reset()
 	driver.configure_independent_toss(1.816 if style==0 else 1.562)
-	if launch_toss: driver.serve()
+	if launch_toss:
+		driver.serve()
+		serve_replay.record(server,driver.ball,serve_meter(),0.)
 	toss_readout.text="Toss apex   %.2f m"%driver.independent_toss_apex
 	wait=0.
 	readout.text="Hold A, then release on green" if manual_mode and not launch_toss else "Serving..."
@@ -340,13 +352,14 @@ func set_manual_mode(enabled: bool) -> void:
 	start_rep(not enabled)
 
 func _process(delta:float) -> void:
+	if serve_replay.active: return
 	CameraControls.move_camera(camera,-1,delta,false)
 	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,MANUAL_CAMERA_BACK_LIMIT if manual_mode else -14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
 	if manual_mode:
 		var flight:String=Camp.SPIN_LABELS[3 if style==1 else spin]
 		var hands:String=["Right toss","Both hands","Left toss"][toss_hands]
-		match_status.text="%s  /  %s  /  Toss apex %.2f m"%[flight,hands,driver.independent_toss_apex] if not rep_active and readout.text.begins_with("Hold") else readout.text
+		match_status.text=flight+"  /  "+hands if not rep_active and readout.text.begins_with("Hold") else readout.text
 	var step:=minf(delta,.04)
 	if wait>0.:
 		wait-=delta
@@ -364,6 +377,8 @@ func _process(delta:float) -> void:
 					start_rep()
 			return
 	step_jump_serve(step)
+	serve_replay.record(server,driver.ball,serve_meter(),step)
+	if wait>0.: serve_replay.rep_finished=true
 
 func live_serve_error() -> float:
 	if not toss_live: return Camp.SERVE_EARLY-.08
@@ -372,6 +387,7 @@ func live_serve_error() -> float:
 	return attack.clock-(expected-Camp.SERVE_LATE)
 
 func serve_meter() -> Dictionary:
+	if serve_replay.active: return serve_replay.frame_meter
 	if not manual_mode or not rep_active: return {}
 	var released:=is_finite(release_error)
 	var error:=release_error if released else live_serve_error()
@@ -499,7 +515,7 @@ func step_set_attack(delta:float) -> void:
 	var drive_weight:=maxf(pace_weight,arm_rating)
 	var driving:=is_finite(attack.swing_drive_started)
 	var upper_rate:=lerpf(420.,1350.,drive_weight)
-	if driving: upper_rate=lerpf(280.,2500.,drive_weight)+350.*attack.camp_swing.serve_power_motion
+	if driving: upper_rate=lerpf(360.,2950.,drive_weight)+500.*attack.camp_swing.serve_power_motion
 	for index in arms.size():
 		var goal:=rig.get_bone_pose_rotation(arms[index])
 		var radians:=previous[index].angle_to(goal)
@@ -525,6 +541,7 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	strike_acceleration=path.acceleration
 	strike_motion=path.motion
 	if spinning: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(strike_motion.length()*3.6)
+	attack.camp_swing.follow_through_scale=lerpf(.80,.62,attack.camp_swing.serve_power_motion)
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
 	strike_spin=attack.strike_angular_velocity(strike_motion)*spin_gain if spinning else Vector3.ZERO
 	strike_floor=path.duration
@@ -644,9 +661,7 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 		if Xbox.physical(logical)==event.button_index:
 			button=logical
 			break
-	if button==JOY_BUTTON_START:
-		if event.pressed: set_manual_mode(not manual_mode)
-		return true
+	if button==JOY_BUTTON_START: return false
 	var flight:=Camp.flight_button(button)
 	var toss:=Camp.toss_button(button)
 	var bumper:=button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]
@@ -667,7 +682,7 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 	if bumper:
 		sliders.toss_height.value=Camp.toss_height_adjusted(toss_height,1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
 		start_rep(false)
-		readout.text="Toss apex %.2f m | Hold A"%driver.independent_toss_apex
+		readout.text="Hold A, then release on green"
 	if flight>=0:
 		flight_picker.select(flight)
 		spin=flight if flight<3 else 0
@@ -679,6 +694,7 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 	return true
 
 func _input(event:InputEvent) -> void:
+	if serve_replay.active: return
 	if event is InputEventJoypadButton and handle_serve_buttons(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -704,6 +720,25 @@ func _input(event:InputEvent) -> void:
 		return
 	if CameraControls.mouse_camera(camera,event): get_viewport().set_input_as_handled()
 
-func _unhandled_input(event:InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		MenuPresentation.load_scene("res://scenes/main.tscn")
+func toggle_serve_lab_controls() -> void:
+	set_manual_mode(not manual_mode)
+
+func can_toggle_match_replay() -> bool:
+	return serve_replay.can_open()
+
+func toggle_match_replay() -> void:
+	serve_replay.open(server,driver.ball,camera)
+	if not serve_replay.active: return
+	controls_panel.hide()
+	match_rail.hide()
+	aim_marker.hide()
+	server_marker.hide()
+	driver.aim_ring.hide()
+	driver.path_preview.hide()
+	toss_guide.hide()
+
+func leave_replay_for_pause() -> void:
+	if not serve_replay.active: return
+	serve_replay.close()
+	update_serve_hud()
+	update_match_aim_preview()

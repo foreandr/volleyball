@@ -639,7 +639,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	var pose_frame: Node3D = self if frame==null else frame
 	var sampled_serve := frame!=null
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
-	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))*lerpf(1.,1.16,camp_swing.serve_power_motion)
+	var factor := pow(speed/14.,.48)*lerpf(.70,1.20,preload("res://scripts/swing_speed.gd").arm(setter))*(lerpf(1.10,1.34,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 1.)
 	var hit := stage==Stage.HIT
 	# Fast crossing balls reach the striking shoulder before their nominal target.
 	var quick_lead := .040*smoothstep(3.25,4.10,absf(pass_motion.x)) if inherited_quick_jump else 0.
@@ -672,7 +672,8 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		var distance := shoulder.distance_to(meet)
 		var arm_length: float=setter.height_cm*.0042
 		var proximity := 1.-smoothstep(arm_length+.10,arm_length+.65,distance)
-		swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(.025,.21,proximity)/factor))
+		var chamber_limit:=.072 if camp_swing.serve_arm_motion else .025
+		swing_age=maxf(live_swing_phase,minf(swing_age,lerpf(chamber_limit,.21,proximity)/factor))
 		live_swing_phase=swing_age
 	if inherited_quick_jump and not hit and not sampled_serve:
 		# Key one forward drive to the set arrival while holding the chamber during the feed.
@@ -708,7 +709,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 			pose_aim=swing_contact+planned_axis.slerp(release_axis,contact_blend)*4.
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(lerpf(880.,1260.,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
 		clock-stage_start-pin_arrival if personalized_contact and (cpu_pin_attack and not cpu_c_attack or manual_pin) and not hit and not sampled_serve else INF,drive_at-(clock-stage_start) if not sampled_serve else INF)
 
 	# Run the visible arm at spike speed before palm contact correction is needed.

@@ -19,7 +19,7 @@ const GLYPHS := {
 const FACE := [JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
 const AUX := [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER,JOY_BUTTON_RIGHT_STICK,JOY_BUTTON_START,JOY_BUTTON_LEFT_STICK]
 const NAMES := {JOY_BUTTON_A:"A",JOY_BUTTON_B:"B",JOY_BUTTON_X:"X",JOY_BUTTON_Y:"Y",JOY_BUTTON_LEFT_SHOULDER:"LB",JOY_BUTTON_RIGHT_SHOULDER:"RB",JOY_BUTTON_RIGHT_STICK:"RS",JOY_BUTTON_START:"Menu",JOY_BUTTON_LEFT_STICK:"LS"}
-const CONTROLS := ["Spin toss / receive / block","Standing float / left set or hit","Underhand / middle set or hit","Jump float / right set or hit","Jump set / roll","Set height / tip","Serve aim height","Pause","Show / hide set arc"]
+const CONTROLS := ["Primary action","Left action","Middle action","Right action","Left modifier","Right modifier","Serve aim height","Pause","Show / hide set arc"]
 
 static func keyboard_prompts() -> bool:
 	return StorySession.game_options.get_value("controls","keyboard_prompts",false)
@@ -127,6 +127,31 @@ static func prompts(parent: Container,entries: Array,compact:=false) -> void:
 		label.add_theme_font_size_override("font_size",13 if compact else 15)
 		pair.add_child(label)
 
+static func context_controls() -> Dictionary:
+	return {
+		"Serving":[[JOY_BUTTON_A,"Hold to toss, release to strike"],[JOY_BUTTON_X,"Left-hand toss"],[JOY_BUTTON_Y,"Two-hand toss"],[JOY_BUTTON_B,"Right-hand toss"],
+			[JOY_BUTTON_DPAD_UP,"Straight topspin"],[JOY_BUTTON_DPAD_LEFT,"Left curve"],[JOY_BUTTON_DPAD_RIGHT,"Right curve"],[JOY_BUTTON_DPAD_DOWN,"Float"],
+			[JOY_BUTTON_LEFT_SHOULDER,"Lower toss"],[JOY_BUTTON_RIGHT_SHOULDER,"Raise toss"],["LS","Move before the toss, aim after"],["RS","Aim before the toss"]],
+		"Attacking":[[JOY_BUTTON_A,"Call for a set"],[JOY_BUTTON_X,"Hold and release to hit left"],[JOY_BUTTON_Y,"Hold and release to hit middle"],[JOY_BUTTON_B,"Hold and release to hit right"],
+			["D-pad Up/Down","Adjust requested set height"],["D-pad Left/Right","Adjust set location or attack spin"]],
+		"Setting":[[JOY_BUTTON_X,"Hold and release to set left"],[JOY_BUTTON_Y,"Hold and release to set middle"],[JOY_BUTTON_B,"Hold and release to set right"],
+			[JOY_BUTTON_LEFT_SHOULDER,"Jump set"],[JOY_BUTTON_RIGHT_SHOULDER,"Toggle a high set"],[JOY_BUTTON_LEFT_STICK,"Show or hide the set trajectory"]],
+		"Blocking":[[JOY_BUTTON_A,"Hold to load, release to jump"],[JOY_BUTTON_DPAD_LEFT,"Cover left shoulder"],[JOY_BUTTON_DPAD_RIGHT,"Cover right shoulder"],
+			[JOY_BUTTON_DPAD_UP,"Commit to the middle"],[JOY_BUTTON_DPAD_DOWN,"Call off the block"]],
+		"Defense":[[JOY_BUTTON_A,"Hold and release to pass or dig"],["LS","Move"],["LT","Focus / shuffle"],["RT","Sprint"]],
+	}
+
+static func draw_context_controls(parent:VBoxContainer,entries:Array) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+	for entry in entries:
+		var row:=HBoxContainer.new()
+		parent.add_child(row)
+		prompts(row,[entry])
+
+static var controls_tab := 0
+
 static func settings(parent: Container,refresh: Callable) -> void:
 	var keyboard := CheckButton.new()
 	keyboard.text = "Show keyboard prompts"
@@ -136,6 +161,24 @@ static func settings(parent: Container,refresh: Callable) -> void:
 		StorySession.save_options()
 		refresh.call_deferred())
 	parent.add_child(keyboard)
+	var sections:=context_controls()
+	var tabs:=OptionButton.new()
+	for section in sections: tabs.add_item(section)
+	tabs.add_item("Bindings")
+	parent.add_child(tabs)
+	var guide:=VBoxContainer.new()
+	parent.add_child(guide)
+	var bindings:=VBoxContainer.new()
+	parent.add_child(bindings)
+	var select_section:=func(index:int):
+		controls_tab=index
+		var show_bindings:=index==sections.size()
+		bindings.visible=show_bindings
+		guide.visible=not show_bindings
+		if not show_bindings: draw_context_controls(guide,sections[sections.keys()[index]])
+	tabs.select(controls_tab)
+	tabs.item_selected.connect(select_section)
+	select_section.call(controls_tab)
 	for i in CONTROLS.size():
 		# Keep the legacy auxiliary slot in saved maps for remapping other controls.
 		if i in [FACE.size()+AUX.find(JOY_BUTTON_RIGHT_STICK),FACE.size()+AUX.find(JOY_BUTTON_RIGHT_SHOULDER)]: continue
@@ -148,7 +191,7 @@ static func settings(parent: Container,refresh: Callable) -> void:
 		for button in choices:
 			option.add_icon_item(GLYPHS[NAMES[button]],CONTROLS[i],button)
 		option.select(choices.find(physical(choices[slot])))
-		parent.add_child(option)
+		bindings.add_child(option)
 		option.item_selected.connect(func(index: int):
 			var mapping: Array = StorySession.pad_bindings if i<4 else auxiliary_bindings()
 			var other := mapping.find(choices[index])
@@ -158,10 +201,10 @@ static func settings(parent: Container,refresh: Callable) -> void:
 			StorySession.save_options()
 			MenuPresentation.refresh_menu_buttons()
 			refresh.call()
-			var current := parent.get_node_or_null("Binding%d" % i) as Control
+			var current := parent.find_child("Binding%d" % i,true,false) as Control
 			if current: current.grab_focus())
 	var legend := HBoxContainer.new()
-	parent.add_child(legend)
+	bindings.add_child(legend)
 	prompts(legend,[["LT","Focus / shuffle"],["RT","Sprint"]])
 	var triggers := CheckButton.new()
 	triggers.text = "Swap focus and sprint triggers"
@@ -170,4 +213,4 @@ static func settings(parent: Container,refresh: Callable) -> void:
 		StorySession.game_options.set_value("xbox","swap_triggers",on)
 		StorySession.save_options()
 		refresh.call_deferred())
-	parent.add_child(triggers)
+	bindings.add_child(triggers)

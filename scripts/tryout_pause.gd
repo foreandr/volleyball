@@ -66,9 +66,11 @@ func configure(host: Node, layer: Node = null) -> void:
 	primary = bar(home,"Resume",hide)
 	primary.theme_type_variation=MenuPresentation.Dialogs.PRIMARY
 	if not practice and game.has_method("toggle_match_replay"):
-		bar(home,"Replay",func():
+		var replay_button:=bar(home,"Replay",func():
 			hide()
 			game.toggle_match_replay())
+		if game.has_method("can_toggle_match_replay"):
+			visibility_changed.connect(func(): if visible: replay_button.disabled=not game.can_toggle_match_replay())
 		if game.has_method("can_skip_warmup"):
 			var skip_warmup := bar(home,"Skip warm-up",func():
 				hide()
@@ -89,6 +91,10 @@ func configure(host: Node, layer: Node = null) -> void:
 		var simulate:=bar(home,"Sim to end",func():
 			confirm_match_action("Sim to end",func(): hide(); game.sim_to_end()))
 		visibility_changed.connect(func(): if visible: simulate.visible=game.can_sim_to_end())
+	if game.has_method("toggle_serve_lab_controls"):
+		bar(home,"Lab controls / controller serve",func():
+			hide()
+			game.toggle_serve_lab_controls())
 	options_button = bar(home,"Options",open_options)
 	if practice and game.scene_file_path.ends_with("_camp.tscn") and "solo_setting" in game and game.solo_setting:
 		bar(home,"Sliders",open_sliders)
@@ -397,6 +403,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif not practice and not get_tree().paused and (menu or escape):
 		if game.has_method("open_setting_stage") and not is_instance_valid(game.setting_stage): return
+		if game.has_method("leave_replay_for_pause"): game.leave_replay_for_pause()
 		show()
 		get_viewport().set_input_as_handled()
 
