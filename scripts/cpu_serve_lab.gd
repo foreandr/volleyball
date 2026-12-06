@@ -67,6 +67,7 @@ var wait:=0.0
 var readout:Label
 var toss_readout:Label
 var controls_panel:PanelContainer
+var elbow_panel:=PanelContainer.new()
 var match_rail:Control
 var match_status:Label
 var pause_menu:Control
@@ -180,7 +181,6 @@ func build_controls() -> void:
 	toss_picker.item_selected.connect(select_toss_hands)
 	column.add_child(toss_picker)
 	make_slider(column,"toss_height","Toss height","m",Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX,.05,toss_height)
-	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",0.,35.,1.,chamber_extra_bend)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
 	make_slider(column,"aim_x","Aim left / right","m",-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH,.1,aim_x)
@@ -205,6 +205,15 @@ func build_controls() -> void:
 	if not manual_mode: flight_picker.grab_focus()
 
 func build_match_serve_hud() -> void:
+	add_child(elbow_panel)
+	elbow_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	elbow_panel.offset_left=-376
+	elbow_panel.offset_right=-16
+	elbow_panel.offset_top=50
+	elbow_panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
+	var column:=VBoxContainer.new()
+	elbow_panel.add_child(column)
+	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",0.,35.,1.,chamber_extra_bend)
 	var footer:=HFlowContainer.new()
 	var layout:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
 	match_rail=layout.get_parent()
@@ -724,7 +733,8 @@ func _input(event:InputEvent) -> void:
 			save_settings()
 			get_viewport().set_input_as_handled()
 			return
-		if is_instance_valid(controls_panel) and controls_panel.get_global_rect().has_point(event.position): return
+		if elbow_panel.get_global_rect().has_point(event.position): return
+		if is_instance_valid(controls_panel) and controls_panel.visible and controls_panel.get_global_rect().has_point(event.position): return
 		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 			var mouse:Vector2=event.position
 			var feet:=server_marker.global_position
