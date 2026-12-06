@@ -253,6 +253,8 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 				lateral+outward*.08*load*(1.-lift),
 				lerpf(-.38-.09*load,.13,lift)+.14*follow,
 				lerpf(.23-.34*load,.43,lift)+.06*follow)
+		if not active:
+			wrist=wrist.lerp(Vector3(outward*.025,-.54,.055),carrying)
 		var target:=shoulder+wrist/scale_
 		if active:
 			var elbow:Vector3=author.point(bones,"lowerarm_"+side)
@@ -268,7 +270,14 @@ func apply_toss_hand_override(bones: Array, rig: Skeleton3D, author: RefCounted,
 			var carry_width:=.075 if toss_hand_override==1 else .025
 			var carry_wrist:=carry_base+Vector3(outward*carry_width,-.48,.20)/scale_
 			target=target.lerp(carry_wrist,carrying)
-		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(outward,-.65,.1),weight)
+		var pole:=Vector3(outward,-.65,.1)
+		if not active: pole=pole.lerp(Vector3(outward*.12,-.60,-.70),carrying)
+		author.limb(bones,"upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,pole,weight)
+		if not active and carrying>0.0:
+			var down:=Vector3(0.,-1.,.08).normalized()
+			var inward:=Vector3.LEFT*outward
+			var width:=down.cross(inward).normalized()
+			orient_palm(bones,rig,author,side,down,width if side=="r" else -width,carrying*weight)
 		if active:
 			var normal:=Vector3.UP
 			if toss_hand_override==1: normal=Vector3(-outward*.42,.91,0.)
