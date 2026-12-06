@@ -61,6 +61,8 @@ var ready_station:=Vector3.ZERO
 var ready_walking:=false
 var values:=Skills.duplicate()
 var toss_height:=0.0
+const MIN_CHAMBER_BEND := -70.0
+const MAX_CHAMBER_BEND := 95.0
 var chamber_extra_bend := 10.0
 var approach_delay:=0.69
 var toss_distance:=1.15
@@ -214,7 +216,7 @@ func build_match_serve_hud() -> void:
 	elbow_panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
 	var column:=VBoxContainer.new()
 	elbow_panel.add_child(column)
-	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",0.,35.,1.,chamber_extra_bend)
+	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",MIN_CHAMBER_BEND,MAX_CHAMBER_BEND,1.,chamber_extra_bend)
 	var footer:=HFlowContainer.new()
 	var layout:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
 	match_rail=layout.get_parent()
@@ -670,7 +672,7 @@ func save_settings() -> void:
 
 func restore_settings() -> void:
 	var settings:=StorySession.load_drill_setup("cpu_serve_lab")
-	chamber_extra_bend=clampf(float(settings.get("chamber_extra_bend",10.0)),0.,35.)
+	chamber_extra_bend=clampf(float(settings.get("chamber_extra_bend",10.0)),MIN_CHAMBER_BEND,MAX_CHAMBER_BEND)
 	style=1 if int(settings.get("style",0))==1 or int(settings.get("spin",0))==3 else 0
 	spin=clampi(int(settings.get("spin",0)),0,2)
 	left_handed=bool(settings.get("left_handed",false))

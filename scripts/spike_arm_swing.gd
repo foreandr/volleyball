@@ -85,13 +85,16 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 		elbow_pole=serve_elbow_pole(across)
 		elbow_limit=minf(elbow_limit,serve_elbow_limit)
 		var extra := chamber_extra_bend*(1.0-smoothstep(.10,.72,extension))
-		if extra > 0.0:
+		if not is_zero_approx(extra):
 			var elbow: Vector3 = author.point(pose,"lowerarm_r")
 			var upper := shoulder.distance_to(elbow)
 			var lower := elbow.distance_to(author.point(pose,"hand_r"))
 			var cosine := (upper*upper+lower*lower-shoulder.distance_squared_to(target))/maxf(.00001,2.0*upper*lower)
 			var target_angle := rad_to_deg(acos(clampf(cosine,-1.0,1.0)))
-			elbow_limit=maxf(30.0,minf(elbow_limit,target_angle)-extra)
+			elbow_limit=clampf(minf(elbow_limit,target_angle)-extra,25.0,178.0)
+			if extra < 0.0:
+				var distance := sqrt(maxf(0.0,upper*upper+lower*lower-2.0*upper*lower*cos(deg_to_rad(elbow_limit))))
+				target=shoulder+shoulder.direction_to(target)*distance
 	var base := pose
 	if finish > 0.0:
 		pose = base.duplicate()
