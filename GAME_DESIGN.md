@@ -562,3 +562,5 @@ During every spike windup, the non-hitting arm points toward the anticipated hit
 Planned animation customization includes individual settings for attacking elbow bend and attacking-hand finger spread.
 
 Career's athlete menu reserves a disabled Animations entry for future customization. Use 80 degrees of raised elbow bend for the human spike and stable athlete-specific values from 50 through 95 degrees for CPU match hitters. CPU match servers favor their rated jump float, topspin or hybrid technique and learn toss-hand preferences per athlete.
+
+Career perk stars beside OVR currently end at three gold stars (45 earned perk ranks). Future feature: add platinum and diamond tiers if the perk catalog grows enough to warrant them.

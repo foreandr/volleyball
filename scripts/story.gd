@@ -1217,17 +1217,18 @@ func show_leaders(tier:int,stat:String) -> void:
 func add_perk_stars(row: Container, profile: Dictionary) -> void:
 	var count:=0
 	for rank in profile.get("owned_perks",{}).values(): count+=int(rank)
-	var milestones:=mini(15,floori(count/5.0))
+	var names:=["Bronze","Silver","Gold"]
+	var max_stars:=names.size()*3
+	var milestones:=mini(max_stars,floori(count/5.0))
 	var tier:=floori(maxi(0,milestones-1)/3.0)
 	var stars:=0 if milestones==0 else 1+(milestones-1)%3
-	var names:=["Bronze","Silver","Gold","Platinum","Diamond"]
-	var colors:=["cd946e","c3cbd4","f6c855","c5f0df","88dcff"]
+	var colors:=["cd946e","c3cbd4","f6c855"]
 	var badge:=Label.new()
-	badge.text=("☆" if stars==0 else "★".repeat(stars))+"  "+str(count)
+	badge.text="☆" if stars==0 else "★".repeat(stars)
 	badge.add_theme_color_override("font_color",Color("88949d") if stars==0 else Color(colors[tier]))
 	badge.tooltip_text="%d perk ranks earned"%count
 	if stars>0: badge.tooltip_text+=" · %s %s"%[names[tier],str(stars)+"★"]
-	if milestones<15: badge.tooltip_text+=" · Next star at %d"%((milestones+1)*5)
+	if milestones<max_stars: badge.tooltip_text+=" · Next star at %d"%((milestones+1)*5)
 	badge.accessibility_name=badge.tooltip_text
 	badge.mouse_filter=Control.MOUSE_FILTER_PASS
 	row.add_child(badge)
