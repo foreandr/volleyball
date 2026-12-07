@@ -4,9 +4,7 @@ const CLIPS := ["serve","left","middle","right"]
 const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
 var clip_index := 0
 
-var part_picker:=OptionButton.new()
-var part_bones:=["hand_l","hand_r","spine_03","spine_02","calf_l","calf_r","lowerarm_l","lowerarm_r","upperarm_l","upperarm_r"]
-var part_names:=["Left wrist","Right wrist","Chest","Back","Left knee","Right knee","Left elbow","Right elbow","Left shoulder","Right shoulder"]
+var rotation_title:=Label.new()
 var precise:=VBoxContainer.new()
 var marked_clip:=-1
 var marked_frame:=-1
@@ -16,9 +14,7 @@ var carry_button:Button
 var blend_button:Button
 enum Span { FRAME, NEARBY, ONWARD }
 var edit_span:=Span.NEARBY
-var step_size:=OptionButton.new()
 var active_button:Button
-var change_amount:=Label.new()
 var draft_status := Label.new()
 var recorded_ball := MeshInstance3D.new()
 var saved_revision := -1
@@ -50,7 +46,7 @@ func _ready() -> void:
 		set_frame(returning.frame)
 		select_bone(returning.bone)
 		StorySession.remove_meta("studio_return")
-	part_picker.grab_focus.call_deferred()
+	preview.grab_focus.call_deferred()
 	get_window().title="Swing Studio"
 
 func build_controls(controls:VBoxContainer) -> void:
@@ -77,30 +73,6 @@ func build_controls(controls:VBoxContainer) -> void:
 	inspector.add_theme_constant_override("separation",8)
 	controls.add_child(inspector)
 	controls.move_child(inspector,0)
-	inspector.add_child(label("Body part",18))
-	for title in part_names:part_picker.add_item(title)
-	part_picker.tooltip_text="Choose here or click a joint on the player."
-	inspector.add_child(part_picker)
-	part_picker.item_selected.connect(func(index:int):
-		if index<part_bones.size():select_bone(preview_player.skeleton.find_bone(part_bones[index])))
-	var views:=HBoxContainer.new()
-	inspector.add_child(views)
-	views.add_child(button("Close-up",zoom_joint))
-	views.add_child(button("Full body",full_pose))
-	var amount:=HBoxContainer.new()
-	inspector.add_child(amount)
-	amount.add_child(label("Adjust by",16))
-	for size in ["0.5°","1°","5°"]:step_size.add_item(size)
-	step_size.select(1)
-	amount.add_child(step_size)
-	for pair in [["Tilt","Down","Up"],["Turn","Left","Right"],["Twist","−","+"]]:
-		var row:=HBoxContainer.new()
-		inspector.add_child(row)
-		var caption:=label(pair[0],16)
-		caption.custom_minimum_size.x=50
-		row.add_child(caption)
-		row.add_child(button(pair[1],nudge.bind(pair[0],-1)))
-		row.add_child(button(pair[2],nudge.bind(pair[0],1)))
 	inspector.add_child(label("Apply to",16))
 	var scopes:=HFlowContainer.new()
 	inspector.add_child(scopes)
@@ -112,7 +84,18 @@ func build_controls(controls:VBoxContainer) -> void:
 		choice.button_group=choices
 		choice.button_pressed=index==edit_span
 		scopes.add_child(choice)
-	inspector.add_child(change_amount)
+	inspector.add_child(rotation_title)
+	var axes:=HBoxContainer.new()
+	inspector.add_child(axes)
+	for field in rotation_fields:
+		field.reparent(axes)
+		field.suffix="°"
+		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	controls.get_node("JointMarkers").free()
+	group_picker.hide()
+	bone_picker.hide()
+	for child in controls.get_children():
+		if child is Label and child.text=="Rotation":child.free()
 	var transport:=play_button.get_parent()
 	var slow:Button=transport.get_child(1)
 	slow.text="¼ speed"
@@ -152,21 +135,10 @@ func build_controls(controls:VBoxContainer) -> void:
 	precise.hide()
 	precise.visibility_changed.connect(func():advanced.text="More editing tools ▾" if precise.visible else "More editing tools ▸")
 
-func nudge(kind:String,direction:int) -> void:
-	set_playing(false)
-	var degrees:float=[.5,1.,5.][step_size.selected]
-	var axis:=preview_camera.global_basis.x
-	if kind=="Turn":axis=Vector3.UP
-	elif kind=="Twist":axis=bone_world(selected_bone).direction_to(endpoint_world(selected_bone))
-	else:
-		var limb:=bone_world(selected_bone).direction_to(endpoint_world(selected_bone))
-		axis=limb.cross(Vector3.UP)
-		if axis.length_squared()<.00001:axis=preview_camera.global_basis.x
-	if axis.length_squared()<.00001:return
-	remember_undo()
+func apply_world_turn(turn:Quaternion) -> void:
 	var prior:Dictionary={}
 	for bone in selected_roots():prior[bone]=session.offset_at(bone,frame)
-	apply_world_turn(Quaternion(axis.normalized(),deg_to_rad(degrees*direction)))
+	super.apply_world_turn(turn)
 	if edit_span!=Span.FRAME:
 		for bone:int in prior:
 			var delta_q:Quaternion=prior[bone].inverse()*session.offset_at(bone,frame)
@@ -176,9 +148,6 @@ func nudge(kind:String,direction:int) -> void:
 				if f==frame:continue
 				var w:=1.-smoothstep(0.,7.,absf(f-frame)) if edit_span==Span.NEARBY else 1.
 				session.set_offset(bone,f,(session.offset_at(bone,f)*Quaternion.IDENTITY.slerp(delta_q,w)).normalized())
-	sample_editor_pose()
-	refresh_rotation()
-	change_amount.text="%s · %s %+.1f°" % [part_picker.get_item_text(part_picker.selected),kind,degrees*direction]
 
 func mark_start() -> void:
 	set_playing(false)
@@ -253,26 +222,24 @@ func use_in_drill() -> void:
 		MenuPresentation.load_scene("res://scenes/serve_attack_lab.tscn")
 	else:draft_status.text="Could not apply edits"
 
-func zoom_joint() -> void:
-	view_focus=bone_world(selected_bone)
-	view_distance=1.15
-	update_camera()
-
-func full_pose() -> void:
-	view_focus=preview_player.position+Vector3.UP*1.40
-	view_distance=3.8
-	update_camera()
-
 func select_bone(index:int) -> void:
 	super.select_bone(index)
-	var joint:=str(preview_player.skeleton.get_bone_name(index))
-	var pos:=part_bones.find(joint)
-	if part_picker.item_count>part_names.size():part_picker.remove_item(part_names.size())
-	if pos<0:
-		part_picker.add_item(bone_label(joint))
-		pos=part_names.size()
-	part_picker.select(pos)
-	change_amount.text=""
+	bone_picker.hide()
+	rotation_title.text="%s rotation" % bone_label(str(preview_player.skeleton.get_bone_name(index)))
+
+func handle_points() -> Array[Dictionary]:
+	var points:=super.handle_points()
+	if selected_bone<0 or session==null:return points
+	var rig:Skeleton3D=preview_player.skeleton
+	var joint:=str(rig.get_bone_name(selected_bone))
+	if not (joint.begins_with("hand_") or Groups.finger(joint)):return points
+	for index in rig.get_bone_count():
+		var candidate:=str(rig.get_bone_name(index))
+		if index==selected_bone or not Groups.finger(candidate) or candidate.right(2)!=joint.right(2):continue
+		var point:=endpoint_world(index)
+		if not preview_camera.is_position_behind(point):
+			points.append({"bone":index,"screen":preview_camera.unproject_position(point)})
+	return points
 
 func open_menu() -> void:
 	if initialized:persist()
@@ -285,7 +252,6 @@ func switch_clip(index:int) -> void:
 	set_playing(false)
 	clip_index=index
 	(find_child("Motion",true,false) as OptionButton).select(index)
-	change_amount.text=""
 	entry=clip_entry(index)
 	session.replace_source(clip_source(index))
 	var draft:=ConfigFile.new()
