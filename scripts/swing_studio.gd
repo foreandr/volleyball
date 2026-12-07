@@ -55,6 +55,7 @@ enum Span { FRAME, NEARBY, ONWARD }
 var edit_span:=Span.NEARBY
 var active_button:Button
 var draft_status := Label.new()
+var court_partners:Array[Node3D]=[]
 var recorded_ball := MeshInstance3D.new()
 var saved_revision := -1
 var initialized := false
@@ -85,7 +86,9 @@ func _ready() -> void:
 	initialized=true
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
-	switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
+	if returning.is_empty():
+		switch_clip(-1,{"id":"full_serve","name":"Baseline serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/full_serve.res"})
+	else:switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
 	browsing_motion=false
 	category=Catalog.category_name(entry.category) if not returning.is_empty() else ""
 	rebuild_library()
@@ -392,14 +395,20 @@ func rebuild_library() -> void:
 	catalog={}
 	motion_labels.clear()
 	for title in ["Serving","Attacking","Setting","Forearm reception","Blocking","Chasing"]:catalog[title]=[]
-	catalog.Serving.append(clip_entry(0))
+	catalog.Serving.append({"id":"full_serve","name":"Baseline serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/full_serve.res"})
 	catalog.Serving.append({"id":"closed_hand_serve","name":"Closed-hand serve","source":"studio_serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/closed_hand_serve.res"})
-	var spike:=clip_entry(1)
-	spike.name="Official spike"
-	catalog.Attacking.append(spike)
+	catalog.Attacking.append({"id":"full_attack","name":"Set and spike","category":"Attacking","type":"Line Hit","path":"res://assets/swing_studio/full_attack.res"})
 	for key in ["front_set","back_set"]:
 		catalog.Setting.append({"id":key,"name":key.capitalize(),"category":"Setting","type":"Hand setting",
 			"path":"res://assets/swing_studio/"+key+".res"})
+	var original_serve:=clip_entry(0)
+	original_serve.name="Original serve draft"
+	catalog.Serving.append(original_serve)
+	var original_attack:=clip_entry(1)
+	original_attack.name="Original attack draft"
+	catalog.Attacking.append(original_attack)
+	catalog.Setting.push_front({"id":"full_set","name":"Pass and set","category":"Setting","type":"Hand setting","path":"res://assets/swing_studio/full_set.res"})
+	catalog["Forearm reception"].append({"id":"full_receive","name":"Serve receive","category":"Forearm reception","type":"Forearm","path":"res://assets/swing_studio/full_receive.res"})
 	var seen:Dictionary={}
 	for item:Dictionary in Catalog.entries("Forearm reception","Forearm")+Catalog.ENTRIES+Catalog.custom_entries():
 		if seen.has(item.id):continue
@@ -413,7 +422,7 @@ func rebuild_library() -> void:
 		for item:Dictionary in catalog[group]:
 			number+=1
 			var title:="%s %d" % [nouns.get(group,group),number]
-			if item.id not in ["studio_serve","studio_left"]:
+			if item.id not in ["full_serve","full_attack","full_set","full_receive"]:
 				title+=" · "+str(item.name)
 			motion_labels[item.id]=title
 	render_page()
@@ -618,6 +627,7 @@ func motion_noun() -> String:
 	return {"Serving":"serve","Attacking":"spike","Setting":"set","Forearm reception":"pass","Blocking":"block"}.get(Catalog.category_name(entry.category),"animation")
 
 func switch_clip(index:int,version:Dictionary={}) -> void:
+	if version.get("id","") in ["full_serve","full_attack"]:index=-1
 	var source:Animation=clip_source(index) if version.is_empty() else Catalog.load_clip(version,preview_player)
 	if source==null:
 		draft_status.text="Could not open "+str(version.get("name","animation"))
@@ -657,9 +667,15 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 	orbit_pitch=.10
 	view_distance=4.1
 	view_focus=preview_player.position+Vector3.UP*1.18
+	if source.has_meta("studio_court_play"):
+		orbit_yaw=1.4
+		orbit_pitch=.29
+		view_distance=22.
+		view_focus=Vector3(0.,2.5,0.)
 	update_camera()
 
 func configure_part() -> void:
+	for partner in court_partners:partner.hide()
 	var slot:=family()
 	save_part.visible=not assembled and not slot.is_empty()
 	save_part.disabled=copy_name.text.strip_edges().is_empty()
@@ -801,10 +817,27 @@ func place_recording(at:float) -> void:
 	var i:=clampi(floori(at),0,roots.size()-1)
 	var j:=mini(i+1,roots.size()-1)
 	var blend:=clampf(at-i,0.,1.)
-	var origin:Transform3D=roots[recorded_contact_frame()]
+	var origin:Transform3D=Transform3D.IDENTITY if full_source.has_meta("studio_court_play") else roots[recorded_contact_frame()]
 	origin.origin.y=0.
 	preview_player.transform=origin.affine_inverse()*Transform3D(roots[i]).interpolate_with(roots[j],blend)
 	recorded_ball.position=origin.affine_inverse()*balls[i].lerp(balls[j],blend)
+	var tracks:=[full_source.get_meta("studio_setter_frames",[]),full_source.get_meta("studio_passer_frames",[])]
+	for slot in tracks.size():
+		var snapshots:Array=tracks[slot]
+		if snapshots.is_empty():continue
+		if court_partners.size()<=slot:
+			var athlete:=preload("res://scripts/volleyball_player.gd").new()
+			preview_player.get_parent().add_child(athlete)
+			athlete.animator.active=false
+			preload("res://scripts/practice_kit.gd").apply(athlete,false,slot+5,false)
+			court_partners.append(athlete)
+		var partner= court_partners[slot]
+		partner.show()
+		var a:Dictionary=snapshots[i]
+		var b:Dictionary=snapshots[j]
+		partner.transform=Transform3D(a.actor).interpolate_with(b.actor,blend)
+		for bone in partner.skeleton.get_bone_count():
+			partner.skeleton.set_bone_pose(bone,Transform3D(a.bones[bone]).interpolate_with(b.bones[bone],blend))
 
 func draft_path() -> String:
 	return "user://swing_studio_"+str(entry.id).trim_prefix("studio_").validate_filename()+".cfg"
@@ -830,7 +863,9 @@ func _process(delta:float) -> void:
 		place_recording(playhead)
 		var hit:=recorded_contact_frame()-first_frame
 		if previous<hit and playhead>=hit:
-			StorySession.play_hand_contact(StorySession.SPIKE_SOUND,-6.)
+			var sound:AudioStream=StorySession.SPIKE_SOUND
+			if entry.category in ["Setting","Forearm reception"]:sound=ball_preview.audio.stream
+			StorySession.play_hand_contact(sound,-6.)
 	persist()
 
 func _exit_tree() -> void:
