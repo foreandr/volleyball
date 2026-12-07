@@ -141,7 +141,9 @@ const STARTING_CLAP_SPEED:=.5
 var clap_speed:=STARTING_CLAP_SPEED
 var loop_gap:=0.
 var title_chants:=0
-var challenge_boo:=false
+var challenge_reaction:=false
+var challenge_zoom:Tween
+var landing_ring:MeshInstance3D
 var intro_home_delay:=-1.
 var crowd_section:AudioStreamPlayer
 var section_delay:=-1.
@@ -470,6 +472,8 @@ func match_camera_transform() -> Transform3D:
 	return transform
 
 func restore_live_camera() -> void:
+	if challenge_zoom: challenge_zoom.kill()
+	if is_instance_valid(landing_ring): landing_ring.queue_free()
 	if team_benches: team_benches.end_challenge_stand()
 	if is_in_group("replay_soundtrack"): remove_from_group("replay_soundtrack")
 	MenuPresentation.refresh_music()
@@ -1078,30 +1082,60 @@ func can_challenge(side:=0) -> bool:
 	if game.phase not in [game.Phase.DEAD,game.Phase.READY] or not game.last_point.has("line_landing"): return false
 	return game.last_point.winner==1-side and game.last_point.time!=reviewed_point and (game.replay.current.size()>=2 or game.replay.previous.size()>=2)
 
-func challenge_line() -> void:
-	if not can_challenge(): return
+func challenge_line(side:=0) -> void:
+	if not can_challenge(side): return
 	var impact:Vector3=game.last_point.line_landing
 	toggle_match_replay()
 	if not game.replay.active: return
 	reviewed_point=game.last_point.time
-	if team_benches: team_benches.stand_for_challenge(0)
-	if crowd_loop and game.venue_home_side==0:
-		challenge_boo=true
-		set_crowd_silent(false)
-		crowd_loop.stream=BOO
-		crowd_loop.volume_db=crowd_base_volume-5.
-		crowd_loop.play()
-	challenges_left.x-=1
-	shown_timeouts=Vector2i(-1,-1)
+	if team_benches: team_benches.stand_for_challenge(side)
+	whistle.sound.stream=whistle.short_chirp
+	whistle.sound.play()
 	var edge:=Vector2(absf(impact.x)-LineCourt.HALF_WIDTH,absf(impact.z-LineCourt.NET_Z)-LineCourt.HALF_LENGTH)-Vector2.ONE*LineCourt.LINE_MARGIN
 	var gap:=edge.max(Vector2.ZERO).length() if edge.x>0. or edge.y>0. else maxf(edge.x,edge.y)
-	replay_notice="Line challenge · %s · %.1f cm"%["OUT" if gap>0. else "IN",absf(gap)*100.]
+	var called_in:bool=game.last_point.reason=="Ball down"
+	var upheld:=called_in==(gap<=0.)
+	replay_notice="%s challenge  |  Reviewing landing"%game.side_names[side]
 	replay_notice_until=Time.get_ticks_msec()+60000
-	camera.global_position=impact+Vector3(1.4,2.5,2.)
-	ReplayControls.confine(camera)
-	camera.look_at(impact)
-	game.replay.seek(game,maxf(0.,reviewed_point-float(game.replay.frames.front().time)-.65))
+	var contact_clock:=clampf(reviewed_point-float(game.replay.frames.front().time),0.,game.replay.duration())
+	game.replay.seek(game,maxf(0.,contact_clock-.36))
 	game.replay.playing=true
+	var eye:=camera.global_position
+	var focus:=impact+Vector3(0,.045,0)
+	var close_eye:=focus+Vector3(0.35,1.15,0.65)
+	challenge_zoom=create_tween()
+	challenge_zoom.tween_method(func(t:float):
+		camera.global_position=eye.lerp(close_eye,t)
+		camera.look_at(focus),0.,1.,.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	challenge_zoom.tween_callback(func():
+		game.replay.playing=false
+		game.replay.seek(game,contact_clock)
+		landing_ring=MeshInstance3D.new()
+		var ring:=TorusMesh.new()
+		ring.inner_radius=.066
+		ring.outer_radius=.080
+		landing_ring.mesh=ring
+		var ink:=StandardMaterial3D.new()
+		ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		ink.albedo_color=Color("ffe297")
+		landing_ring.material_override=ink
+		add_child(landing_ring)
+		landing_ring.global_position=Vector3(impact.x,.055,impact.z))
+	challenge_zoom.tween_interval(.65)
+	challenge_zoom.tween_callback(func():
+		replay_notice="%s  |  %s  |  %.1f cm %s"%["Challenge failed" if upheld else "Challenge successful","IN" if gap<=0. else "OUT",absf(gap)*100.,"inside" if gap<=0. else "outside"]
+		if crowd_loop:
+			challenge_reaction=true
+			set_crowd_silent(false)
+			var home_wins:bool=(side==game.venue_home_side)!=upheld
+			crowd_loop.stream=[MATCH_APPLAUSE,CROWD_YES].pick_random() if home_wins else BOO
+			crowd_loop.volume_db=crowd_base_volume-3.
+			crowd_loop.play())
+	if side==1:
+		challenge_zoom.tween_interval(2.3)
+		challenge_zoom.tween_callback(toggle_match_replay)
+	if upheld: challenges_left[side]-=1
+	shown_timeouts=Vector2i(-1,-1)
 
 var milestone_queue:Array[Dictionary]=[]
 var milestone_card:PanelContainer
@@ -1434,8 +1468,22 @@ func leave_match() -> void:
 	MenuPresentation.load_scene("res://scenes/main.tscn")
 
 func refresh_prompts() -> void:
-	footer.hide()
-	footer.get_parent().get_parent().visible=game.replay.active
+	var reviewing:bool=game.replay.active and not cinematic_replay
+	footer.visible=reviewing
+	footer.get_parent().get_parent().visible=reviewing
+	if not reviewing: return
+	var keyboard:=Xbox.keyboard_prompts()
+	if footer.get_meta("keyboard",not keyboard)==keyboard: return
+	footer.set_meta("keyboard",keyboard)
+	if keyboard:
+		for child in footer.get_children():
+			footer.remove_child(child)
+			child.queue_free()
+		var help:=Label.new()
+		help.text="Space  Play / pause     ← →  Frame     Tab  Speed     F5  Save     R  Return"
+		footer.add_child(help)
+	else:
+		Xbox.prompts(footer,[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_RIGHT_STICK,"Speed"],[JOY_BUTTON_Y,"Save"],["View","Return"]],true)
 
 var greeting_rally := -1
 var greeting_age := 0.
@@ -1971,8 +2019,8 @@ func update_crowd_sound(delta:float) -> void:
 			title_chants-=1
 		return
 	if title_chants==0 and game.phase==game.Phase.FINISHED and crowd_loop.stream==CHANT and crowd_loop.playing: return
-	if challenge_boo and game.replay.active and crowd_loop.playing: return
-	challenge_boo=false
+	if challenge_reaction and game.replay.active and crowd_loop.playing: return
+	challenge_reaction=false
 	if viewing and game.phase==game.Phase.READY:
 		quiet=false
 		if crowd_loop_rally!=game.rallies:
@@ -2239,7 +2287,9 @@ func try_cinematic_replay() -> bool:
 	var cpu_challenge:=absf(line_margin)<=.06 and can_challenge(1)
 	if not deciding and not cpu_challenge and not automatic_replay_qualifies(game.last_point,MenuPresentation.replay_frequency()): return false
 	if cpu_challenge:
-		title="%s challenge | %s by %.1f cm"%[game.side_names[1],"IN" if line_margin>=0. else "OUT",absf(line_margin)*100.]
+		replay_event_point=game.rallies
+		challenge_line(1)
+		return game.replay.active
 	var point_time:float=game.last_point.time
 	var cut_start:=point_time-(3.6 if is_ace else 2.8)
 	var clip:Array[Dictionary]=[]
@@ -2250,11 +2300,7 @@ func try_cinematic_replay() -> bool:
 		for sample:Dictionary in game.replay.previous:
 			if sample.time>=cut_start and sample.time<=point_time+1.2: clip.append(sample)
 	if clip.size()<2: return false
-	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding or cpu_challenge): return false
-	if cpu_challenge:
-		challenges_left.y-=1
-		reviewed_point=point_time
-		shown_timeouts=Vector2i(-1,-1)
+	if not start_cinematic(clip,title,point_time,int(game.last_point.get("highlight_actor",-1)),deciding): return false
 	replay_event_point=game.rallies
 	return true
 

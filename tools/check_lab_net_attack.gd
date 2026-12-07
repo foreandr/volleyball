@@ -6,6 +6,14 @@ func _initialize() -> void:
 	check.call_deferred()
 
 func check() -> void:
+	const Shots=preload("res://scripts/cpu_attack_shots.gd")
+	for play in [[Vector3(2.894,3.136,3.181),Vector3(-1.085,-4.455,4.732)], [Vector3(-4.105,3.306,1.890),Vector3(1.884,-2.061,6.036)]]:
+		var contact:Vector3=play[0]
+		var motion:Vector3=play[1]
+		var adjusted:=Shots.lift_over_tape(contact,motion,10.,30)
+		assert(not Shots.clears_tape(contact,motion,10.) and Shots.playable_drive(contact,adjusted,10.))
+		assert(is_equal_approx(motion.length(),adjusted.length()))
+	print("PASS both recorded CPU fingertip drives clear the tape at measured speed")
 	var page = load("res://scenes/block_defense_scenario.tscn").instantiate()
 	var directory := "user://net_attack_test-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()]
 	page.incident_directory = directory
@@ -129,7 +137,12 @@ func check_montage_save(page: Node, reviewing: bool) -> void:
 	file.close()
 	DirAccess.remove_absolute(path)
 	assert(recording.frames.size()>=2 and recording.evidence.highlight=="montage candidate")
-	assert(recording.evidence.frame==saved_frame and recording.evidence.camera==page.camera.global_transform)
+	assert(recording.evidence.frame==saved_frame)
+	var subject:Vector3=recording.frames[saved_frame].ball.origin
+	subject.y=clampf(subject.y,1.2,3.4)
+	assert(recording.evidence.camera_focus.is_equal_approx(subject))
+	assert(recording.evidence.camera.is_equal_approx(recording.evidence.camera.looking_at(subject)))
+	assert(is_equal_approx(recording.evidence.fov,51.))
 	print("PASS montage candidate via ", "replay" if reviewing else "live match")
 
 func check_floor_spin(page: Node) -> void:

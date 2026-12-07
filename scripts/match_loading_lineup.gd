@@ -127,6 +127,28 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 	badge.add_theme_constant_override("outline_size",4)
 	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	pic.add_child(badge)
+	var support:=HBoxContainer.new()
+	support.alignment=BoxContainer.ALIGNMENT_END
+	support.tooltip_text="Fans"
+	pic.add_child(support)
+	support.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	support.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	support.offset_right=-3
+	support.offset_top=2
+	support.add_theme_constant_override("separation",2)
+	var people:=TextureRect.new()
+	people.texture=preload("res://scripts/menu_action_icons.gd").texture("fans")
+	people.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	people.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	people.custom_minimum_size=Vector2(15,15)
+	support.add_child(people)
+	var count:=Label.new()
+	count.add_theme_font_size_override("font_size",13)
+	var total:=CareerSession.player_fans(values)
+	count.text=str(total) if total<10000 else ("%.1fM"%(total/1000000.) if total>=1000000 else "%.0fK"%(total/1000.))
+	count.add_theme_constant_override("outline_size",4)
+	support.tooltip_text="%d fans"%total
+	support.add_child(count)
 	var info:=VBoxContainer.new()
 	info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation",0)

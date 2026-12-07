@@ -830,6 +830,17 @@ func fans() -> int:
 	var world: Dictionary=data.get_value("seasons",athlete_id,{})
 	return int(data.get_value("fans",athlete_id,0))+int(world.get("players",{}).get("user",{}).get("fame",0))
 
+func player_fans(player:Dictionary) -> int:
+	var identity:=str(player.get("scouting_id",""))
+	if not athlete_id.is_empty() and identity=="career:"+athlete_id: return fans()
+	var world:Dictionary=data.get_value("seasons",athlete_id,{})
+	if world.has("seed"):
+		var prefix:="career-world:%d:"%int(world.seed)
+		if identity.begins_with(prefix):
+			var member:Dictionary=world.get("players",{}).get(identity.trim_prefix(prefix),{})
+			return maxi(0,int(member.get("fame",0)))
+	return maxi(0,int(player.get("fans",player.get("fame",0))))
+
 func offer_value() -> int:
 	return 10+fans()/3
 
@@ -943,7 +954,7 @@ func prestige_skill(key_name:String) -> bool:
 	if rank>=Profile.Perks.MAX_PRESTIGE or p[key_name]<ceiling: return false
 	var before:=data.encode_to_text()
 	p.prestige[key_name]=rank+1
-	p[key_name]=0
+	p[key_name]=Profile.MAX_VERTICAL*.5 if key_name=="vertical_in" else 50
 	data.set_value("athletes",athlete_id,p)
 	if persist(): return true
 	data.clear()

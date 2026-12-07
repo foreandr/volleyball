@@ -225,12 +225,12 @@ static func path(contact: Vector3, motion: Vector3, gravity: float, time: float)
 
 # Preserve power and horizontal aim. A small change of elevation can rescue a clean
 # drive when actual contact is lower or farther off the net than the predicted hit.
-static func lift_over_tape(contact:Vector3,motion:Vector3,gravity:float) -> Vector3:
+static func lift_over_tape(contact:Vector3,motion:Vector3,gravity:float,max_pitch_change:=15) -> Vector3:
 	if motion.z<=0. or contact.z>=Net.NET_Z or clears_tape(contact,motion,gravity): return motion
 	var horizontal:=motion.slide(Vector3.UP)
 	var elevation:=atan2(motion.y,horizontal.length())
 	var axis:=horizontal.normalized()
-	for degrees in range(1,16):
+	for degrees in range(1,max_pitch_change+1):
 		var pitch:=elevation+deg_to_rad(float(degrees))
 		var lifted:=(axis*cos(pitch)+Vector3.UP*sin(pitch))*motion.length()
 		if not clears_tape(contact,lifted,gravity): continue

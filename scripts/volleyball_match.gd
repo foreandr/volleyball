@@ -3094,8 +3094,11 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			trace.write("cpu_attack_choice",match_clock,{"type":tactic.type,"contact":start,"target":tactic.target,"motion":local_motion,"reaimed_from_palm":reaimed})
 		var glancing_pin_palm: bool = absf(start.x)>2.5 and part==0 and drive.release_transfer>=.24
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
-		if clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
-			local_motion=CpuShots.lift_over_tape(start,local_motion,ball_spike_gravity(spin_rate))
+		# A fingertip drive that is still moving forward can clear a marginal tape hit
+		# by pitching up at the same speed along the original shot direction.
+		var tip_drive:bool=part==1 and not drive.cpu_middle_attack and drive.shot_plan not in ["Tip","Wipe block"]
+		if tip_drive or clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
+			local_motion=CpuShots.lift_over_tape(start,local_motion,ball_spike_gravity(spin_rate),30 if tip_drive else 15)
 		if six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate)):
 			var soft_spin := 2.
 			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(soft_spin))
