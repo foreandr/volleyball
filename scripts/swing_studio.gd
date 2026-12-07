@@ -14,7 +14,8 @@ var marked_pose:Dictionary={}
 var range_status:=Label.new()
 var carry_button:Button
 var blend_button:Button
-var edit_span:=OptionButton.new()
+enum Span { FRAME, NEARBY, ONWARD }
+var edit_span:=Span.NEARBY
 var step_size:=OptionButton.new()
 var active_button:Button
 var change_amount:=Label.new()
@@ -100,27 +101,23 @@ func build_controls(controls:VBoxContainer) -> void:
 		row.add_child(caption)
 		row.add_child(button(pair[1],nudge.bind(pair[0],-1)))
 		row.add_child(button(pair[2],nudge.bind(pair[0],1)))
-	var scope:=HBoxContainer.new()
-	inspector.add_child(scope)
-	scope.add_child(label("Apply to",16))
-	edit_span.add_item("This frame")
-	edit_span.add_item("Nearby frames")
-	edit_span.add_item("From here onward")
-	edit_span.select(1)
-	edit_span.tooltip_text="Nearby frames eases the adjustment over six frames on either side."
-	scope.add_child(edit_span)
+	inspector.add_child(label("Apply to",16))
+	var scopes:=HFlowContainer.new()
+	inspector.add_child(scopes)
+	var choices:=ButtonGroup.new()
+	var titles:=["This frame","Nearby frames","From here onward"]
+	for index in titles.size():
+		var choice:=button(titles[index],func():edit_span=index)
+		choice.toggle_mode=true
+		choice.button_group=choices
+		choice.button_pressed=index==edit_span
+		scopes.add_child(choice)
 	inspector.add_child(change_amount)
-	var timing:=HBoxContainer.new()
-	inspector.add_child(timing)
-	timing.add_child(button("1 frame earlier",shift_joint_keys.bind(-1)))
-	timing.add_child(button("1 frame later",shift_joint_keys.bind(1)))
 	var transport:=play_button.get_parent()
 	var slow:Button=transport.get_child(1)
 	slow.text="¼ speed"
-	var history:=HBoxContainer.new()
-	inspector.add_child(history)
-	undo_button.reparent(history)
-	redo_button.reparent(history)
+	undo_button.hide()
+	redo_button.hide()
 	var advanced:=button("More editing tools ▸",func():
 		precise.visible=not precise.visible)
 	inspector.add_child(advanced)
@@ -170,14 +167,14 @@ func nudge(kind:String,direction:int) -> void:
 	var prior:Dictionary={}
 	for bone in selected_roots():prior[bone]=session.offset_at(bone,frame)
 	apply_world_turn(Quaternion(axis.normalized(),deg_to_rad(degrees*direction)))
-	if edit_span.selected!=0:
+	if edit_span!=Span.FRAME:
 		for bone:int in prior:
 			var delta_q:Quaternion=prior[bone].inverse()*session.offset_at(bone,frame)
-			var first:=maxi(0,frame-6) if edit_span.selected==1 else frame+1
-			var last:int=mini(session.last_frame,frame+6) if edit_span.selected==1 else session.last_frame
+			var first:=maxi(0,frame-6) if edit_span==Span.NEARBY else frame+1
+			var last:int=mini(session.last_frame,frame+6) if edit_span==Span.NEARBY else session.last_frame
 			for f in range(first,last+1):
 				if f==frame:continue
-				var w:=1.-smoothstep(0.,7.,absf(f-frame)) if edit_span.selected==1 else 1.
+				var w:=1.-smoothstep(0.,7.,absf(f-frame)) if edit_span==Span.NEARBY else 1.
 				session.set_offset(bone,f,(session.offset_at(bone,f)*Quaternion.IDENTITY.slerp(delta_q,w)).normalized())
 	sample_editor_pose()
 	refresh_rotation()
@@ -313,6 +310,12 @@ func switch_clip(index:int) -> void:
 
 func focus_wrist(side:String) -> void:
 	select_bone(preview_player.skeleton.find_bone("hand_"+side))
+
+func handle_keyboard(event:InputEventKey) -> void:
+	if event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+		shift_joint_keys(-1 if event.keycode==KEY_LEFT else 1)
+		get_viewport().set_input_as_handled()
+	else: super.handle_keyboard(event)
 
 func shift_joint_keys(amount:int) -> void:
 	if playing: set_playing(false)
