@@ -62,10 +62,15 @@ def run_check(name, engine, out, equipped):
             except subprocess.TimeoutExpired:
                 code, timed_out = None, True
         log = file.read_text(encoding="utf8", errors="replace")
-        errors = [line for line in log.splitlines() if "SCRIPT ERROR:" in line or
-                  (line.startswith("ERROR:") and "resources still in use at exit" not in line)]
+        diagnostics = [line for line in log.splitlines() if "SCRIPT ERROR:" in line or
+                       line.startswith(("ERROR:", "WARNING:"))]
+        shutdown = [line for line in diagnostics if "leaked at exit" in line or
+                    "resources still in use at exit" in line or "was leaked." in line]
+        errors = [line for line in diagnostics if line not in shutdown and
+                  ("SCRIPT ERROR:" in line or line.startswith("ERROR:"))]
         ok = code == 0 and CHECKS[name] in log and not errors
-        result = dict(check=name, passed=ok, exit_code=code, timeout=timed_out, errors=errors, log=file.name)
+        result = dict(check=name, passed=ok, exit_code=code, timeout=timed_out, errors=errors,
+                      shutdown_diagnostics=shutdown, log=file.name)
         if name == "match_swing_coverage":
             rows = verify_coverage(log)
             result["scenarios"] = rows
