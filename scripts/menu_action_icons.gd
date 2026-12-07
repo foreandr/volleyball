@@ -16,8 +16,8 @@ const ACTIONS := {
 	"Sound":"sound", "Audio":"sound", "Test spike sound":"sound", "Test navigation sound":"sound",
 	"Video":"video", "Camera":"video", "Clips":"video", "Controls":"controls", "Online":"online",
 	"Club teams":"team", "Custom match":"settings", "Drills":"court", "Move player":"move",
-	"Passing":"passing", "Setting":"setting", "Attacking":"attacking",
-	"Serving":"serving", "Digging":"digging", "Blocking":"blocking",
+	"Passing":"passing", "Forearm reception":"passing", "Setting":"setting", "Attacking":"attacking", "Spikes":"attacking",
+	"Serving":"serving", "Digging":"digging", "Blocking":"blocking", "Chasing":"move", "Movement parts":"edit",
 }
 
 static var textures: Dictionary = {}
