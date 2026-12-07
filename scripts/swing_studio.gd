@@ -80,6 +80,7 @@ func _ready() -> void:
 	angle_control.hide()
 	reception_controls.hide()
 	recorded_ball.mesh=ball_preview.ball.mesh
+	recorded_ball.material_override=ball_preview.ball.material_override
 	preview_player.get_parent().add_child(recorded_ball)
 	initialized=true
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
@@ -690,6 +691,13 @@ func configure_part() -> void:
 	range_row.visible=not assembled
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
 	set_frame(clampi(contact_frame(),0,session.last_frame) if not assembled else 0)
+	if clip_index==0 and recorded_ball.visible and (assembled or phase_name=="Toss and approach"):
+		var ball_samples:PackedVector3Array=full_source.get_meta("ball_frames")
+		var apex:=0.
+		for point in ball_samples:apex=maxf(apex,point.y)
+		view_focus=Vector3.UP*(apex*.5)
+		view_distance=maxf(view_distance,apex*1.45)
+		update_camera()
 
 func set_frame(value:int) -> void:
 	super.set_frame(value)
