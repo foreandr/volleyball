@@ -28,6 +28,7 @@ var browsing_motion := false
 var selections:Dictionary={}
 var sidebar:=VBoxContainer.new()
 var preview_full:Button
+var mark_frame_button:Button
 var inspector:VBoxContainer
 var range_row:HBoxContainer
 var full_source:Animation
@@ -189,6 +190,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	var keys:=controls.get_node("JointFrameActions")
 	var mark:Button=keys.get_child(0)
 	var restore:Button=keys.get_child(1)
+	mark_frame_button=mark
 	mark.text="Mark frame"
 	mark.tooltip_text="Add a timeline mark for this joint at the current frame. Edits save automatically."
 	restore.free()
@@ -666,12 +668,18 @@ func configure_part() -> void:
 	undo_history.clear()
 	redo_history.clear()
 	refresh_history()
-	inspector.visible=not assembled
-	find_child("LeftPanel",true,false).visible=not assembled
+	for field in rotation_fields:field.editable=not assembled
+	mark_frame_button.disabled=assembled
 	range_row.visible=not assembled
 	if is_instance_valid(overlay):overlay.visible=not assembled
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
 	set_frame(clampi(contact_frame(),0,session.last_frame) if not assembled else 0)
+
+func set_frame(value:int) -> void:
+	super.set_frame(value)
+	if assembled:
+		next_pose_button.disabled=true
+		later_pose_button.disabled=true
 
 func edit_part(value:String) -> void:
 	set_playing(false)

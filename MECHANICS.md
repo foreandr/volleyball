@@ -497,3 +497,4 @@ In the animation editor, each spike phase edits a range of the same motion. Prev
 Movement parts stores named standalone clips. Choosing one resamples its local joint poses into the selected action's phase duration. Finish path describes the hitting hand independently of ball direction. Save the complete action to retain a particular combination.
 Opening a serve or spike in the studio shows its parts. Opening a part lists compatible variations and marks the active choice. Pullback includes open-hand and closed-hand variations for both hands.
 The studio numbers complete motions within each category. Opening a serve starts its assembled timeline at frame zero. Selecting a part switches playback to that part. Browsing categories keeps the current preview, timeline, and controls available. The parts list lives in the library panel.
+The right inspector stays open while browsing, editing individual parts, and playing a full motion.
