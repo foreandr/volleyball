@@ -163,13 +163,21 @@ func build_controls(controls:VBoxContainer) -> void:
 	controls.add_child(inspector)
 	controls.move_child(inspector,0)
 	inspector.add_child(label("Apply change to",16))
-	var scope:=OptionButton.new()
-	scope.name="EditScope"
+	var scopes:=VBoxContainer.new()
+	scopes.name="EditScope"
+	inspector.add_child(scopes)
+	var scope_group:=ButtonGroup.new()
 	for title:String in ["This frame","Nearby frames","From here onward"]:
-		scope.add_item(title)
-	scope.select(edit_span)
-	scope.item_selected.connect(func(index:int):edit_span=index)
-	inspector.add_child(scope)
+		var index:=scopes.get_child_count()
+		var choice:=CheckBox.new()
+		choice.text=title
+		choice.button_group=scope_group
+		scopes.add_child(choice)
+		choice.add_theme_icon_override("radio_checked",choice.get_theme_icon("checked","CheckBox"))
+		choice.add_theme_icon_override("radio_unchecked",choice.get_theme_icon("unchecked","CheckBox"))
+		choice.set_pressed_no_signal(edit_span==index)
+		choice.pressed.connect(func():edit_span=index)
+
 	inspector.add_child(rotation_title)
 	var axes:=HBoxContainer.new()
 	inspector.add_child(axes)
