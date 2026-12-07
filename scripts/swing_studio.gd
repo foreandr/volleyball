@@ -3,9 +3,14 @@ extends "res://scripts/animation_editor.gd"
 const CLIPS := ["serve","left","middle","right"]
 const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
 var clip_index := 0
+var library:=Tree.new()
+var positions:=OptionButton.new()
+var rebuilding:=false
+var studio_window:Window
+var previous_aspect:Window.ContentScaleAspect
 
 var rotation_title:=Label.new()
-var marked_clip:=-1
+var marked_clip:=""
 var marked_frame:=-1
 var marked_pose:Dictionary={}
 var range_status:=Label.new()
@@ -29,6 +34,9 @@ func screen_title() -> String:
 	return "ANIMATION EDITOR"
 
 func _ready() -> void:
+	studio_window=get_window()
+	previous_aspect=studio_window.content_scale_aspect
+	studio_window.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
 	StorySession.edit_entry=clip_entry(0)
 	StorySession.edit_animation=clip_source(0)
 	super._ready()
@@ -40,7 +48,8 @@ func _ready() -> void:
 	preview_player.get_parent().add_child(recorded_ball)
 	initialized=true
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
-	switch_clip(clampi(int(returning.get("clip",0)),0,CLIPS.size()-1))
+	switch_clip(clampi(int(returning.get("clip",0)),0,CLIPS.size()-1),returning.get("version",{}))
+	rebuild_library()
 	if returning.has("frame"):
 		set_frame(returning.frame)
 		select_bone(returning.bone)
@@ -52,27 +61,39 @@ func build_controls(controls:VBoxContainer) -> void:
 	super.build_controls(controls)
 	var column:=find_child("ScreenColumn",true,false) as VBoxContainer
 	var header:=column.get_child(0)
-	var motion_picker:=OptionButton.new()
-	motion_picker.name="Motion"
-	for title in TITLES:motion_picker.add_item(title)
-	header.add_child(motion_picker)
-	header.move_child(motion_picker,1)
-	motion_picker.item_selected.connect(switch_clip)
 	active_button=button("Use in drill",use_in_drill)
 	active_button.tooltip_text="Make these edits active for this motion in the serve–pass–attack drill."
 	active_button.size_flags_horizontal=Control.SIZE_SHRINK_END
 	active_button.custom_minimum_size.x=145
 	active_button.add_theme_color_override("font_color",Color("80e5d3"))
 	header.add_child(active_button)
-	header.move_child(active_button,2)
+	header.move_child(active_button,1)
 	var split:=find_child("Workspace",true,false) as HSplitContainer
 	split.move_child(split.get_child(1),0)
-	split.split_offset=825
+	split.split_offset=710
+	var sidebar:=VBoxContainer.new()
+	sidebar.name="AnimationLibrary"
+	sidebar.custom_minimum_size.x=175
+	var workspace:=split.get_parent()
+	workspace.add_child(sidebar)
+	workspace.move_child(sidebar,0)
+	sidebar.add_child(label("Animation library",18))
+	library.hide_root=true
+	library.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	sidebar.add_child(library)
+	library.item_selected.connect(on_library_selection)
+	for i in range(1,CLIPS.size()):positions.add_item(TITLES[i],i)
+	positions.tooltip_text="Spike position in the recorded drill"
+	sidebar.add_child(positions)
+	positions.item_selected.connect(func(index:int):switch_clip(positions.get_item_id(index)))
+	var margin:=column.get_parent() as MarginContainer
+	margin.add_theme_constant_override("margin_left",8)
+	margin.add_theme_constant_override("margin_right",8)
 	var inspector:=VBoxContainer.new()
 	inspector.add_theme_constant_override("separation",8)
 	controls.add_child(inspector)
 	controls.move_child(inspector,0)
-	inspector.add_child(label("Apply to",16))
+	inspector.add_child(label("Apply rotation change to",16))
 	var scopes:=HFlowContainer.new()
 	inspector.add_child(scopes)
 	var choices:=ButtonGroup.new()
@@ -105,10 +126,9 @@ func build_controls(controls:VBoxContainer) -> void:
 	var restore:Button=keys.get_child(1)
 	mark.text="Mark frame"
 	mark.tooltip_text="Add a timeline mark for this joint at the current frame. Edits save automatically."
-	restore.text="Restore original pose"
-	restore.tooltip_text="Restore this joint to its recorded pose on this frame."
+	restore.free()
 	keys.reparent(inspector)
-	inspector.add_child(label("Hold this joint’s pose",16))
+	inspector.add_child(label("Freeze joint angle",16))
 	next_pose_button.text="On next frame"
 	later_pose_button.text="Through end of clip"
 	next_pose_button.tooltip_text="Give this joint the same local pose on the next frame."
@@ -161,19 +181,19 @@ func apply_world_turn(turn:Quaternion) -> void:
 
 func mark_start() -> void:
 	set_playing(false)
-	marked_clip=clip_index
+	marked_clip=entry.id
 	marked_frame=frame
 	marked_pose.clear()
 	for bone in scope_bones():
 		var joint:=str(session.rig.get_bone_name(bone))
 		marked_pose[joint]={}
 	refresh_marked_pose()
-	range_status.text="%s · %s · frame %d" % [TITLES[clip_index],bone_label(str(session.rig.get_bone_name(selected_bone))) if selected_group=="Individual Joint" else selected_group,frame]
+	range_status.text="%s · %s · frame %d" % [entry.name,bone_label(str(session.rig.get_bone_name(selected_bone))) if selected_group=="Individual Joint" else selected_group,frame]
 	range_status.tooltip_text=range_status.text
 	refresh_interval()
 
 func refresh_marked_pose() -> void:
-	if clip_index!=marked_clip:return
+	if entry.id!=marked_clip:return
 	for joint:String in marked_pose:
 		var bone:int=session.rig.find_bone(joint)
 		var offset:Quaternion=session.offset_at(bone,marked_frame)
@@ -183,14 +203,14 @@ func refresh_marked_pose() -> void:
 
 func refresh_interval() -> void:
 	if not is_instance_valid(carry_button):return
-	var cross_clip:=marked_clip!=clip_index
+	var cross_clip:bool=marked_clip!=entry.id
 	carry_button.disabled=marked_frame<0 or (not cross_clip and frame<=marked_frame)
 	blend_button.disabled=marked_frame<0 or (frame<1 if cross_clip else frame<=marked_frame+1)
 
 func apply_interval(blend:bool) -> void:
 	if marked_pose.is_empty():return
 	set_playing(false)
-	var cross_clip:=marked_clip!=clip_index
+	var cross_clip:bool=marked_clip!=entry.id
 	refresh_marked_pose()
 	var first:=0 if cross_clip else marked_frame
 	if frame<first or (blend and frame-first<(1 if cross_clip else 2)):return
@@ -223,12 +243,29 @@ func apply_interval(blend:bool) -> void:
 func use_in_drill() -> void:
 	set_playing(false)
 	var settings:=ConfigFile.new()
-	settings.set_value("pose","rotations",session.edits)
-	settings.set_value("pose","positions",session.position_edits)
+	var rotations:Dictionary=session.edits
+	var offsets:Dictionary=session.position_edits
+	if not str(entry.id).begins_with("studio_"):
+		var original:=EditSession.new(clip_source(clip_index),session.rig)
+		rotations={}
+		offsets={}
+		for bone in session.rig.get_bone_count():
+			var joint:=str(session.rig.get_bone_name(bone))
+			for f in session.last_frame+1:
+				var q:Quaternion=original.source_rotation(bone,f).inverse()*session.source_rotation(bone,f)*session.offset_at(bone,f)
+				if not q.is_equal_approx(Quaternion.IDENTITY) and not q.is_equal_approx(-Quaternion.IDENTITY):
+					if not rotations.has(joint):rotations[joint]={}
+					rotations[joint][f]=q.normalized()
+				var v:Vector3=session.source_position(bone,f)+session.position_offset_at(bone,f)-original.source_position(bone,f)
+				if not v.is_zero_approx():
+					if not offsets.has(joint):offsets[joint]={}
+					offsets[joint][f]=v
+	settings.set_value("pose","rotations",rotations)
+	settings.set_value("pose","positions",offsets)
 	settings.set_value("pose","contact",contact_frame())
 	if settings.save("user://studio_active_"+CLIPS[clip_index]+".cfg")==OK:
 		persist()
-		StorySession.set_meta("studio_return",{"clip":clip_index,"frame":frame,"bone":selected_bone})
+		StorySession.set_meta("studio_return",{"clip":clip_index,"frame":frame,"bone":selected_bone,"version":entry if not str(entry.id).begins_with("studio_") else {}})
 		MenuPresentation.load_scene("res://scenes/serve_attack_lab.tscn")
 	else:draft_status.text="Could not apply edits"
 
@@ -255,15 +292,76 @@ func open_menu() -> void:
 	if initialized:persist()
 	MenuPresentation.load_scene("res://scenes/story_animations.tscn")
 
-func switch_clip(index:int) -> void:
+func rebuild_library() -> void:
+	rebuilding=true
+	library.clear()
+	var root_item:=library.create_item()
+	var categories:Dictionary={}
+	for title in ["Serving","Attacking","Setting","Forearm reception","Blocking","Chasing"]:
+		add_category(root_item,categories,title)
+	add_library_entry(categories.Serving,clip_entry(0),"Official serve")
+	add_library_entry(categories.Attacking,clip_entry(1),"Official spike")
+	var known:Dictionary={}
+	for item:Dictionary in Catalog.entries("Forearm reception","Forearm")+Catalog.ENTRIES+Catalog.custom_entries():
+		if known.has(item.id):continue
+		known[item.id]=true
+		var category:=Catalog.category_name(item.category)
+		if not categories.has(category):add_category(root_item,categories,category)
+		add_library_entry(categories[category],item,item.name)
+	for category:String in categories:
+		var parent:TreeItem=categories[category]
+		if parent.get_child_count()==0:
+			var empty:=library.create_item(parent)
+			empty.set_text(0,"No saved animations")
+			empty.set_selectable(0,false)
+		parent.collapsed=category!=Catalog.category_name(entry.category)
+	rebuilding=false
+
+func add_category(root_item:TreeItem,categories:Dictionary,title:String) -> void:
+	var item:=library.create_item(root_item)
+	item.set_text(0,"Spikes" if title=="Attacking" else title)
+	categories[title]=item
+
+func add_library_entry(parent:TreeItem,data:Dictionary,title:String) -> void:
+	var item:=library.create_item(parent)
+	item.set_text(0,title)
+	item.set_tooltip_text(0,title)
+	item.set_metadata(0,data)
+	if data.id==entry.id or (data.id=="studio_left" and CLIPS.find(str(entry.id).trim_prefix("studio_"))>0):
+		item.select(0)
+
+func on_library_selection() -> void:
+	if rebuilding:return
+	var item:=library.get_selected()
+	if item==null:return
+	var data=item.get_metadata(0)
+	if data==null:
+		item.collapsed=not item.collapsed
+		return
+	var index:=CLIPS.find(str(data.id).trim_prefix("studio_"))
+	if index>=0:switch_clip(index);return
+	index=CLIPS.find(str(data.get("source","")).trim_prefix("studio_"))
+	switch_clip(index,data)
+
+func switch_clip(index:int,version:Dictionary={}) -> void:
+	var source:Animation=clip_source(index) if version.is_empty() else Catalog.load_clip(version,preview_player)
+	if source==null:
+		draft_status.text="Could not open "+str(version.get("name","animation"))
+		return
 	if initialized and saved_revision>=0:
 		refresh_marked_pose()
 		persist()
 	set_playing(false)
 	clip_index=index
-	(find_child("Motion",true,false) as OptionButton).select(index)
-	entry=clip_entry(index)
-	session.replace_source(clip_source(index))
+	entry=clip_entry(index) if version.is_empty() else version.duplicate()
+	session.replace_source(source)
+	positions.visible=index>0 and version.is_empty()
+	if index>0:positions.select(index-1)
+	active_button.visible=index>=0
+	recorded_ball.visible=source.has_meta("actor_frames") and source.has_meta("ball_frames")
+	if not recorded_ball.visible:preview_player.transform=Transform3D.IDENTITY
+	ball_preview.configure(preview_player,source,session)
+
 	var draft:=ConfigFile.new()
 	if draft.load(draft_path())==OK:
 		session.edits=draft.get_value("pose","rotations",{})
@@ -321,17 +419,18 @@ func shift_joint_keys(amount:int) -> void:
 	set_frame(frame+amount)
 
 func contact_frame() -> int:
-	return int(session.source.get_meta("editor_initial_frame",0))
+	if session.source.has_meta("actor_frames"):return int(session.source.get_meta("editor_initial_frame",0))
+	return clampi(roundi(session.frame_at_time(float(session.source.get_meta("contact_time",0.)))),0,session.last_frame)
 
 func refresh_contact_frame() -> void:
 	refresh_interval()
-	contact_frame_button.show()
+	contact_frame_button.visible=session.source.has_meta("actor_frames") or session.source.has_meta("contact_time")
 	var offset:=frame-contact_frame()
 	contact_frame_button.text="At contact · frame %d" % frame if offset==0 else "Go to contact · %d frames %s" % [absi(offset),"before" if offset<0 else "after"]
 
 func sample_editor_pose() -> void:
 	session.sample(frame)
-	if initialized: place_recording(float(frame))
+	if initialized and recorded_ball.visible: place_recording(float(frame))
 
 func place_recording(at:float) -> void:
 	var roots:Array=session.source.get_meta("actor_frames")
@@ -345,7 +444,7 @@ func place_recording(at:float) -> void:
 	recorded_ball.position=origin.affine_inverse()*balls[i].lerp(balls[j],blend)
 
 func draft_path() -> String:
-	return "user://swing_studio_"+CLIPS[clip_index]+".cfg"
+	return "user://swing_studio_"+str(entry.id).trim_prefix("studio_").validate_filename()+".cfg"
 
 func persist() -> void:
 	if saved_revision==session.revision: return
@@ -360,15 +459,19 @@ func persist() -> void:
 func _process(delta:float) -> void:
 	super._process(delta)
 	if not initialized:return
-	if playing: place_recording(playhead)
+	if playing and recorded_ball.visible: place_recording(playhead)
 	persist()
 
 func _exit_tree() -> void:
 	if initialized:persist()
+	if is_instance_valid(studio_window):studio_window.content_scale_aspect=previous_aspect
 
 func save_copy() -> void:
 	set_playing(false)
 	for field in rotation_fields:
 		if field.get_line_edit().has_focus():field.apply()
-	var saved:=Catalog.save_copy(session.bake(),entry,copy_name.text)
+	var original:=entry.duplicate()
+	if clip_index>=0:original.id=clip_entry(clip_index).id
+	var saved:=Catalog.save_copy(session.bake(),original,copy_name.text)
+	if not saved.is_empty():rebuild_library()
 	draft_status.text="Saved "+str(saved.name) if not saved.is_empty() else "Could not save named copy"
