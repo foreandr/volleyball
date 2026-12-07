@@ -1,6 +1,8 @@
 extends "res://tools/check_pin_attack_grid.gd"
 
 func run() -> void:
+	# The scene creates its players before the first per-pass seed is applied.
+	seed(9000)
 	change_scene_to_file("res://scenes/block_defense_scenario.tscn")
 	await scene_changed
 	var page=current_scene
