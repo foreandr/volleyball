@@ -700,6 +700,9 @@ func update_guide() -> void:
 	guide.visible = active
 
 func tick(time: float, audible: bool) -> void:
+	if clip != null and clip.has_meta("studio_setting"):
+		tick_studio_set(time,audible)
+		return
 	if clip != null and clip.has_meta("editor_ball_frames"):
 		if is_instance_valid(dynamic_net):
 			var impact := {}
@@ -747,3 +750,23 @@ func tick(time: float, audible: bool) -> void:
 		contacted.emit()
 	last_time = time
 	has_last_time = true
+
+func tick_studio_set(time:float,audible:bool) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	var hands:=Vector3.ZERO
+	var cache:Dictionary={}
+	for side:String in ["l","r"]:
+		for tip:String in ["index_03_","thumb_03_"]:
+			hands+=pose(rig.find_bone(tip+side),contact_time,cache).origin
+	var release:=rig.to_global(hands*.25+Vector3(0,.075,.07))
+	var elapsed:=time-contact_time
+	var direction:=actor.global_basis.z.normalized()
+	if clip.get_meta("studio_setting")=="back_set":direction=-direction
+	var velocity:=direction*5.+Vector3.UP*5. if elapsed>=0. else Vector3.DOWN*3.
+	global_position=release+velocity*elapsed+Vector3.DOWN*4.905*elapsed*elapsed
+	ball.show()
+	show()
+	if is_instance_valid(guide):guide.hide()
+	if audible and crossed(time,contact_time):audio.play()
+	last_time=time
+	has_last_time=true

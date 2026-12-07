@@ -498,3 +498,4 @@ Movement parts stores named standalone clips. Choosing one resamples its local j
 Opening a serve or spike in the studio shows its parts. Opening a part lists compatible variations and marks the active choice. Pullback includes open-hand and closed-hand variations for both hands.
 The studio numbers complete motions within each category. Opening a serve starts its assembled timeline at frame zero. Selecting a part switches playback to that part. Browsing categories keeps the current preview, timeline, and controls available. The parts list lives in the library panel.
 The right inspector stays open while browsing, editing individual parts, and playing a full motion.
+The studio opens complete actions for direct timeline editing. Recorded serves and spikes use the captured ball path and play contact audio. Front and back set previews use the animated fingertips to locate the ball at release.

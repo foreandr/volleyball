@@ -86,15 +86,15 @@ func _ready() -> void:
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
 	switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
-	browsing_motion=not returning.is_empty() and not starts.is_empty()
-	category=ASSEMBLY if browsing_motion else ""
+	browsing_motion=false
+	category=Catalog.category_name(entry.category) if not returning.is_empty() else ""
 	rebuild_library()
-	if returning.has("phase") and starts.has(returning.phase):edit_part(returning.phase)
+	
 	if returning.has("frame"):
 		set_frame(returning.frame)
 		select_bone(returning.bone)
 		StorySession.remove_meta("studio_return")
-	if returning.get("preview",false):toggle_assembled()
+	
 	if not returning.is_empty():preview.grab_focus.call_deferred()
 	elif rows.get_child_count():rows.get_child(0).grab_focus.call_deferred()
 	get_window().title="Swing Studio"
@@ -423,7 +423,7 @@ func render_page() -> void:
 		rows.remove_child(child)
 		child.queue_free()
 	active_button.visible=clip_index>=0 or full_source.has_meta("studio_setting")
-	preview_full.visible=not starts.is_empty() and category!=ASSEMBLY
+	preview_full.hide()
 	sidebar.custom_minimum_size.x=220
 	var browsing:=not category.is_empty()
 	var slot:=not part_group(category).is_empty()
@@ -441,7 +441,7 @@ func render_page() -> void:
 			rows.add_child(row)
 		return
 	if not browsing:
-		rows.add_child(button(PARTS_ROOT,open_category.bind(PARTS_ROOT)))
+		
 		for name_ in catalog:
 			var title:String="Spikes" if name_=="Attacking" else str(name_)
 			rows.add_child(button(title,open_category.bind(name_)))
@@ -611,10 +611,7 @@ func open_motion(data:Dictionary) -> void:
 	var index:=CLIPS.find(str(data.id).trim_prefix("studio_"))
 	if index>=0:switch_clip(index)
 	else:switch_clip(CLIPS.find(str(data.get("source","")).trim_prefix("studio_")),data)
-	if not starts.is_empty():
-		browsing_motion=true
-		open_category(ASSEMBLY)
-	else:render_page()
+	render_page()
 
 func motion_noun() -> String:
 	if full_source!=null and full_source.has_meta("studio_setting"):return str(full_source.get_meta("studio_setting")).replace("_"," ")
@@ -645,11 +642,11 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		selections=draft.get_value("pose","parts",selections)
 		full_positions=draft.get_value("pose","positions",{})
 	saved_revision=-1
-	phase_name="Swing to contact" if starts.has("Swing to contact") else ("Release" if starts.has("Release") else "")
+	phase_name=""
 	assembled=false
 	configure_part()
 	active_button.visible=index>=0 or source.has_meta("studio_setting")
-	preview_full.visible=not starts.is_empty()
+	preview_full.hide()
 	copy_name.text=""
 	copy_button.disabled=true
 	copy_name.placeholder_text=motion_noun().capitalize()+" name"
@@ -673,7 +670,7 @@ func configure_part() -> void:
 	last_frame=roundi(full_source.length*60.)
 	var index:=keys.find(phase_name)
 	if not assembled and index>=0 and index+1<keys.size():last_frame=int(starts[keys[index+1]])-1
-	var part:=not assembled and not starts.is_empty()
+	var part:=not assembled and starts.has(phase_name)
 	session.replace_source(Parts.slice(full_source,first_frame,last_frame) if part else full_source)
 	session.edits=Parts.stitched(full_rotations,starts,true) if assembled else Parts.region(full_rotations,first_frame,last_frame)
 	session.position_edits=Parts.stitched(full_positions,starts,false) if assembled else Parts.region(full_positions,first_frame,last_frame)
@@ -683,6 +680,7 @@ func configure_part() -> void:
 	timeline.max_value=session.last_frame
 	if not recorded_ball.visible:preview_player.transform=Transform3D.IDENTITY
 	ball_preview.configure(preview_player,session.source,session)
+	if recorded_ball.visible:ball_preview.stop()
 	undo_history.clear()
 	redo_history.clear()
 	refresh_history()
@@ -690,8 +688,8 @@ func configure_part() -> void:
 	mark_frame_button.disabled=assembled
 	range_row.visible=not assembled
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
-	set_frame(clampi(contact_frame(),0,session.last_frame) if not assembled else 0)
-	if clip_index==0 and recorded_ball.visible and (assembled or phase_name=="Toss and approach"):
+	set_frame(clampi(contact_frame(),0,session.last_frame) if part else 0)
+	if clip_index==0 and recorded_ball.visible and (not part or phase_name=="Toss and approach"):
 		var ball_samples:PackedVector3Array=full_source.get_meta("ball_frames")
 		var apex:=0.
 		for point in ball_samples:apex=maxf(apex,point.y)
@@ -825,9 +823,14 @@ func persist(marker_changed:=false) -> void:
 	else: draft_status.text="Could not save draft"
 
 func _process(delta:float) -> void:
+	var previous:=playhead
 	super._process(delta)
 	if not initialized:return
-	if playing and recorded_ball.visible: place_recording(playhead)
+	if playing and recorded_ball.visible:
+		place_recording(playhead)
+		var hit:=recorded_contact_frame()-first_frame
+		if previous<hit and playhead>=hit:
+			StorySession.play_hand_contact(StorySession.SPIKE_SOUND,-6.)
 	persist()
 
 func _exit_tree() -> void:
