@@ -28,6 +28,8 @@ var browsing_motion := false
 var selections:Dictionary={}
 var sidebar:=VBoxContainer.new()
 var preview_full:Button
+var mark_contact:Button
+var marked_contact:=-1
 var mark_frame_button:Button
 var inspector:VBoxContainer
 var range_row:HBoxContainer
@@ -235,6 +237,8 @@ func build_controls(controls:VBoxContainer) -> void:
 	frame_field.custom_minimum_size.x=118
 	frame_field.get_parent().reparent(transport)
 	contact_frame_button.reparent(transport)
+	mark_contact=button("Mark contact here",mark_contact_here)
+	transport.add_child(mark_contact)
 	range_row=HBoxContainer.new()
 	dock.add_child(range_row)
 	range_row.add_child(button("Mark start",mark_start))
@@ -353,7 +357,7 @@ func use_in_drill() -> void:
 					offsets[joint][f]=v
 	settings.set_value("pose","rotations",rotations)
 	settings.set_value("pose","positions",offsets)
-	settings.set_value("pose","contact",contact_frame()+first_frame)
+	settings.set_value("pose","contact",recorded_contact_frame())
 	if settings.save("user://studio_active_"+key+".cfg")==OK:
 		persist()
 		StorySession.set_meta("studio_return",{"clip":clip_index,"phase":phase_name,"preview":assembled,"set_type":key,"frame":frame if not assembled else 0,"bone":selected_bone,"version":entry if not str(entry.id).begins_with("studio_") else {}})
@@ -631,9 +635,11 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 	starts=Parts.phases(source,index==0)
 	var draft:=ConfigFile.new()
 	full_rotations={}
+	marked_contact=int(source.get_meta("studio_marked_contact",-1))
 	selections=source.get_meta("part_selections",{}).duplicate()
 	full_positions={}
 	if draft.load(draft_path())==OK:
+		marked_contact=int(draft.get_value("pose","marked_contact",marked_contact))
 		full_rotations=draft.get_value("pose","rotations",{})
 		selections=draft.get_value("pose","parts",selections)
 		full_positions=draft.get_value("pose","positions",{})
@@ -756,14 +762,25 @@ func shift_joint_keys(amount:int) -> void:
 	session.revision+=1
 	set_frame(frame+amount)
 
+func mark_contact_here() -> void:
+	set_playing(false)
+	marked_contact=first_frame+frame
+	persist(true)
+	refresh_contact_frame()
+	draft_status.text="Contact marked at frame %d" % frame
+
 func contact_frame() -> int:
+	return (marked_contact if marked_contact>=0 else recorded_contact_frame())-first_frame
+
+func recorded_contact_frame() -> int:
 	var source:Animation=full_source if full_source!=null else session.source
 	var contact:=int(source.get_meta("editor_initial_frame",0)) if source.has_meta("actor_frames") else roundi(float(source.get_meta("contact_time",0.))*60.)
-	return contact-first_frame
+	return contact
 
 func refresh_contact_frame() -> void:
 	refresh_interval()
 	contact_frame_button.visible=full_source!=null and (full_source.has_meta("actor_frames") or full_source.has_meta("contact_time")) and contact_frame()>=0 and contact_frame()<=session.last_frame
+	mark_contact.visible=full_source!=null and (full_source.has_meta("actor_frames") or full_source.has_meta("contact_time"))
 	var offset:=frame-contact_frame()
 	contact_frame_button.text="At contact · frame %d" % frame if offset==0 else "Go to contact · %d frames %s" % [absi(offset),"before" if offset<0 else "after"]
 
@@ -778,7 +795,7 @@ func place_recording(at:float) -> void:
 	var i:=clampi(floori(at),0,roots.size()-1)
 	var j:=mini(i+1,roots.size()-1)
 	var blend:=clampf(at-i,0.,1.)
-	var origin:Transform3D=roots[contact_frame()+first_frame]
+	var origin:Transform3D=roots[recorded_contact_frame()]
 	origin.origin.y=0.
 	preview_player.transform=origin.affine_inverse()*Transform3D(roots[i]).interpolate_with(roots[j],blend)
 	recorded_ball.position=origin.affine_inverse()*balls[i].lerp(balls[j],blend)
@@ -786,13 +803,14 @@ func place_recording(at:float) -> void:
 func draft_path() -> String:
 	return "user://swing_studio_"+str(entry.id).trim_prefix("studio_").validate_filename()+".cfg"
 
-func persist() -> void:
-	if assembled or saved_revision==session.revision: return
+func persist(marker_changed:=false) -> void:
+	if not marker_changed and (assembled or saved_revision==session.revision): return
 	store_part()
 	var draft:=ConfigFile.new()
 	draft.set_value("pose","rotations",full_rotations)
 	draft.set_value("pose","positions",full_positions)
 	draft.set_value("pose","parts",selections)
+	draft.set_value("pose","marked_contact",marked_contact)
 	if draft.save(draft_path())==OK:
 		saved_revision=session.revision
 		draft_status.text="Draft saved locally"
@@ -816,6 +834,7 @@ func save_copy() -> void:
 	if clip_index>=0:original.id=clip_entry(clip_index).id
 	var baked:Animation=composed_session().bake()
 	baked.set_meta("part_selections",selections.duplicate())
+	baked.set_meta("studio_marked_contact",marked_contact)
 	var saved:=Catalog.save_copy(baked,original,copy_name.text)
 	if not saved.is_empty():
 		open_category(Catalog.category_name(saved.category))
