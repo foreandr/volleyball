@@ -185,7 +185,10 @@ func build_controls(controls:VBoxContainer) -> void:
 		field.reparent(axes)
 		field.suffix="°"
 		field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	controls.get_node("JointMarkers").free()
+	var joint_dots:=controls.get_node("JointMarkers") as CheckButton
+	joint_dots.text="Joint dots"
+	joint_dots.reparent(header)
+	header.move_child(joint_dots,1)
 	group_picker.hide()
 	bone_picker.hide()
 	for child in controls.get_children():
@@ -224,7 +227,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	var dock:=VBoxContainer.new()
 	preview_full=button("Preview full motion",toggle_assembled)
 	header.add_child(preview_full)
-	header.move_child(preview_full,1)
+	header.move_child(preview_full,2)
 	column.add_child(dock)
 	column.move_child(dock,column.get_child_count()-1)
 	timeline.reparent(dock)
@@ -679,7 +682,6 @@ func configure_part() -> void:
 	for field in rotation_fields:field.editable=not assembled
 	mark_frame_button.disabled=assembled
 	range_row.visible=not assembled
-	if is_instance_valid(overlay):overlay.visible=not assembled
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
 	set_frame(clampi(contact_frame(),0,session.last_frame) if not assembled else 0)
 
@@ -717,6 +719,9 @@ func composed_session() -> RefCounted:
 
 func focus_wrist(side:String) -> void:
 	select_bone(preview_player.skeleton.find_bone("hand_"+side))
+
+func pick_handle(position:Vector2) -> int:
+	return -1 if assembled else super.pick_handle(position)
 
 func handle_keyboard(event:InputEventKey) -> void:
 	if assembled and (event.ctrl_pressed or event.keycode in [KEY_K,KEY_P]):return
