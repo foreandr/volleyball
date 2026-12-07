@@ -32,7 +32,6 @@ var mark_contact:Button
 var marked_contact:=-1
 var mark_frame_button:Button
 var inspector:VBoxContainer
-var range_row:HBoxContainer
 var full_source:Animation
 var full_rotations:Dictionary={}
 var full_positions:Dictionary={}
@@ -45,12 +44,6 @@ var studio_window:Window
 var previous_aspect:Window.ContentScaleAspect
 
 var rotation_title:=Label.new()
-var marked_clip:=""
-var marked_frame:=-1
-var marked_pose:Dictionary={}
-var range_status:=Label.new()
-var carry_button:Button
-var blend_button:Button
 enum Span { FRAME, NEARBY, ONWARD }
 var edit_span:=Span.NEARBY
 var active_button:Button
@@ -238,24 +231,16 @@ func build_controls(controls:VBoxContainer) -> void:
 	column.move_child(dock,column.get_child_count()-1)
 	timeline.reparent(dock)
 	transport.reparent(dock)
-	frame_field.custom_minimum_size.x=118
+	frame_field.prefix=""
+	frame_field.custom_minimum_size.x=100
+	var frame_label:=label("Frame",18)
+	var frame_controls:=frame_field.get_parent()
+	frame_controls.add_child(frame_label)
+	frame_controls.move_child(frame_label,frame_field.get_index())
 	frame_field.get_parent().reparent(transport)
 	contact_frame_button.reparent(transport)
 	mark_contact=button("Mark contact here",mark_contact_here)
 	transport.add_child(mark_contact)
-	range_row=HBoxContainer.new()
-	dock.add_child(range_row)
-	range_row.add_child(button("Mark start",mark_start))
-	carry_button=button("Carry edit to here",apply_interval.bind(false))
-	blend_button=button("Blend poses to here",apply_interval.bind(true))
-	range_row.add_child(carry_button)
-	range_row.add_child(blend_button)
-	range_row.add_child(range_status)
-	range_status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	range_status.add_theme_font_size_override("font_size",14)
-	range_status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	carry_button.tooltip_text="Keep the marked adjustment through the current frame while the recorded body motion continues."
-	blend_button.tooltip_text="Ease the selected body part from its marked pose to its current pose."
 	var spacer:=Control.new()
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	transport.add_child(spacer)
@@ -274,67 +259,6 @@ func apply_world_turn(turn:Quaternion) -> void:
 				if f==frame:continue
 				var w:=1.-smoothstep(0.,7.,absf(f-frame)) if edit_span==Span.NEARBY else 1.
 				session.set_offset(bone,f,(session.offset_at(bone,f)*Quaternion.IDENTITY.slerp(delta_q,w)).normalized())
-
-func mark_start() -> void:
-	set_playing(false)
-	marked_clip=str(entry.id)+"/"+phase_name
-	marked_frame=frame
-	marked_pose.clear()
-	for bone in scope_bones():
-		var joint:=str(session.rig.get_bone_name(bone))
-		marked_pose[joint]={}
-	refresh_marked_pose()
-	range_status.text="%s · %s · frame %d" % [entry.name,bone_label(str(session.rig.get_bone_name(selected_bone))) if selected_group=="Individual Joint" else selected_group,frame]
-	range_status.tooltip_text=range_status.text
-	refresh_interval()
-
-func refresh_marked_pose() -> void:
-	if str(entry.id)+"/"+phase_name!=marked_clip:return
-	for joint:String in marked_pose:
-		var bone:int=session.rig.find_bone(joint)
-		var offset:Quaternion=session.offset_at(bone,marked_frame)
-		var shift:Vector3=session.position_offset_at(bone,marked_frame)
-		marked_pose[joint]={"offset":offset,"shift":shift,"rotation":session.source_rotation(bone,marked_frame)*offset,
-			"position":session.source_position(bone,marked_frame)+shift}
-
-func refresh_interval() -> void:
-	if not is_instance_valid(carry_button):return
-	var cross_clip:bool=marked_clip!=str(entry.id)+"/"+phase_name
-	carry_button.disabled=marked_frame<0 or (not cross_clip and frame<=marked_frame)
-	blend_button.disabled=marked_frame<0 or (frame<1 if cross_clip else frame<=marked_frame+1)
-
-func apply_interval(blend:bool) -> void:
-	if marked_pose.is_empty():return
-	set_playing(false)
-	var cross_clip:bool=marked_clip!=str(entry.id)+"/"+phase_name
-	refresh_marked_pose()
-	var first:=0 if cross_clip else marked_frame
-	if frame<first or (blend and frame-first<(1 if cross_clip else 2)):return
-	remember_undo()
-	for joint:String in marked_pose:
-		var bone:int=session.rig.find_bone(joint)
-		if bone<0:continue
-		var start:Dictionary=marked_pose[joint]
-		var end_rotation:Quaternion=session.source_rotation(bone,frame)*session.offset_at(bone,frame)
-		var end_position:Vector3=session.source_position(bone,frame)+session.position_offset_at(bone,frame)
-		# Both endpoints stay authoritative. A different clip starts at the marked pose.
-		var begin:=first if cross_clip else first+1
-		var stop:=frame if blend else frame+1
-		for f in range(begin,stop):
-			var offset:Quaternion=start.offset
-			var shift:Vector3=start.shift
-			if blend:
-				var t:=smoothstep(float(first),float(frame),float(f))
-				var rotation:Quaternion=start.rotation.slerp(end_rotation,t)
-				offset=session.source_rotation(bone,f).inverse()*rotation
-				shift=Vector3(start.position).lerp(end_position,t)-Vector3(session.source_position(bone,f))
-			session.set_offset(bone,f,offset)
-			if not shift.is_zero_approx() or session.position_edits.has(joint):
-				if not session.position_edits.has(joint):session.position_edits[joint]={}
-				session.position_edits[joint][f]=shift
-	sample_editor_pose()
-	refresh_rotation()
-	draft_status.text="Blended frames %d–%d" % [first,frame] if blend else "Carried edit through frame %d" % frame
 
 func use_in_drill() -> void:
 	set_playing(false)
@@ -633,7 +557,7 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		draft_status.text="Could not open "+str(version.get("name","animation"))
 		return
 	if full_source!=null:
-		refresh_marked_pose()
+
 		persist()
 	set_playing(false)
 	clip_index=index
@@ -702,7 +626,7 @@ func configure_part() -> void:
 	refresh_history()
 	for field in rotation_fields:field.editable=not assembled
 	mark_frame_button.disabled=assembled
-	range_row.visible=not assembled
+
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
 	set_frame(clampi(contact_frame(),0,session.last_frame) if part else 0)
 	if clip_index==0 and recorded_ball.visible and (not part or phase_name=="Toss and approach"):
@@ -800,7 +724,7 @@ func recorded_contact_frame() -> int:
 	return contact
 
 func refresh_contact_frame() -> void:
-	refresh_interval()
+
 	contact_frame_button.visible=full_source!=null and (full_source.has_meta("actor_frames") or full_source.has_meta("contact_time")) and contact_frame()>=0 and contact_frame()<=session.last_frame
 	mark_contact.visible=full_source!=null and (full_source.has_meta("actor_frames") or full_source.has_meta("contact_time"))
 	var offset:=frame-contact_frame()
