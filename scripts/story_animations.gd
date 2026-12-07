@@ -236,6 +236,10 @@ func show_categories() -> void:
 	clear_content()
 	set_title("ANIMATIONS")
 	category_buttons.clear()
+	var studio := button("Animation Editor",func(): MenuPresentation.load_scene("res://scenes/swing_studio.tscn"))
+	studio.name="AnimationEditor"
+	studio.custom_minimum_size.y=52
+	content.add_child(studio)
 	for category in CATEGORIES:
 		var entry := button(category,select_category.bind(category))
 		entry.name = category
@@ -2101,6 +2105,9 @@ func open_menu() -> void:
 		var previous := selected_category
 		show_categories()
 		if category_buttons.has(previous): category_buttons[previous].grab_focus()
+	elif StorySession.has_meta("home_animation_library"):
+		StorySession.remove_meta("home_animation_library")
+		MenuPresentation.load_scene("res://scenes/main.tscn")
 	elif not StorySession.active.is_empty(): MenuPresentation.load_scene("res://scenes/story.tscn")
 	else: MenuPresentation.load_scene("res://scenes/main.tscn")
 

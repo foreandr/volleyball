@@ -75,6 +75,9 @@ func show_home() -> void:
 	manager.tooltip_text="Future mode · Manage a team through its career."
 	add_menu_button(column,"Play","Quick Play",show_quick_play)
 	add_menu_button(column,"Drills","Drills",go.bind("drills"))
+	add_menu_button(column,"Animations","Animations",func():
+		StorySession.set_meta("home_animation_library",true)
+		go("story_animations"))
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)

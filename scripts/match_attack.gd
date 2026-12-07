@@ -773,6 +773,14 @@ func guide_front_drive(rig:Skeleton3D,weight:float) -> void:
 func spike_spin_for_contact() -> int:
 	return selected_spike_spin if rally_shot=="spike" else SpikeSpin.TOPSPIN
 
+func sample_striking_hand() -> Dictionary:
+	var rig:Skeleton3D=setter.skeleton
+	if not rig.has_meta("studio_adjustment"):return super.sample_striking_hand()
+	var before:Dictionary=rig.get_meta("studio_adjustment").apply(rig,true)
+	var hand:=super.sample_striking_hand()
+	for id:int in before:rig.set_bone_pose(id,before[id])
+	return hand
+
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
 	contact_phase=live_swing_phase

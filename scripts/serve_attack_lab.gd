@@ -34,12 +34,23 @@ func _ready() -> void:
 	receiving_side.add_child(spike)
 	spike.configure_for_match(hitters[0],readout)
 	spike.struck.connect(on_attack)
+	var adjustments:=preload("res://scripts/studio_drill_adjustment.gd")
+	adjustments.new().configure(server,attack,"serve")
+	for i in hitters.size(): adjustments.new().configure(hitters[i],spike,["left","right","middle"][i])
 	camera.global_position=Vector3(14,7.,2.)
 	camera.look_at(Vector3(0,1.4,Net.NET_Z))
 	camera.fov=65.
 	add_child(caption)
 	caption.position=Vector2(16,60)
 	caption.add_theme_constant_override("outline_size",5)
+	if StorySession.has_meta("studio_return"):
+		var back:=Button.new()
+		back.text="Back to editor"
+		add_child(back)
+		back.position=Vector2(16,94)
+		back.pressed.connect(func():MenuPresentation.load_scene("res://scenes/swing_studio.tscn"))
+		var clip:int=StorySession.get_meta("studio_return").clip
+		rep=[0,0,2,1][clip]
 	next_ball()
 
 func save_settings() -> void:

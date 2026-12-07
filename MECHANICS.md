@@ -489,3 +489,5 @@ In six-on-six, repeated untouched aces in the same area pull the nearest eligibl
 Raised elbow bend is on the upper-right of the live Serve Lab court in both controller and CPU modes. It ranges from 70 degrees less to 95 degrees more flexion to the hitting arm in the raised windup for CPU and manual serves, fading out before contact. The lab saves the setting and starts at 10 degrees of extra bend.
 
 During a serve, a grounded foot touching or crossing the baseline awards the receiving team the point as a Foot fault. A server can jump from behind the line and cross it in the air. Serve Lab flags the same fault and resets the rep.
+
+The home Animation Editor opens recorded serve and attack motions at contact. Body-part nudges can affect a single frame or ease across six neighboring frames on either side. Drafts are per motion. Use in drill activates the selected edits for the serve–pass–attack drill and opens it. Back to editor restores the motion, joint and frame.

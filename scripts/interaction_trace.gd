@@ -70,10 +70,10 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(func(id,connected): record("controller",{"device":id,"connected":connected}))
 
 func watch(node: Node) -> void:
-	if node is Window: node.window_input.connect(raw)
-	if node is BaseButton:
-		var path := str(node.get_path())
-		node.pressed.connect(func(): record("ui_press",{"control":path}))
+	if node is Window and not node.window_input.is_connected(raw): node.window_input.connect(raw)
+	if node is BaseButton and not node.has_meta("interaction_trace_connected"):
+		node.set_meta("interaction_trace_connected",true)
+		node.pressed.connect(func(): record("ui_press",{"control":str(node.get_path())}))
 
 func raw(e: InputEvent) -> void:
 	if e is InputEventJoypadButton:
