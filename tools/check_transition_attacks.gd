@@ -1300,6 +1300,32 @@ func check_pin_exchange(game: Node3D) -> int:
 		var expected: String="left" if block.x>0. else "right"
 		if game.attack_route_for(attacker)!=expected: return 1
 	if game.attack_route_for(serving_p1)!="left" or game.attack_route_for(receiving_p1)!="right": return 1
+	for watching in [false,true]:
+		game.spectator=watching
+		for server in 2:
+			game.service_team=server
+			game.setter_zones.assign([1,1])
+			game.begin_point()
+			for side in 2:
+				for role in [1,3]:
+					var index:int=game.first_on(side)+game.lineup_roles[side].find(role)
+					var served:bool=side==server
+					var left_pin:bool=(role==1)==served
+					if game.pending_pin_exchange.has(index)!=served:
+						print("Wrong opening exchange: ",[watching,server,side,role])
+						return 1
+					if (game.formation_home(index,true).x>0.)!=left_pin:
+						print("Wrong block base: ",[watching,server,side,role])
+						return 1
+					game.phase=game.Phase.LIVE
+					for possession in [1-server,server,1-server]:
+						game.receiving_team=possession
+						for flight in ["pass","set","attack"]:
+							game.flight_kind=flight
+							if game.attack_route_for(index)!=("left" if left_pin else "right") or (game.attack_lane_for(index).x>0.)!=left_pin:
+								print("Wrong attack lane: ",[watching,server,side,role,flight])
+								return 1
+							if not served and game.block_pin_switch_target(index).is_finite(): return 1
 	print("PASS setter-one pins keep the opening assignments through transition")
 	return 0
 
