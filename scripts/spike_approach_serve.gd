@@ -317,8 +317,7 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.bind_plant_tracks(player)
 	spike_pose_driver.jump = approach
 	spike_pose_driver.swing_practice = false
-	var expected_kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player) if compact_toss else 0.
-	spike_pose_driver.camp_swing.serve_power_motion=spike_pose_driver.camp_swing.power_serve_motion(expected_kmh)
+	spike_pose_driver.camp_swing.serve_power_motion=0.
 	spike_pose_driver.camp_swing.configure_serve_windup(false)
 	spike_pose_driver.camp_swing.serve_arm_motion=true
 	spike_pose_driver.camp_swing.configure_serve_finish(spike_pose_driver.camp_swing.serve_power_motion)

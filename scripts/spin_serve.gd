@@ -1,5 +1,12 @@
 extends "res://scripts/spike_approach_serve.gd"
 
+func prepare_spike_driver() -> void:
+	super.prepare_spike_driver()
+	var swing=spike_pose_driver.camp_swing
+	var kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player)
+	swing.serve_power_motion=swing.power_serve_motion(kmh)
+	swing.configure_serve_finish(swing.serve_power_motion)
+
 const MAX_SERVE_SPEED := 1.55
 const MAX_SPIN_ARC := .16
 const TOSS_TOPSPIN_RPS := 6.0
