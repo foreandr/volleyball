@@ -209,6 +209,11 @@ func run_routes() -> void:
 	for page in ["Settings","Create / Edit","Quick Play"]:
 		if not await activate(page) or not check(current_scene.route==page,"open "+page):return
 		await audit(page.replace(" / ","-"))
+		if page=="Create / Edit":
+			var cards:=current_scene.find_child("Players",true,false).get_parent()
+			for card:Button in cards.get_children():
+				check(card.disabled==(card.name!=&"Players"),"editor availability "+str(card.name))
+				if card.disabled: check(card.focus_mode==Control.FOCUS_NONE,"skip disabled "+str(card.name))
 		if page=="Settings":
 			for tab in ["Graphics","Controls","Sound"]:
 				if not await activate(tab):return

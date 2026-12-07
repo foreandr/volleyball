@@ -41,7 +41,7 @@ func open_page(target: String) -> void:
 		"Offline","Match setup": show_roster()
 		"Quick Play": show_quick_play()
 		"Create / Edit": show_editor_hub()
-		"Leagues","Teams","Coaches","Playbooks","Companies": show_world_editor(target)
+		"Leagues","Teams","Coaches","Playbooks","Companies": show_editor_hub()
 		"Settings": show_settings()
 		_: show_home()
 
@@ -90,17 +90,10 @@ func show_editor_hub() -> void:
 	cards.add_theme_constant_override("v_separation",10)
 	column.add_child(cards)
 	var player_card:=cards.add_editor("Players",go.bind("create"))
-	for title:String in ["Leagues","Teams","Coaches","Playbooks","Companies"]:
-		cards.add_editor(title,show_world_editor.bind(title))
-	cards.add_editor("Formations",go.bind("formation_editor"))
+	for title:String in ["Leagues","Teams","Coaches","Playbooks","Companies","Formations"]:
+		cards.add_editor(title)
 	add_menu_button(column,"Back","Back",show_home)
 	player_card.grab_focus()
-
-func show_world_editor(section:String) -> void:
-	page(section,section)
-	var browser:=LeagueBrowser.new()
-	column.add_child(browser)
-	browser.configure(true,Callable(),show_editor_hub,null,section)
 
 func show_play() -> void:
 	page("Play","Play")

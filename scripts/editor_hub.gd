@@ -7,12 +7,17 @@ const PHOTOS := {
 	"Teams":preload("res://assets/menu/highlights/menu-montage.jpg"),
 }
 
-func add_editor(title:String, open:Callable) -> Button:
+func add_editor(title:String, open:=Callable()) -> Button:
 	var card:=Button.new()
 	card.name=title
 	card.custom_minimum_size=Vector2(175,166)
 	card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	card.pressed.connect(open)
+	if open.is_valid():
+		card.pressed.connect(open)
+	else:
+		card.disabled=true
+		card.focus_mode=Control.FOCUS_NONE
+		card.modulate=Color(.55,.55,.55,1.)
 	add_child(card)
 	var art:Control
 	if PHOTOS.has(title):
