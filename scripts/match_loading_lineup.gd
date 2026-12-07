@@ -7,6 +7,7 @@ var teams := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var status := Label.new()
 var prompt := HBoxContainer.new()
+var enter_button:=Button.new()
 var ready_to_enter := false
 var hold_source := ""
 var held_seconds := 0.0
@@ -201,6 +202,10 @@ func mark_ready() -> void:
 	status.hide()
 	get_window().focus_exited.connect(reset_hold)
 	Controls.prompts(prompt,[[JOY_BUTTON_A,"Hold to enter match"]])
+	enter_button.text="Hold to enter"
+	enter_button.tooltip_text="Hold the left mouse button to enter the match"
+	enter_button.focus_mode=Control.FOCUS_NONE
+	prompt.add_child(enter_button)
 	if Controls.keyboard_prompts():
 		var hint:=Label.new()
 		hint.text="Hold Enter"

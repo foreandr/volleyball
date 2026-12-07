@@ -103,11 +103,6 @@ func configure(player: Node3D, readout: Label, use_bump: bool, build := "") -> v
 	clasp = snapshot()
 	ball = MeshInstance3D.new()
 	ball.mesh = BallPreview.make_ball()
-	var ball_style := StandardMaterial3D.new()
-	ball_style.vertex_color_use_as_albedo = true
-	ball_style.roughness = 0.7
-	ball_style.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ball.material_override = ball_style
 	add_child(ball)
 	preload("res://scripts/ball_landing_marker.gd").attach(ball,projected_landing)
 	region = MeshInstance3D.new()

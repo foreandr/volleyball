@@ -412,9 +412,6 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 		ball_brand=str(LEAGUE_BALLS[league_ball_tier][0])
 		ball_spin_response=float(LEAGUE_BALLS[league_ball_tier][1])
 	ball.mesh = BallPreview.make_ball(ball_brand)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	ball.material_override = material
 	add_child(ball)
 	add_child(court_boundary)
 	preload("res://scripts/ball_landing_marker.gd").attach(ball,func(): return path_point(flight_end()) if phase==Phase.LIVE and not replay.active else Vector3.INF)

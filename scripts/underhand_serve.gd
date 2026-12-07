@@ -62,10 +62,6 @@ func configure(actor: Node3D, start := START, yaw := 0.0) -> void:
 	player.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	ball = MeshInstance3D.new()
 	ball.mesh = shared_ball_mesh if shared_ball_mesh else BallPreview.make_ball()
-	var style := StandardMaterial3D.new()
-	style.vertex_color_use_as_albedo = true
-	style.roughness = 0.7
-	ball.material_override = style
 	add_child(ball)
 	aim_ring = MeshInstance3D.new()
 	path_preview = MultiMeshInstance3D.new()

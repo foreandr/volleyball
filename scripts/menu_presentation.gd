@@ -1167,9 +1167,11 @@ func _input(event: InputEvent) -> void:
 				match_lineup.hold_input("key_%d"%event.keycode,event.pressed)
 			if event.is_action_pressed("ui_down"): match_lineup.scroll.scroll_vertical+=80
 			if event.is_action_pressed("ui_up"): match_lineup.scroll.scroll_vertical-=80
-			if event is InputEventMouseButton and event.pressed:
-				if event.button_index==MOUSE_BUTTON_WHEEL_DOWN: match_lineup.scroll.scroll_vertical+=60
-				if event.button_index==MOUSE_BUTTON_WHEEL_UP: match_lineup.scroll.scroll_vertical-=60
+			if event is InputEventMouseButton:
+				if event.button_index==MOUSE_BUTTON_LEFT and (not event.pressed or match_lineup.enter_button.get_global_rect().has_point(event.position)):
+					match_lineup.hold_input("mouse",event.pressed)
+				elif event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_DOWN: match_lineup.scroll.scroll_vertical+=60
+				elif event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP: match_lineup.scroll.scroll_vertical-=60
 		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"): dismiss_fact = true
 		get_viewport().set_input_as_handled()
 

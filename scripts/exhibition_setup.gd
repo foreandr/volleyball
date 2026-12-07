@@ -124,6 +124,11 @@ func render(focus_id: String) -> void:
 	if kit_side<0 and slot<0:
 		var next:=action(footer,"Start match" if section==4 else "Continue to "+str(PAGES[section+1]),launch if section==4 else set_page.bind(section+1),"Start" if section==4 else "Continue")
 		next.custom_minimum_size=Vector2(220,46)
+		if section==4:
+			for side_button:Button in find_children("Controller*","Button",true,false):
+				side_button.focus_neighbor_bottom=side_button.get_path_to(next)
+			var assigned:=find_child("Controller%d"%(controller+1),true,false) as Button
+			if assigned: next.focus_neighbor_top=next.get_path_to(assigned)
 	var random_button:=action(footer,"Random",randomize_selection,"Random")
 	random_button.add_theme_constant_override("icon_max_width",30)
 	if not Xbox.keyboard_prompts(): random_button.icon=Xbox.glyph(JOY_BUTTON_Y)

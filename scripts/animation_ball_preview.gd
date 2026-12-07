@@ -64,11 +64,6 @@ var recovery_net := {}
 func _ready() -> void:
 	ball = MeshInstance3D.new()
 	ball.mesh = make_ball()
-	var style := StandardMaterial3D.new()
-	style.vertex_color_use_as_albedo = true
-	style.roughness = 0.7
-	style.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ball.material_override = style
 	add_child(ball)
 	preload("res://scripts/ball_landing_marker.gd").attach(ball,projected_landing)
 	audio = AudioStreamPlayer.new()
@@ -99,7 +94,7 @@ func _ready() -> void:
 	source_ball = MeshInstance3D.new()
 	source_ball.name = "IncomingBall"
 	source_ball.mesh = ball.mesh
-	var ghost: StandardMaterial3D = style.duplicate()
+	var ghost:=StandardMaterial3D.new()
 	ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ghost.albedo_color = Color(1,1,1,0.65)
 	source_ball.material_override = ghost
@@ -125,28 +120,32 @@ func _ready() -> void:
 const BALL_PALETTES := {
 	"Baden": ["faf4e3", "ad2434", "202c55"],
 	"Tachikara": ["f5efdf", "176659", "303e51"],
-	"Mikasa": ["f5f1dd", "2e64b4", "efd13b"],
+	"Mikasa": ["f4cc31", "1553a7", "f7d747"],
 	"Molten": ["faf4e7", "cc293c", "196846"],
 	"Wilson": ["f7ecdb", "d87625", "333638"]
 }
 
-static func make_ball(brand := "Mikasa") -> ArrayMesh:
-	var mesh := SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+static var covers:Dictionary={}
+
+static func make_ball(brand := "Mikasa") -> SphereMesh:
+	if covers.has(brand):return covers[brand]
 	var colors: Array = BALL_PALETTES.get(brand,BALL_PALETTES["Mikasa"])
-	for row in range(12):
-		for column in range(24):
-			var corners: Array[Vector3] = []
-			for corner in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,1)]:
-				var latitude: float = -PI*0.5+PI*(row+corner.y)/12.0
-				var longitude: float = TAU*(column+corner.x)/24.0
-				corners.append(Vector3(cos(latitude)*cos(longitude),sin(latitude),cos(latitude)*sin(longitude)))
-			var color: Color = Color(colors[(int(column/4)+int(row/4))%3])
-			for index in [0,1,2,0,2,3]:
-				mesh.set_color(color)
-				mesh.set_normal(corners[index])
-				mesh.add_vertex(corners[index]*RADIUS)
-	return mesh.commit()
+	var cover:=ShaderMaterial.new()
+	cover.shader=preload("res://assets/volleyball_cover.gdshader")
+	cover.set_shader_parameter("leather",Color(colors[0]))
+	cover.set_shader_parameter("accent",Color(colors[1]))
+	cover.set_shader_parameter("contrast",Color(colors[2]))
+	cover.set_shader_parameter("sweeping_panels",brand in ["Mikasa","Molten"])
+	cover.set_shader_parameter("markings",preload("res://assets/volleyball_print.png"))
+	cover.set_shader_parameter("marking_row",maxi(0,["Mikasa","Molten","Tachikara","Baden","Wilson"].find(brand)))
+	var mesh:=SphereMesh.new()
+	mesh.radius=RADIUS
+	mesh.height=2.*RADIUS
+	mesh.radial_segments=48
+	mesh.rings=24
+	mesh.material=cover
+	covers[brand]=mesh
+	return mesh
 
 func configure(player: Node3D, animation: Animation, edits: RefCounted = null) -> void:
 	if is_instance_valid(audio): audio.stop()
