@@ -177,10 +177,13 @@ func run() -> void:
 			career.play_season_match()
 			await scene_changed
 			assert(current_scene.season_match and current_scene.game.win_score==11)
-			assert(not current_scene.warmup_skip.visible and current_scene.warmup.finished)
 			await enter_loaded_scene()
-			current_scene.warmup.advance(4.)
-			current_scene.warmup=null
+			if root.get_node("StorySession").CAREER_MATCH_WARMUP_ENABLED:
+				assert(not current_scene.warmup_skip.visible and current_scene.warmup.finished)
+				current_scene.warmup.advance(4.)
+				current_scene.warmup=null
+			else:
+				assert(current_scene.warmup==null)
 			var fixture_balance: int=career.balance()
 			var first_game=current_scene.game
 			first_game.phase=first_game.Phase.LIVE
