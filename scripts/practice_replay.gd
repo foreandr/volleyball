@@ -33,7 +33,7 @@ var modifiers := []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 100
-	replay_hand.stream=preload("res://assets/audio/hand_gym_01.wav")
+	replay_hand.stream=preload("res://scripts/ball_contact_sounds.gd").SPIKE
 	replay_floor.stream=preload("res://assets/audio/floor_impacts.tres")
 	for player in [replay_hand,replay_floor,replay_whistle]:
 		player.max_polyphony=3

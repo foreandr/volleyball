@@ -437,7 +437,7 @@ func start_drill() -> void:
 		set_arc_percent=preset[3]
 	attack_lane=0 if next_set.x>1.5 else (2 if next_set.x < -1.5 else 1)
 	hitter_start=positions.get("hitter_start",Vector3(START.x*[1.,0.,-1.][attack_lane],START.y,START.z))
-	hand_impact.stream=preload("res://assets/audio/hand_gym_01.wav")
+	hand_impact.stream=preload("res://scripts/ball_contact_sounds.gd").SPIKE
 	hand_impact.max_polyphony=2
 	add_child(hand_impact)
 	if not preset.is_empty(): hitter_start=Vector3(next_set.x,START.y,next_set.z-2.5)
@@ -1065,7 +1065,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			hard_spike_floor_pending=driven and strike_launch_speed>=Contact.HARD_SPIKE_SPEED
 			if not has_meta("live_sampler") and not has_meta("sampling_attack"):
 				# The contact pose and its crack share the same physics tick.
-				var sound := preload("res://assets/audio/set_touch.wav") if tip_shot else StorySession.SPIKE_SOUND
+				var sound := preload("res://scripts/ball_contact_sounds.gd").SET_TOUCH if tip_shot else StorySession.SPIKE_SOUND
 				StorySession.play_hand_contact(sound,0. if hard_spike_floor_pending else (-10. if roll_shot else -6.))
 				spike_sound_count+=1
 			if not has_meta("live_sampler") and not has_meta("sampling_attack"):
@@ -1404,7 +1404,7 @@ func resolve_block_contact(previous: Vector3,block_jumps: Array, attack_directio
 	set_meta("block_impact_segment",Vector2i(key,segment))
 	spin_acceleration = Vector3.ZERO
 	set_meta("blocked_attack",true)
-	hand_impact.stream=preload("res://assets/audio/hand_gym_01.wav")
+	hand_impact.stream=preload("res://scripts/ball_contact_sounds.gd").SPIKE
 	hand_impact.volume_db=-2.
 	hand_impact.play()
 	block_sound_count+=1

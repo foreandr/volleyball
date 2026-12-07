@@ -2,7 +2,7 @@ extends Node3D
 
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
-const Camp=preload("res://scripts/serving_camp.gd")
+const ServeRules=preload("res://scripts/serve_rules.gd")
 const SpinServe=preload("res://scripts/spin_serve.gd")
 const Contact=preload("res://scripts/gym_physics.gd")
 const Net=preload("res://scripts/net_collision.gd")
@@ -43,7 +43,7 @@ func _ready() -> void:
 	add_child(toss_guide)
 	plant_pose.jump=plant
 	for style in [0,1]:
-		var driver=Camp.TECHNIQUES[style].new()
+		var driver=ServeRules.TECHNIQUES[style].new()
 		add_child(driver)
 		curves.append(driver)
 	plant.attack_arm_lift=true
@@ -94,29 +94,29 @@ func button(g,style:int,down:bool) -> void:
 	elif pending==style: pending=-1
 
 func adjust_toss_height(direction:int) -> void:
-	toss_height=Camp.toss_height_adjusted(toss_height,direction)
+	toss_height=ServeRules.toss_height_adjusted(toss_height,direction)
 
 func error() -> float:
-	if not spike_hold.buttons.is_empty() or is_finite(spike_hold.frozen_error): return spike_hold.meter_error(clock)-(contact_time-Camp.SERVE_LATE)
-	return (release_at if is_finite(release_at) else clock)-(contact_time-Camp.SERVE_LATE)
+	if not spike_hold.buttons.is_empty() or is_finite(spike_hold.frozen_error): return spike_hold.meter_error(clock)-(contact_time-ServeRules.SERVE_LATE)
+	return (release_at if is_finite(release_at) else clock)-(contact_time-ServeRules.SERVE_LATE)
 
 func prepare_curve(g,origin:Vector3):
 	var shot=curve()
 	if spin!=3:
 		shot.ball_spin_response=g.ball_spin_response
 		shot.apply_spin_rating(g.human.effective_rating("Spin serve") if g.serve_style==3 else 0.)
-	var maximum:=Camp.SwingSpeed.jump_spin_launch_kmh(g.human) if g.serve_style==3 and spin!=3 else Camp.SwingSpeed.serve_kmh(g.human,false)
-	Camp.configure_serve_curve(shot,origin,maximum*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
+	var maximum:=ServeRules.SwingSpeed.jump_spin_launch_kmh(g.human) if g.serve_style==3 and spin!=3 else ServeRules.SwingSpeed.serve_kmh(g.human,false)
+	ServeRules.configure_serve_curve(shot,origin,maximum*g.poise_multiplier(0),3-g.serve_style,spin,clearance,arc,ServeRules.ServeProfile.Perks.active(g.human.attributes,"Spin serve"))
 	shot.target=target
 	return shot
 
 func jump_toss_endpoint(g,from:Vector3,release:Vector3) -> Vector3:
 	var height:float=g.human.stamina.jump_height(g.jump_inches(0,g.serve_vertical,"Serve jump")*.0254)
-	return Vector3(from.x,.04+g.human.height_cm*.0118+height,release.z+Camp.CONTROLLER_TOSS_DISTANCE)
+	return Vector3(from.x,.04+g.human.height_cm*.0118+height,release.z+ServeRules.CONTROLLER_TOSS_DISTANCE)
 
 func adjusted_toss_apex(g,release:Vector3,contact:Vector3) -> float:
-	var boost:=spin!=3 and Camp.ServeProfile.Perks.active(g.human.attributes,"Spin serve")
-	var apex:=Camp.jump_toss_apex(3-g.serve_style,release,contact,boost)
+	var boost:=spin!=3 and ServeRules.ServeProfile.Perks.active(g.human.attributes,"Spin serve")
+	var apex:=ServeRules.jump_toss_apex(3-g.serve_style,release,contact,boost)
 	return maxf(maxf(release.y,contact.y)+.05,apex+toss_height)
 
 func preview_toss_apex(g) -> float:
@@ -136,8 +136,8 @@ func aim(g,dt:float) -> void:
 				arc=clampf(arc-stick.y*dt*1.25,-1.7,2.)
 			stick.y=0.
 		if stick.length()>.16:
-			target.x=clampf(target.x-stick.x*5.*dt,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
-			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+Camp.AIM_MIN_DEPTH,Net.NET_Z+Camp.AIM_MAX_DEPTH)
+			target.x=clampf(target.x-stick.x*5.*dt,-ServeRules.AIM_HALF_WIDTH,ServeRules.AIM_HALF_WIDTH)
+			target.z=clampf(target.z-stick.y*5.*dt,Net.NET_Z+ServeRules.AIM_MIN_DEPTH,Net.NET_Z+ServeRules.AIM_MAX_DEPTH)
 	var driver=g.serve
 	var origin:Vector3=endpoint if airborne else driver.preview_origin
 	if g.serve_style>=2 and not launched:
@@ -150,8 +150,8 @@ func aim(g,dt:float) -> void:
 	driver.aim_ring.position=Vector3(target.x,.062,target.z)
 	if inputs==preview_inputs: return
 	preview_inputs=inputs
-	shot.target=Camp.serve_target_at_pace(shot.target,spin!=3,shot.test_speed_mps)
-	if spin==3: shot.test_speed_mps*=Camp.float_depth_power(shot.target)
+	shot.target=ServeRules.serve_target_at_pace(shot.target,spin!=3,shot.test_speed_mps)
+	if spin==3: shot.test_speed_mps*=ServeRules.float_depth_power(shot.target)
 	shot.preview_origin=origin
 	shot.path_preview=driver.path_preview
 	shot.update_path_preview()
@@ -161,7 +161,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	var stick:Vector2=controls.movement_input()
 	var velocity:Vector3=controls.match_move_direction(stick)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
-	pos.x=clampf(pos.x,-Camp.SERVE_STATION_HALF_WIDTH,Camp.SERVE_STATION_HALF_WIDTH)
+	pos.x=clampf(pos.x,-ServeRules.SERVE_STATION_HALF_WIDTH,ServeRules.SERVE_STATION_HALF_WIDTH)
 	pos.z=clampf(pos.z,-15.1,-5.1)
 	velocity=(pos-station)/dt
 	g.serve.preview_origin+=pos-station
@@ -180,7 +180,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	aim(g,dt)
 	if pending<0: return
 	hold_time+=dt
-	if not can_toss or hold_time<Camp.SERVE_HOLD_SECONDS: return
+	if not can_toss or hold_time<ServeRules.SERVE_HOLD_SECONDS: return
 	pending=-1
 	g.serve.serve_start=station
 	if g.serve_style>=2:
@@ -198,15 +198,13 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	if swing_age>=0.: swing_age+=dt
 	if not plant.active: return
 	var height:float=plant.assisted_height*plant.takeoff_effectiveness
-	swing.leg_tuck_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
-	swing.body_finish_scale=swing.JUMP_FLOAT_TUCK_SCALE if g.serve_style==2 else 1.
-	swing.float_windup_bend=swing.JUMP_FLOAT_WINDUP_BEND if g.serve_style==2 else 0.
-	var predicted:float=Camp.SwingSpeed.jump_spin_launch_kmh(human)*g.poise_multiplier(0) if g.serve_style==3 else 0.
-	if is_finite(release_at): predicted*=Camp.serve_timing_power(error())
+	swing.configure_serve_windup(g.serve_style==2)
+	var predicted:float=ServeRules.SwingSpeed.jump_spin_launch_kmh(human)*g.poise_multiplier(0) if g.serve_style==3 else 0.
+	if is_finite(release_at): predicted*=ServeRules.serve_timing_power(error())
 	swing.serve_power_motion=swing.power_serve_motion(served_kmh if after else predicted) if g.serve_style==3 else 0.
 	swing.serve_arm_motion=true
 	swing.serve_frame_delta=dt
-	swing.follow_through_scale=lerpf(.80,.62,swing.serve_power_motion)
+	swing.configure_serve_finish(swing.serve_power_motion)
 	if plant.elapsed<=plant.load_duration():
 		if plant_pose.setter!=human:
 			plant_pose.setter=human
@@ -262,10 +260,10 @@ func step(g,dt:float) -> void:
 		if g.check_service_foot_fault(true): return
 		if clock<contact_time: return
 	var grade:=error()
-	if not is_finite(grade) or not is_finite(release_at): grade=Camp.SERVE_LATE+.04
-	var hit:Vector3=Contact.palm(g.human,"r") if airborne and absf(grade)<=Camp.SERVE_LATE else driver.ball.position
+	if not is_finite(grade) or not is_finite(release_at): grade=ServeRules.SERVE_LATE+.04
+	var hit:Vector3=Contact.palm(g.human,"r") if airborne and absf(grade)<=ServeRules.SERVE_LATE else driver.ball.position
 	var shot=prepare_curve(g,hit)
-	Camp.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(Camp.serve_skill(3-g.serve_style,spin,arc)),true)
+	ServeRules.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(ServeRules.serve_skill(3-g.serve_style,spin,arc)),true)
 	driver.contact_clock=clock
 	driver.external_rally=true
 	driver.hide()

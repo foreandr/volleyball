@@ -1,16 +1,17 @@
 extends "res://scripts/attacking_camp.gd"
 
+const ServeRules = preload("res://scripts/serve_rules.gd")
 const CoverageRead = preload("res://scripts/coverage_read.gd")
 var receive_read := CoverageRead.new()
 var defense_read := CoverageRead.new()
 
-const TECHNIQUES := [preload("res://scripts/spin_serve.gd"),preload("res://scripts/jump_float_serve.gd"),preload("res://scripts/standing_float_serve.gd"),preload("res://scripts/underhand_serve.gd")]
+const TECHNIQUES = ServeRules.TECHNIQUES
 const FACE := [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y]
-const LABELS := ["Spin toss","Jump float toss","Standing toss","Underhand toss"]
-const SwingSpeed = preload("res://scripts/swing_speed.gd")
-const ServeProfile = preload("res://scripts/player_profile.gd")
-const TOSS_POWER_STEP := 0.75
-const SPIN_LABELS := ["Topspin","Left spin","Right spin","Float"]
+const LABELS = ServeRules.LABELS
+const SwingSpeed = ServeRules.SwingSpeed
+const ServeProfile = ServeRules.ServeProfile
+const TOSS_POWER_STEP = ServeRules.TOSS_POWER_STEP
+const SPIN_LABELS = ServeRules.SPIN_LABELS
 const Backcourt=preload("res://scripts/player_ground_controls.gd")
 const RECEIVE_Z:=2.*BallNet.NET_Z-Backcourt.BACK_ROW_DEPTH
 const HOMES := [Vector3(-Backcourt.BACK_ROW_SPACING,.04,RECEIVE_Z),Vector3(0,.04,RECEIVE_Z),Vector3(Backcourt.BACK_ROW_SPACING,.04,RECEIVE_Z)]
@@ -18,27 +19,28 @@ var serves := []
 var serve_contact_offsets: Array[Vector3]=[]
 var passers: Array[Node3D]=[]
 const JUMP_SERVE_VERTICAL := 57.*.0254
-const SPIN_TOSS_APEX := 6.4
-const SERVE_EARLY := -.26
-const SERVE_LATE := .075
-const SERVE_PERFECT := .055
+const SPIN_TOSS_APEX = ServeRules.SPIN_TOSS_APEX
+const SERVE_EARLY = ServeRules.SERVE_EARLY
+const SERVE_LATE = ServeRules.SERVE_LATE
+const SERVE_PERFECT = ServeRules.SERVE_PERFECT
 var toss_airborne := false
 const SPIN_SERVE := 0
 var toss_style := SPIN_SERVE
 var serve_hold := preload("res://scripts/spike_hold.gd").new()
 var release_time := INF
-const SERVE_HOLD_SECONDS := .25
-const AIM_HALF_WIDTH := 6.0
-const SERVE_STATION_HALF_WIDTH := 7.0
-const CONTROLLER_TOSS_DISTANCE := 1.25
-const AIM_MIN_DEPTH := .2
-const AIM_MAX_DEPTH := 10.5
-const TOSS_HEIGHT_MIN := -2.0
-const TOSS_HEIGHT_MAX := 1.8
-const TOSS_HEIGHT_STEP := .15
+const SERVE_HOLD_SECONDS = ServeRules.SERVE_HOLD_SECONDS
+const AIM_HALF_WIDTH = ServeRules.AIM_HALF_WIDTH
+const SERVE_STATION_HALF_WIDTH = ServeRules.SERVE_STATION_HALF_WIDTH
+const CONTROLLER_TOSS_DISTANCE = ServeRules.CONTROLLER_TOSS_DISTANCE
+const AIM_MIN_DEPTH = ServeRules.AIM_MIN_DEPTH
+const AIM_MAX_DEPTH = ServeRules.AIM_MAX_DEPTH
+const TOSS_HEIGHT_MIN = ServeRules.TOSS_HEIGHT_MIN
+const TOSS_HEIGHT_MAX = ServeRules.TOSS_HEIGHT_MAX
+const TOSS_HEIGHT_STEP = ServeRules.TOSS_HEIGHT_STEP
 
 static func toss_height_adjusted(height:float,direction:int) -> float:
-	return clampf(height+direction*TOSS_HEIGHT_STEP,TOSS_HEIGHT_MIN,TOSS_HEIGHT_MAX)
+	return ServeRules.toss_height_adjusted(height, direction)
+
 var pending_serve := -1
 var held_seconds := 0.0
 var grip_angle := 0.0
@@ -184,14 +186,14 @@ func start_drill() -> void:
 	attack_jump.back_limit=-10.5
 	attack_jump.load_lead_arm_clip()
 	world.add_child(hand_impact)
-	hand_impact.stream=preload("res://assets/audio/hand_gym_01.wav")
+	hand_impact.stream=preload("res://scripts/ball_contact_sounds.gd").SPIKE
 	for prop in [coach,rotation_drill.basket]+rotation_drill.stock+targets:
 		prop.hide()
 		if prop is CollisionObject3D: prop.collision_layer=0
 		for body in prop.find_children("*","CollisionObject3D",true,false):
 			body.collision_layer=0
 	score_strip.hide()
-	hand_sound.stream=preload("res://assets/audio/hand_gym_01.wav")
+	hand_sound.stream=preload("res://scripts/ball_contact_sounds.gd").SPIKE
 	add_child(hand_sound)
 	for file in ResourceLoader.list_directory("res://assets/animations"):
 		if file.begins_with("straight_pass_") and file.get_extension() in ["res","tres"]:
@@ -327,72 +329,31 @@ func configure_flight(shot,origin: Vector3) -> void:
 	configure_serve_curve(shot,origin,maximum,toss_style,spin_selection,float_clearance,serve_arc_offset,ServeProfile.Perks.active(hitter.attributes,"Spin serve"))
 
 static func configure_serve_curve(shot,origin:Vector3,maximum:float,toss:int,spin_mode:int,clearance:float,arc_offset:float,boosted := false) -> void:
-	shot.test_speed_mps=maximum*pow(TOSS_POWER_STEP,toss)/3.6
-	shot.tape_clearance=clearance
-	if spin_mode==3: shot.recover_jump_float_range=toss==1
-	if spin_mode!=3:
-		shot.boosted_spin=boosted and toss==0
-		shot.sidespin=[0.,.30,-.30][spin_mode]
-	shot.apex=maxf(origin.y+.03,(4.9 if spin_mode==3 else 4.3)+arc_offset)
+	ServeRules.configure_serve_curve(shot, origin, maximum, toss, spin_mode, clearance, arc_offset, boosted)
 
 static func serve_skill(toss: int, spin: int, arc := 0.) -> String:
-	if toss==3 and spin==3 and arc>=.75: return "Sky ball"
-	var skill:String=["Spin serve","Jump float","Standing float","Underhand serve"][toss]
-	if toss==0 and spin==3: skill="Hybrid spin to float"
-	elif toss==1 and spin!=3: skill="Hybrid float to spin"
-	return skill
+	return ServeRules.serve_skill(toss, spin, arc)
 
 static func serve_speed_line(actor:Node3D,toss:int,spin:int,shot,test_kmh:=0.,arc:=0.) -> String:
-	var skill := serve_skill(toss,spin,arc)
-	var rating: int=actor.effective_rating(skill)
-	var base: String="Test %.1f"%test_kmh if test_kmh>0. else SwingSpeed.rating_terms(actor)
-	if test_kmh<=0. and toss==0 and spin!=3: base="Jump spin × 60% + physical ratings × 40%, plus base pace, adjusted for stamina"
-	var result:float=shot.velocity.length()*3.6
-	var toss_factor := pow(TOSS_POWER_STEP,toss)
-	var power: float=shot.test_speed_mps*3.6/maxf(.001,(test_kmh if test_kmh>0. else SwingSpeed.serve_kmh(actor,toss==0 and spin!=3))*toss_factor)
-	var path_factor:float=shot.velocity.length()/maxf(.001,shot.test_speed_mps)
-	return "%s %d  ·  Off-timing aim drift ×%.2f\n(%s) × %.3f toss × %.3f poise × %.3f timing/flight = %.1f km/h"%[
-		ServeProfile.rating_label(skill),rating,ServeProfile.serve_drift(rating),base,toss_factor,power,path_factor,result]
+	return ServeRules.serve_speed_line(actor, toss, spin, shot, test_kmh, arc)
 
 static func flight_button(button: int) -> int:
-	return [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_DOWN].find(button)
+	return ServeRules.flight_button(button)
 
 static func toss_button(button: int) -> int:
-	return [JOY_BUTTON_B,JOY_BUTTON_Y,JOY_BUTTON_X].find(button)
+	return ServeRules.toss_button(button)
 
 static func serve_timing_power(error: float) -> float:
-	var edge:=absf(SERVE_EARLY) if error<0.0 else SERVE_LATE
-	return lerpf(1.0,.67,smoothstep(SERVE_PERFECT,edge,absf(error)))
+	return ServeRules.serve_timing_power(error)
 
 static func serve_target_at_pace(target:Vector3,spinning:bool,speed_mps:float) -> Vector3:
-	if spinning:
-		var minimum_depth:=lerpf(2.5,5.5,smoothstep(65.,120.,speed_mps*3.6))
-		target.z=maxf(target.z,BallNet.NET_Z+minimum_depth)
-	return target
+	return ServeRules.serve_target_at_pace(target, spinning, speed_mps)
 
 static func float_depth_power(target:Vector3) -> float:
-	return lerpf(.70,1.,smoothstep(.75,5.,target.z-BallNet.NET_Z))
+	return ServeRules.float_depth_power(target)
 
 static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spin_toss:bool,resolve_full_curve:=false,control:=65.,timed_power:=false) -> void:
-	shot.origin=origin
-	var drift := ServeProfile.serve_drift(control)
-	shot.target=destination+Vector3(0,0,-error*8.*drift)
-	var quality:=1.-clampf(absf(error)/(absf(SERVE_EARLY) if error<0. else SERVE_LATE),0.,1.)
-	if spin_toss:
-		var scatter:=Vector2.from_angle(randf()*TAU)*sqrt(randf())*lerpf(.12,.38,1.-quality)*drift
-		shot.target+=Vector3(scatter.x,0.,scatter.y)
-	var power:=serve_timing_power(error) if timed_power else (lerpf(.84,1.,quality) if spin_toss else 1.)
-	if timed_power:
-		var spinning:bool=shot.get_script()==TECHNIQUES[0]
-		shot.target=serve_target_at_pace(shot.target,spinning,shot.test_speed_mps*power)
-		if not spinning: power*=float_depth_power(shot.target)
-	shot.velocity=shot.aimed_velocity(origin,power)
-	if preload("res://scripts/pass_flight.gd").black_timing(error,SERVE_EARLY,SERVE_LATE):
-		shot.velocity=preload("res://scripts/pass_flight.gd").mistimed_velocity(destination-origin,shot.velocity,shot.aimed_velocity(origin,power if timed_power else 1.).length(),error<0.)
-	shot.planned_duration=preload("res://scripts/pass_flight.gd").landing_time(origin,shot.velocity)
-	shot.begin_serve_curve()
-	if resolve_full_curve: shot.advance_serve_curve(shot.planned_duration)
-	shot.net_hit=BallNet.first_hit(shot.flight_point,0.,shot.planned_duration)
+	ServeRules.strike_serve(shot, origin, destination, error, spin_toss, resolve_full_curve, control, timed_power)
 
 func projected_landing() -> Vector3:
 	if replay_inspector.active or ball.position.y<=.15: return Vector3.INF
@@ -628,10 +589,7 @@ func shot_landing(_origin: Vector3) -> Vector3:
 	return destination
 
 static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3,boosted := false) -> float:
-	var highest := maxf(source.y,endpoint.y)
-	if style!=0: return highest+TECHNIQUES[1].TOSS_CLEARANCE
-	var rise := maxf(SPIN_TOSS_APEX+.35,highest+.40)-source.y
-	return source.y+rise*(2. if boosted else 1.)
+	return ServeRules.jump_toss_apex(style, source, endpoint, boosted)
 
 func self_set_step(motion, previous_time: float,delta: float) -> bool:
 	var release: float=motion.toss_release_time()

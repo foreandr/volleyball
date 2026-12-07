@@ -547,3 +547,11 @@ static func attack_spin_axis(direction: Vector3, spin: int) -> Vector3:
 		return (top*.8+Vector3.UP*(-.6 if spin==1 else .6)).normalized()
 	return top
 
+
+func configure_serve_windup(jump_float: bool) -> void:
+	leg_tuck_scale = JUMP_FLOAT_TUCK_SCALE if jump_float else 1.0
+	body_finish_scale = leg_tuck_scale
+	float_windup_bend = JUMP_FLOAT_WINDUP_BEND if jump_float else 0.0
+
+func configure_serve_finish(power: float) -> void:
+	follow_through_scale = lerpf(.80, .62, power)

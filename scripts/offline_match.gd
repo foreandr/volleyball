@@ -1,5 +1,7 @@
 extends Control
 
+const ServeRules = preload("res://scripts/serve_rules.gd")
+
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 
 const ReplayControls=preload("res://scripts/replay_controls.gd")
@@ -1860,7 +1862,7 @@ func step_match_view(delta: float) -> void:
 
 	elif game.phase!=game.Phase.READY or game.serve_pending: banner.hide()
 	if game.manual and authorized and game.phase==game.Phase.READY and not game.serve_pending and game.is_human(game.server_index()) and not game.replay.active:
-		status.text="%s  /  %s"%[game.manual.service.Camp.LABELS[3-game.serve_style],game.manual.service.Camp.SPIN_LABELS[game.manual.service.spin]]
+		status.text="%s  /  %s"%[ServeRules.LABELS[3-game.serve_style],ServeRules.SPIN_LABELS[game.manual.service.spin]]
 	status.visible=game.replay.active or (authorized and (game.phase!=game.Phase.LIVE))
 	if game.track_match_report and game.phase==game.Phase.FINISHED and game.dead_age>=1.25 and not game.replay.active and not is_instance_valid(match_summary):
 		open_match_summary()

@@ -23,6 +23,7 @@ const MOVE_TYPES := {
 	"Setting":["Hand setting","Bump setting"],
 	"Chasing":["Forward","Back","Left","Right"]
 }
+const ServeTechniques = preload("res://scripts/serve_techniques.gd")
 const CATEGORIES := ["Forearm reception","Setting","Attacking","Serving","Blocking"]
 var content: VBoxContainer
 var category_buttons: Dictionary = {}
@@ -1115,19 +1116,14 @@ func refresh_type() -> void:
 				return
 		if is_instance_valid(ball_preview): ball_preview.stop()
 		return
-	var serving_practice := selected_category == "Serving" and current_type() in ["Underhand","Standing Float","Jump Float","Spin"]
+	var serving_practice := selected_category == "Serving" and ServeTechniques.BY_NAME.has(current_type())
 	animation_list.visible = not serving_practice
 	edit_button.visible = not serving_practice
 	if selected_category == "Serving" and is_instance_valid(drill_status):
 		drill_status.text = PromptControls.hint("Serve and aim","Space to serve\nMove cursor to aim\nWASD to run\nMiddle drag to rotate\nScroll for arc  |  Shift + scroll to zoom") if serving_practice else PromptControls.hint("Move and aim","WASD to run")
 	if serving_practice:
 		if is_instance_valid(ball_preview): ball_preview.stop()
-		var serve_script := preload("res://scripts/underhand_serve.gd")
-		match current_type():
-			"Standing Float": serve_script = preload("res://scripts/standing_float_serve.gd")
-			"Jump Float": serve_script = preload("res://scripts/jump_float_serve.gd")
-			"Spin": serve_script = preload("res://scripts/spin_serve.gd")
-		underhand_serve = serve_script.new()
+		underhand_serve = ServeTechniques.BY_NAME[current_type()].new()
 		serving_position.z = minf(serving_position.z,underhand_serve.front_start_limit())
 		preview_player.get_parent().add_child(underhand_serve)
 		underhand_serve.configure(preview_player,serving_position)

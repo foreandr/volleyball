@@ -1,5 +1,7 @@
 extends Node3D
 
+const ServeRules = preload("res://scripts/serve_rules.gd")
+
 const Xbox=preload("res://scripts/xbox_controls.gd")
 const Setting=preload("res://scripts/indoor_practice.gd")
 const Attack=preload("res://scripts/attacking_camp.gd")
@@ -302,14 +304,14 @@ func handle(event:InputEvent) -> bool:
 			service.button(g,2 if service.spin==3 else 3,down)
 			if not is_finite(previous_release) and is_finite(service.release_at) and not down and is_finite(service.contact_time):
 				var error:=service.error()
-				report("Serve",error,window_meter(error,service.Camp.SERVE_EARLY,service.Camp.SERVE_LATE,service.Camp.SERVE_PERFECT,true))
+				report("Serve",error,window_meter(error,ServeRules.SERVE_EARLY,ServeRules.SERVE_LATE,ServeRules.SERVE_PERFECT,true))
 		if down and not g.serve_pending:
-			var spin:int=service.Camp.flight_button(button)
+			var spin:int=ServeRules.flight_button(button)
 			if spin>=0:
 				service.spin=spin
 				g.serve_style=2 if spin==3 else 3
 				g.prepare_serve(g.serve_style,service.station)
-			var toss:int=service.Camp.toss_button(button)
+			var toss:int=ServeRules.toss_button(button)
 			if toss>=0:
 				service.toss_hands=toss
 				if g.serve_style>=2:
@@ -480,7 +482,7 @@ func window_meter(error:float,early:float,late:float,green:float,released:bool) 
 
 func timing() -> Dictionary:
 	if g.phase==g.Phase.READY and g.serve_pending and g.is_human(g.server_index()):
-		return window_meter(service.error(),service.Camp.SERVE_EARLY,service.Camp.SERVE_LATE,service.Camp.SERVE_PERFECT,is_finite(service.release_at))
+		return window_meter(service.error(),ServeRules.SERVE_EARLY,ServeRules.SERVE_LATE,ServeRules.SERVE_PERFECT,is_finite(service.release_at))
 	if g.match_clock<feedback_until: return feedback
 	if not reception.motion.is_empty():
 		var result:=reception.meter(g,g.ball.global_position).duplicate()

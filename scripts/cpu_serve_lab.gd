@@ -3,7 +3,7 @@ extends Control
 const MatchAttack := preload("res://scripts/match_attack.gd")
 const Player := preload("res://scripts/volleyball_player.gd")
 const Venue := preload("res://scripts/match_venue.gd")
-const Camp := preload("res://scripts/serving_camp.gd")
+const ServeRules := preload("res://scripts/serve_rules.gd")
 const Profile := preload("res://scripts/player_profile.gd")
 const Xbox := preload("res://scripts/xbox_controls.gd")
 const PlayerRing := preload("res://scripts/tryout_player_ring.gd")
@@ -184,11 +184,11 @@ func build_controls() -> void:
 	for label in ["Toss: right hand","Toss: both hands","Toss: left hand"]: toss_picker.add_item(label)
 	toss_picker.item_selected.connect(select_toss_hands)
 	column.add_child(toss_picker)
-	make_slider(column,"toss_height","Toss height","m",Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX,.05,toss_height)
+	make_slider(column,"toss_height","Toss height","m",ServeRules.TOSS_HEIGHT_MIN,ServeRules.TOSS_HEIGHT_MAX,.05,toss_height)
 	make_slider(column,"approach_delay","Approach delay","s",0.,1.40,.01,approach_delay)
 	make_slider(column,"toss_distance","Toss distance","m",.30,3.00,.05,toss_distance)
-	make_slider(column,"aim_x","Aim left / right","m",-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH,.1,aim_x)
-	make_slider(column,"aim_depth","Aim beyond net","m",Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH,.1,aim_depth)
+	make_slider(column,"aim_x","Aim left / right","m",-ServeRules.AIM_HALF_WIDTH,ServeRules.AIM_HALF_WIDTH,.1,aim_x)
+	make_slider(column,"aim_depth","Aim beyond net","m",ServeRules.AIM_MIN_DEPTH,ServeRules.AIM_MAX_DEPTH,.1,aim_depth)
 	make_slider(column,"vertical_in","Vertical jump","in",24.,48.,.25,values.vertical_in)
 	for skill in ["Serve jump","Arm swing","Strength","Spin serve"]:
 		make_slider(column,skill,skill,"",0.,100.,1.,values[skill])
@@ -279,7 +279,7 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 func change_style(value:int) -> void:
 	style=value
 	if is_instance_valid(driver): driver.queue_free()
-	driver=Camp.TECHNIQUES[style].new()
+	driver=ServeRules.TECHNIQUES[style].new()
 	driver.aim_preview_enabled=false
 	driver.safe_cpu_serve=true
 	driver.cpu_match_serve=true
@@ -327,14 +327,11 @@ func start_rep(launch_toss:=true) -> void:
 	driver.toss_height_bonus=toss_height
 	driver.set_toss_carry_hand(toss_hands)
 	driver.approach_delay_override=approach_delay
-	var float_scale:float=attack.camp_swing.JUMP_FLOAT_TUCK_SCALE if style==1 else 1.
-	attack.camp_swing.leg_tuck_scale=float_scale
-	attack.camp_swing.body_finish_scale=float_scale
+	attack.camp_swing.configure_serve_windup(style==1)
 	attack.camp_swing.serve_arm_motion=true
-	attack.camp_swing.follow_through_scale=.80
-	attack.camp_swing.float_windup_bend=attack.camp_swing.JUMP_FLOAT_WINDUP_BEND if style==1 else 0.
+	attack.camp_swing.configure_serve_finish(0.)
 	driver.toss_distance_override=toss_distance*(attack.camp_swing.JUMP_FLOAT_TOSS_SCALE if style==1 else 1.)
-	if manual_mode: driver.toss_distance_override=Camp.CONTROLLER_TOSS_DISTANCE
+	if manual_mode: driver.toss_distance_override=ServeRules.CONTROLLER_TOSS_DISTANCE
 	driver.jump_height=Profile.trained_jump_inches(server.attributes,"Serve jump")*.0254
 	driver.cache_match_approach=true
 	if style==0:
@@ -377,7 +374,7 @@ func _process(delta:float) -> void:
 	camera.global_position=camera.global_position.clamp(Vector3(-15.,.75,MANUAL_CAMERA_BACK_LIMIT if manual_mode else -14.),Vector3(15.,12.,18.))
 	if not is_instance_valid(driver): return
 	if manual_mode:
-		var flight:String=Camp.SPIN_LABELS[3 if style==1 else spin]
+		var flight:String=ServeRules.SPIN_LABELS[3 if style==1 else spin]
 		var hands:String=["Right toss","Both hands","Left toss"][toss_hands]
 		match_status.text=flight+"  /  "+hands if not rep_active and readout.text.begins_with("Hold") else readout.text
 	var step:=minf(delta,.04)
@@ -393,7 +390,7 @@ func _process(delta:float) -> void:
 		if not rep_active:
 			if serve_hold>=0.:
 				serve_hold+=step
-				if serve_hold>=Camp.SERVE_HOLD_SECONDS:
+				if serve_hold>=ServeRules.SERVE_HOLD_SECONDS:
 					start_rep()
 			return
 	step_jump_serve(step)
@@ -405,17 +402,17 @@ func _process(delta:float) -> void:
 	if wait>0.: serve_replay.rep_finished=true
 
 func live_serve_error() -> float:
-	if not toss_live: return Camp.SERVE_EARLY-.08
+	if not toss_live: return ServeRules.SERVE_EARLY-.08
 	var expected:float=attack.approach_expected_hit_at
 	if not is_finite(expected): expected=attack.stage_start+attack.pin_arrival
-	return attack.clock-(expected-Camp.SERVE_LATE)
+	return attack.clock-(expected-ServeRules.SERVE_LATE)
 
 func serve_meter() -> Dictionary:
 	if serve_replay.active: return serve_replay.frame_meter
 	if not manual_mode or not rep_active: return {}
 	var released:=is_finite(release_error)
 	var error:=release_error if released else live_serve_error()
-	return PlayerRing.window_meter(error,Camp.SERVE_EARLY,Camp.SERVE_LATE,Camp.SERVE_PERFECT,released)
+	return PlayerRing.window_meter(error,ServeRules.SERVE_EARLY,ServeRules.SERVE_LATE,ServeRules.SERVE_PERFECT,released)
 
 func move_or_aim(delta:float) -> void:
 	var pads:=Input.get_connected_joypads()
@@ -433,15 +430,15 @@ func move_or_aim(delta:float) -> void:
 	if Input.is_joy_button_pressed(id,Xbox.physical(aim_click)):
 		aim_clearance=clampf(aim_clearance-aim.y*delta*1.25,.03,2.2)
 		aim.y=0.
-	aim_x=clampf(aim_x-aim.x*5.*delta,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH)
-	aim_depth=clampf(aim_depth-aim.y*5.*delta,Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH)
+	aim_x=clampf(aim_x-aim.x*5.*delta,-ServeRules.AIM_HALF_WIDTH,ServeRules.AIM_HALF_WIDTH)
+	aim_depth=clampf(aim_depth-aim.y*5.*delta,ServeRules.AIM_MIN_DEPTH,ServeRules.AIM_MAX_DEPTH)
 	sliders.aim_x.set_value_no_signal(aim_x)
 	sliders.aim_depth.set_value_no_signal(aim_depth)
 	update_aim_marker()
 
 func move_ready_server(move:Vector2,delta:float) -> void:
 	var velocity:=Ground.screen_motion(Vector2(move.x,-move.y),camera.global_basis)*Ground.speed(false,false)
-	var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-Camp.SERVE_STATION_HALF_WIDTH,.04,-12.),Vector3(Camp.SERVE_STATION_HALF_WIDTH,.04,-5.5))
+	var next:Vector3=(ready_station+velocity*delta).clamp(Vector3(-ServeRules.SERVE_STATION_HALF_WIDTH,.04,-12.),Vector3(ServeRules.SERVE_STATION_HALF_WIDTH,.04,-5.5))
 	if next.is_equal_approx(ready_station):
 		if ready_walking:
 			ready_walking=false
@@ -485,7 +482,7 @@ func advance_jump_serve(delta:float) -> void:
 		attack.standing_contact=maxf(1.75,Profile.attack_standing_reach(server.attributes)-.14)
 		attack.cpu_pin_attack=true
 		attack.diagonal_entry=true
-		attack.drill_speed_mps=Camp.SwingSpeed.serve_kmh(server,style==0)*pow(Camp.TOSS_POWER_STEP,style)/3.6
+		attack.drill_speed_mps=ServeRules.SwingSpeed.serve_kmh(server,style==0)*pow(ServeRules.TOSS_POWER_STEP,style)/3.6
 		var choices:=[attack.SpikeSpin.TOPSPIN,attack.SpikeSpin.LEFT,attack.SpikeSpin.RIGHT,attack.SpikeSpin.FLOAT]
 		attack.setter=server
 		attack.capture_ground_stride()
@@ -572,28 +569,28 @@ func strike_path(time:float) -> Vector3:
 	return strike_point+strike_motion*time+strike_acceleration*.5*time*time
 
 func serve_speed_mps() -> float:
-	if style==1: return Camp.SwingSpeed.serve_kmh(server,false)*Camp.TOSS_POWER_STEP/3.6
-	return Camp.SwingSpeed.jump_spin_launch_kmh(server)/3.6
+	if style==1: return ServeRules.SwingSpeed.serve_kmh(server,false)*ServeRules.TOSS_POWER_STEP/3.6
+	return ServeRules.SwingSpeed.jump_spin_launch_kmh(server)/3.6
 
 func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> void:
-	if manual_mode and not is_finite(release_error): release_error=Camp.SERVE_LATE+.04
+	if manual_mode and not is_finite(release_error): release_error=ServeRules.SERVE_LATE+.04
 	var target:=serve_aim()
 	strike_age=0.
 	update_match_aim_preview()
 	strike_point=point
 	var spinning:=style==0
-	var power:=Camp.serve_timing_power(release_error) if manual_mode else 1.
+	var power:=ServeRules.serve_timing_power(release_error) if manual_mode else 1.
 	var spin_rating:=clampf(float(server.attributes["Spin serve"])/100.,0.,1.)
 	var spin_rps:=maxf(attack.spike_topspin_rps,lerpf(2.5,7.0,spin_rating)*power)
 	var path:=solve_serve_path(point,target,power,attack.struck_spike_spin,spin_rps)
 	strike_acceleration=path.acceleration
 	strike_motion=path.motion
 	if spinning: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(strike_motion.length()*3.6)
-	attack.camp_swing.follow_through_scale=lerpf(.80,.62,attack.camp_swing.serve_power_motion)
+	attack.camp_swing.configure_serve_finish(attack.camp_swing.serve_power_motion)
 	var spin_gain:=lerpf(1.15,1.85,float(server.attributes["Spin serve"])/100.)
 	strike_spin=SpikeSpin.rotation_axis(strike_motion,attack.struck_spike_spin)*spin_rps*spin_gain if spinning else Vector3.ZERO
 	strike_floor=path.duration
-	if manual_mode and Flight.black_timing(release_error,Camp.SERVE_EARLY,Camp.SERVE_LATE):
+	if manual_mode and Flight.black_timing(release_error,ServeRules.SERVE_EARLY,ServeRules.SERVE_LATE):
 		strike_motion=Flight.mistimed_velocity(target-point,strike_motion,strike_motion.length(),release_error<0.)
 		strike_floor=Flight.landing_time(point,strike_motion,-strike_acceleration.y)
 	strike_net=Net.first_hit(strike_path,0.,strike_floor)
@@ -601,14 +598,14 @@ func on_set_attack(_actor:Node3D,point:Vector3,_motion:Vector3,_spins:float) -> 
 	driver.ball.position=point
 	readout.text="%.0f km/h   |   %.1f spins/s"%[strike_motion.length()*3.6,strike_spin.length()]
 	if manual_mode:
-		var grade:="Perfect" if absf(release_error)<=Camp.SERVE_PERFECT else ("Early" if release_error<0. else "Late")
+		var grade:="Perfect" if absf(release_error)<=ServeRules.SERVE_PERFECT else ("Early" if release_error<0. else "Late")
 		readout.text=grade+" | "+readout.text
 
 func solve_serve_path(point:Vector3,target:Vector3,power:float,spin_choice:int,spin_rps:float) -> Dictionary:
 	var spinning:=style==0
 	var pace:=float(driver.test_speed_mps)*power
-	target=Camp.serve_target_at_pace(target,spinning,pace)
-	if not spinning: pace*=Camp.float_depth_power(target)
+	target=ServeRules.serve_target_at_pace(target,spinning,pace)
+	if not spinning: pace*=ServeRules.float_depth_power(target)
 	var gravity:=Vector3.DOWN*Flight.GRAVITY
 	var acceleration:=gravity
 	if spinning:
@@ -656,7 +653,7 @@ func update_match_aim_preview() -> void:
 		var time:float=path.duration*(i+1)/float(count)
 		var at:Vector3=point+path.motion*time+path.acceleration*.5*time*time
 		dots.set_instance_transform(i,Transform3D(Basis.IDENTITY,at))
-	var landing:=Camp.serve_target_at_pace(target,style==0,driver.test_speed_mps)
+	var landing:=ServeRules.serve_target_at_pace(target,style==0,driver.test_speed_mps)
 	driver.aim_ring.position=Vector3(landing.x,.062,landing.z)
 
 func serve_aim() -> Vector3:
@@ -689,7 +686,7 @@ func restore_settings() -> void:
 	toss_hands=clampi(int(settings.get("toss_hands",1 if style==1 else 0)),0,2)
 	if left_handed and not settings.get("absolute_toss_hand",false): toss_hands=2-toss_hands
 	values.merge(settings.get("skills",{}),true)
-	toss_height=clampf(float(settings.get("height",toss_height)),Camp.TOSS_HEIGHT_MIN,Camp.TOSS_HEIGHT_MAX)
+	toss_height=clampf(float(settings.get("height",toss_height)),ServeRules.TOSS_HEIGHT_MIN,ServeRules.TOSS_HEIGHT_MAX)
 	approach_delay=float(settings.get("delay",approach_delay))
 	toss_distance=float(settings.get("distance",toss_distance))
 	aim_x=float(settings.get("aim_x",aim_x))
@@ -700,11 +697,11 @@ func drag_court_marker(mouse:Vector2) -> void:
 	var hit=Plane(Vector3.UP,.04).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
 	if hit==null: return
 	if dragging==1:
-		server_spot=Vector2(clampf(hit.x,-Camp.SERVE_STATION_HALF_WIDTH,Camp.SERVE_STATION_HALF_WIDTH),clampf(hit.z,-12.,-5.5))
+		server_spot=Vector2(clampf(hit.x,-ServeRules.SERVE_STATION_HALF_WIDTH,ServeRules.SERVE_STATION_HALF_WIDTH),clampf(hit.z,-12.,-5.5))
 		update_server_marker()
 	elif dragging==2:
-		sliders.aim_x.set_value_no_signal(clampf(hit.x,-Camp.AIM_HALF_WIDTH,Camp.AIM_HALF_WIDTH))
-		sliders.aim_depth.set_value_no_signal(clampf(hit.z-Net.NET_Z,Camp.AIM_MIN_DEPTH,Camp.AIM_MAX_DEPTH))
+		sliders.aim_x.set_value_no_signal(clampf(hit.x,-ServeRules.AIM_HALF_WIDTH,ServeRules.AIM_HALF_WIDTH))
+		sliders.aim_depth.set_value_no_signal(clampf(hit.z-Net.NET_Z,ServeRules.AIM_MIN_DEPTH,ServeRules.AIM_MAX_DEPTH))
 		aim_x=sliders.aim_x.value
 		aim_depth=sliders.aim_depth.value
 		sliders.aim_x.value_changed.emit(aim_x)
@@ -726,8 +723,8 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 			button=logical
 			break
 	if button==JOY_BUTTON_START: return false
-	var flight:=Camp.flight_button(button)
-	var toss:=Camp.toss_button(button)
+	var flight:=ServeRules.flight_button(button)
+	var toss:=ServeRules.toss_button(button)
 	var bumper:=button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]
 	if flight<0 and toss<0 and button!=JOY_BUTTON_A and not bumper: return false
 	if not manual_mode:
@@ -740,11 +737,11 @@ func handle_serve_buttons(event:InputEventJoypadButton) -> bool:
 			serve_hold=-1.
 			if rep_active and strike_age<0. and not is_finite(release_error):
 				release_error=live_serve_error()
-				if style==0: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(driver.test_speed_mps*Camp.serve_timing_power(release_error)*3.6)
+				if style==0: attack.camp_swing.serve_power_motion=attack.camp_swing.power_serve_motion(driver.test_speed_mps*ServeRules.serve_timing_power(release_error)*3.6)
 		return true
 	if not event.pressed or rep_active: return true
 	if bumper:
-		sliders.toss_height.value=Camp.toss_height_adjusted(toss_height,1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
+		sliders.toss_height.value=ServeRules.toss_height_adjusted(toss_height,1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
 		start_rep(false)
 		readout.text="Hold A, then release on green"
 	if flight>=0:

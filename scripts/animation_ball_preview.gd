@@ -72,7 +72,7 @@ func _ready() -> void:
 	add_child(ball)
 	preload("res://scripts/ball_landing_marker.gd").attach(ball,projected_landing)
 	audio = AudioStreamPlayer.new()
-	audio.stream = AudioStreamWAV.load_from_file("res://assets/audio/pass_contact.wav")
+	audio.stream = preload("res://scripts/ball_contact_sounds.gd").PASS
 	audio.volume_db = -7
 	add_child(audio)
 	net_audio = Net.contact_sound()

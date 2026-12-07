@@ -155,7 +155,7 @@ var pad_bindings := [JOY_BUTTON_A,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]
 var game_options := ConfigFile.new()
 const OPTIONS := "user://game_options.cfg"
 
-const SPIKE_SOUND := preload("res://assets/audio/hand_gym_01.wav")
+const SPIKE_SOUND := preload("res://scripts/ball_contact_sounds.gd").SPIKE
 var master_volume := 100.
 var impact_player := AudioStreamPlayer.new()
 var windows_audio_pid := -1

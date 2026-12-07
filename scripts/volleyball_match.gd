@@ -24,16 +24,11 @@ var gym_contacts := preload("res://scripts/gym_physics.gd").new()
 var court_velocities := {}
 var movement_times := {}
 const Footwork = preload("res://scripts/directional_footwork.gd")
-const CONTACT_SOUND = preload("res://assets/audio/pass_contact.wav")
-const SPIKE_SOUND = preload("res://assets/audio/hand_gym_01.wav")
+const CONTACT_SOUND = preload("res://scripts/ball_contact_sounds.gd").PASS
+const SPIKE_SOUND = preload("res://scripts/ball_contact_sounds.gd").SPIKE
 const ZONE_FOUR := Vector3(3.75,.065,3.20)
 const SET_ZONES := [-3.75,-2.50,-1.25,0.0,1.25,2.50,3.75]
-const SERVES := [
-	preload("res://scripts/underhand_serve.gd"),
-	preload("res://scripts/standing_float_serve.gd"),
-	preload("res://scripts/jump_float_serve.gd"),
-	preload("res://scripts/spin_serve.gd"),
-]
+const SERVES := preload("res://scripts/serve_techniques.gd").MATCH_ORDER
 const TOPSPIN_SERVE := 3
 const LEAGUE_BALLS := [["Molten",.94],["Baden",1.06],["Mikasa",1.0],["Tachikara",.86]]
 var league_ball_tier := -1
@@ -1841,13 +1836,13 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		aim.z = randf_range(9.2,12.4)
 		if not choice.is_empty() and choice.short: aim.z=randf_range(Net.NET_Z+2.1,Net.NET_Z+3.15)
 		if not external_point_reset: aim=pick_serve_lane(index,aim,placement)
-	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serving_camp.gd").TOSS_POWER_STEP,3-style)/3.6
+	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serve_rules.gd").TOSS_POWER_STEP,3-style)/3.6
 	if style==TOPSPIN_SERVE and not choice.is_empty():
 		serve.test_speed_mps=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(players[index])*poise_multiplier(index)/3.6
 	if not is_human(index) and style>=2:
-		var camp:=preload("res://scripts/serving_camp.gd")
-		aim=camp.serve_target_at_pace(aim,style==TOPSPIN_SERVE,serve.test_speed_mps)
-		if style!=TOPSPIN_SERVE: serve.test_speed_mps*=camp.float_depth_power(aim)
+		var rules:=preload("res://scripts/serve_rules.gd")
+		aim=rules.serve_target_at_pace(aim,style==TOPSPIN_SERVE,serve.test_speed_mps)
+		if style!=TOPSPIN_SERVE: serve.test_speed_mps*=rules.float_depth_power(aim)
 	serve.safe_cpu_serve=not is_human(index) and not external_point_reset
 	serve.aim(aim)
 	serve.aim_ring.visible = is_human(index)
@@ -2653,7 +2648,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			var details:=preload("res://scripts/swing_speed.gd").ratings(athlete)+"\nShot power ×%.2f  ·  Stamina ×%.2f"%[shot_scale,endurance]
 			if kind=="serve" and manual and is_human(from) and manual.service.launched:
 				var shot=manual.service.curve()
-				details=preload("res://scripts/serving_camp.gd").serve_speed_line(athlete,3-serve_style,manual.service.spin,shot,0.,manual.service.arc)
+				details=preload("res://scripts/serve_rules.gd").serve_speed_line(athlete,3-serve_style,manual.service.spin,shot,0.,manual.service.arc)
 				ContactTiming.launch_speed(shot.velocity,details)
 			else:
 				ContactTiming.launch_speed(motion,details)

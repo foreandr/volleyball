@@ -34,7 +34,7 @@ static func pose_retreat(actor: Node3D,side: float) -> float:
 
 static func contact_sound() -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
-	player.stream = AudioStreamWAV.load_from_file("res://assets/audio/pass_contact.wav")
+	player.stream = preload("res://scripts/ball_contact_sounds.gd").PASS
 	player.volume_db = -12
 	player.pitch_scale = 0.65
 	return player
