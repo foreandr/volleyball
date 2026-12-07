@@ -10,7 +10,6 @@ const PARTS_ROOT := "Movement parts"
 const PART_GROUPS := {"Approach and toss":["Toss and approach","Approach feet"], "Jump and swing":["Backswing","Takeoff and arm lift","Pullback","Swing to contact","Follow-through"], "Setting parts":["Prepare hands","Release","Set follow-through"]}
 const FINISHES := ["Unspecified","Down the hitting side","Across the body","Straight ahead"]
 const PART_DIR := "user://studio_parts/"
-var choose_part:Button
 var save_part:Button
 var finish_style:=OptionButton.new()
 var rows:=VBoxContainer.new()
@@ -27,9 +26,6 @@ var page:=0
 const ASSEMBLY := "@assembly"
 var browsing_motion := false
 var selections:Dictionary={}
-var motion_selected:=false
-var editor_workspace:HSplitContainer
-var editor_dock:=VBoxContainer.new()
 var sidebar:=VBoxContainer.new()
 var preview_full:Button
 var inspector:VBoxContainer
@@ -86,8 +82,7 @@ func _ready() -> void:
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
 	switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
-	motion_selected=not returning.is_empty()
-	browsing_motion=motion_selected and not starts.is_empty()
+	browsing_motion=not returning.is_empty() and not starts.is_empty()
 	category=ASSEMBLY if browsing_motion else ""
 	rebuild_library()
 	if returning.has("phase") and starts.has(returning.phase):edit_part(returning.phase)
@@ -96,7 +91,7 @@ func _ready() -> void:
 		select_bone(returning.bone)
 		StorySession.remove_meta("studio_return")
 	if returning.get("preview",false):toggle_assembled()
-	if motion_selected:preview.grab_focus.call_deferred()
+	if not returning.is_empty():preview.grab_focus.call_deferred()
 	elif rows.get_child_count():rows.get_child(0).grab_focus.call_deferred()
 	get_window().title="Swing Studio"
 
@@ -132,7 +127,6 @@ func build_controls(controls:VBoxContainer) -> void:
 	var split:=find_child("Workspace",true,false) as HSplitContainer
 	split.move_child(split.get_child(1),0)
 	split.split_offset=710
-	editor_workspace=split
 	sidebar.name="AnimationLibrary"
 	sidebar.custom_minimum_size.x=175
 	var workspace:=split.get_parent()
@@ -167,17 +161,14 @@ func build_controls(controls:VBoxContainer) -> void:
 	inspector.add_theme_constant_override("separation",8)
 	controls.add_child(inspector)
 	controls.move_child(inspector,0)
-	inspector.add_child(label("Apply rotation change to",16))
-	var scopes:=HFlowContainer.new()
-	inspector.add_child(scopes)
-	var choices:=ButtonGroup.new()
-	var titles:=["This frame","Nearby frames","From here onward"]
-	for index in titles.size():
-		var choice:=button(titles[index],func():edit_span=index)
-		choice.toggle_mode=true
-		choice.button_group=choices
-		choice.button_pressed=index==edit_span
-		scopes.add_child(choice)
+	inspector.add_child(label("Apply change to",16))
+	var scope:=OptionButton.new()
+	scope.name="EditScope"
+	for title:String in ["This frame","Nearby frames","From here onward"]:
+		scope.add_item(title)
+	scope.select(edit_span)
+	scope.item_selected.connect(func(index:int):edit_span=index)
+	inspector.add_child(scope)
 	inspector.add_child(rotation_title)
 	var axes:=HBoxContainer.new()
 	inspector.add_child(axes)
@@ -213,17 +204,14 @@ func build_controls(controls:VBoxContainer) -> void:
 	copy_name.placeholder_text="Version name"
 	copy_button.reparent(inspector)
 	copy_button.text="Save to animation library"
-	choose_part=button("Choose part",func():browse_phase(phase_name))
 	save_part=button("Save part",save_current_part)
 	for style:String in FINISHES:finish_style.add_item("Finish path · "+style)
 	finish_style.tooltip_text="Hand path after contact"
 	inspector.add_child(finish_style)
 	inspector.add_child(save_part)
 	inspector.move_child(save_part,copy_button.get_index())
-	inspector.add_child(choose_part)
-	inspector.move_child(choose_part,0)
 	copy_name.text_changed.connect(func(value:String):save_part.disabled=value.strip_edges().is_empty())
-	var dock:=editor_dock
+	var dock:=VBoxContainer.new()
 	preview_full=button("Preview full motion",toggle_assembled)
 	header.add_child(preview_full)
 	header.move_child(preview_full,1)
@@ -416,11 +404,9 @@ func render_page() -> void:
 	for child in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
-	editor_workspace.visible=motion_selected
-	editor_dock.visible=motion_selected
-	active_button.visible=motion_selected and (clip_index>=0 or full_source.has_meta("studio_setting"))
-	preview_full.visible=motion_selected and not starts.is_empty() and category!=ASSEMBLY
-	sidebar.custom_minimum_size.x=220 if motion_selected else 360
+	active_button.visible=clip_index>=0 or full_source.has_meta("studio_setting")
+	preview_full.visible=not starts.is_empty() and category!=ASSEMBLY
+	sidebar.custom_minimum_size.x=220
 	var browsing:=not category.is_empty()
 	var slot:=not part_group(category).is_empty()
 	var branch:=category==PARTS_ROOT or PART_GROUPS.has(category)
@@ -467,7 +453,7 @@ func render_page() -> void:
 		btn.tooltip_text=("Use "+str(data.name)+" in "+motion_noun()) if slot and starts.has(str(data.get("phase",category))) else title
 		btn.toggle_mode=true
 		var chosen:bool=slot and starts.has(str(data.get("phase",category))) and data.id==selected_id(category)
-		btn.set_pressed_no_signal(chosen if slot else (motion_selected and data.id==entry.id))
+		btn.set_pressed_no_signal(chosen if slot else data.id==entry.id)
 		if chosen:btn.text="✓ "+str(data.name)
 		rows.add_child(btn)
 
@@ -537,7 +523,6 @@ func install_part(item:Dictionary) -> void:
 		else:switch_clip(CLIPS.find(source_id))
 	if assembled or phase_name!=phase:edit_part(phase)
 	remember_undo()
-	motion_selected=true
 	selections[slot]=item.id
 	var sampled:=EditSession.new(clip,session.rig)
 	session.edits={}
@@ -571,11 +556,7 @@ func browse_phase(phase:String) -> void:
 func open_category(value:String) -> void:
 	category=value
 	if value!=ASSEMBLY and part_group(value).is_empty():browsing_motion=false
-	if not browsing_motion:
-		if motion_selected:persist()
-		set_playing(false)
-		motion_selected=false
-	elif value==ASSEMBLY:
+	if value==ASSEMBLY:
 		set_playing(false)
 		if not assembled:
 			persist()
@@ -630,7 +611,6 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		refresh_marked_pose()
 		persist()
 	set_playing(false)
-	motion_selected=true
 	clip_index=index
 	entry=clip_entry(index) if version.is_empty() else version.duplicate()
 	if version.is_empty() and index>0:entry.name="Official spike"
@@ -664,12 +644,10 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 
 func configure_part() -> void:
 	var slot:=family()
-	choose_part.visible=not assembled and not slot.is_empty()
-	save_part.visible=choose_part.visible
+	save_part.visible=not assembled and not slot.is_empty()
 	save_part.disabled=copy_name.text.strip_edges().is_empty()
-	choose_part.text="Choose "+slot.to_lower()
 	save_part.text="Save "+slot.to_lower()
-	finish_style.visible=choose_part.visible and slot=="Follow-through"
+	finish_style.visible=save_part.visible and slot=="Follow-through"
 	var keys:=starts.keys()
 	first_frame=int(starts.get(phase_name,0)) if not assembled else 0
 	last_frame=roundi(full_source.length*60.)
@@ -725,9 +703,6 @@ func focus_wrist(side:String) -> void:
 	select_bone(preview_player.skeleton.find_bone("hand_"+side))
 
 func handle_keyboard(event:InputEventKey) -> void:
-	if not motion_selected:
-		if event.keycode==KEY_ESCAPE:open_menu()
-		return
 	if assembled and (event.ctrl_pressed or event.keycode in [KEY_K,KEY_P]):return
 	if event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 		shift_joint_keys(-1 if event.keycode==KEY_LEFT else 1)
