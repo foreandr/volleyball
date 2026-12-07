@@ -33,19 +33,33 @@ func run() -> void:
 	var pose:Array=[]
 	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
 	var author:RefCounted=g.human.get_pose_author()
-	var swing=preload("res://scripts/spike_arm_swing.gd")
-	for flexion in [50.,80.,95.]:
-		var chamber=pose.duplicate()
-		var shoulder_r:Vector3=author.point(chamber,"upperarm_r")
-		swing.apply(chamber,author,shoulder_r+Vector3.UP*.8,1.,0.,0.,1.,0.,0.,swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,Vector3.BACK,0.,.23,false,true,false,0.,0.,true,0.,true,180.,flexion,true)
-		var elbow_r:Vector3=author.point(chamber,"lowerarm_r")
-		var wrist_r:Vector3=author.point(chamber,"hand_r")
-		var opening:=rad_to_deg(elbow_r.direction_to(shoulder_r).angle_to(elbow_r.direction_to(wrist_r)))
-		if opening<180.-flexion-1.:
-			push_error("CPU chamber overfolded at %d degrees: %.1f opening"%[flexion,opening])
-			quit(1)
-			return
-		print("PASS CPU chamber at ",flexion," degrees flexion: ",opening," degrees opening")
+	# Both match serve drivers must produce the same local arm rotations at
+	# equivalent phases when build, toss and approach inputs are held constant.
+	for style in [2,3]:
+		var reference:Array[Quaternion]=[]
+		for side in 2:
+			g.service_team=side
+			g.cpu_policy.current_jump_serve.clear()
+			g.prepare_serve(style,Vector3(0,.04,-8.))
+			var driver=g.serve
+			driver.compact_toss=false
+			driver.set_toss_carry_hand(2)
+			driver.configure(driver.player,Vector3(0,.04,-8.))
+			var index:=0
+			for offset in [-.25,-.12,-.04,0.,.08]:
+				driver.pose(driver.contact_time()+offset)
+				var skeleton:Skeleton3D=driver.player.skeleton
+				for bone in ["upperarm_r","lowerarm_r","hand_r","upperarm_l","lowerarm_l","hand_l"]:
+					var current:=skeleton.get_bone_pose_rotation(skeleton.find_bone(bone))
+					if side==0:reference.append(current)
+					elif current.angle_to(reference[index])>deg_to_rad(.15):
+						push_error("Serve phase %.2f: %s differs by %.2f degrees"%[offset,bone,rad_to_deg(current.angle_to(reference[index]))])
+						quit(1)
+						return
+					index+=1
+	print("PASS matched serve inputs produce the same upper-arm, forearm and wrist poses")
+	g.service_team=0
+	g.prepare_serve(3,Vector3(0,.04,-8.))
 	preload("res://scripts/spike_arm_swing.gd").apply_guide_arm(pose,author,Vector3.UP*.8,Vector3.RIGHT,1.,1.)
 	var shoulder:Vector3=author.point(pose,"upperarm_l")
 	var elbow:Vector3=author.point(pose,"lowerarm_l")

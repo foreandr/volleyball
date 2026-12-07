@@ -231,6 +231,9 @@ func _ready() -> void:
 		Engine.max_fps = 80
 		apply_video_options()
 	match_preferences.load(MATCH_SETTINGS_PATH)
+	var swing=preload("res://scripts/spike_arm_swing.gd")
+	var legacy:=load_drill_setup("cpu_serve_lab")
+	swing.elbow_bend=clampf(float(match_preference("swing_elbow_bend",legacy.get("chamber_extra_bend",swing.DEFAULT_ELBOW_BEND))),swing.MIN_ELBOW_BEND,swing.MAX_ELBOW_BEND)
 	AudioServer.set_bus_mute(0,game_options.get_value("audio","muted",false))
 	var config := ConfigFile.new()
 	if config.load(preview_path)==OK:

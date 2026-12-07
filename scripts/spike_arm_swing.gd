@@ -31,12 +31,13 @@ static func turn_into_shot(pose: Array, author: RefCounted, direction: Vector3, 
 	author.rotate_world(pose,"spine_01",Vector3.UP,chest_angle*chest_drive*.45)
 	author.rotate_world(pose,"spine_02",Vector3.UP,chest_angle*chest_drive*.55)
 
-const PLAYER_ELBOW_BEND := 80.0
+const DEFAULT_ELBOW_BEND := 80.0
+const MIN_ELBOW_BEND := -70.0
+const MAX_ELBOW_BEND := 95.0
 
-static func cpu_elbow_bend(identity: String) -> float:
-	return 50.0+float(posmod(hash(identity),46))
+static var elbow_bend := DEFAULT_ELBOW_BEND
 
-static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0, raised_chamber := false, serve_elbow_limit := 180.0, chamber_extra_bend := 0.0, limit_chamber_flexion := false) -> float:
+static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float, extension: float, follow: float, draw_progress: float, arm_lift: float, line_weight: float, elbow_clearance: float, previous_roll: float, roll_step: float, shot_direction: Vector3, compact_finish: float, backswing_reach: float, overhead_entry := false, contact_palm := false, preserve_finish_roll := false, release_roll := 1., draw_yaw := 0., straight_finish := true, windup_elbow_bend := 0.0, raised_chamber := false, serve_elbow_limit := 180.0, chamber_extra_bend := 0.0) -> float:
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var draw := Vector3(-0.04,0.40,0.08).lerp(Vector3(0.02,0.05,-0.12),draw_progress)
 	var wrist_target := ball-(ball-shoulder).normalized()*0.06-shot_direction*0.11
@@ -97,12 +98,7 @@ static func apply(pose: Array, author: RefCounted, ball: Vector3, weight: float,
 			var cosine := (upper*upper+lower*lower-shoulder.distance_squared_to(target))/maxf(.00001,2.0*upper*lower)
 			var target_angle := rad_to_deg(acos(clampf(cosine,-1.0,1.0)))
 			elbow_limit=clampf(minf(elbow_limit,target_angle)-extra,25.0,178.0)
-			if limit_chamber_flexion:
-				# The CPU profile specifies flexion from straight. Subtracting it from
-				# an already bent arm can close the hand against the forehead.
-				var minimum_angle := 180.-chamber_extra_bend
-				elbow_limit=maxf(elbow_limit,lerpf(minimum_angle,25.,smoothstep(.10,.72,extension)))
-			if extra < 0.0 or (limit_chamber_flexion and target_angle<elbow_limit):
+			if extra < 0.0:
 				var distance := sqrt(maxf(0.0,upper*upper+lower*lower-2.0*upper*lower*cos(deg_to_rad(elbow_limit))))
 				target=shoulder+shoulder.direction_to(target)*distance
 	var base := pose

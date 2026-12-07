@@ -10,10 +10,15 @@ const STEP := 1./60.
 func run() -> void:
 	var failures:=0
 	for rating in [0,10,25,50,90]:
+		var player_chamber:=0.
 		for side in [0,1]:
 			seed(2302)
 			var page=await load_career_match()
 			var report=sample_swing(page,rating,side)
+			if report.has("chamber_open_deg"):
+				if side==0: player_chamber=report.chamber_open_deg
+				elif absf(report.chamber_open_deg-player_chamber)>1.:
+					report.errors.append("CPU and player pullbacks differ by more than one degree")
 			print("SWING_CASE ",JSON.stringify(report))
 			if not report.errors.is_empty(): failures+=1
 			page.queue_free()

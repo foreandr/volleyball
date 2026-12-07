@@ -62,9 +62,8 @@ var ready_station:=Vector3.ZERO
 var ready_walking:=false
 var values:=Skills.duplicate()
 var toss_height:=0.0
-const MIN_CHAMBER_BEND := -70.0
-const MAX_CHAMBER_BEND := 95.0
-var chamber_extra_bend := 80.0
+const Swing = preload("res://scripts/spike_arm_swing.gd")
+var chamber_extra_bend := Swing.DEFAULT_ELBOW_BEND
 var approach_delay:=0.69
 var toss_distance:=1.15
 var wait:=0.0
@@ -109,7 +108,6 @@ func _ready() -> void:
 	attack=MatchAttack.new()
 	court_root.add_child(attack)
 	attack.configure_for_match(server,readout)
-	attack.camp_swing.chamber_extra_bend=chamber_extra_bend
 	attack.front_lift_from_plant=true
 	attack.maximum_approach_steps=2
 	attack.approach_radius_bonus=.55
@@ -217,7 +215,7 @@ func build_match_serve_hud() -> void:
 	elbow_panel.add_theme_stylebox_override("panel",MenuPresentation.box(Color("112534ed"),Color("6de4d1"),3))
 	var column:=VBoxContainer.new()
 	elbow_panel.add_child(column)
-	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",MIN_CHAMBER_BEND,MAX_CHAMBER_BEND,1.,chamber_extra_bend)
+	make_slider(column,"chamber_extra_bend","Raised elbow bend","°",Swing.MIN_ELBOW_BEND,Swing.MAX_ELBOW_BEND,1.,chamber_extra_bend)
 	var footer:=HFlowContainer.new()
 	var layout:VBoxContainer=MenuPresentation.match_prompt_rail(self,footer)
 	match_rail=layout.get_parent()
@@ -264,7 +262,8 @@ func make_slider(column:VBoxContainer,key:String,title:String,unit:String,minimu
 		if key=="toss_height": toss_height=value
 		elif key=="chamber_extra_bend":
 			chamber_extra_bend=value
-			attack.camp_swing.chamber_extra_bend=value
+			Swing.elbow_bend=value
+			StorySession.save_match_preference("swing_elbow_bend",value)
 		elif key=="approach_delay": approach_delay=value
 		elif key=="toss_distance": toss_distance=value
 		elif key=="aim_x":
@@ -679,7 +678,7 @@ func save_settings() -> void:
 
 func restore_settings() -> void:
 	var settings:=StorySession.load_drill_setup("cpu_serve_lab")
-	chamber_extra_bend=clampf(float(settings.get("chamber_extra_bend",80.0)),MIN_CHAMBER_BEND,MAX_CHAMBER_BEND)
+	chamber_extra_bend=Swing.elbow_bend
 	style=1 if int(settings.get("style",0))==1 or int(settings.get("spin",0))==3 else 0
 	spin=clampi(int(settings.get("spin",0)),0,2)
 	left_handed=bool(settings.get("left_handed",false))

@@ -36,7 +36,6 @@ var attack_phase := AttackPhase.BACKSWING
 func begin_plant_frame(lifting: bool) -> void:
 	attack_phase=AttackPhase.LIFT if lifting else AttackPhase.BACKSWING
 
-var chamber_extra_bend := Swing.PLAYER_ELBOW_BEND
 var serve_arm_motion := false
 var serve_frame_delta := 1./60.
 
@@ -54,7 +53,7 @@ var guide_age := -INF
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, limit_chamber_flexion := false, crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF, guide_contact := Vector3.INF) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF, guide_contact := Vector3.INF) -> void:
 	if swing_time>.65:
 		if attack_jump.active: limit_guide_arm(hitter.skeleton,attack_jump.elapsed)
 		if last_shoulder_time>=0.:
@@ -272,7 +271,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		else:
 			elbow_cap=lerpf(129.,177.,smoothstep(.48,.99,reach))
 	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.055,false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,chamber_extra_bend if phase=="set" else 0.0,limit_chamber_flexion and track_contact and not serve_arm_motion)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.055,false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,Swing.elbow_bend if phase=="set" else 0.0)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
 	if palm_weight>0. and follow==0. and not quick_stroke and not serve_arm_motion:

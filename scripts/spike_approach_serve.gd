@@ -19,7 +19,6 @@ const SPIKE_APPROACH_STEPS := 3
 const SPIKE_GLIDE := 0.27
 
 var spin_toss_override := -1
-var chamber_extra_bend := SpikeArm.PLAYER_ELBOW_BEND
 var compact_toss := false
 var approach_delay_override := -1.0
 var toss_distance_override := -1.0
@@ -101,7 +100,7 @@ func prepare_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: 
 func prepare_serve_reset() -> void:
 	if not approach_poses.is_empty(): return
 	var cache_slot:=StringName("serve_approach_"+get_script().resource_path.get_file().get_basename())
-	var recipe: Array=[chamber_extra_bend,active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,toss_height_bonus,approach_start_time(),takeoff_time(),contact_time()]
+	var recipe: Array=[SpikeArm.elbow_bend,active_jump_height,active_jump_carry,active_forward_lean_degrees,forward,player.attributes.hash(),player.scale,compact_toss,toss_height_bonus,approach_start_time(),takeoff_time(),contact_time()]
 	if cache_match_approach and player.has_meta(cache_slot):
 		var saved:Dictionary=player.get_meta(cache_slot)
 		if saved.recipe==recipe:
@@ -283,7 +282,7 @@ func toss_palm(pose: Array, rig: Skeleton3D, author: RefCounted, _time: float) -
 func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time: float, weight: float) -> void:
 	var backswing := spike_pose_driver.smootherstep(0.0,TOSS_BACKSWING_END,time)
 	var upswing := spike_pose_driver.smootherstep(TOSS_BACKSWING_END,toss_release_time()+0.09,time)
-	var pitch := deg_to_rad(lerpf(53.0,-24.0 if compact_toss else -47.0,backswing)+(114.0 if compact_toss else 137.0)*upswing)
+	var pitch := deg_to_rad(lerpf(53.0,-47.0,backswing)+137.0*upswing)
 	var scale_: float = rig.global_basis.y.length()
 	var shoulder: Vector3 = author.point(pose,"upperarm_r")
 	var left_shoulder: Vector3 = author.point(pose,"upperarm_l")
@@ -292,7 +291,7 @@ func position_toss_hands(pose: Array, rig: Skeleton3D, author: RefCounted, time:
 	# Aim both segments along the same shoulder-led arc.
 	var direction := Vector3(-0.26,-cos(pitch),sin(pitch)).normalized()
 	var upper_axis := (elbow-shoulder).normalized().slerp(direction,weight)
-	var lower_goal:Vector3=(direction+Vector3.UP*.22).normalized() if compact_toss else direction
+	var lower_goal:Vector3=direction
 	var lower_axis := (hand-elbow).normalized().slerp(lower_goal,weight)
 	author.aim_joint(pose,"upperarm_r","lowerarm_r",shoulder+upper_axis)
 	elbow = author.point(pose,"lowerarm_r")
@@ -322,7 +321,6 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.camp_swing.serve_power_motion=spike_pose_driver.camp_swing.power_serve_motion(expected_kmh)
 	spike_pose_driver.camp_swing.configure_serve_windup(false)
 	spike_pose_driver.camp_swing.serve_arm_motion=true
-	spike_pose_driver.camp_swing.chamber_extra_bend=chamber_extra_bend
 	spike_pose_driver.camp_swing.configure_serve_finish(spike_pose_driver.camp_swing.serve_power_motion)
 	spike_pose_driver.approach_steps = serve_approach_steps
 	spike_pose_driver.force_contact_tilt = true

@@ -1500,10 +1500,6 @@ func reset_match() -> void:
 	rallies = 0
 	begin_point()
 
-func striking_elbow_bend(index: int) -> float:
-	var swing:=preload("res://scripts/spike_arm_swing.gd")
-	return swing.PLAYER_ELBOW_BEND if is_human(index) else swing.cpu_elbow_bend(scouting_id(index))
-
 func scouting_id(index: int) -> String:
 	if StorySession.career_scrimmage and is_human(index):
 		return "career:"+CareerSession.athlete_id
@@ -1802,7 +1798,6 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 	if serve.has_method("set_jump_height"):
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
-		serve.chamber_extra_bend=striking_elbow_bend(index)
 		serve.cpu_match_serve=not is_human(index) and not external_point_reset
 	var choice:Dictionary=cpu_policy.current_jump_serve
 	if style>=2 and is_human(index) and manual:
@@ -2792,7 +2787,6 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 				plan={"type":"Roll shot"}
 				attackers[side].off_net_shovel=true
 		var attack := attackers[side]
-		attack.camp_swing.chamber_extra_bend=striking_elbow_bend(hitter)
 		attack.start_set(players[hitter],frame.to_local(origin),frame.global_basis.inverse()*velocity,frame.to_local(set_pin),shot,0.0,is_human(hitter) and (manual.attack_lane>=0 if manual else space_held))
 		if quick_contact_time>0.: attack.pin_arrival=quick_contact_time
 		if kind=="set" and six_on_six():
@@ -4318,7 +4312,7 @@ func advance_set_jumps(delta: float) -> void:
 						var rig:Skeleton3D=players[index].skeleton
 						var strike_offset:=rig.to_local(goal)-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
 						preload("res://scripts/studio_drill_adjustment.gd").select_swing(runner,"middle",t-.11)
-						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,false,0.,true)
+						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,0.,true)
 			animated[index] = true
 
 # In team-local space +Z is straight across the net on either court.
@@ -4997,7 +4991,6 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	driver.middle_zero=false
 	driver.off_net_shovel=false
 	driver.deferred_shot_read=false
-	driver.camp_swing.chamber_extra_bend=striking_elbow_bend(index)
 	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false)
 	if not driver.find_approach_intercept(true).is_finite():
 		driver.enabled = false
