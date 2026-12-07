@@ -23,6 +23,9 @@ var pager:=HBoxContainer.new()
 var catalog:Dictionary={}
 var category:=""
 var page:=0
+const ASSEMBLY := "@assembly"
+var browsing_motion := false
+var selections:Dictionary={}
 var phase_row:=HFlowContainer.new()
 var phase_buttons:Array[Button]=[]
 var preview_full:Button
@@ -101,7 +104,11 @@ func part_group(slot:String) -> String:
 	return ""
 
 func library_back() -> void:
-	if PART_GROUPS.has(category):open_category(PARTS_ROOT)
+	if browsing_motion and category==ASSEMBLY:
+		browsing_motion=false
+		open_category(Catalog.category_name(entry.category))
+	elif browsing_motion:open_category(ASSEMBLY)
+	elif PART_GROUPS.has(category):open_category(PARTS_ROOT)
 	elif not part_group(category).is_empty():open_category(part_group(category))
 	else:open_category("")
 
@@ -200,7 +207,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	copy_name.placeholder_text="Version name"
 	copy_button.reparent(inspector)
 	copy_button.text="Save to animation library"
-	choose_part=button("Choose part",func():open_category(family()))
+	choose_part=button("Choose part",func():browse_phase(phase_name))
 	save_part=button("Save part",save_current_part)
 	for style:String in FINISHES:finish_style.add_item("Finish path · "+style)
 	finish_style.tooltip_text="Hand path after contact"
@@ -393,12 +400,22 @@ func render_page() -> void:
 	for child in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
+	phase_row.visible=not browsing_motion and not starts.is_empty()
 	var browsing:=not category.is_empty()
 	var slot:=not part_group(category).is_empty()
 	var branch:=category==PARTS_ROOT or PART_GROUPS.has(category)
 	category_button.visible=browsing
 	search.visible=browsing and not branch
 	pager.visible=browsing and not branch
+	if category==ASSEMBLY:
+		search.hide()
+		pager.hide()
+		category_button.text="‹  "+str(entry.name)
+		category_button.tooltip_text="Return to "+Catalog.category_name(entry.category)
+		for phase:String in starts:
+			var row:=button(phase+"  ›",browse_phase.bind(phase))
+			rows.add_child(row)
+		return
 	if not browsing:
 		rows.add_child(button(PARTS_ROOT,open_category.bind(PARTS_ROOT)))
 		for name_ in catalog:
@@ -406,7 +423,7 @@ func render_page() -> void:
 			rows.add_child(button(title,open_category.bind(name_)))
 		return
 	category_button.text="‹  "+("Spikes" if category=="Attacking" else category)
-	category_button.tooltip_text="Back to animation categories"
+	category_button.tooltip_text="Return to "+str(entry.name) if browsing_motion else "Back to animation categories"
 	if branch:
 		var children:Array=PART_GROUPS.keys() if category==PARTS_ROOT else PART_GROUPS[category]
 		for child:String in children:rows.add_child(button(child,open_category.bind(child)))
@@ -426,7 +443,9 @@ func render_page() -> void:
 		btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.tooltip_text=("Use "+str(data.name)+" in "+motion_noun()) if slot and starts.has(str(data.get("phase",category))) else str(data.name)
 		btn.toggle_mode=true
-		btn.set_pressed_no_signal(data.id==entry.id)
+		var chosen:bool=slot and starts.has(str(data.get("phase",category))) and data.id==selected_id(category)
+		btn.set_pressed_no_signal(chosen if slot else data.id==entry.id)
+		if chosen:btn.text="✓ "+str(data.name)
 		rows.add_child(btn)
 
 func part_entries(slot:String) -> Array:
@@ -438,6 +457,9 @@ func part_entries(slot:String) -> Array:
 		if Parts.phases(clip,source_id=="serve").has(phase):
 			var title:="Spike" if source_id=="left" else source_id.capitalize()
 			items.append({"id":source_id,"name":title+" · "+phase,"source":source_id,"phase":phase,"slot":slot})
+	if slot=="Pullback":
+		for style:String in ["Open hands","Closed hands"]:
+			items.append({"id":"hands_"+style.to_snake_case(),"name":style,"hands":style,"phase":slot,"slot":slot})
 	var directory:=PART_DIR+slot.to_snake_case()
 	for file:String in DirAccess.get_files_at(directory) if DirAccess.dir_exists_absolute(directory) else []:
 		if file.ends_with(".res"):
@@ -471,7 +493,11 @@ func install_part(item:Dictionary) -> void:
 	var source_id:String=item.get("source","")
 	var slot:String=item.slot
 	var phase:="Follow-through" if slot=="Set follow-through" else slot
-	if item.has("path"):
+	if item.has("hands"):
+		if not starts.has(phase):switch_clip(0)
+		if assembled or phase_name!=phase:edit_part(phase)
+		clip=Parts.pullback_hands(session.bake(),session.source,session.rig,item.hands=="Closed hands")
+	elif item.has("path"):
 		clip=load(item.path) as Animation
 		if clip==null:return
 		source_id=clip.get_meta("part_source","serve")
@@ -486,8 +512,9 @@ func install_part(item:Dictionary) -> void:
 			for data:Dictionary in catalog.Setting:
 				if data.id==source_id:open_motion(data);break
 		else:switch_clip(CLIPS.find(source_id))
-	edit_part(phase)
+	if assembled or phase_name!=phase:edit_part(phase)
 	remember_undo()
+	selections[slot]=item.id
 	var sampled:=EditSession.new(clip,session.rig)
 	session.edits={}
 	session.position_edits={}
@@ -504,21 +531,56 @@ func install_part(item:Dictionary) -> void:
 				if not session.position_edits.has(joint):session.position_edits[joint]={}
 				session.position_edits[joint][f]=shift
 	session.revision+=1
-	set_frame(0)
+	set_frame(roundi(session.last_frame*0.5) if item.has("hands") else 0)
 	persist()
+	render_page()
 	draft_status.text="Using "+str(item.name)+" in "+motion_noun()
+
+func selected_id(slot:String) -> String:
+	return selections.get(slot,full_source.get_meta("studio_setting",CLIPS[maxi(0,clip_index)]))
+
+func browse_phase(phase:String) -> void:
+	edit_part(phase)
+	browsing_motion=true
+	open_category(family())
 
 func open_category(value:String) -> void:
 	category=value
+	if value!=ASSEMBLY and part_group(value).is_empty():browsing_motion=false
 	page=0
 	search.clear()
+	render_page()
+
+func remember_undo() -> void:
+	super.remember_undo()
+	undo_history.back()["selections"]=selections.duplicate()
+
+func undo() -> void:
+	if undo_history.is_empty():return
+	var previous:Dictionary=undo_history.back().get("selections",selections)
+	var current:=selections.duplicate()
+	super.undo()
+	redo_history.back()["selections"]=current
+	selections=previous
+	render_page()
+
+func redo() -> void:
+	if redo_history.is_empty():return
+	var next:Dictionary=redo_history.back().get("selections",selections)
+	var current:=selections.duplicate()
+	super.redo()
+	undo_history.back()["selections"]=current
+	selections=next
 	render_page()
 
 func open_motion(data:Dictionary) -> void:
 	var index:=CLIPS.find(str(data.id).trim_prefix("studio_"))
 	if index>=0:switch_clip(index)
 	else:switch_clip(CLIPS.find(str(data.get("source","")).trim_prefix("studio_")),data)
-	render_page()
+	if not starts.is_empty():
+		browsing_motion=true
+		open_category(ASSEMBLY)
+	else:render_page()
 
 func motion_noun() -> String:
 	if full_source!=null and full_source.has_meta("studio_setting"):return str(full_source.get_meta("studio_setting")).replace("_"," ")
@@ -540,9 +602,11 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 	starts=Parts.phases(source,index==0)
 	var draft:=ConfigFile.new()
 	full_rotations={}
+	selections=source.get_meta("part_selections",{}).duplicate()
 	full_positions={}
 	if draft.load(draft_path())==OK:
 		full_rotations=draft.get_value("pose","rotations",{})
+		selections=draft.get_value("pose","parts",selections)
 		full_positions=draft.get_value("pose","positions",{})
 	saved_revision=-1
 	for child in phase_row.get_children():
@@ -550,7 +614,7 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		child.queue_free()
 	phase_buttons.clear()
 	for key in starts:
-		var btn:=button(key,edit_part.bind(key))
+		var btn:=button(key,browse_phase.bind(key))
 		btn.toggle_mode=true
 		btn.custom_minimum_size.x=0
 		phase_row.add_child(btn)
@@ -705,6 +769,7 @@ func persist() -> void:
 	var draft:=ConfigFile.new()
 	draft.set_value("pose","rotations",full_rotations)
 	draft.set_value("pose","positions",full_positions)
+	draft.set_value("pose","parts",selections)
 	if draft.save(draft_path())==OK:
 		saved_revision=session.revision
 		draft_status.text="Draft saved locally"
@@ -726,7 +791,9 @@ func save_copy() -> void:
 		if field.get_line_edit().has_focus():field.apply()
 	var original:=entry.duplicate()
 	if clip_index>=0:original.id=clip_entry(clip_index).id
-	var saved:=Catalog.save_copy(composed_session().bake(),original,copy_name.text)
+	var baked:Animation=composed_session().bake()
+	baked.set_meta("part_selections",selections.duplicate())
+	var saved:=Catalog.save_copy(baked,original,copy_name.text)
 	if not saved.is_empty():
 		category=Catalog.category_name(saved.category)
 		search.clear()

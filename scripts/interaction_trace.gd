@@ -73,7 +73,8 @@ func watch(node: Node) -> void:
 	if node is Window and not node.window_input.is_connected(raw): node.window_input.connect(raw)
 	if node is BaseButton and not node.has_meta("interaction_trace_connected"):
 		node.set_meta("interaction_trace_connected",true)
-		node.pressed.connect(func(): record("ui_press",{"control":str(node.get_path())}))
+		var initial_path:=str(node.get_path())
+		node.pressed.connect(func(): record("ui_press",{"control":str(node.get_path()) if node.is_inside_tree() else initial_path}))
 
 func raw(e: InputEvent) -> void:
 	if e is InputEventJoypadButton:
