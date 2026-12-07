@@ -20,6 +20,7 @@ CHECKS = {
     "career_pin_swings": "PASS career player and CPU used all four phases through contact",
     "career_swing_skills": "Career Arm swing sweep: 10/10 passed",
     "match_swing_coverage": "contacts without four recorded phases=0",
+    "alternate_roster": "contacts without four recorded phases=0",
 }
 
 
@@ -52,8 +53,9 @@ def run_check(name, engine, out, equipped):
             # These are the athletes who produced the 38 reference contacts.
             shutil.copy2(ROOT / "tools/fixtures/swing_coverage_roster.cfg", profile / "block_defense_roster.cfg")
         env = dict(os.environ, APPDATA=tmp, SWING_TEST_USER_DIR=str(profile))
+        script = "match_swing_coverage" if name == "alternate_roster" else name
         args = [str(engine), "--headless", "--path", str(ROOT), "--script",
-                f"res://tools/check_{name}.gd", "--quit-after", "8000"]
+                f"res://tools/check_{script}.gd", "--quit-after", "8000"]
         if name == "career_studio_playback":
             args += ["--", "--isolated-equipped-edit"]
         file = out / (name + ".log")
@@ -74,9 +76,15 @@ def run_check(name, engine, out, equipped):
         ok = code == 0 and CHECKS[name] in log and not errors
         result = dict(check=name, passed=ok, exit_code=code, timeout=timed_out, errors=errors,
                       shutdown_diagnostics=shutdown, log=file.name)
-        if name == "match_swing_coverage":
+        if script == "match_swing_coverage":
             rows = verify_coverage(log)
             result["scenarios"] = rows
+            if name == "alternate_roster":
+                for row in rows:
+                    row["expected_contact"] = row["released"] >= 0
+            roster = profile / "block_defense_roster.cfg"
+            if roster.exists():
+                shutil.copy2(roster, out / (name + "_roster.cfg"))
             missing = [row for row in rows if row["expected_contact"] and row["outcome"] != "contact"]
             result["passed"] &= len(rows) == 56 and not missing
             for row in missing:
