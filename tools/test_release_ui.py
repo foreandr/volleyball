@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--engine", type=Path, default=ROOT / ".godot/runtime/VolleyballPractice.exe")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--render", action="store_true", help="Use the GPU and save screenshots.")
+    parser.add_argument("--pack", type=Path, help="Load an exported PCK in the editor test engine from an empty working directory.")
     args = parser.parse_args()
     out = (args.output or Path(tempfile.mkdtemp(prefix="volleyball-ui-"))).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -30,12 +31,15 @@ def main():
                        VOLLEY_UI_CAPTURES=str(folder), VOLLEY_UI_SIZE=size)
             command = [str(args.engine.resolve()), "--path", str(ROOT), "--windowed", "--resolution", size,
                        "--script", "res://tools/check_release_navigation.gd", "--quit-after", "12000"]
+            if args.pack:
+                command[1:3] = ["--main-pack", str(args.pack.resolve())]
+                command[command.index("--script")+1] = str(ROOT/"tools/check_release_navigation.gd")
             if not args.render:
                 command.append("--headless")
             log = folder / "run.log"
             with log.open("wb") as stream:
                 try:
-                    code = subprocess.run(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                    code = subprocess.run(command, cwd=tmp if args.pack else ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
                                           timeout=420).returncode
                 except subprocess.TimeoutExpired:
                     code = None

@@ -1262,7 +1262,7 @@ func _process(delta: float) -> void:
 			preview_camera.position+=deciding_camera_offset
 		if passing_drill != null or demo_match.replay.active:
 			move_match_camera(delta)
-		if demo_match.replay.active or match_replay_panel.visible:
+		if is_instance_valid(match_replay_panel) and (demo_match.replay.active or match_replay_panel.visible):
 			update_match_replay_controls()
 		return
 	if is_instance_valid(blocking_practice):

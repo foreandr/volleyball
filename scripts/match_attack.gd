@@ -433,6 +433,9 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		# The low crossing feed needs the shoulder closer so the palm can reach up through it.
 		forward_space=lerpf(.52,.34,smoothstep(2.85,4.40,absf(pass_motion.x)))
 	var side_space := .26 if timed_human else .32
+	if cpu_pipe_attack and not timed_human:
+		# On a fast lateral set, plant nearer the contact line as the ball crosses the shoulder.
+		side_space=lerpf(side_space,.16,smoothstep(2.85,4.40,absf(pass_motion.x)))
 	if cpu_c_attack and personalized_contact:
 		var reach := float(setter.attributes.wingspan_in)*.0254
 		side_space=clampf(reach*.10,.17,.28)

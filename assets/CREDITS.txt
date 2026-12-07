@@ -35,7 +35,7 @@ foul1.mp3 by molt (CC0), https://freesound.org/people/molt/sounds/75124/
 Crowd boo by YannSauvin (CC0), https://freesound.org/people/YannSauvin/sounds/778104/
 Horn at parade by SoundsAreGr8 (CC0), https://freesound.org/people/SoundsAreGr8/sounds/340972/
 Lo Fi Happy Joy Applause Deep Clap Clapping Cheering by NovaSoundTechnology (BY 4.0), https://freesound.org/people/NovaSoundTechnology/sounds/653060/
-Tennis Ball Bounce High Drop (first impact excerpt for forearms, full recording for prestige) by miaopolus (BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/), https://freesound.org/people/miaopolus/sounds/656323/
+Tennis Ball Bounce High Drop (development source only, excluded from the Windows release) by miaopolus (BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/), https://freesound.org/people/miaopolus/sounds/656323/
 bb-clapRhm.mp3 by jasinski (CC0), https://freesound.org/people/jasinski/sounds/18364/
 killer_vinyl_crowd_rs.wav by NoiseCollector (BY 3.0, https://creativecommons.org/licenses/by/3.0/), https://freesound.org/people/NoiseCollector/sounds/196350/
 Motorcycle Drive-By Fast 1 and 2 by AshFox (CC BY 3.0), https://freesound.org/people/AshFox/sounds/180673/ and https://freesound.org/people/AshFox/sounds/180672/

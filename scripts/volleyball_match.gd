@@ -467,7 +467,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 	add_child(flight_guide)
 	flight_guide.hide()
 	show_pass_trajectory=StorySession.game_options.get_value("match","pass_trajectory",true)
-	forearm_audio=make_ball_audio(preload("res://assets/audio/forearm_contact.wav"),-3.)
+	forearm_audio=make_ball_audio(preload("res://assets/audio/pass_contact.wav"),-3.)
 	touch_audio = make_ball_audio(CONTACT_SOUND,3.0)
 	spike_audio = make_ball_audio(SPIKE_SOUND,2.0)
 	floor_audio = make_ball_audio(preload("res://assets/audio/floor_impacts.tres"),1.5)

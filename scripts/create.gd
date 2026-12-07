@@ -945,7 +945,7 @@ func confirm_prestige(skill: String) -> void:
 		if CareerSession.prestige_skill(skill):
 			refresh_development()
 			var sound:=AudioStreamPlayer.new()
-			sound.stream=preload("res://assets/audio/prestige_bounce.mp3")
+			sound.stream=preload("res://assets/audio/achievement_chime.wav")
 			sound.volume_db=-8.
 			add_child(sound)
 			sound.finished.connect(sound.queue_free)
