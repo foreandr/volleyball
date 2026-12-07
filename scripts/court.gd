@@ -53,11 +53,7 @@ func _ready() -> void:
 	for x in [-4.5,4.5]: box(Vector3(0.035,1.8,0.035),Vector3(x,2.3,0),Color("eb6d58"))
 	ball = MeshInstance3D.new()
 	ball.name = "Ball"
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.105
-	sphere.height = 0.21
-	ball.mesh = sphere
-	ball.material_override = material(Color("ffd95c"))
+	ball.mesh = preload("res://scripts/animation_ball_preview.gd").make_ball()
 	ball.position = Vector3(-1.6,1.0,4.3)
 	add_child(ball)
 	for index in range(4):

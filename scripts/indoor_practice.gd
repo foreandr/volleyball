@@ -298,21 +298,7 @@ func _ready() -> void:
 		basket.depth = 0.88 if basket.is_net else 0.50
 		world.add_child(basket)
 		targets.append(basket)
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.105
-	mesh.height = 0.21
-	ball.mesh = mesh
-	var leather := ShaderMaterial.new()
-	var cover := Shader.new()
-	cover.code = """shader_type spatial;
-	void fragment() {
-		vec3 n = normalize(vec3(sin(UV.y*3.14159)*cos(UV.x*6.28318), cos(UV.y*3.14159), sin(UV.y*3.14159)*sin(UV.x*6.28318)));
-		float stripe = fract(UV.x*3.0 + n.y*0.40);
-		ALBEDO = mix(vec3(0.91,0.83,0.64),vec3(0.08,0.22,0.35),smoothstep(0.62,0.64,stripe));
-		ROUGHNESS = 0.53;
-	}"""
-	leather.shader = cover
-	ball.material_override = leather
+	ball.mesh = preload("res://scripts/animation_ball_preview.gd").make_ball()
 	world.add_child(ball)
 	world.add_child(court_boundary)
 	landing_ring=LandingMarker.attach(ball,projected_landing)
