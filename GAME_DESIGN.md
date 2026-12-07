@@ -572,3 +572,5 @@ Match lineup cards use cached headshots in the actual match kit, owned-perk star
 ### CPU Serve to Attack
 
 The observation drill runs one server, one passer and three available hitters. A serve goes to the passer, who feeds the selected left, right or middle hitter directly. Each hitter targets zones 1, 5 and 6 over nine reps. Each rep ends at the first landing. Toss hand and jump serve type vary. The drill uses the match swing and owns animation playback while posing each athlete.
+
+The animation editor groups named motions by category. Attacking has one official spike shared by all three front-row positions. Front and back sets are separate stationary actions.

@@ -5,24 +5,31 @@ var actor:Node3D
 var rotations:Dictionary
 var positions:Dictionary
 var contact:int
+var set_time:float=INF
 
 func configure(player:Node3D,driver:Node,key:String) -> void:
 	var config:=ConfigFile.new()
-	if config.load("user://studio_active_"+key+".cfg")!=OK:return
+	var path:="user://studio_active_"+key+".cfg"
+	if key in ["left","middle","right"] and FileAccess.file_exists("user://studio_active_spike.cfg"):
+		path="user://studio_active_spike.cfg"
+	if config.load(path)!=OK:return
 	actor=player
 	motion=driver
 	contact=int(config.get_value("pose","contact",85))
 	rotations=config.get_value("pose","rotations",{})
 	positions=config.get_value("pose","positions",{})
-	if not rotations.is_empty() or not positions.is_empty():
+	if driver!=null and (not rotations.is_empty() or not positions.is_empty()):
 		actor.skeleton.set_meta("studio_adjustment",self)
 
 func apply(rig:Skeleton3D,remember:=false) -> Dictionary:
 	var before:Dictionary={}
-	if not motion.enabled or motion.setter!=actor:return before
-	var time:float=motion.clock-motion.stage_start
-	if motion.stage==motion.Stage.SET:time-=motion.pin_arrival
-	elif motion.stage!=motion.Stage.HIT:return before
+	var time:=set_time
+	if motion!=null:
+		if not motion.enabled or motion.setter!=actor:return before
+		time=motion.clock-motion.stage_start
+		if motion.stage==motion.Stage.SET:time-=motion.pin_arrival
+		elif motion.stage!=motion.Stage.HIT:return before
+	if not is_finite(time):return before
 	var frame:=contact+time*60.
 	var i:=floori(frame)
 	var weight:=frame-i
