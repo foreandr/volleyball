@@ -48,6 +48,9 @@ def run_check(name, engine, out, equipped):
         profile.mkdir(parents=True)
         for path in equipped:
             shutil.copy2(path, profile)
+        if name == "match_swing_coverage":
+            # These are the athletes who produced the 38 reference contacts.
+            shutil.copy2(ROOT / "tools/fixtures/swing_coverage_roster.cfg", profile / "block_defense_roster.cfg")
         env = dict(os.environ, APPDATA=tmp, SWING_TEST_USER_DIR=str(profile))
         args = [str(engine), "--headless", "--path", str(ROOT), "--script",
                 f"res://tools/check_{name}.gd", "--quit-after", "8000"]
