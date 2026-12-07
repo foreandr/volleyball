@@ -236,6 +236,7 @@ func use_in_drill() -> void:
 	settings.set_value("pose","positions",offsets)
 	settings.set_value("pose","contact",recorded_contact_frame())
 	if settings.save("user://studio_active_"+key+".cfg")==OK:
+		preload("res://scripts/studio_drill_adjustment.gd").active_curves.clear()
 		persist()
 		StorySession.set_meta("studio_return",{"clip":clip_index,"set_type":key,"frame":frame,"bone":selected_bone,"version":entry if not str(entry.id).begins_with("studio_") else {}})
 		MenuPresentation.load_scene("res://scenes/serve_attack_lab.tscn")

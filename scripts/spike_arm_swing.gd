@@ -225,7 +225,7 @@ static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, rea
 	var up: Vector3 = (author.point(pose,"neck_01")-author.point(pose,"spine_03")).normalized()
 	var forward := outside.cross(up).normalized()
 	# The guide hand stays on its own side as the elbow descends beside the ribs.
-	var tuck_pole := (-up+outside*.12).normalized()
+	var tuck_pole := shoulder.direction_to(author.point(pose,"thigh_l")+outside*.035)
 	var forearm := forward.slide(tuck_pole).normalized()
 	var upper_length:=shoulder.distance_to(elbow)
 	var lower_length:=elbow.distance_to(wrist)
@@ -239,6 +239,10 @@ static func apply_guide_arm(pose: Array, author: RefCounted, reach: Vector3, rea
 	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",target,reach_pole.lerp(tuck_pole,smoothstep(.0,.65,lowering)),weight,lerpf(180.0,90.0,lowering))
 	# The IK solver leaves a small bend at maximum reach. Finish the pointing pose explicitly.
 	elbow = author.point(pose,"lowerarm_l")
+	var settle:=smoothstep(.45,.95,lowering)*weight
+	if settle>0.:
+		author.aim_joint(pose,"upperarm_l","lowerarm_l",shoulder+shoulder.direction_to(elbow).slerp(tuck_pole,settle))
+		elbow=author.point(pose,"lowerarm_l")
 	var lower_axis: Vector3 = elbow.direction_to(author.point(pose,"hand_l"))
 	var extension_weight := weight*(1.0-smoothstep(0.0,.12,lowering))
 	author.aim_joint(pose,"lowerarm_l","hand_l",elbow+lower_axis.slerp(shoulder.direction_to(elbow),extension_weight))

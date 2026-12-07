@@ -1,5 +1,11 @@
 extends SkeletonModifier3D
 
+static func attach(rig:Skeleton3D) -> void:
+	if rig.has_node("PracticeJointLimits"):return
+	var limits:=new()
+	limits.name="PracticeJointLimits"
+	rig.add_child(limits)
+
 const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const FLOOR_CONTACT_BONES := ["Head","pelvis","spine_03","calf_l","calf_r","lowerarm_l","lowerarm_r","hand_l","hand_r","middle_03_l","middle_03_r"]
 const COURT_FLOOR := .04
@@ -159,6 +165,10 @@ func measured_joint_constraints() -> void:
 	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
+	if spike_arm or rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
+		stabilize_swing_joints(rig)
+		if rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
+			pose_guide_pull(rig,rig.get_meta("off_elbow_pull",0.))
 	if rig.has_meta("studio_adjustment"):
 		rig.get_meta("studio_adjustment").apply(rig)
 	if not editor_bones.is_empty():
@@ -243,3 +253,94 @@ func enforce_court_floor(rig: Skeleton3D) -> void:
 
 static func floor_height(point: Vector3) -> float:
 	return COURT_FLOOR if CourtDimensions.contains(point) else RUNOFF_FLOOR
+
+# Keep the hand neutral and remove axial roll while preserving the elbow bend
+# and the wrist position solved by the swing and contact systems.
+static func stabilize_swing_joints(rig:Skeleton3D, replay_weight:float=-1.) -> void:
+	var weight:=replay_weight
+	if weight<0.:
+		weight=rig.get_meta("lift_palm_weight",0.) if rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames() else 0.
+	for side in ["l","r"]:
+		var elbow:=rig.find_bone("lowerarm_"+side)
+		var hand:=rig.find_bone("hand_"+side)
+		var axis:=rig.get_bone_pose_position(hand).normalized()
+		var rest:=rig.get_bone_rest(elbow).basis.orthonormalized().get_rotation_quaternion()
+		var posed:=rig.get_bone_pose_rotation(elbow)
+		rig.set_bone_pose_rotation(elbow,(Quaternion(rest*axis,posed*axis)*rest).normalized())
+		rig.set_bone_pose_rotation(hand,rig.get_bone_rest(hand).basis.orthonormalized().get_rotation_quaternion())
+
+		if weight<=0.: continue
+		# Keep the palm facing inward through the rise, including shoulder roll.
+		# Use rest knuckles so finger curl cannot steer the forearm.
+		var wrist:=rig.get_bone_global_rest(hand)
+		var finger:=wrist.affine_inverse()*rig.get_bone_global_rest(rig.find_bone("middle_01_"+side)).origin
+		var across:=wrist.basis.inverse()*(rig.get_bone_global_rest(rig.find_bone("index_01_"+side)).origin-rig.get_bone_global_rest(rig.find_bone("pinky_01_"+side)).origin)
+		var palm:=finger.cross(across).normalized()*(-1. if side=="r" else 1.)
+		var roll_axis:Vector3=rig.get_bone_global_pose(elbow).basis*axis
+		roll_axis=roll_axis.normalized()
+		var inward:=rig.get_bone_global_pose(rig.find_bone("upperarm_"+("l" if side=="r" else "r"))).origin-rig.get_bone_global_pose(rig.find_bone("upperarm_"+side)).origin
+		var desired:=inward.normalized().slide(roll_axis)
+		var current:=(rig.get_bone_global_pose(hand).basis*palm).slide(roll_axis)
+		if desired.length_squared()<.04 or current.length_squared()<.04: continue
+		var turn:=current.normalized().signed_angle_to(desired.normalized(),roll_axis)
+		rig.set_bone_pose_rotation(elbow,(rig.get_bone_pose_rotation(elbow)*Quaternion(axis,turn*weight)).normalized())
+
+# One chest-relative arc owns the upper arm, elbow hinge and thumb roll.
+# The same phase reconstructs the pose on live frames and interpolated replay frames.
+static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,drive_age:float,hit:bool) -> void:
+	rig.set_meta("swing_lock_frame",Engine.get_process_frames())
+	rig.set_meta("lift_palm_weight",0. if hit else 1.-smoothstep(.09,.20,maxf(air_age,0.)))
+	rig.set_meta("off_roll_drive",smoothstep(0.,.09,drive_age))
+	if not rig.has_meta("off_roll_degrees"):
+		var settings:=StorySession.load_drill_setup("serve_attack_lab")
+		rig.set_meta("off_roll_degrees",clampf(float(settings.get("off_roll_degrees",8.)),0.,30.))
+	stabilize_swing_joints(rig)
+	var pull:=0.
+	if air_age>0.:pull=1. if hit else clampf((.39+relative_time)/.36,0.,1.)
+	rig.set_meta("off_elbow_pull",pull)
+	if pull>0.:pose_guide_pull(rig,pull)
+
+static func pose_guide_pull(rig:Skeleton3D,phase:float,drive_weight:float=-1.) -> void:
+	if phase<=0.: return
+	var upper:=rig.find_bone("upperarm_l")
+	var lower:=rig.find_bone("lowerarm_l")
+	var hand:=rig.find_bone("hand_l")
+	var shoulder:=rig.get_bone_global_pose(upper).origin
+	var elbow:=rig.get_bone_global_pose(lower).origin
+	var hip:=rig.get_bone_global_pose(rig.find_bone("thigh_l")).origin
+	var outside:=rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin.direction_to(shoulder)
+	var down:Vector3=(shoulder.direction_to(hip)+outside*.34).normalized()
+	var forward:=down.cross(outside).normalized()
+	var guide_up:=(-down+forward*.38+outside*.12).normalized()
+	var drop:=smoothstep(.14,1.,phase)
+	var arc:=guide_up.slerp(down,drop)
+	var entry:=smoothstep(0.,.18,phase)
+	guide_aim(rig,upper,shoulder.direction_to(elbow),arc,entry)
+	elbow=rig.get_bone_global_pose(lower).origin
+	var along:=shoulder.direction_to(elbow)
+	var hinge:=outside.slide(along).normalized()
+	var folded:=along.cross(hinge).normalized()
+	# For a downward upper arm the flexed forearm points forward.
+	var bend:=smoothstep(.15,.42,phase)
+	var axis:=along.slerp(folded,bend).normalized()
+	var wrist:=rig.get_bone_global_pose(hand).origin
+	guide_aim(rig,lower,elbow.direction_to(wrist),axis,entry)
+	rig.set_bone_pose_rotation(hand,rig.get_bone_rest(hand).basis.orthonormalized().get_rotation_quaternion())
+	wrist=rig.get_bone_global_pose(hand).origin
+	axis=elbow.direction_to(wrist)
+	var weight:float=rig.get_meta("off_roll_drive",0.) if drive_weight<0. else drive_weight
+	if weight<=0.: return
+	var local_axis:=rig.get_bone_pose_position(hand).normalized()
+	var rest:=rig.get_bone_rest(lower).basis.orthonormalized().get_rotation_quaternion()
+	var neutral:=(Quaternion(rest*local_axis,rig.get_bone_pose_rotation(lower)*local_axis)*rest).normalized()
+	rig.set_bone_pose_rotation(lower,neutral)
+	var thumb:=rig.get_bone_global_pose(rig.find_bone("thumb_03_l")).origin-wrist
+	var lifted:=axis.cross(hinge).normalized()
+	var roll:=thumb.slide(axis).normalized().signed_angle_to(lifted,axis)
+	var limit:=deg_to_rad(float(rig.get_meta("off_roll_degrees",8.)))
+	rig.set_bone_pose_rotation(lower,(neutral*Quaternion(local_axis,clampf(roll,-limit,limit)*weight)).normalized())
+
+static func guide_aim(rig:Skeleton3D,bone:int,current:Vector3,target:Vector3,weight:float) -> void:
+	var parent:=rig.get_bone_global_pose(rig.get_bone_parent(bone)).basis.inverse()
+	var turn:=Quaternion((parent*current).normalized(),(parent*target).normalized())
+	rig.set_bone_pose_rotation(bone,(Quaternion.IDENTITY.slerp(turn,weight)*rig.get_bone_pose_rotation(bone)).normalized())

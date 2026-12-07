@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	run.call_deferred()
 
-func run() -> void:
+func load_career_match() -> Node:
 	var story = root.get_node("StorySession")
 	var profile = load("res://scripts/player_profile.gd")
 	var athlete: Dictionary = profile.clean({"name":"Reference hitter","position":"P1","height_cm":193.04,"vertical_in":30.,"wingspan_in":76.,"reach_in":98.,"weight_lb":172.,"Athleticism":64,"Arm swing":40,"Attack jump":40,"Strength":40,"Speed":40,"Stamina":40})
@@ -24,6 +24,11 @@ func run() -> void:
 	page.set_process(false)
 	var g=page.game
 	g.external_point_reset=true
+	return page
+
+func run() -> void:
+	var page=await load_career_match()
+	var g=page.game
 	var rig:Skeleton3D=g.human.skeleton
 	var pose:Array=[]
 	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))

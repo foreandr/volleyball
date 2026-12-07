@@ -44,6 +44,7 @@ static func power_serve_motion(kmh:float) -> float:
 	return smoothstep(95.,130.,kmh)
 const JUMP_FLOAT_WINDUP_BEND := 28.
 var leg_tuck_scale := 1.
+var extra_heel_tuck := -.10
 const GUIDE_JOINTS := ["upperarm_l","lowerarm_l","hand_l"]
 const GUIDE_DEGREES_PER_SECOND := [720.,600.,420.]
 var guide_pose: Array[Quaternion]=[]
@@ -53,7 +54,7 @@ var guide_age := -INF
 func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,contact_swing_time: float,
 		ball_world: Vector3,source: Vector3,endpoint: Vector3,strike_point: Vector3,landing: Vector3,
 		strike_shoulder_offset: Vector3,height: float,speed_factor: float,speed: float,
-		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, extra_draw := 0., crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF, guide_contact := Vector3.INF) -> void:
+		spike_pike_scale: float,spin_choice: int,net_clear_time: float,roll_shot := false,tip_shot := false,roll_reach := 0., track_contact := false, shovel := false, pin_contact := false, precise_pad_contact := false, early_palm := false, shoulder_step := INF, limit_chamber_flexion := false, crossing_quick := 0., quick_stroke := false, contact_lean := Vector2.ZERO, contact_body := {}, drive_palm := false, contact_offset_seconds := INF, seconds_to_drive := INF, guide_contact := Vector3.INF) -> void:
 	if swing_time>.65:
 		if attack_jump.active: limit_guide_arm(hitter.skeleton,attack_jump.elapsed)
 		if last_shoulder_time>=0.:
@@ -153,7 +154,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var tuck_age := maxf(0.,air_age-.015)
 	var since_hit := swing_time-contact_swing_time if phase=="spike" else 0.
 	var leg_apex_offset := apex_offset-maxf(0.,since_hit)*(1.-leg_extension_rate) + .06*serve_power_motion*smoothstep(0.,.13,since_hit)
-	var extension := smoothstep(-.085,.14,leg_apex_offset)
+	var extension := smoothstep(-.055,.245,leg_apex_offset)
 	var landing_blend := 1.-smoothstep(.19,.33,since_hit)
 	var leg_weight := smoothstep(0.,.055,tuck_age)*landing_blend*leg_tuck_scale if attack_jump.active else 0.
 	var athleticism := clampf(float(hitter.attributes.get("Athleticism",65))/100.,0.,1.)
@@ -199,7 +200,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var previous_tuck := Vector3(outward,.83,-.55).normalized()
 		var heel := previous_tuck.slerp(full_tuck,lerpf(.28,.84,athleticism))
 		var extended := (knee-hip).normalized()
-		var blend := heel_rise*landing_blend*leg_tuck_scale
+		var blend := heel_rise*landing_blend*(leg_tuck_scale+extra_heel_tuck*(1.-extension))
 		# Unfold in the forward/back plane; a 3D arc can swing an ankle sideways mid-stroke.
 		var folded := atan2(heel.z,-heel.y)
 		if folded>0.: folded-=TAU
@@ -220,7 +221,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		author.aim_joint(pose,foot,toes,ankle+toe_axis.slerp(hanging_toes,leg_weight))
 	# Apply pelvic rotation after solving the tuck so both legs inherit it.
 	author.rotate_world(pose,"pelvis",Vector3.UP,hip_turn)
-	var narrow_tuck := (1.-leg_tuck_scale)*smoothstep(.035,.14,air_age)*landing_blend
+	var narrow_tuck := maxf(.88,1.-leg_tuck_scale)*smoothstep(.035,.14,air_age)*landing_blend
 	if attack_jump.active and narrow_tuck>0.:
 		# Ease out the sideways kick as the feet leave the plant.
 		for side in ["l","r"]:
@@ -231,13 +232,14 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 			var knee: Vector3 = author.point(pose,calf)
 			var thigh_axis := hip.direction_to(knee)
 			var shin_axis := knee.direction_to(author.point(pose,foot))
-			thigh_axis.x *= 1.-narrow_tuck
-			shin_axis.x *= 1.-narrow_tuck
+			var hip_axis:Vector3=author.point(pose,"thigh_l").direction_to(author.point(pose,"thigh_r"))
+			thigh_axis-=hip_axis*thigh_axis.dot(hip_axis)*narrow_tuck
+			shin_axis-=hip_axis*shin_axis.dot(hip_axis)*narrow_tuck
 			author.aim_joint(pose,thigh,calf,hip+thigh_axis)
 			knee = author.point(pose,calf)
 			author.aim_joint(pose,calf,foot,knee+shin_axis)
 	var draw_end := attack_jump.flight_duration(height,true)*.48-.095
-	var draw := smoothstep(.035,draw_end,air_age) if attack_jump.active else 0.
+	var draw := smoothstep(0.,minf(.12,draw_end),air_age) if attack_jump.active else 0.
 	var origin := strike_point if phase=="spike" else ball_world
 	var shot_axis := (rig.global_basis.inverse()*origin.direction_to(landing)).normalized()
 	var hip_drive := smoothstep(.06,.80,reach) if phase!="spike" else 1.
@@ -270,7 +272,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		else:
 			elbow_cap=lerpf(129.,177.,smoothstep(.48,.99,reach))
 	var hip_choice := finish_hip if follow>0. and straight_finish else (1. if follow>0. and shot_axis.x>.12 else 0.)
-	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.10+extra_draw*draw*(1.-smoothstep(.06,.55,reach)),false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,chamber_extra_bend if phase=="set" else 0.0,extra_draw>0. and track_contact and not serve_arm_motion)
+	Swing.apply(pose,hitter.get_pose_author(),arm_target,maxf(preparation,maxf(draw,smoothstep(0.,.065,swing_time))),reach,follow,maxf(draw,reach),1. if quick_stroke else 0.,hip_choice,Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,shot_axis,0.,.055,false,true,false,smoothstep(0.,.12,swing_time-net_clear_time) if phase=="spike" and net_clear_time>=0. and spin_choice!=3 else 0.,(hip_turn+twist)*draw_load,straight_finish,float_windup_bend,raised,elbow_cap,chamber_extra_bend if phase=="set" else 0.0,limit_chamber_flexion and track_contact and not serve_arm_motion)
 	# Pronate through the forearm while the striking hand is drawing back.
 	var palm_weight := smoothstep(.015,.11,air_age)*(1.-smoothstep(.10,.65,reach))
 	if palm_weight>0. and follow==0. and not quick_stroke and not serve_arm_motion:
@@ -293,7 +295,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var expected_contact := guide_contact if guide_contact.is_finite() else endpoint
 	var guide_target := rig.to_local(strike_point if phase=="spike" else expected_contact)
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
-	var guide_drop := maxf(smoothstep(.21,.95,reach),follow)
+	var guide_drop := maxf(smoothstep(.19,.86,reach),follow)
+	if phase=="spike": guide_drop=1.
+	elif is_finite(contact_offset_seconds):
+		guide_drop=maxf(guide_drop,smoothstep(-.198,-.028,contact_offset_seconds))
 	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne)
 	for side in ["l","r"]:
 		Swing.extend_pointing_hand(pose,author,side,airborne*(1.0-guide_drop))
@@ -549,6 +554,7 @@ static func attack_spin_axis(direction: Vector3, spin: int) -> Vector3:
 
 
 func configure_serve_windup(jump_float: bool) -> void:
+	extra_heel_tuck = .12 if jump_float else 0.
 	leg_tuck_scale = JUMP_FLOAT_TUCK_SCALE if jump_float else 1.0
 	body_finish_scale = leg_tuck_scale
 	float_windup_bend = JUMP_FLOAT_WINDUP_BEND if jump_float else 0.0

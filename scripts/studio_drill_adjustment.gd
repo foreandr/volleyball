@@ -1,5 +1,7 @@
 extends RefCounted
 
+static var active_curves:Dictionary={}
+var playback_frame := -1
 var motion:Node
 var actor:Node3D
 var rotations:Dictionary
@@ -18,11 +20,34 @@ func configure(player:Node3D,driver:Node,key:String) -> void:
 	contact=int(config.get_value("pose","contact",85))
 	rotations=config.get_value("pose","rotations",{})
 	positions=config.get_value("pose","positions",{})
-	if driver!=null and (not rotations.is_empty() or not positions.is_empty()):
+	if player!=null and driver!=null and (not rotations.is_empty() or not positions.is_empty()):
 		actor.skeleton.set_meta("studio_adjustment",self)
+
+# The driver supplies time relative to contact. Each athlete owns the playback
+# cursor while the saved curves can be shared by an entire roster.
+static func select_swing(player:Node3D,key:String,relative_time:float) -> void:
+	var rig:Skeleton3D=player.skeleton
+	if not active_curves.has(key):
+		var curves:=new()
+		curves.configure(null,null,key)
+		active_curves[key]=curves
+	var source=active_curves[key]
+	if source.rotations.is_empty() and source.positions.is_empty():
+		if rig.has_meta("studio_adjustment"):rig.remove_meta("studio_adjustment")
+		return
+	var cursor=rig.get_meta("studio_adjustment") if rig.has_meta("studio_adjustment") else null
+	if cursor==null or cursor.playback_frame<0:
+		cursor=new()
+		rig.set_meta("studio_adjustment",cursor)
+	cursor.rotations=source.rotations
+	cursor.positions=source.positions
+	cursor.contact=source.contact
+	cursor.set_time=relative_time
+	cursor.playback_frame=Engine.get_process_frames()
 
 func apply(rig:Skeleton3D,remember:=false) -> Dictionary:
 	var before:Dictionary={}
+	if playback_frame>=0 and playback_frame!=Engine.get_process_frames():return before
 	var time:=set_time
 	if motion!=null:
 		if not motion.enabled or motion.setter!=actor:return before

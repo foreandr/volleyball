@@ -161,6 +161,21 @@ func prepare_serve_reset() -> void:
 		player.set_meta(cache_slot,{"recipe":recipe,"origin":serve_start,"positions":approach_positions,"poses":approach_poses})
 	player.position = serve_start
 
+func pose(time:float) -> void:
+	super.pose(time)
+	var relative_time:=time-contact_time()
+	preload("res://scripts/studio_drill_adjustment.gd").select_swing(player,"serve",relative_time)
+	if time>=approach_start_time() and time<=jump_landing_time():
+		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(player.skeleton,time-takeoff_time(),relative_time,relative_time+spike_pose_driver.swing_drive_duration,relative_time>=0.)
+	if is_equal_approx(time,contact_time()) and player.skeleton.has_meta("studio_adjustment"):
+		var rig:Skeleton3D=player.skeleton
+		var before:Dictionary=rig.get_meta("studio_adjustment").apply(rig,true)
+		if not before.is_empty():
+			var wrist:=rig.get_bone_global_pose(rig.find_bone("hand_r")).origin
+			var fingers:=rig.get_bone_global_pose(rig.find_bone("middle_01_r")).origin
+			ball.position=to_local(rig.to_global(wrist.lerp(fingers,.76)))+forward*(BallPreview.RADIUS+.012)
+			for id:int in before:rig.set_bone_pose(id,before[id])
+
 func float_step_pose(time: float) -> Array:
 	if time < approach_start_time() or approach_poses.is_empty():
 		var pose := float_approach(time,takeoff_time(),jump_landing_time(),active_jump_height,1.17,approach_start_time(),toss_release_time(),toss_stride)
@@ -305,6 +320,7 @@ func prepare_spike_driver() -> void:
 	spike_pose_driver.swing_practice = false
 	var expected_kmh:=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(player) if compact_toss else 0.
 	spike_pose_driver.camp_swing.serve_power_motion=spike_pose_driver.camp_swing.power_serve_motion(expected_kmh)
+	spike_pose_driver.camp_swing.configure_serve_windup(false)
 	spike_pose_driver.camp_swing.serve_arm_motion=true
 	spike_pose_driver.camp_swing.chamber_extra_bend=chamber_extra_bend
 	spike_pose_driver.camp_swing.configure_serve_finish(spike_pose_driver.camp_swing.serve_power_motion)

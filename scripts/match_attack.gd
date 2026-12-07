@@ -22,7 +22,6 @@ var live_swing_phase := 0.
 var first_air_pose := -INF
 var air_pose_rate := 1.
 const FIRST_AIR_PHASE := -.07
-const CPU_ARM_DRAW := .13
 const ATTACK_PLANT_DEPTH := .095
 var quick_entry_arm := {}
 const CPU_PIN_PLANT_EXTENSION := .40
@@ -308,6 +307,8 @@ func tick_attack(delta: float) -> void:
 	if planting and jump.active:
 		pose_ground_phases(camp_swing,delta,drill_speed_mps)
 	var age := clock-stage_start
+	if rally_shot=="spike" and stage in [Stage.SET,Stage.HIT]:
+		select_studio_swing(age-pin_arrival if stage==Stage.SET else age)
 	if stage == Stage.SET:
 		play_pin_ball(age,maxf(0.0,age-delta),delta)
 		if decoy_swing and stage==Stage.SET and jump.active and is_finite(swing_started) and age>=pin_arrival:
@@ -317,6 +318,15 @@ func tick_attack(delta: float) -> void:
 		pose_bow_draw(delta,1.0-smoothstep(0.19,SWING_FOLLOW_TIME,age),swing_contact,swing_contact_extension,follow)
 	elif not jump.active:
 		enabled = false
+
+	if rally_shot=="spike":
+		var rig:Skeleton3D=setter.skeleton
+		var air_age:float=jump.elapsed-jump.load_duration() if jump.active else 0.
+		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(rig,air_age if jump.active else 0.,age-pin_arrival,clock-swing_drive_started,stage!=Stage.SET)
+
+func select_studio_swing(relative_time:float) -> void:
+	var key:="middle" if absf(rally_set_target.x)<1.5 else ("left" if rally_set_target.x>0. else "right")
+	preload("res://scripts/studio_drill_adjustment.gd").select_swing(setter,"serve" if camp_swing.serve_arm_motion else key,relative_time)
 
 func chase_committed_set(delta: float) -> void:
 	var remaining := pin_arrival-(clock-stage_start)
@@ -431,6 +441,9 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	if front_pin and not cpu_long_left_outlet():
 		forward_space = .30
 		side_space = .27
+	if rally_shot=="spike" and not off_net_shovel:
+		forward_space*=.83
+		side_space*=.88
 	var target := ball_target-shot*forward_space-hitting_side*side_space
 	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
 	# Leave the hitting shoulder outside a pin set that is still moving toward the sideline.
@@ -566,6 +579,7 @@ static func authored_plant_phase(phase: float, duration: float) -> float:
 	return remap(phase,draw_end,1.,.65,1.)
 
 func pose_ground_phases(swing:RefCounted,delta:float,pace:float) -> void:
+	if is_instance_valid(setter) and rally_shot=="spike": setter.skeleton.set_meta("swing_lock_frame",Engine.get_process_frames())
 	play_authored_plant(setter,jump)
 	if not front_lift_from_plant or jump.elapsed>jump.load_duration(): return
 	var lifting:bool=jump.elapsed>maxf(0.,jump.load_duration()-PLANT_ARM_LIFT_TIME)
@@ -636,6 +650,7 @@ func quick_crossing() -> float:
 	return smoothstep(2.8,5.0,absf(pass_motion.x)) if inherited_quick_jump else 0.
 
 func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0., follow := 0., draw_progress := 1., arm_lift := 1., frame: Node3D = null) -> void:
+	if is_instance_valid(setter) and rally_shot=="spike": setter.skeleton.set_meta("swing_lock_frame",Engine.get_process_frames())
 	var pose_frame: Node3D = self if frame==null else frame
 	var sampled_serve := frame!=null
 	var speed := drill_speed_mps if drill_speed_mps>0. else 25.
@@ -694,7 +709,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	# above the hitter makes the fingers poke upward before the palm can swing.
 	var contact_time:=drive_at
 	var intercept := pose_frame.to_global(contact)
-	if hit and not sampled_serve: intercept=ball.global_position
+	if hit: intercept=pose_frame.to_global(swing_contact)
 	elif not sampled_serve:
 		# Track the moving set as the palm accelerates. An interception fixed in space
 		# lets a cross-body set run into the side of a stationary hand.
@@ -716,7 +731,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	camp_swing.serve_frame_delta=delta
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
-		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(lerpf(880.,1260.,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 560.)*delta if personalized_contact else INF,CPU_ARM_DRAW if not timed_human else 0.,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
+		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(lerpf(880.,1260.,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 560.)*delta if personalized_contact else INF,not timed_human,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
 		clock-stage_start-pin_arrival if personalized_contact and (cpu_pin_attack and not cpu_c_attack or manual_pin) and not hit and not sampled_serve else INF,drive_at-(clock-stage_start) if not sampled_serve else INF,pose_frame.to_global(contact))
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
@@ -774,6 +789,8 @@ func spike_spin_for_contact() -> int:
 	return selected_spike_spin if rally_shot=="spike" else SpikeSpin.TOPSPIN
 
 func sample_striking_hand() -> Dictionary:
+	if rally_shot=="spike" and not off_net_shovel and is_finite(swing_drive_started):
+		preload("res://scripts/practice_joint_limits.gd").stabilize_swing_joints(setter.skeleton,0.)
 	var rig:Skeleton3D=setter.skeleton
 	if not rig.has_meta("studio_adjustment"):return super.sample_striking_hand()
 	var before:Dictionary=rig.get_meta("studio_adjustment").apply(rig,true)
@@ -785,7 +802,6 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
 	contact_phase=live_swing_phase
 	var rig: Skeleton3D=setter.skeleton
-	if rally_shot=="spike" and not off_net_shovel: guide_front_drive(rig,1.)
 	contact_offset=rig.to_local(to_global(point))-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
 	if cpu_middle_attack and not decoy_swing:
 		for joint in [&"pelvis",&"spine_01",&"spine_02"]:
@@ -797,6 +813,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		var bone:=rig.find_bone(joint)
 		contact_arm[bone]=rig.get_bone_pose_rotation(bone)
 	super.hit_spike(charge,point,palm_gap)
+	if rally_shot=="spike" and stage==Stage.HIT: select_studio_swing(clock-stage_start)
 	if decoy_swing: return
 	if drill_speed_mps>0.:
 		var displacement := swing_contact_aim-point

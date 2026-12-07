@@ -192,10 +192,19 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	if g.serve_style==3: spike_hold.press(3,clock)
 	contact_time=g.serve.contact_time()
 
+func striking_palm(actor:Node3D) -> Vector3:
+	var rig:Skeleton3D=actor.skeleton
+	var before:Dictionary={}
+	if rig.has_meta("studio_adjustment"):before=rig.get_meta("studio_adjustment").apply(rig,true)
+	var palm:=Contact.palm(actor,"r")
+	for id:int in before:rig.set_bone_pose(id,before[id])
+	return palm
+
 func jump_pose(g,dt:float,after:bool) -> void:
 	var human=g.human
 	if plant.active: plant.step(human,dt,Vector2.ZERO)
 	if swing_age>=0.: swing_age+=dt
+	preload("res://scripts/studio_drill_adjustment.gd").select_swing(human,"serve",clock-contact_time)
 	if not plant.active: return
 	var height:float=plant.assisted_height*plant.takeoff_effectiveness
 	swing.configure_serve_windup(g.serve_style==2)
@@ -214,6 +223,7 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
 	if not after: swing.finish_lift(human,plant,dt,swing_age>=0.,predicted/3.6)
+	preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(human.skeleton,plant.elapsed-plant.load_duration(),clock-contact_time,swing_age,after)
 
 func step(g,dt:float) -> void:
 	if g.check_service_foot_fault(not plant.active or plant.elapsed<=plant.load_duration()): return
@@ -251,7 +261,7 @@ func step(g,dt:float) -> void:
 		if remaining<=.20 and swing_age<0.: swing_age=0.
 		jump_pose(g,dt,false)
 		if g.check_service_foot_fault(plant.active and plant.elapsed<=plant.load_duration()): return
-		var palm:=Contact.palm(g.human,"r")
+		var palm:=striking_palm(g.human)
 		var contact_ready:=swing_age>=.055 and palm.distance_to(Geometry3D.get_closest_point_to_segment(palm,old,driver.ball.position))<=.46
 		if (not is_finite(release_at) or not contact_ready) and remaining>=-.10:
 			return
@@ -261,7 +271,7 @@ func step(g,dt:float) -> void:
 		if clock<contact_time: return
 	var grade:=error()
 	if not is_finite(grade) or not is_finite(release_at): grade=ServeRules.SERVE_LATE+.04
-	var hit:Vector3=Contact.palm(g.human,"r") if airborne and absf(grade)<=ServeRules.SERVE_LATE else driver.ball.position
+	var hit:Vector3=striking_palm(g.human) if airborne and absf(grade)<=ServeRules.SERVE_LATE else driver.ball.position
 	var shot=prepare_curve(g,hit)
 	ServeRules.strike_serve(shot,hit,target,grade,g.serve_style==3,true,g.human.effective_rating(ServeRules.serve_skill(3-g.serve_style,spin,arc)),true)
 	driver.contact_clock=clock

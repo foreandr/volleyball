@@ -56,17 +56,17 @@ func _ready() -> void:
 	add_child(reception)
 	for i in 3: hitters.append(add_athlete(["Left","Right","Middle"][i],i+1))
 	setup_offhand_slider()
+	for athlete:Node3D in [server,setter]+hitters:
+		preload("res://scripts/practice_joint_limits.gd").attach(athlete.skeleton)
 	serve_replay.teammates.assign([passer,setter]+hitters)
 	receiving_side.add_child(spike)
 	spike.configure_for_match(hitters[0],readout)
 	spike.struck.connect(on_attack)
 	var adjustments:=preload("res://scripts/studio_drill_adjustment.gd")
-	adjustments.new().configure(server,attack,"serve")
 	for key in ["front_set","back_set"]:
 		var edit:=adjustments.new()
 		edit.configure(setter,null,key)
 		if not edit.rotations.is_empty() or not edit.positions.is_empty():setting_edits[key]=edit
-	for i in hitters.size(): adjustments.new().configure(hitters[i],spike,["left","right","middle"][i])
 	camera.global_position=Vector3(14,7.,2.)
 	camera.look_at(Vector3(0,1.4,Net.NET_Z))
 	camera.fov=65.
@@ -131,7 +131,6 @@ func next_ball() -> void:
 	passer.reset_ready_idle()
 	spike.enabled=false
 	var next_style:=1 if spin==3 else 0
-	attack.camp_swing.extra_heel_tuck=.12 if next_style==1 else 0.
 	if style!=next_style: change_style(next_style)
 	else: start_rep(true)
 	caption.text="%s toss · %s     %s attack → Zone %d"%["Left" if toss_hands==2 else "Right",["Topspin","Right curve","Left curve","Jump float"][spin],["Left","Right","Middle"][lane],zone]
@@ -189,7 +188,6 @@ func begin_set() -> void:
 	pass_velocity=Flight.target_velocity(pass_from,{"position":Vector2(pin.x,pin.z),"fit":"height","height":4.65,"end_y":pin.y},0.)
 	var cell:=preload("res://scripts/match_plan_court.gd").zone_center(zone)
 	target=Vector3(cell.x,Flight.FLOOR,cell.y)
-	spike.camp_swing.extra_heel_tuck=-.10
 	spike.jump.max_height=.98
 	spike.personalized_contact=true
 	spike.timed_human=true
@@ -262,12 +260,6 @@ func _process(delta:float) -> void:
 			if phase_age>.8:
 				next_ball()
 				return
-	for athlete:Node3D in [server,hitters[lane]]:
-		var rig:Skeleton3D=athlete.skeleton
-		if rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
-			preload("res://scripts/practice_joint_limits.gd").stabilize_swing_joints(rig)
-			var pull:float=rig.get_meta("off_elbow_pull",0.)
-			if pull>0.: preload("res://scripts/practice_joint_limits.gd").pose_guide_pull(rig,pull)
 	serve_replay.record(server,driver.ball,{},dt)
 	if phase=="reset": serve_replay.rep_finished=true
 

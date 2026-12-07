@@ -379,9 +379,7 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 				var turn_steps := preload("res://scripts/ground_turn_steps.gd").new()
 				turn_steps.actor=avatar
 				avatar.skeleton.add_child(turn_steps)
-				var limits := preload("res://scripts/practice_joint_limits.gd").new()
-				limits.name="PracticeJointLimits"
-				avatar.skeleton.add_child(limits)
+				preload("res://scripts/practice_joint_limits.gd").attach(avatar.skeleton)
 			avatar.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 			avatar.get_node("DirectionArrows").hide()
 			players.append(avatar)
@@ -4319,7 +4317,8 @@ func advance_set_jumps(delta: float) -> void:
 						var t:=minf(age-swing_at+.11,.025)
 						var rig:Skeleton3D=players[index].skeleton
 						var strike_offset:=rig.to_local(goal)-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
-						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,attackers[side].CPU_ARM_DRAW,0.,true)
+						preload("res://scripts/studio_drill_adjustment.gd").select_swing(runner,"middle",t-.11)
+						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,false,0.,true)
 			animated[index] = true
 
 # In team-local space +Z is straight across the net on either court.
