@@ -1,5 +1,7 @@
 # Volleyball
 
+- After changing a serve or spike pose, equipped Studio animation, approach timing, contact detection, or swing playback, run `python tools/test_swing.py` from the game checkout. Read the per-case results in the printed report directory. When fixing a video-reported defect, add the failing play and a measurable assertion for the relevant joint, frame or ball contact, show that it catches the defect, then rerun the suite. Keep free balls separate from verified attack contacts.
+
 - Read the indoor practice baseline in GAME_DESIGN.md before changing a drill. Build new indoor drills on scenes/indoor_practice.tscn and its controller. Update the baseline in the same commit when shared behavior changes.
 
 - Share applicable drill behavior across all drills through common code. Fix shared camera, replay, editing, setup persistence, and diagnostics at their source. Keep each drill's saved setup independent.
