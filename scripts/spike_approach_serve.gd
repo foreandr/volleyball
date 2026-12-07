@@ -24,6 +24,9 @@ var approach_delay_override := -1.0
 var toss_distance_override := -1.0
 var toss_distance_correction := 0.0
 var independent_toss := false
+var match_hand_contact := false
+var previous_serve_hand:Dictionary={}
+var previous_toss_center:=Vector3.ZERO
 var toss_released_at := INF
 var independent_toss_origin := Vector3.ZERO
 var independent_toss_velocity := Vector3.ZERO
@@ -252,6 +255,30 @@ func independent_toss_point(age:float) -> Vector3:
 	return independent_toss_origin+independent_toss_velocity*time+Vector3.DOWN*.5*Flight.GRAVITY*time*time
 
 func update_toss_contact(previous:float,swing_rate:float,striking:bool) -> bool:
+	if match_hand_contact and not independent_toss:
+		var relative:=swing_time-contact_time()
+		if relative<-.22:
+			previous_serve_hand.clear()
+			missed_toss=false
+			return false
+		var point:=ball.position
+		if relative>=0.:
+			var portion:float=(swing_time-toss_release_time())/(contact_time()-toss_release_time())
+			point=toss_origin.lerp(preview_origin,portion)+Vector3.UP*toss_curve_height()*4.*portion*(1.-portion)
+			ball.position=point
+		const Contact=preload("res://scripts/spike_palm_contact.gd")
+		var current:=Contact.serve_sample(player.skeleton,self)
+		if previous_serve_hand.is_empty():
+			previous_serve_hand=current
+			previous_toss_center=point
+		var hit:=Contact.sweep(previous_serve_hand,current,previous_toss_center,point,maxf(.00001,(swing_time-previous)/swing_rate))
+		previous_serve_hand=current
+		previous_toss_center=point
+		if not hit.is_empty():
+			ball.position=hit.point
+			return true
+		missed_toss=relative>.12
+		return false
 	if not independent_toss: return striking
 	var release:=toss_release_time()
 	if not is_finite(toss_released_at) and previous<=release and swing_time>=release:

@@ -21,6 +21,7 @@ func run() -> void:
 	game.set_peaks.clear()
 	var totals := {}
 	var only := OS.get_cmdline_user_args()
+	if "--match-placement" in only: game.external_point_reset=false
 	for route in ["left","right"]:
 		if ("left" in only or "right" in only) and route not in only: continue
 		for phase in ["receive","transition"]:
@@ -76,8 +77,15 @@ func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:in
 		"pass":[target.x,target.z,apex],"source_height":source.y,"second":-1,"released":-1,"outcome":"second_ball_lost"}
 	var first_flight:int=game.flight_number
 	var set_flight := -1
+	var phases:Array[int]=[]
+	result.swing_phases=phases
+	result.c_ball=game.is_back_row_opposite(hitter)
 	for tick in 375:
 		game.tick_match_step(STEP,page.ground,false)
+		if set_flight<0 and game.quick_actor[1]==hitter and game.set_jumps[hitter].active:
+			result.started_before_set=true
+			var quick_phase:int=game.quick_plant[1].camp_swing.attack_phase
+			if phases.is_empty() or phases.back()!=quick_phase:phases.append(quick_phase)
 		if set_flight<0 and game.flight_number>first_flight:
 			result.second=game.lineup_role(game.last_player) if game.last_player>=0 else -1
 			result.decision=game.set_decision
@@ -97,6 +105,10 @@ func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:in
 			result.ready=game.pin_contact_window(game.last_player,hitter,game.frames[1].to_local(game.origin),game.attackers[1].rally_set_target).ready
 		if set_flight>=0:
 			var attack=game.attackers[1]
+			result.closest_hand_m=attack.nearest_swing_palm if is_finite(attack.nearest_swing_palm) else -1.
+			if attack.jump.active:
+				var current:int=attack.camp_swing.attack_phase
+				if phases.is_empty() or phases.back()!=current:phases.append(current)
 			if "--pads" in OS.get_cmdline_user_args() and absf(game.elapsed-attack.pin_arrival)<.14:
 				print("PADS ",game.elapsed," ",game.players[hitter].position," ",frame.to_local(game.ball.global_position)," ",attack.previous_hand_sample.get("points",[])," ",attack.swing_drive_started," jump ",attack.jump.elapsed)
 			if game.flight_number>set_flight:

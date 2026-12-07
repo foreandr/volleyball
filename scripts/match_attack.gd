@@ -446,11 +446,10 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		side_space*=.88
 	var target := ball_target-shot*forward_space-hitting_side*side_space
 	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
-	# Leave the hitting shoulder outside a pin set that is still moving toward the sideline.
-	if front_pin and pass_motion.x*ball_target.x>0.:
+	# Approach an outward pin set from outside, including a near-vertical set at the antenna.
+	if front_pin and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
 		var outward:=signf(ball_target.x)
-		var clearance:=.22*smoothstep(.65,1.75,absf(pass_motion.x))
-		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+clearance)
+		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+.22)
 	target.z = minf(target.z,jump.front_limit)
 	return target
 
@@ -582,7 +581,7 @@ func pose_ground_phases(swing:RefCounted,delta:float,pace:float) -> void:
 	if is_instance_valid(setter) and rally_shot=="spike": setter.skeleton.set_meta("swing_lock_frame",Engine.get_process_frames())
 	play_authored_plant(setter,jump)
 	if not front_lift_from_plant or jump.elapsed>jump.load_duration(): return
-	var lifting:bool=jump.elapsed>maxf(0.,jump.load_duration()-PLANT_ARM_LIFT_TIME)
+	var lifting:bool=jump.elapsed>jump.load_duration()-plant_lift_window()
 	swing.begin_plant_frame(lifting)
 	if lifting: lift_arms_during_plant()
 	swing.finish_lift(setter,jump,delta,false,pace)

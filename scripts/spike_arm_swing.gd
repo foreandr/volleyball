@@ -154,6 +154,10 @@ static func open_strike_hand(pose: Array, author: RefCounted, weight: float) -> 
 			var relaxed: Quaternion = author.rig.get_bone_rest(index).basis.get_rotation_quaternion()
 			pose[index].basis = Basis(current.slerp(relaxed,weight))
 
+static func blend_finger_basis(source:Basis,rest:Basis,weight:float) -> Basis:
+	var rotation:=source.get_rotation_quaternion().slerp(rest.get_rotation_quaternion(),weight)
+	return Basis(rotation).scaled_local(source.get_scale().lerp(rest.get_scale(),weight))
+
 static func extend_pointing_hand(pose: Array, author: RefCounted, side: String, weight: float) -> void:
 	if weight <= 0.0: return
 	for digit in ["thumb","index","middle","ring","pinky"]:
@@ -163,7 +167,7 @@ static func extend_pointing_hand(pose: Array, author: RefCounted, side: String, 
 		for joint in [base,middle,tip]:
 			var id: int = author.rig.find_bone(joint)
 			var rest: Basis = author.rig.get_bone_rest(id).basis
-			pose[id].basis = pose[id].basis.slerp(rest,weight)
+			pose[id].basis=blend_finger_basis(pose[id].basis,rest,weight)
 		var knuckle: Vector3 = author.point(pose,middle)
 		var axis: Vector3 = author.point(pose,base).direction_to(knuckle)
 		var current: Vector3 = knuckle.direction_to(author.point(pose,tip))

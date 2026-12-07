@@ -795,8 +795,14 @@ func begin_middle_plant(hitter:int,lane:Vector3,height:float,steps:int,load_time
 	var heading:=(lane-actor.position).slide(Vector3.UP).normalized()
 	jump.begin(actor,Vector2(-heading.x,heading.z),lane,load_time,height,steps,false,.80,false,.38)
 	jump.attack_plant_depth=attackers[side].ATTACK_PLANT_DEPTH
-	quick_swing[side].last_shoulder_time=-1.
-	quick_swing[side].reach_assist=Vector3.ZERO
+	var plant=quick_plant[side]
+	plant.setter=players[hitter]
+	plant.jump=jump
+	plant.bind_plant_tracks(players[hitter])
+	plant.plant_arm_lift_started=false
+	plant.camp_swing.begin_plant_frame(false)
+	plant.camp_swing.last_shoulder_time=-1.
+	plant.camp_swing.reach_assist=Vector3.ZERO
 	jump.release()
 	quick_actor[side]=hitter
 	quick_lanes[side]=lane
@@ -1324,7 +1330,7 @@ var quick_lanes:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var quick_read_flight:Array[int]=[-1,-1]
 var scored_31:Array[int]=[0,0]
 var attacking_31_side:=-1
-var quick_swing: Array=[preload("res://scripts/camp_spike_pose.gd").new(),preload("res://scripts/camp_spike_pose.gd").new()]
+var quick_plant:Array=[Attack.new(),Attack.new()]
 var quick_flight:Array[int]=[-1,-1]
 var pipe_open:Array[bool]=[false,false]
 var setter_can_run_middle:Array[bool]=[true,true]
@@ -1799,6 +1805,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		serve.jump_height=jump_inches(index,serve_vertical,"Serve jump")*.0254
 		serve.cache_match_approach=true
 		serve.cpu_match_serve=not is_human(index) and not external_point_reset
+		serve.match_hand_contact=not is_human(index)
 	var choice:Dictionary=cpu_policy.current_jump_serve
 	if style>=2 and is_human(index) and manual:
 		var toss:int=manual.service.toss_hands
@@ -2048,6 +2055,11 @@ func check_service_foot_fault(grounded: bool) -> bool:
 	var index := server_index()
 	var side := team(index)
 	if not CourtDimensions.grounded_service_foot_over_line(players[index].skeleton,frames[side]): return false
+	service_fault("Foot fault","serve")
+	return true
+
+func service_fault(reason:String,flight:String) -> void:
+	var index:=server_index()
 	var at: Vector3 = serve.ball.global_position
 	serve.hide()
 	serve.contact_clock=serve.swing_time
@@ -2055,9 +2067,8 @@ func check_service_foot_fault(grounded: bool) -> bool:
 	serve.external_rally=true
 	if manual and is_human(index): manual.service.toss_guide.hide()
 	phase=Phase.LIVE
-	launch(at,Vector3.DOWN*.5,"serve",index)
-	award(1-side,"Foot fault")
-	return true
+	launch(at,Vector3.DOWN*.5,flight,index)
+	award(1-team(index),reason)
 
 func start_serve() -> void:
 	if serve_pending: return
@@ -2809,7 +2820,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			quick_actor[side]=-1
 			driver.jump=set_jumps[hitter]
 			driver.inherited_quick_jump=true
-			if driver.jump.elapsed>driver.jump.load_duration(): driver.inherit_quick_windup(quick_swing[side].last_shoulder_time)
+			var preparer=quick_plant[side]
+			driver.plant_arm_lift_started=preparer.plant_arm_lift_started
+			driver.approach_arm_transition.assign(preparer.approach_arm_transition)
+			driver.camp_swing.attack_phase=preparer.camp_swing.attack_phase
+			if driver.jump.elapsed>driver.jump.load_duration(): driver.inherit_quick_windup(preparer.camp_swing.last_shoulder_time)
 			# The middle already loaded the swing during the pass, before the setter released it.
 			driver.approach_pressed_at=driver.stage_start
 			driver.approach_space_held=true
@@ -4301,7 +4316,7 @@ func advance_set_jumps(delta: float) -> void:
 					if jump.elapsed<=jump.load_duration():
 						var heading:=GroundMovement.middle_approach_yaw(jump.heading)
 						runner.rotation.y=rotate_toward(runner.rotation.y,heading,delta*GymPaths.TURN_RATE)
-						attackers[side].play_authored_plant(runner,jump)
+						quick_plant[side].pose_ground_phases(quick_plant[side].camp_swing,delta,24.)
 					var age:float=jump.elapsed-jump.load_duration()
 					if age>0.:
 						var frame:=frames[side]
@@ -4312,7 +4327,7 @@ func advance_set_jumps(delta: float) -> void:
 						var rig:Skeleton3D=players[index].skeleton
 						var strike_offset:=rig.to_local(goal)-rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin
 						preload("res://scripts/studio_drill_adjustment.gd").select_swing(runner,"middle",t-.11)
-						quick_swing[side].apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,0.,true)
+						quick_plant[side].camp_swing.apply(players[index],jump,"set",t,.11,goal,frame.to_global(SETTER_BASE),goal,goal,frame.to_global(Vector3(0.,.14,10.)),strike_offset,jump.height,1.,24.,1.,0,-1.,false,false,0.,false,false,false,false,false,INF,0.,true)
 			animated[index] = true
 
 # In team-local space +Z is straight across the net on either court.
@@ -7611,6 +7626,9 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		var jump_serve := serve.has_method("takeoff_time")
 		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
 		serve.step(delta)
+		if jump_serve and serve.missed_toss:
+			service_fault("Service fault","free")
+			return
 		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
 		if is_instance_valid(jump_serve_gaze) and serve.swing_time>serve.takeoff_time():
 			track_jump_serve_ball(serve.ball)
@@ -7968,6 +7986,7 @@ func mark_trace() -> bool:
 	return true
 
 func _exit_tree() -> void:
+	for plant in quick_plant:plant.free()
 	scouting.flush()
 	pin_depth_reads.flush()
 	save_pending_highlight()

@@ -346,4 +346,5 @@ func orient_palm(pose: Array, rig: Skeleton3D, author: RefCounted, side: String,
 	for digit in ["thumb","index","middle","ring","pinky"]:
 		for joint in ["01","02","03"]:
 			var bone := rig.find_bone("%s_%s_%s" % [digit,joint,side])
-			if bone >= 0: pose[bone].basis = pose[bone].basis.slerp(rig.get_bone_rest(bone).basis,weight)
+			if bone >= 0:
+				pose[bone].basis=SpikeArm.blend_finger_basis(pose[bone].basis,rig.get_bone_rest(bone).basis,weight)

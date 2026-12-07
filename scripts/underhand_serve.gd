@@ -243,14 +243,14 @@ func step(delta: float) -> void:
 	var swing_rate := serve_swing_rate(launch_speed)
 	elapsed += delta
 	swing_time += delta*swing_rate if not is_finite(contact_clock) else delta
-	var striking := previous < contact and swing_time >= contact
+	var striking := not is_finite(contact_clock) and previous < contact and swing_time >= contact
 	if not moved_after_contact and swing_time <= recovery_end(): pose(contact if striking else swing_time)
 	elif not running and not external_rally: player.animator.advance(delta)
 	if not is_finite(contact_clock):
 		spin_toss_ball(previous,minf(swing_time,contact),swing_rate)
 		striking=update_toss_contact(previous,swing_rate,striking)
 	if striking:
-		contact_clock = elapsed-(swing_time-contact)/swing_rate
+		contact_clock = elapsed-clampf((swing_time-contact)/swing_rate,0.,delta)
 		origin = ball.position
 		landing_time = flight_duration(origin)
 		planned_duration = landing_time

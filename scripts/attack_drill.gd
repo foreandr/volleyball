@@ -691,8 +691,12 @@ func step_jump(delta: float) -> void:
 	if stage == Stage.SET and jump.active and sync_approach_arm_lift() and not is_finite(swing_started):
 		lift_arms_during_plant()
 
+func plant_lift_window() -> float:
+	# A short plant still needs a backswing before the arms travel forward.
+	return minf(PLANT_ARM_LIFT_TIME,jump.load_duration()*.60)
+
 func lift_arms_during_plant() -> void:
-	var window := minf(PLANT_ARM_LIFT_TIME,jump.load_duration())
+	var window := plant_lift_window()
 	var progress := clampf((jump.elapsed-jump.load_duration()+window)/window,0.0,1.0)
 	if progress <= 0.0: return
 	if not plant_arm_lift_started:

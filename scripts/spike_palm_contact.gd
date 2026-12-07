@@ -24,6 +24,13 @@ static func sample(rig:Skeleton3D, court:Node3D, include_palm_edges:=false) -> D
 		"normal":(transform.basis*normal).normalized(),
 		"shoulder":transform*rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin}
 
+static func serve_sample(rig:Skeleton3D,court:Node3D) -> Dictionary:
+	var restore:Dictionary={}
+	if rig.has_meta("studio_adjustment"):restore=rig.get_meta("studio_adjustment").apply(rig,true)
+	var pads:=sample(rig,court,true)
+	for id:int in restore:rig.set_bone_pose(id,restore[id])
+	return pads
+
 static func crossing(a:Vector3,b:Vector3,radius:float) -> float:
 	var travel:=b-a
 	var c:=a.length_squared()-radius*radius
