@@ -1,24 +1,10 @@
 extends "res://scripts/animation_editor.gd"
 
-const COURT_CLIPS := {
-	"full_serve":{"name":"Baseline serve","category":"Serving","type":"Spin"},
-	"full_attack":{"name":"Set and spike","category":"Attacking","type":"Line Hit"},
-	"full_set":{"name":"Pass and set","category":"Setting","type":"Hand setting"},
-	"full_receive":{"name":"Serve receive","category":"Forearm reception","type":"Forearm"},
-}
-
-const CLIPS := ["serve","left","middle","right"]
-const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
+const StudioLibrary = preload("res://scripts/studio_animation_library.gd")
 var clip_index := 0
 const Parts=preload("res://scripts/studio_motion_parts.gd")
 const PAGE_SIZE:=10
 var library:=VBoxContainer.new()
-const PARTS_ROOT := "Movement parts"
-const PART_GROUPS := {"Approach and toss":["Toss and approach","Approach feet"], "Jump and swing":["Backswing","Takeoff and arm lift","Pullback","Swing to contact","Follow-through"], "Setting parts":["Prepare hands","Release","Set follow-through"]}
-const FINISHES := ["Unspecified","Down the hitting side","Across the body","Straight ahead"]
-const PART_DIR := "user://studio_parts/"
-var save_part:Button
-var finish_style:=OptionButton.new()
 var rows:=VBoxContainer.new()
 var search:=LineEdit.new()
 var category_button:=Button.new()
@@ -30,23 +16,13 @@ var catalog:Dictionary={}
 var motion_labels:Dictionary={}
 var category:=""
 var page:=0
-const ASSEMBLY := "@assembly"
-var browsing_motion := false
 var selections:Dictionary={}
 var sidebar:=VBoxContainer.new()
-var preview_full:Button
 var mark_contact:Button
 var marked_contact:=-1
-var mark_frame_button:Button
 var inspector:VBoxContainer
 var full_source:Animation
-var full_rotations:Dictionary={}
-var full_positions:Dictionary={}
 var starts:Dictionary={}
-var phase_name:=""
-var first_frame:=0
-var last_frame:=0
-var assembled:=false
 var studio_window:Window
 var previous_aspect:Window.ContentScaleAspect
 
@@ -60,18 +36,6 @@ var recorded_ball := MeshInstance3D.new()
 var saved_revision := -1
 var initialized := false
 
-func court_clip_entry(id:String) -> Dictionary:
-	var data:Dictionary=COURT_CLIPS[id].duplicate()
-	data.id=id
-	data.path="res://assets/swing_studio/"+id+".res"
-	return data
-
-func clip_entry(index:int) -> Dictionary:
-	return {"id":"studio_"+CLIPS[index],"name":TITLES[index],"category":"Serving" if CLIPS[index]=="serve" else "Attacking","type":"Spin" if CLIPS[index]=="serve" else "Line Hit"}
-
-func clip_source(index:int) -> Animation:
-	return load("res://assets/swing_studio/"+CLIPS[index]+".res") as Animation
-
 func screen_title() -> String:
 	return "ANIMATION EDITOR"
 
@@ -79,8 +43,8 @@ func _ready() -> void:
 	studio_window=get_window()
 	previous_aspect=studio_window.content_scale_aspect
 	studio_window.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
-	StorySession.edit_entry=clip_entry(0)
-	StorySession.edit_animation=clip_source(0)
+	StorySession.edit_entry=StudioLibrary.clip_entry(0)
+	StorySession.edit_animation=StudioLibrary.clip_source(0)
 	super._ready()
 	StorySession.edit_animation=null
 	StorySession.edit_entry={}
@@ -93,38 +57,20 @@ func _ready() -> void:
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
 	if returning.is_empty():
-		switch_clip(-1,court_clip_entry("full_serve"))
-	else:switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
-	browsing_motion=false
+		switch_clip(-1,StudioLibrary.court_clip_entry("full_serve"))
+	else:switch_clip(clampi(int(returning.get("clip",0)),-1,StudioLibrary.CLIPS.size()-1),returning.get("version",{}))
+
 	category=Catalog.category_name(entry.category) if not returning.is_empty() else ""
 	rebuild_library()
-	
+
 	if returning.has("frame"):
 		set_frame(returning.frame)
 		select_bone(returning.bone)
 		StorySession.remove_meta("studio_return")
-	
+
 	if not returning.is_empty():preview.grab_focus.call_deferred()
 	elif rows.get_child_count():rows.get_child(0).grab_focus.call_deferred()
 	get_window().title="Swing Studio"
-
-func family() -> String:
-	if phase_name=="Follow-through" and full_source.has_meta("studio_setting"):return "Set follow-through"
-	return phase_name
-
-func part_group(slot:String) -> String:
-	for group:String in PART_GROUPS:
-		if slot in PART_GROUPS[group]:return group
-	return ""
-
-func library_back() -> void:
-	if browsing_motion and category==ASSEMBLY:
-		browsing_motion=false
-		open_category(Catalog.category_name(entry.category))
-	elif browsing_motion:open_category(ASSEMBLY)
-	elif PART_GROUPS.has(category):open_category(PARTS_ROOT)
-	elif not part_group(category).is_empty():open_category(part_group(category))
-	else:open_category("")
 
 func build_controls(controls:VBoxContainer) -> void:
 	super.build_controls(controls)
@@ -148,7 +94,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	sidebar.add_child(label("Animation library",18))
 	sidebar.add_child(library)
 	category_button.text="Categories"
-	category_button.pressed.connect(library_back)
+	category_button.pressed.connect(open_category.bind(""))
 	library.add_child(category_button)
 	search.placeholder_text="Find animation"
 	search.text_changed.connect(func(_query:String):page=0;render_page())
@@ -213,7 +159,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	var keys:=controls.get_node("JointFrameActions")
 	var mark:Button=keys.get_child(0)
 	var restore:Button=keys.get_child(1)
-	mark_frame_button=mark
+
 	mark.text="Mark frame"
 	mark.tooltip_text="Add a timeline mark for this joint at the current frame. Edits save automatically."
 	restore.free()
@@ -229,17 +175,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	copy_name.placeholder_text="Version name"
 	copy_button.reparent(inspector)
 	copy_button.text="Save to animation library"
-	save_part=button("Save part",save_current_part)
-	for style:String in FINISHES:finish_style.add_item("Finish path · "+style)
-	finish_style.tooltip_text="Hand path after contact"
-	inspector.add_child(finish_style)
-	inspector.add_child(save_part)
-	inspector.move_child(save_part,copy_button.get_index())
-	copy_name.text_changed.connect(func(value:String):save_part.disabled=value.strip_edges().is_empty())
 	var dock:=VBoxContainer.new()
-	preview_full=button("Preview full motion",toggle_assembled)
-	header.add_child(preview_full)
-	header.move_child(preview_full,2)
 	column.add_child(dock)
 	column.move_child(dock,column.get_child_count()-1)
 	timeline.reparent(dock)
@@ -281,7 +217,7 @@ func use_in_drill() -> void:
 	var offsets:Dictionary=composed.position_edits
 	var key:String=full_source.get_meta("studio_setting","spike" if clip_index>0 else "serve")
 	if not str(entry.id).begins_with("studio_") and str(entry.id)!=key:
-		var reference:Animation=clip_source(clip_index) if clip_index>=0 else load("res://assets/swing_studio/"+key+".res")
+		var reference:Animation=StudioLibrary.clip_source(clip_index) if clip_index>=0 else load("res://assets/swing_studio/"+key+".res")
 		var original:=EditSession.new(reference,session.rig)
 		rotations={}
 		offsets={}
@@ -301,7 +237,7 @@ func use_in_drill() -> void:
 	settings.set_value("pose","contact",recorded_contact_frame())
 	if settings.save("user://studio_active_"+key+".cfg")==OK:
 		persist()
-		StorySession.set_meta("studio_return",{"clip":clip_index,"phase":phase_name,"preview":assembled,"set_type":key,"frame":frame if not assembled else 0,"bone":selected_bone,"version":entry if not str(entry.id).begins_with("studio_") else {}})
+		StorySession.set_meta("studio_return",{"clip":clip_index,"set_type":key,"frame":frame,"bone":selected_bone,"version":entry if not str(entry.id).begins_with("studio_") else {}})
 		MenuPresentation.load_scene("res://scenes/serve_attack_lab.tscn")
 	else:draft_status.text="Could not apply edits"
 
@@ -329,39 +265,8 @@ func open_menu() -> void:
 	MenuPresentation.load_scene("res://scenes/story_animations.tscn")
 
 func rebuild_library() -> void:
-	catalog={}
-	motion_labels.clear()
-	for title in ["Serving","Attacking","Setting","Forearm reception","Blocking","Chasing"]:catalog[title]=[]
-	catalog.Serving.append(court_clip_entry("full_serve"))
-	catalog.Serving.append({"id":"closed_hand_serve","name":"Closed-hand serve","source":"studio_serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/closed_hand_serve.res"})
-	catalog.Attacking.append(court_clip_entry("full_attack"))
-	for key in ["front_set","back_set"]:
-		catalog.Setting.append({"id":key,"name":key.capitalize(),"category":"Setting","type":"Hand setting",
-			"path":"res://assets/swing_studio/"+key+".res"})
-	var original_serve:=clip_entry(0)
-	original_serve.name="Original serve draft"
-	catalog.Serving.append(original_serve)
-	var original_attack:=clip_entry(1)
-	original_attack.name="Original attack draft"
-	catalog.Attacking.append(original_attack)
-	catalog.Setting.push_front(court_clip_entry("full_set"))
-	catalog["Forearm reception"].append(court_clip_entry("full_receive"))
-	var seen:Dictionary={}
-	for item:Dictionary in Catalog.entries("Forearm reception","Forearm")+Catalog.ENTRIES+Catalog.custom_entries():
-		if seen.has(item.id):continue
-		seen[item.id]=true
-		var group:=Catalog.category_name(item.category)
-		if not catalog.has(group):catalog[group]=[]
-		catalog[group].append(item)
-	var nouns:={"Serving":"Serve","Attacking":"Attack","Setting":"Set","Forearm reception":"Defense","Blocking":"Block","Chasing":"Chase"}
-	for group:String in catalog:
-		var number:=0
-		for item:Dictionary in catalog[group]:
-			number+=1
-			var title:="%s %d" % [nouns.get(group,group),number]
-			if not COURT_CLIPS.has(item.id):
-				title+=" · "+str(item.name)
-			motion_labels[item.id]=title
+	catalog=StudioLibrary.entries()
+	motion_labels=StudioLibrary.labels(catalog)
 	render_page()
 
 func render_page() -> void:
@@ -369,38 +274,23 @@ func render_page() -> void:
 		rows.remove_child(child)
 		child.queue_free()
 	active_button.visible=clip_index>=0 or full_source.has_meta("studio_setting")
-	preview_full.hide()
+
 	sidebar.custom_minimum_size.x=220
 	var browsing:=not category.is_empty()
-	var slot:=not part_group(category).is_empty()
-	var branch:=category==PARTS_ROOT or PART_GROUPS.has(category)
 	category_button.visible=browsing
-	search.visible=browsing and not branch
-	pager.visible=browsing and not branch
-	if category==ASSEMBLY:
-		search.hide()
-		pager.hide()
-		category_button.text="‹  "+str(motion_labels.get(entry.id,entry.name))
-		category_button.tooltip_text="Return to "+Catalog.category_name(entry.category)
-		for phase:String in starts:
-			var row:=button(phase+"  ›",browse_phase.bind(phase))
-			rows.add_child(row)
-		return
+	search.visible=browsing
+	pager.visible=browsing
 	if not browsing:
-		
+
 		for name_ in catalog:
 			var title:String="Spikes" if name_=="Attacking" else str(name_)
 			rows.add_child(button(title,open_category.bind(name_)))
 		return
 	category_button.text="‹  "+("Spikes" if category=="Attacking" else category)
-	category_button.tooltip_text="Return to "+str(entry.name) if browsing_motion else "Back to animation categories"
-	if branch:
-		var children:Array=PART_GROUPS.keys() if category==PARTS_ROOT else PART_GROUPS[category]
-		for child:String in children:rows.add_child(button(child,open_category.bind(child)))
-		return
+	category_button.tooltip_text="Back to animation categories"
 	var matches:Array=[]
-	for item:Dictionary in part_entries(category) if slot else catalog.get(category,[]):
-		var title:String=item.name if slot else motion_labels.get(item.id,item.name)
+	for item:Dictionary in catalog.get(category,[]):
+		var title:String=motion_labels.get(item.id,item.name)
 		if search.text.is_empty() or title.containsn(search.text):matches.append(item)
 	var pages:=maxi(1,ceili(matches.size()/float(PAGE_SIZE)))
 	pager.visible=pages>1
@@ -411,152 +301,24 @@ func render_page() -> void:
 	if matches.is_empty():rows.add_child(label("No animations found",15))
 	for i in range(page*PAGE_SIZE,mini(matches.size(),(page+1)*PAGE_SIZE)):
 		var data:Dictionary=matches[i]
-		var title:String=data.name if slot else motion_labels.get(data.id,data.name)
-		var btn:=button(title,install_part.bind(data) if slot else open_motion.bind(data))
+		var title:String=motion_labels.get(data.id,data.name)
+		var btn:=button(title,open_motion.bind(data))
 		btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.tooltip_text=("Use "+str(data.name)+" in "+motion_noun()) if slot and starts.has(str(data.get("phase",category))) else title
+		btn.tooltip_text=title
 		btn.toggle_mode=true
-		var chosen:bool=slot and starts.has(str(data.get("phase",category))) and data.id==selected_id(category)
-		btn.set_pressed_no_signal(chosen if slot else data.id==entry.id)
-		if chosen:btn.text="✓ "+str(data.name)
+		btn.set_pressed_no_signal(data.id==entry.id)
 		rows.add_child(btn)
-
-func part_entries(slot:String) -> Array:
-	var items:Array=[]
-	for source_id:String in ["serve","left","front_set","back_set"]:
-		var clip:Animation=load("res://assets/swing_studio/"+source_id+".res")
-		var phase:="Follow-through" if slot=="Set follow-through" else slot
-		if phase=="Follow-through" and source_id.ends_with("_set")!=(slot=="Set follow-through"):continue
-		if Parts.phases(clip,source_id=="serve").has(phase):
-			var title:="Spike" if source_id=="left" else source_id.capitalize()
-			items.append({"id":source_id,"name":title+" · "+phase,"source":source_id,"phase":phase,"slot":slot})
-	if slot=="Pullback":
-		for style:String in ["Open hands","Closed hands"]:
-			items.append({"id":"hands_"+style.to_snake_case(),"name":style,"hands":style,"phase":slot,"slot":slot})
-	var directory:=PART_DIR+slot.to_snake_case()
-	for file:String in DirAccess.get_files_at(directory) if DirAccess.dir_exists_absolute(directory) else []:
-		if file.ends_with(".res"):
-			var fields:=file.get_basename().split("~",true,2)
-			if fields.size()!=3:continue
-			var name_:=fields[2].uri_decode()
-			if fields[1]!="0":name_+=" · "+str(FINISHES[int(fields[1])])
-			items.append({"id":file,"name":name_,"path":directory+"/"+file,"slot":slot})
-	return items
-
-func save_current_part() -> void:
-	var title:=copy_name.text.strip_edges()
-	if assembled or family().is_empty() or title.is_empty():return
-	var slot:=family()
-	var directory:=PART_DIR+slot.to_snake_case()
-	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
-		draft_status.text="Could not create part library"
-		return
-	var clip:Animation=session.bake()
-	clip.set_meta("part_source",str(full_source.get_meta("studio_setting",CLIPS[maxi(clip_index,0)])))
-	var style:=finish_style.selected if slot=="Follow-through" else 0
-	var file:="%s/%s~%d~%s.res" % [directory,ResourceUID.create_id(),style,title.uri_encode()]
-	if ResourceSaver.save(clip,file)!=OK:
-		draft_status.text="Could not save part"
-		return
-	open_category(slot)
-	draft_status.text="Saved "+title
-
-func install_part(item:Dictionary) -> void:
-	var clip:Animation
-	var source_id:String=item.get("source","")
-	var slot:String=item.slot
-	var phase:="Follow-through" if slot=="Set follow-through" else slot
-	if item.has("hands"):
-		if not starts.has(phase):switch_clip(0)
-		if assembled or phase_name!=phase:edit_part(phase)
-		clip=Parts.pullback_hands(session.bake(),session.source,session.rig,item.hands=="Closed hands")
-	elif item.has("path"):
-		clip=load(item.path) as Animation
-		if clip==null:return
-		source_id=clip.get_meta("part_source","serve")
-	else:
-		var recording:Animation=load("res://assets/swing_studio/"+source_id+".res")
-		var boundaries:=Parts.phases(recording,source_id=="serve")
-		var at:=boundaries.keys().find(phase)
-		var end:=int(boundaries.values()[at+1])-1 if at+1<boundaries.size() else roundi(recording.length*60.)
-		clip=Parts.slice(recording,boundaries[phase],end)
-	if not starts.has(phase) or (phase=="Follow-through" and full_source.has_meta("studio_setting")!=(slot=="Set follow-through")):
-		if source_id.ends_with("_set"):
-			for data:Dictionary in catalog.Setting:
-				if data.id==source_id:open_motion(data);break
-		else:switch_clip(CLIPS.find(source_id))
-	if assembled or phase_name!=phase:edit_part(phase)
-	remember_undo()
-	selections[slot]=item.id
-	var sampled:=EditSession.new(clip,session.rig)
-	session.edits={}
-	session.position_edits={}
-	for bone in session.rig.get_bone_count():
-		var joint:=str(session.rig.get_bone_name(bone))
-		for f in session.last_frame+1:
-			var t:=float(f)*sampled.last_frame/maxi(1,session.last_frame)
-			var delta:Quaternion=session.source_rotation(bone,f).inverse()*sampled.source_rotation(bone,t)
-			if delta.angle_to(Quaternion.IDENTITY)>0.0001:
-				if not session.edits.has(joint):session.edits[joint]={}
-				session.edits[joint][f]=delta.normalized()
-			var shift:Vector3=sampled.source_position(bone,t)-session.source_position(bone,f)
-			if not shift.is_zero_approx():
-				if not session.position_edits.has(joint):session.position_edits[joint]={}
-				session.position_edits[joint][f]=shift
-	session.revision+=1
-	set_frame(roundi(session.last_frame*0.5) if item.has("hands") else 0)
-	persist()
-	render_page()
-	draft_status.text="Using "+str(item.name)+" in "+motion_noun()
-
-func selected_id(slot:String) -> String:
-	return selections.get(slot,full_source.get_meta("studio_setting",CLIPS[maxi(0,clip_index)]))
-
-func browse_phase(phase:String) -> void:
-	edit_part(phase)
-	browsing_motion=true
-	open_category(family())
 
 func open_category(value:String) -> void:
 	category=value
-	if value!=ASSEMBLY and part_group(value).is_empty():browsing_motion=false
-	if value==ASSEMBLY:
-		set_playing(false)
-		if not assembled:
-			persist()
-			assembled=true
-			configure_part()
-		set_frame(0)
 	page=0
 	search.clear()
 	render_page()
 
-func remember_undo() -> void:
-	super.remember_undo()
-	undo_history.back()["selections"]=selections.duplicate()
-
-func undo() -> void:
-	if undo_history.is_empty():return
-	var previous:Dictionary=undo_history.back().get("selections",selections)
-	var current:=selections.duplicate()
-	super.undo()
-	redo_history.back()["selections"]=current
-	selections=previous
-	render_page()
-
-func redo() -> void:
-	if redo_history.is_empty():return
-	var next:Dictionary=redo_history.back().get("selections",selections)
-	var current:=selections.duplicate()
-	super.redo()
-	undo_history.back()["selections"]=current
-	selections=next
-	render_page()
-
 func open_motion(data:Dictionary) -> void:
-	var index:=CLIPS.find(str(data.id).trim_prefix("studio_"))
+	var index:=StudioLibrary.CLIPS.find(str(data.id).trim_prefix("studio_"))
 	if index>=0:switch_clip(index)
-	else:switch_clip(CLIPS.find(str(data.get("source","")).trim_prefix("studio_")),data)
+	else:switch_clip(StudioLibrary.CLIPS.find(str(data.get("source","")).trim_prefix("studio_")),data)
 	render_page()
 
 func motion_noun() -> String:
@@ -565,35 +327,34 @@ func motion_noun() -> String:
 
 func switch_clip(index:int,version:Dictionary={}) -> void:
 	if version.get("id","") in ["full_serve","full_attack"]:index=-1
-	var source:Animation=clip_source(index) if version.is_empty() else Catalog.load_clip(version,preview_player)
+	var source:Animation=StudioLibrary.clip_source(index) if version.is_empty() else Catalog.load_clip(version,preview_player)
 	if source==null:
 		draft_status.text="Could not open "+str(version.get("name","animation"))
 		return
 	if full_source!=null:
-
 		persist()
 	set_playing(false)
 	clip_index=index
-	entry=clip_entry(index) if version.is_empty() else version.duplicate()
+	entry=StudioLibrary.clip_entry(index) if version.is_empty() else version.duplicate()
 	if version.is_empty() and index>0:entry.name="Official spike"
 	full_source=source
 	starts=Parts.phases(source,index==0)
 	var draft:=ConfigFile.new()
-	full_rotations={}
+	var full_rotations:Dictionary={}
 	marked_contact=int(source.get_meta("studio_marked_contact",-1))
 	selections=source.get_meta("part_selections",{}).duplicate()
-	full_positions={}
+	var full_positions:Dictionary={}
 	if draft.load(draft_path())==OK:
 		marked_contact=int(draft.get_value("pose","marked_contact",marked_contact))
 		full_rotations=draft.get_value("pose","rotations",{})
 		selections=draft.get_value("pose","parts",selections)
 		full_positions=draft.get_value("pose","positions",{})
 	saved_revision=-1
-	phase_name=""
-	assembled=false
-	configure_part()
+
+
+	configure_motion(full_rotations,full_positions)
 	active_button.visible=index>=0 or source.has_meta("studio_setting")
-	preview_full.hide()
+
 	copy_name.text=""
 	copy_button.disabled=true
 	copy_name.placeholder_text=motion_noun().capitalize()+" name"
@@ -611,22 +372,11 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		view_focus=Vector3(0.,2.5,0.)
 	update_camera()
 
-func configure_part() -> void:
+func configure_motion(full_rotations:Dictionary,full_positions:Dictionary) -> void:
 	for partner in court_partners:partner.hide()
-	var slot:=family()
-	save_part.visible=not assembled and not slot.is_empty()
-	save_part.disabled=copy_name.text.strip_edges().is_empty()
-	save_part.text="Save "+slot.to_lower()
-	finish_style.visible=save_part.visible and slot=="Follow-through"
-	var keys:=starts.keys()
-	first_frame=int(starts.get(phase_name,0)) if not assembled else 0
-	last_frame=roundi(full_source.length*60.)
-	var index:=keys.find(phase_name)
-	if not assembled and index>=0 and index+1<keys.size():last_frame=int(starts[keys[index+1]])-1
-	var part:=not assembled and starts.has(phase_name)
-	session.replace_source(Parts.slice(full_source,first_frame,last_frame) if part else full_source)
-	session.edits=Parts.stitched(full_rotations,starts,true) if assembled else Parts.region(full_rotations,first_frame,last_frame)
-	session.position_edits=Parts.stitched(full_positions,starts,false) if assembled else Parts.region(full_positions,first_frame,last_frame)
+	session.replace_source(full_source)
+	session.edits=full_rotations
+	session.position_edits=full_positions
 	saved_revision=session.revision
 	recorded_ball.visible=full_source.has_meta("actor_frames") and full_source.has_meta("ball_frames")
 	frame_field.max_value=session.last_frame
@@ -637,12 +387,11 @@ func configure_part() -> void:
 	undo_history.clear()
 	redo_history.clear()
 	refresh_history()
-	for field in rotation_fields:field.editable=not assembled
-	mark_frame_button.disabled=assembled
 
-	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
-	set_frame(clampi(contact_frame(),0,session.last_frame) if part else 0)
-	if clip_index==0 and recorded_ball.visible and (not part or phase_name=="Toss and approach"):
+
+
+	set_frame(0)
+	if clip_index==0 and recorded_ball.visible:
 		var ball_samples:PackedVector3Array=full_source.get_meta("ball_frames")
 		var apex:=0.
 		for point in ball_samples:apex=maxf(apex,point.y)
@@ -650,46 +399,17 @@ func configure_part() -> void:
 		view_distance=maxf(view_distance,apex*1.45)
 		update_camera()
 
-func set_frame(value:int) -> void:
-	super.set_frame(value)
-	if assembled:
-		next_pose_button.disabled=true
-		later_pose_button.disabled=true
-
-func edit_part(value:String) -> void:
-	set_playing(false)
-	if not assembled:persist()
-	assembled=false
-	phase_name=value
-	configure_part()
-
-func toggle_assembled() -> void:
-	if assembled:edit_part(phase_name);return
-	persist()
-	assembled=true
-	configure_part()
-	set_playing(true)
-
-func store_part() -> void:
-	if assembled or saved_revision==session.revision:return
-	Parts.replace_region(full_rotations,session.edits,first_frame,last_frame)
-	Parts.replace_region(full_positions,session.position_edits,first_frame,last_frame)
-
 func composed_session() -> RefCounted:
-	store_part()
 	var result:=EditSession.new(full_source,session.rig)
-	result.edits=Parts.stitched(full_rotations,starts,true)
-	result.position_edits=Parts.stitched(full_positions,starts,false)
+	result.edits=Parts.stitched(session.edits,starts,true)
+	result.position_edits=Parts.stitched(session.position_edits,starts,false)
 	return result
 
 func focus_wrist(side:String) -> void:
 	select_bone(preview_player.skeleton.find_bone("hand_"+side))
 
-func pick_handle(position:Vector2) -> int:
-	return -1 if assembled else super.pick_handle(position)
-
 func handle_keyboard(event:InputEventKey) -> void:
-	if assembled and (event.ctrl_pressed or event.keycode in [KEY_K,KEY_P]):return
+
 	if event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 		shift_joint_keys(-1 if event.keycode==KEY_LEFT else 1)
 		get_viewport().set_input_as_handled()
@@ -723,13 +443,13 @@ func shift_joint_keys(amount:int) -> void:
 
 func mark_contact_here() -> void:
 	set_playing(false)
-	marked_contact=first_frame+frame
+	marked_contact=frame
 	persist(true)
 	refresh_contact_frame()
 	draft_status.text="Contact marked at frame %d" % frame
 
 func contact_frame() -> int:
-	return (marked_contact if marked_contact>=0 else recorded_contact_frame())-first_frame
+	return (marked_contact if marked_contact>=0 else recorded_contact_frame())
 
 func recorded_contact_frame() -> int:
 	var source:Animation=full_source if full_source!=null else session.source
@@ -748,7 +468,7 @@ func sample_editor_pose() -> void:
 	if initialized and recorded_ball.visible: place_recording(float(frame))
 
 func place_recording(at:float) -> void:
-	at+=first_frame
+
 	var roots:Array=full_source.get_meta("actor_frames")
 	var balls:PackedVector3Array=full_source.get_meta("ball_frames")
 	var i:=clampi(floori(at),0,roots.size()-1)
@@ -780,11 +500,10 @@ func draft_path() -> String:
 	return "user://swing_studio_"+str(entry.id).trim_prefix("studio_").validate_filename()+".cfg"
 
 func persist(marker_changed:=false) -> void:
-	if not marker_changed and (assembled or saved_revision==session.revision): return
-	store_part()
+	if not marker_changed and saved_revision==session.revision: return
 	var draft:=ConfigFile.new()
-	draft.set_value("pose","rotations",full_rotations)
-	draft.set_value("pose","positions",full_positions)
+	draft.set_value("pose","rotations",session.edits)
+	draft.set_value("pose","positions",session.position_edits)
 	draft.set_value("pose","parts",selections)
 	draft.set_value("pose","marked_contact",marked_contact)
 	if draft.save(draft_path())==OK:
@@ -798,7 +517,7 @@ func _process(delta:float) -> void:
 	if not initialized:return
 	if playing and recorded_ball.visible:
 		place_recording(playhead)
-		var hit:=recorded_contact_frame()-first_frame
+		var hit:=recorded_contact_frame()
 		if previous<hit and playhead>=hit:
 			var sound:AudioStream=StorySession.SPIKE_SOUND
 			if entry.category in ["Setting","Forearm reception"]:sound=ball_preview.audio.stream
@@ -814,7 +533,7 @@ func save_copy() -> void:
 	for field in rotation_fields:
 		if field.get_line_edit().has_focus():field.apply()
 	var original:=entry.duplicate()
-	if clip_index>=0:original.id=clip_entry(clip_index).id
+	if clip_index>=0:original.id=StudioLibrary.clip_entry(clip_index).id
 	var baked:Animation=composed_session().bake()
 	baked.set_meta("part_selections",selections.duplicate())
 	baked.set_meta("studio_marked_contact",marked_contact)
