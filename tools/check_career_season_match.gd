@@ -80,9 +80,21 @@ func run() -> void:
 	page._input(rotate)
 	var chosen:int=page.next_rotation
 	assert(chosen!=game.opening_setter_zone)
-	page.break_hold=.56
-	page.break_age=15.
-	assert(not page.run_set_break(.01))
+	var enter:=InputEventKey.new()
+	enter.keycode=KEY_ENTER
+	enter.physical_keycode=KEY_ENTER
+	enter.pressed=true
+	Input.parse_input_event(enter)
+	Input.flush_buffered_events()
+	var on_break:=true
+	for tick in 40:
+		on_break=page.run_set_break(1./60.)
+		if not on_break:break
+	enter=enter.duplicate()
+	enter.pressed=false
+	Input.parse_input_event(enter)
+	Input.flush_buffered_events()
+	assert(not on_break)
 	assert(game.setter_zones[0]==chosen and not game.between_sets)
 	print("PASS scorebook simulation, bench huddle and next-set rotation")
 	game.career_count(0,"kills")
