@@ -1,5 +1,12 @@
 extends "res://scripts/animation_editor.gd"
 
+const COURT_CLIPS := {
+	"full_serve":{"name":"Baseline serve","category":"Serving","type":"Spin"},
+	"full_attack":{"name":"Set and spike","category":"Attacking","type":"Line Hit"},
+	"full_set":{"name":"Pass and set","category":"Setting","type":"Hand setting"},
+	"full_receive":{"name":"Serve receive","category":"Forearm reception","type":"Forearm"},
+}
+
 const CLIPS := ["serve","left","middle","right"]
 const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
 var clip_index := 0
@@ -53,6 +60,12 @@ var recorded_ball := MeshInstance3D.new()
 var saved_revision := -1
 var initialized := false
 
+func court_clip_entry(id:String) -> Dictionary:
+	var data:Dictionary=COURT_CLIPS[id].duplicate()
+	data.id=id
+	data.path="res://assets/swing_studio/"+id+".res"
+	return data
+
 func clip_entry(index:int) -> Dictionary:
 	return {"id":"studio_"+CLIPS[index],"name":TITLES[index],"category":"Serving" if CLIPS[index]=="serve" else "Attacking","type":"Spin" if CLIPS[index]=="serve" else "Line Hit"}
 
@@ -80,7 +93,7 @@ func _ready() -> void:
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
 	if returning.is_empty():
-		switch_clip(-1,{"id":"full_serve","name":"Baseline serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/full_serve.res"})
+		switch_clip(-1,court_clip_entry("full_serve"))
 	else:switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
 	browsing_motion=false
 	category=Catalog.category_name(entry.category) if not returning.is_empty() else ""
@@ -319,9 +332,9 @@ func rebuild_library() -> void:
 	catalog={}
 	motion_labels.clear()
 	for title in ["Serving","Attacking","Setting","Forearm reception","Blocking","Chasing"]:catalog[title]=[]
-	catalog.Serving.append({"id":"full_serve","name":"Baseline serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/full_serve.res"})
+	catalog.Serving.append(court_clip_entry("full_serve"))
 	catalog.Serving.append({"id":"closed_hand_serve","name":"Closed-hand serve","source":"studio_serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/closed_hand_serve.res"})
-	catalog.Attacking.append({"id":"full_attack","name":"Set and spike","category":"Attacking","type":"Line Hit","path":"res://assets/swing_studio/full_attack.res"})
+	catalog.Attacking.append(court_clip_entry("full_attack"))
 	for key in ["front_set","back_set"]:
 		catalog.Setting.append({"id":key,"name":key.capitalize(),"category":"Setting","type":"Hand setting",
 			"path":"res://assets/swing_studio/"+key+".res"})
@@ -331,8 +344,8 @@ func rebuild_library() -> void:
 	var original_attack:=clip_entry(1)
 	original_attack.name="Original attack draft"
 	catalog.Attacking.append(original_attack)
-	catalog.Setting.push_front({"id":"full_set","name":"Pass and set","category":"Setting","type":"Hand setting","path":"res://assets/swing_studio/full_set.res"})
-	catalog["Forearm reception"].append({"id":"full_receive","name":"Serve receive","category":"Forearm reception","type":"Forearm","path":"res://assets/swing_studio/full_receive.res"})
+	catalog.Setting.push_front(court_clip_entry("full_set"))
+	catalog["Forearm reception"].append(court_clip_entry("full_receive"))
 	var seen:Dictionary={}
 	for item:Dictionary in Catalog.entries("Forearm reception","Forearm")+Catalog.ENTRIES+Catalog.custom_entries():
 		if seen.has(item.id):continue
@@ -346,7 +359,7 @@ func rebuild_library() -> void:
 		for item:Dictionary in catalog[group]:
 			number+=1
 			var title:="%s %d" % [nouns.get(group,group),number]
-			if item.id not in ["full_serve","full_attack","full_set","full_receive"]:
+			if not COURT_CLIPS.has(item.id):
 				title+=" · "+str(item.name)
 			motion_labels[item.id]=title
 	render_page()
