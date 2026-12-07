@@ -413,6 +413,7 @@ func build_controls(controls: VBoxContainer) -> void:
 		controls.add_child(value)
 		rotation_fields.append(value)
 	var keys := HBoxContainer.new()
+	keys.name="JointFrameActions"
 	controls.add_child(keys)
 	keys.add_child(button("Key",key_joint))
 	keys.add_child(button("Reset",reset_joint))

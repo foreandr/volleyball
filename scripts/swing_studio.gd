@@ -5,7 +5,6 @@ const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
 var clip_index := 0
 
 var rotation_title:=Label.new()
-var precise:=VBoxContainer.new()
 var marked_clip:=-1
 var marked_frame:=-1
 var marked_pose:Dictionary={}
@@ -101,10 +100,25 @@ func build_controls(controls:VBoxContainer) -> void:
 	slow.text="¼ speed"
 	undo_button.hide()
 	redo_button.hide()
-	var advanced:=button("More editing tools ▸",func():
-		precise.visible=not precise.visible)
-	inspector.add_child(advanced)
-	inspector.add_child(precise)
+	var keys:=controls.get_node("JointFrameActions")
+	var mark:Button=keys.get_child(0)
+	var restore:Button=keys.get_child(1)
+	mark.text="Mark frame"
+	mark.tooltip_text="Add a timeline mark for this joint at the current frame. Edits save automatically."
+	restore.text="Restore original pose"
+	restore.tooltip_text="Restore this joint to its recorded pose on this frame."
+	keys.reparent(inspector)
+	inspector.add_child(label("Hold this joint’s pose",16))
+	next_pose_button.text="On next frame"
+	later_pose_button.text="Through end of clip"
+	next_pose_button.tooltip_text="Give this joint the same local pose on the next frame."
+	later_pose_button.tooltip_text="Keep this joint in the same local pose on every remaining frame."
+	next_pose_button.get_parent().reparent(inspector)
+	inspector.add_child(label("Save a version",16))
+	copy_name.reparent(inspector)
+	copy_name.placeholder_text="Version name"
+	copy_button.reparent(inspector)
+	copy_button.text="Save to animation library"
 	var dock:=VBoxContainer.new()
 	column.add_child(dock)
 	column.move_child(dock,column.get_child_count()-1)
@@ -130,10 +144,6 @@ func build_controls(controls:VBoxContainer) -> void:
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	transport.add_child(spacer)
 	transport.add_child(draft_status)
-	for node in controls.get_children():
-		if node!=inspector:node.reparent(precise)
-	precise.hide()
-	precise.visibility_changed.connect(func():advanced.text="More editing tools ▾" if precise.visible else "More editing tools ▸")
 
 func apply_world_turn(turn:Quaternion) -> void:
 	var prior:Dictionary={}
@@ -265,7 +275,8 @@ func switch_clip(index:int) -> void:
 	undo_history.clear()
 	redo_history.clear()
 	refresh_history()
-	copy_name.text=TITLES[index]+" Copy"
+	copy_name.text=""
+	copy_button.disabled=true
 	set_frame(contact_frame())
 	focus_wrist("l")
 	orbit_yaw=-1.0
