@@ -190,7 +190,7 @@ func load_portrait(pic:TextureRect, profile:Dictionary, club:Dictionary, variant
 	if not is_instance_valid(pic) or not pic.is_inside_tree(): return
 	var primary:Color=club.get("kit",Color("287fda"))
 	var jersey:Color=club.get("match_jersey",club.get("home_jersey",primary))
-	pic.modulate.a=0.0
+	pic.self_modulate.a=0.0
 	var photo:=SchoolHeadshots.request(profile,variant,jersey,false,club.get("match_accent",StorySession.club_kit_accent(primary,jersey)),str(club.get("mark","")),primary)
 	pic.texture=photo
 	if photo.get_width()>0:
@@ -200,7 +200,7 @@ func load_portrait(pic:TextureRect, profile:Dictionary, club:Dictionary, variant
 
 func reveal_portrait(pic:TextureRect) -> void:
 	if not is_instance_valid(pic) or not pic.is_inside_tree(): return
-	pic.create_tween().tween_property(pic,"modulate:a",1.0,.15)
+	pic.create_tween().tween_property(pic,"self_modulate:a",1.0,.15)
 
 func hold_input(source:String, pressed:bool) -> void:
 	if not ready_to_enter: return
