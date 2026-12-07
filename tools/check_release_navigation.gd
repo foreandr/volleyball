@@ -191,6 +191,9 @@ func start_and_pause() -> void:
 
 func run_routes() -> void:
 	await audit("home")
+	for id in ["Animations","MyGym"]:
+		var home_button:=current_scene.find_child(id,true,false) as Button
+		check(is_instance_valid(home_button) and home_button.icon!=null,"home icon for "+id)
 	if not await activate("My Career") or not await loaded("story.tscn"):return
 	await audit("career-entry")
 	await back()

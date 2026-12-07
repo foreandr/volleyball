@@ -12,7 +12,7 @@ const ACTIONS := {
 	"Load":"load", "Delete":"delete", "Quit":"exit", "Cancel":"close",
 	"Open":"load", "Run":"play", "Select country":"check", "Create athlete":"add",
 	"Create":"add", "Create / Edit":"edit", "Edit":"edit", "Settings":"settings", "Options":"settings",
-	"My Career":"profile", "Wardrobe":"jersey", "Player development":"growth",
+	"My GM":"team", "Animations":"animation", "My Career":"profile", "Wardrobe":"jersey", "Player development":"growth",
 	"Sound":"sound", "Audio":"sound", "Test spike sound":"sound", "Test navigation sound":"sound",
 	"Video":"video", "Camera":"video", "Clips":"video", "Controls":"controls", "Online":"online",
 	"Club teams":"team", "Custom match":"settings", "Drills":"court", "Move player":"move",
@@ -69,6 +69,7 @@ static func make_icon(symbol: String) -> Texture2D:
 			drawing = '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>'
 			if symbol=="mic_muted": drawing += '<path stroke="#ef9b9b" stroke-width="2.4" d="m4 4 16 16"/>'
 		"sound": drawing = '<path d="M4 9h4l5-5v16l-5-5H4zm12-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>'
+		"animation": drawing = '<path d="M3 10h18v10H3zM3 10 2 6l17-4 1 4zM7 5l3 3m3-5 3 3m-6 7 5 2-5 3z"/>'
 		"video": drawing = '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/>'
 		"controls": drawing = '<path d="M8 7h8a5 5 0 0 1 5 4l1 4q0 4-3 2l-3-3H8l-3 3q-3 2-3-2l1-4a5 5 0 0 1 5-4Zm-1 3v4m-2-2h4m7-1h.1m3 2h.1"/>'
 		"online": drawing = '<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a19 19 0 0 0 0 16m0-16a19 19 0 0 1 0 16"/>'
