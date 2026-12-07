@@ -75,9 +75,9 @@ func show_home() -> void:
 	manager.tooltip_text="Future mode · Manage a team through its career."
 	add_menu_button(column,"Play","Quick Play",show_quick_play)
 	add_menu_button(column,"Drills","Drills",go.bind("drills"))
-	add_menu_button(column,"Animations","Animations",func():
-		StorySession.set_meta("home_animation_library",true)
-		go("story_animations"))
+	var animations:=add_menu_button(column,"Animations","Animations",Callable())
+	animations.disabled=true
+	animations.focus_mode=Control.FOCUS_NONE
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)
@@ -125,6 +125,17 @@ func match_tabs(custom:bool) -> void:
 	var roster:=add_menu_button(row,"CustomTeams","Custom match",show_roster)
 	clubs.disabled=not custom
 	roster.disabled=custom
+	var selected:=roster if custom else clubs
+	selected.focus_mode=Control.FOCUS_NONE
+	var active:=StyleBoxFlat.new()
+	active.bg_color=Color("173b47")
+	active.border_color=Color("76e4ca")
+	active.border_width_bottom=3
+	active.content_margin_left=12
+	active.content_margin_right=12
+	selected.add_theme_stylebox_override("disabled",active)
+	selected.add_theme_color_override("font_disabled_color",Color.WHITE)
+	selected.add_theme_color_override("icon_disabled_color",Color("9de5d7"))
 
 func settings_tabs() -> Array:
 	return SETTINGS + ["Clips"] if StorySession.dev_mode() else SETTINGS

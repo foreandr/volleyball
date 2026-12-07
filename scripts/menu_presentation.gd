@@ -747,7 +747,7 @@ func heading(column: VBoxContainer, route: String, title: String) -> void:
 		parent = PARENTS.get(parent,"")
 	if column.has_meta("dock"):
 		var dock: Control=column.get_meta("dock")
-		var wide := route in ["Match setup","Settings","Create / Edit","Leagues","Teams","Coaches","Playbooks","Companies"]
+		var wide := route in ["Quick Play","Match setup","Settings","Create / Edit","Leagues","Teams","Coaches","Playbooks","Companies"]
 		dock.set_meta("max_width",1180 if wide else 510)
 		dock.anchor_right=.96 if wide else .56
 		var scroll: ScrollContainer=column.get_meta("scroll")

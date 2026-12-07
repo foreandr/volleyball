@@ -46,7 +46,8 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 	var bar:=HBoxContainer.new()
 	add_child(bar)
 	var formats:=OptionButton.new()
-	bar.add_child(formats)
+	if managing: bar.add_child(formats)
+	else: field_group(bar,"Format").add_child(formats)
 	formats.visible=editor_section!="Playbooks"
 	for title in World.FORMATS: formats.add_item(title)
 	formats.select(format)
@@ -55,14 +56,16 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 		league_id=""
 		update_leagues())
 	leagues=OptionButton.new()
-	bar.add_child(leagues)
+	if managing: bar.add_child(leagues)
+	else: field_group(bar,"League").add_child(leagues)
 	leagues.item_selected.connect(func(index:int):
 		league_id=leagues.get_item_metadata(index)
 		update_teams())
-	button(bar,"Back",back)
+	if managing: button(bar,"Back",back)
 	add_child(body)
 	add_child(feedback)
 	update_leagues()
+	if not managing: button(self,"Back",back)
 	if formats.visible: formats.grab_focus()
 	else: leagues.grab_focus()
 
@@ -117,37 +120,61 @@ func update_teams() -> void:
 		if club_ids[side] not in ids: club_ids[side]=ids[side]
 	var clubs:=HBoxContainer.new()
 	body.add_child(clubs)
+	clubs.add_theme_constant_override("separation",12)
 	for side in 2:
-		var column:=VBoxContainer.new()
-		column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		clubs.add_child(column)
-		MenuPresentation.section_label(column,"Home" if side==0 else "Away")
-		club_picker(column,ids,side)
 		var team:Dictionary=database.teams[club_ids[side]]
-		column.add_child(Art.logo(team,72.))
-		label(column,team.arena.name+"  ·  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
+		var panel:=PanelContainer.new()
+		panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var crest:=Art.logo(team,68.) as Art
+		var style:=StyleBoxFlat.new()
+		style.bg_color=Color("112333")
+		style.border_color=crest.tint
+		style.border_width_top=4
+		for edge in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: style.set_content_margin(edge,12)
+		panel.add_theme_stylebox_override("panel",style)
+		clubs.add_child(panel)
+		var column:=VBoxContainer.new()
+		panel.add_child(column)
+		var header:=HBoxContainer.new()
+		column.add_child(header)
+		header.add_child(crest)
+		var details:=field_group(header,"Home team" if side==0 else "Away team")
+		club_picker(details,ids,side)
+		label(column,team.arena.name+"  |  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
 		label(column,"Coach "+team.staff["Head coach"].name)
 		roster_button(column,database.profiles(club_ids[side]))
 	var rules:=HBoxContainer.new()
 	body.add_child(rules)
 	var points:=OptionButton.new()
-	rules.add_child(points)
+	field_group(rules,"Scoring").add_child(points)
 	for target in CLUB_POINT_TARGETS: points.add_item("%d points per set"%target)
 	points.select(CLUB_POINT_TARGETS.find(points_per_set))
 	points.item_selected.connect(func(i:int): points_per_set=CLUB_POINT_TARGETS[i])
 	var series:=OptionButton.new()
-	rules.add_child(series)
+	field_group(rules,"Match length").add_child(series)
 	for count in CLUB_SET_FORMATS: series.add_item("Best of %d"%count)
 	series.select(CLUB_SET_FORMATS.find(best_of))
 	series.item_selected.connect(func(i:int): best_of=CLUB_SET_FORMATS[i])
 	var controls:=HBoxContainer.new()
 	body.add_child(controls)
 	var controller:=OptionButton.new()
-	controls.add_child(controller)
+	field_group(rules,"Your side").add_child(controller)
 	for title in ["Play home","Watch CPU vs CPU","Play away"]: controller.add_item(title)
 	var start:=button(controls,"Start match",func(): start_club_match([0,-1,1][controller.selected]))
+	start.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	start.custom_minimum_size.y=46
+	var primary:=StyleBoxFlat.new()
+	primary.bg_color=Color("23665e")
+	start.add_theme_stylebox_override("normal",primary)
 	start.disabled=club_ids[0]==club_ids[1]
 	if start.disabled: label(body,"Pick a different away team.")
+
+func field_group(row:Container,caption:String) -> VBoxContainer:
+	var group:=VBoxContainer.new()
+	group.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.add_child(group)
+	MenuPresentation.section_label(group,caption)
+	return group
 
 func roster_button(parent: Container, players: Array) -> void:
 	var panel := PanelContainer.new()
