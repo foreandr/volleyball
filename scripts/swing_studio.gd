@@ -5,9 +5,15 @@ const TITLES := ["Serve","Left-side attack","Middle attack","Right-side attack"]
 var clip_index := 0
 
 var part_picker:=OptionButton.new()
-var part_bones:=["hand_l","hand_r","spine_02","calf_l","calf_r","lowerarm_l","lowerarm_r","upperarm_l","upperarm_r"]
-var part_names:=["Left wrist","Right wrist","Back","Left knee","Right knee","Left elbow","Right elbow","Left shoulder","Right shoulder"]
+var part_bones:=["hand_l","hand_r","spine_03","spine_02","calf_l","calf_r","lowerarm_l","lowerarm_r","upperarm_l","upperarm_r"]
+var part_names:=["Left wrist","Right wrist","Chest","Back","Left knee","Right knee","Left elbow","Right elbow","Left shoulder","Right shoulder"]
 var precise:=VBoxContainer.new()
+var marked_clip:=-1
+var marked_frame:=-1
+var marked_pose:Dictionary={}
+var range_status:=Label.new()
+var carry_button:Button
+var blend_button:Button
 var edit_span:=OptionButton.new()
 var step_size:=OptionButton.new()
 var active_button:Button
@@ -99,6 +105,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	scope.add_child(label("Apply to",16))
 	edit_span.add_item("This frame")
 	edit_span.add_item("Nearby frames")
+	edit_span.add_item("From here onward")
 	edit_span.select(1)
 	edit_span.tooltip_text="Nearby frames eases the adjustment over six frames on either side."
 	scope.add_child(edit_span)
@@ -126,6 +133,19 @@ func build_controls(controls:VBoxContainer) -> void:
 	frame_field.custom_minimum_size.x=118
 	frame_field.get_parent().reparent(transport)
 	contact_frame_button.reparent(transport)
+	var range_row:=HBoxContainer.new()
+	dock.add_child(range_row)
+	range_row.add_child(button("Mark start",mark_start))
+	carry_button=button("Carry edit to here",apply_interval.bind(false))
+	blend_button=button("Blend poses to here",apply_interval.bind(true))
+	range_row.add_child(carry_button)
+	range_row.add_child(blend_button)
+	range_row.add_child(range_status)
+	range_status.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	range_status.add_theme_font_size_override("font_size",14)
+	range_status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	carry_button.tooltip_text="Keep the marked adjustment through the current frame while the recorded body motion continues."
+	blend_button.tooltip_text="Ease the selected body part from its marked pose to its current pose."
 	var spacer:=Control.new()
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	transport.add_child(spacer)
@@ -150,16 +170,79 @@ func nudge(kind:String,direction:int) -> void:
 	var prior:Dictionary={}
 	for bone in selected_roots():prior[bone]=session.offset_at(bone,frame)
 	apply_world_turn(Quaternion(axis.normalized(),deg_to_rad(degrees*direction)))
-	if edit_span.selected==1:
+	if edit_span.selected!=0:
 		for bone:int in prior:
 			var delta_q:Quaternion=prior[bone].inverse()*session.offset_at(bone,frame)
-			for f in range(maxi(0,frame-6),mini(session.last_frame,frame+6)+1):
+			var first:=maxi(0,frame-6) if edit_span.selected==1 else frame+1
+			var last:int=mini(session.last_frame,frame+6) if edit_span.selected==1 else session.last_frame
+			for f in range(first,last+1):
 				if f==frame:continue
-				var w:=1.-smoothstep(0.,7.,absf(f-frame))
+				var w:=1.-smoothstep(0.,7.,absf(f-frame)) if edit_span.selected==1 else 1.
 				session.set_offset(bone,f,(session.offset_at(bone,f)*Quaternion.IDENTITY.slerp(delta_q,w)).normalized())
 	sample_editor_pose()
 	refresh_rotation()
 	change_amount.text="%s · %s %+.1f°" % [part_picker.get_item_text(part_picker.selected),kind,degrees*direction]
+
+func mark_start() -> void:
+	set_playing(false)
+	marked_clip=clip_index
+	marked_frame=frame
+	marked_pose.clear()
+	for bone in scope_bones():
+		var joint:=str(session.rig.get_bone_name(bone))
+		marked_pose[joint]={}
+	refresh_marked_pose()
+	range_status.text="%s · %s · frame %d" % [TITLES[clip_index],bone_label(str(session.rig.get_bone_name(selected_bone))) if selected_group=="Individual Joint" else selected_group,frame]
+	range_status.tooltip_text=range_status.text
+	refresh_interval()
+
+func refresh_marked_pose() -> void:
+	if clip_index!=marked_clip:return
+	for joint:String in marked_pose:
+		var bone:int=session.rig.find_bone(joint)
+		var offset:Quaternion=session.offset_at(bone,marked_frame)
+		var shift:Vector3=session.position_offset_at(bone,marked_frame)
+		marked_pose[joint]={"offset":offset,"shift":shift,"rotation":session.source_rotation(bone,marked_frame)*offset,
+			"position":session.source_position(bone,marked_frame)+shift}
+
+func refresh_interval() -> void:
+	if not is_instance_valid(carry_button):return
+	var cross_clip:=marked_clip!=clip_index
+	carry_button.disabled=marked_frame<0 or (not cross_clip and frame<=marked_frame)
+	blend_button.disabled=marked_frame<0 or (frame<1 if cross_clip else frame<=marked_frame+1)
+
+func apply_interval(blend:bool) -> void:
+	if marked_pose.is_empty():return
+	set_playing(false)
+	var cross_clip:=marked_clip!=clip_index
+	refresh_marked_pose()
+	var first:=0 if cross_clip else marked_frame
+	if frame<first or (blend and frame-first<(1 if cross_clip else 2)):return
+	remember_undo()
+	for joint:String in marked_pose:
+		var bone:int=session.rig.find_bone(joint)
+		if bone<0:continue
+		var start:Dictionary=marked_pose[joint]
+		var end_rotation:Quaternion=session.source_rotation(bone,frame)*session.offset_at(bone,frame)
+		var end_position:Vector3=session.source_position(bone,frame)+session.position_offset_at(bone,frame)
+		# Both endpoints stay authoritative. A different clip starts at the marked pose.
+		var begin:=first if cross_clip else first+1
+		var stop:=frame if blend else frame+1
+		for f in range(begin,stop):
+			var offset:Quaternion=start.offset
+			var shift:Vector3=start.shift
+			if blend:
+				var t:=smoothstep(float(first),float(frame),float(f))
+				var rotation:Quaternion=start.rotation.slerp(end_rotation,t)
+				offset=session.source_rotation(bone,f).inverse()*rotation
+				shift=Vector3(start.position).lerp(end_position,t)-Vector3(session.source_position(bone,f))
+			session.set_offset(bone,f,offset)
+			if not shift.is_zero_approx() or session.position_edits.has(joint):
+				if not session.position_edits.has(joint):session.position_edits[joint]={}
+				session.position_edits[joint][f]=shift
+	sample_editor_pose()
+	refresh_rotation()
+	draft_status.text="Blended frames %d–%d" % [first,frame] if blend else "Carried edit through frame %d" % frame
 
 func use_in_drill() -> void:
 	set_playing(false)
@@ -199,7 +282,9 @@ func open_menu() -> void:
 	MenuPresentation.load_scene("res://scenes/story_animations.tscn")
 
 func switch_clip(index:int) -> void:
-	if initialized and saved_revision>=0: persist()
+	if initialized and saved_revision>=0:
+		refresh_marked_pose()
+		persist()
 	set_playing(false)
 	clip_index=index
 	(find_child("Motion",true,false) as OptionButton).select(index)
@@ -259,6 +344,7 @@ func contact_frame() -> int:
 	return int(session.source.get_meta("editor_initial_frame",0))
 
 func refresh_contact_frame() -> void:
+	refresh_interval()
 	contact_frame_button.show()
 	var offset:=frame-contact_frame()
 	contact_frame_button.text="At contact · frame %d" % frame if offset==0 else "Go to contact · %d frames %s" % [absi(offset),"before" if offset<0 else "after"]
