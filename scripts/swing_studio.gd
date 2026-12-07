@@ -21,13 +21,16 @@ var previous_page:Button
 var next_page:Button
 var pager:=HBoxContainer.new()
 var catalog:Dictionary={}
+var motion_labels:Dictionary={}
 var category:=""
 var page:=0
 const ASSEMBLY := "@assembly"
 var browsing_motion := false
 var selections:Dictionary={}
-var phase_row:=HFlowContainer.new()
-var phase_buttons:Array[Button]=[]
+var motion_selected:=false
+var editor_workspace:HSplitContainer
+var editor_dock:=VBoxContainer.new()
+var sidebar:=VBoxContainer.new()
 var preview_full:Button
 var inspector:VBoxContainer
 var range_row:HBoxContainer
@@ -83,7 +86,9 @@ func _ready() -> void:
 	var returning:Dictionary=StorySession.get_meta("studio_return",{})
 	if returning.is_empty() and "--preview-spike" in OS.get_cmdline_user_args():returning={"clip":1,"preview":true}
 	switch_clip(clampi(int(returning.get("clip",0)),-1,CLIPS.size()-1),returning.get("version",{}))
-	category=Catalog.category_name(entry.category) if returning.has("frame") else ""
+	motion_selected=not returning.is_empty()
+	browsing_motion=motion_selected and not starts.is_empty()
+	category=ASSEMBLY if browsing_motion else ""
 	rebuild_library()
 	if returning.has("phase") and starts.has(returning.phase):edit_part(returning.phase)
 	if returning.has("frame"):
@@ -91,7 +96,8 @@ func _ready() -> void:
 		select_bone(returning.bone)
 		StorySession.remove_meta("studio_return")
 	if returning.get("preview",false):toggle_assembled()
-	preview.grab_focus.call_deferred()
+	if motion_selected:preview.grab_focus.call_deferred()
+	elif rows.get_child_count():rows.get_child(0).grab_focus.call_deferred()
 	get_window().title="Swing Studio"
 
 func family() -> String:
@@ -126,7 +132,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	var split:=find_child("Workspace",true,false) as HSplitContainer
 	split.move_child(split.get_child(1),0)
 	split.split_offset=710
-	var sidebar:=VBoxContainer.new()
+	editor_workspace=split
 	sidebar.name="AnimationLibrary"
 	sidebar.custom_minimum_size.x=175
 	var workspace:=split.get_parent()
@@ -217,8 +223,7 @@ func build_controls(controls:VBoxContainer) -> void:
 	inspector.add_child(choose_part)
 	inspector.move_child(choose_part,0)
 	copy_name.text_changed.connect(func(value:String):save_part.disabled=value.strip_edges().is_empty())
-	var dock:=VBoxContainer.new()
-	dock.add_child(phase_row)
+	var dock:=editor_dock
 	preview_full=button("Preview full motion",toggle_assembled)
 	header.add_child(preview_full)
 	header.move_child(preview_full,1)
@@ -379,8 +384,10 @@ func open_menu() -> void:
 
 func rebuild_library() -> void:
 	catalog={}
+	motion_labels.clear()
 	for title in ["Serving","Attacking","Setting","Forearm reception","Blocking","Chasing"]:catalog[title]=[]
 	catalog.Serving.append(clip_entry(0))
+	catalog.Serving.append({"id":"closed_hand_serve","name":"Closed-hand serve","source":"studio_serve","category":"Serving","type":"Spin","path":"res://assets/swing_studio/closed_hand_serve.res"})
 	var spike:=clip_entry(1)
 	spike.name="Official spike"
 	catalog.Attacking.append(spike)
@@ -394,13 +401,26 @@ func rebuild_library() -> void:
 		var group:=Catalog.category_name(item.category)
 		if not catalog.has(group):catalog[group]=[]
 		catalog[group].append(item)
+	var nouns:={"Serving":"Serve","Attacking":"Attack","Setting":"Set","Forearm reception":"Defense","Blocking":"Block","Chasing":"Chase"}
+	for group:String in catalog:
+		var number:=0
+		for item:Dictionary in catalog[group]:
+			number+=1
+			var title:="%s %d" % [nouns.get(group,group),number]
+			if item.id not in ["studio_serve","studio_left"]:
+				title+=" · "+str(item.name)
+			motion_labels[item.id]=title
 	render_page()
 
 func render_page() -> void:
 	for child in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
-	phase_row.visible=not browsing_motion and not starts.is_empty()
+	editor_workspace.visible=motion_selected
+	editor_dock.visible=motion_selected
+	active_button.visible=motion_selected and (clip_index>=0 or full_source.has_meta("studio_setting"))
+	preview_full.visible=motion_selected and not starts.is_empty() and category!=ASSEMBLY
+	sidebar.custom_minimum_size.x=220 if motion_selected else 360
 	var browsing:=not category.is_empty()
 	var slot:=not part_group(category).is_empty()
 	var branch:=category==PARTS_ROOT or PART_GROUPS.has(category)
@@ -410,7 +430,7 @@ func render_page() -> void:
 	if category==ASSEMBLY:
 		search.hide()
 		pager.hide()
-		category_button.text="‹  "+str(entry.name)
+		category_button.text="‹  "+str(motion_labels.get(entry.id,entry.name))
 		category_button.tooltip_text="Return to "+Catalog.category_name(entry.category)
 		for phase:String in starts:
 			var row:=button(phase+"  ›",browse_phase.bind(phase))
@@ -430,8 +450,10 @@ func render_page() -> void:
 		return
 	var matches:Array=[]
 	for item:Dictionary in part_entries(category) if slot else catalog.get(category,[]):
-		if search.text.is_empty() or str(item.name).containsn(search.text):matches.append(item)
+		var title:String=item.name if slot else motion_labels.get(item.id,item.name)
+		if search.text.is_empty() or title.containsn(search.text):matches.append(item)
 	var pages:=maxi(1,ceili(matches.size()/float(PAGE_SIZE)))
+	pager.visible=pages>1
 	page=clampi(page,0,pages-1)
 	page_label.text="%d / %d" % [page+1,pages]
 	previous_page.disabled=page==0
@@ -439,12 +461,13 @@ func render_page() -> void:
 	if matches.is_empty():rows.add_child(label("No animations found",15))
 	for i in range(page*PAGE_SIZE,mini(matches.size(),(page+1)*PAGE_SIZE)):
 		var data:Dictionary=matches[i]
-		var btn:=button(data.name,install_part.bind(data) if slot else open_motion.bind(data))
+		var title:String=data.name if slot else motion_labels.get(data.id,data.name)
+		var btn:=button(title,install_part.bind(data) if slot else open_motion.bind(data))
 		btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.tooltip_text=("Use "+str(data.name)+" in "+motion_noun()) if slot and starts.has(str(data.get("phase",category))) else str(data.name)
+		btn.tooltip_text=("Use "+str(data.name)+" in "+motion_noun()) if slot and starts.has(str(data.get("phase",category))) else title
 		btn.toggle_mode=true
 		var chosen:bool=slot and starts.has(str(data.get("phase",category))) and data.id==selected_id(category)
-		btn.set_pressed_no_signal(chosen if slot else data.id==entry.id)
+		btn.set_pressed_no_signal(chosen if slot else (motion_selected and data.id==entry.id))
 		if chosen:btn.text="✓ "+str(data.name)
 		rows.add_child(btn)
 
@@ -514,6 +537,7 @@ func install_part(item:Dictionary) -> void:
 		else:switch_clip(CLIPS.find(source_id))
 	if assembled or phase_name!=phase:edit_part(phase)
 	remember_undo()
+	motion_selected=true
 	selections[slot]=item.id
 	var sampled:=EditSession.new(clip,session.rig)
 	session.edits={}
@@ -547,6 +571,17 @@ func browse_phase(phase:String) -> void:
 func open_category(value:String) -> void:
 	category=value
 	if value!=ASSEMBLY and part_group(value).is_empty():browsing_motion=false
+	if not browsing_motion:
+		if motion_selected:persist()
+		set_playing(false)
+		motion_selected=false
+	elif value==ASSEMBLY:
+		set_playing(false)
+		if not assembled:
+			persist()
+			assembled=true
+			configure_part()
+		set_frame(0)
 	page=0
 	search.clear()
 	render_page()
@@ -595,6 +630,7 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		refresh_marked_pose()
 		persist()
 	set_playing(false)
+	motion_selected=true
 	clip_index=index
 	entry=clip_entry(index) if version.is_empty() else version.duplicate()
 	if version.is_empty() and index>0:entry.name="Official spike"
@@ -609,17 +645,6 @@ func switch_clip(index:int,version:Dictionary={}) -> void:
 		selections=draft.get_value("pose","parts",selections)
 		full_positions=draft.get_value("pose","positions",{})
 	saved_revision=-1
-	for child in phase_row.get_children():
-		phase_row.remove_child(child)
-		child.queue_free()
-	phase_buttons.clear()
-	for key in starts:
-		var btn:=button(key,browse_phase.bind(key))
-		btn.toggle_mode=true
-		btn.custom_minimum_size.x=0
-		phase_row.add_child(btn)
-		phase_buttons.append(btn)
-	phase_row.visible=not starts.is_empty()
 	phase_name="Swing to contact" if starts.has("Swing to contact") else ("Release" if starts.has("Release") else "")
 	assembled=false
 	configure_part()
@@ -668,7 +693,6 @@ func configure_part() -> void:
 	range_row.visible=not assembled
 	if is_instance_valid(overlay):overlay.visible=not assembled
 	preview_full.text="Return to part" if assembled else "Preview full "+motion_noun()
-	for i in phase_buttons.size():phase_buttons[i].set_pressed_no_signal(not assembled and keys[i]==phase_name)
 	set_frame(clampi(contact_frame(),0,session.last_frame) if not assembled else 0)
 
 func edit_part(value:String) -> void:
@@ -701,6 +725,9 @@ func focus_wrist(side:String) -> void:
 	select_bone(preview_player.skeleton.find_bone("hand_"+side))
 
 func handle_keyboard(event:InputEventKey) -> void:
+	if not motion_selected:
+		if event.keycode==KEY_ESCAPE:open_menu()
+		return
 	if assembled and (event.ctrl_pressed or event.keycode in [KEY_K,KEY_P]):return
 	if event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 		shift_joint_keys(-1 if event.keycode==KEY_LEFT else 1)
@@ -795,8 +822,7 @@ func save_copy() -> void:
 	baked.set_meta("part_selections",selections.duplicate())
 	var saved:=Catalog.save_copy(baked,original,copy_name.text)
 	if not saved.is_empty():
-		category=Catalog.category_name(saved.category)
-		search.clear()
+		open_category(Catalog.category_name(saved.category))
 		rebuild_library()
 		for i in catalog[category].size():
 			if catalog[category][i].id==saved.id:page=floori(i/float(PAGE_SIZE));break
