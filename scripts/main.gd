@@ -73,13 +73,10 @@ func show_home() -> void:
 	manager.disabled=true
 	manager.focus_mode=Control.FOCUS_NONE
 	manager.tooltip_text="Future mode · Manage a team through its career."
-	var quick:=add_menu_button(column,"Play","Quick Play",Callable())
-	quick.disabled=true
-	quick.focus_mode=Control.FOCUS_NONE
-	add_menu_button(column,"Drills","Drills",go.bind("drills"))
-	var animations:=add_menu_button(column,"Animations","Animations",Callable())
-	animations.disabled=true
-	animations.focus_mode=Control.FOCUS_NONE
+	for item in [["Play","Quick Play"],["Drills","Drills"],["Animations","Animations"]]:
+		var button:=add_menu_button(column,item[0],item[1],Callable())
+		button.disabled=true
+		button.focus_mode=Control.FOCUS_NONE
 	add_menu_button(column,"CreateEdit","Create / Edit",show_editor_hub)
 	add_menu_button(column,"Settings","Settings",show_settings)
 	add_menu_button(column,"Quit","Quit",get_tree().quit)

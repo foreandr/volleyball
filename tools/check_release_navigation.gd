@@ -194,18 +194,18 @@ func run_routes() -> void:
 	for id in ["Animations","MyGym"]:
 		var home_button:=current_scene.find_child(id,true,false) as Button
 		check(is_instance_valid(home_button) and home_button.icon!=null,"home icon for "+id)
-	var quick:=current_scene.find_child("Play",true,false) as Button
-	check(quick.disabled and quick.focus_mode==Control.FOCUS_NONE,"Home Quick Play unavailable")
-	if mode=="mouse":
-		await mouse_click(quick.get_global_rect().get_center())
-		check(current_scene.route=="Home","disabled Quick Play stays on Home")
-	var animation_button:=current_scene.find_child("Animations",true,false) as Button
-	check(animation_button.disabled and animation_button.focus_mode==Control.FOCUS_NONE,"Home Animations unavailable")
+	for id in ["Play","Drills","Animations"]:
+		var locked:=current_scene.find_child(id,true,false) as Button
+		check(locked.disabled and locked.focus_mode==Control.FOCUS_NONE,"Home "+id+" unavailable")
+		if mode=="mouse":
+			await mouse_click(locked.get_global_rect().get_center())
+			check(current_scene.route=="Home","disabled "+id+" stays on Home")
 	if not await activate("My Career") or not await loaded("story.tscn"):return
 	await audit("career-entry")
 	await back()
 	if not await loaded("main.tscn"):return
-	if not await activate("Drills") or not await loaded("drills.tscn"):return
+	current_scene.go("drills") # Exercise drill menus independently of the disabled Home entry.
+	if not await loaded("drills.tscn"):return
 	if not await activate("Serving"):return
 	check(current_scene.category=="Serving","open serving drills")
 	await audit("serving-drills")
