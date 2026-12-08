@@ -15,6 +15,7 @@ var setter_only := false
 var signal_side := 0
 const SCRIMMAGE_FLASH := 2.1
 const POST_SERVE_READ := 1.1
+const HUD_BOTTOM_MARGIN := 24.
 var post_serve_remaining := 0.
 var selection := 0
 var title := Label.new()
@@ -30,8 +31,8 @@ func _ready() -> void:
 	resized.connect(func(): pivot_offset=size)
 	offset_left=-352
 	offset_right=-20
-	offset_top=-238
-	offset_bottom=-66
+	offset_top=-HUD_BOTTOM_MARGIN-172.
+	offset_bottom=-HUD_BOTTOM_MARGIN
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1b2cec"),Color("68d7bd"),3))
 	add_child(column)
 	var bar:=HBoxContainer.new()
@@ -48,7 +49,7 @@ func open_call(match_game:Node3D) -> void:
 	game=match_game
 	var serving:bool=game.service_team==0 and game.is_human(game.server_index())
 	scale=Vector2.ONE*(.72 if serving else 1.)
-	var bottom:=-(TossDiagram.EDGE+TossDiagram.CARD_SIZE.y*TossDiagram.CARD_SCALE+8.) if serving else -66.
+	var bottom:=-(TossDiagram.EDGE+TossDiagram.CARD_SIZE.y*TossDiagram.CARD_SCALE+6.) if serving else -HUD_BOTTOM_MARGIN
 	offset_right=-TossDiagram.EDGE if serving else -20.
 	offset_left=offset_right-332.
 	offset_bottom=bottom

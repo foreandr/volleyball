@@ -9,7 +9,7 @@ var contact_world:=Vector3.ZERO
 
 class TossDiagram extends Control:
 	const CARD_SIZE := Vector2(236,156)
-	const CARD_SCALE := .72
+	const CARD_SCALE := .56
 	const EDGE := 12.
 	const GOLD := Color("ffce77")
 	const CONTACT := Color("8aefd8")
