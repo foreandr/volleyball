@@ -734,6 +734,7 @@ func exit_lesson_practice() -> void:
 	practice_progress=0
 	season_practice=false
 
+const TUTORIAL_PLAYER_ROLES := ["P1","P2"]
 const SCRIMMAGE_ROLES := ["Setter","P1","P2","Opposite","M1","M2","Libero"]
 
 const SERVE_ZONES := [1,5,6]
@@ -746,7 +747,7 @@ func completed_serve_zones(hits:Array) -> int:
 	return complete
 
 func open_scrimmage(role:String,teammates:Array) -> void:
-	if role not in SCRIMMAGE_ROLES or teammates.size()!=11 or not practice_stage.is_empty(): return
+	if role not in TUTORIAL_PLAYER_ROLES or teammates.size()!=11 or not practice_stage.is_empty(): return
 	if completed_serve_zones(data.get_value(key(),"serving_zones_156",[]))!=SERVE_ZONES.size(): return
 	tournament=""
 	StorySession.career_scrimmage=true

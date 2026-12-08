@@ -72,11 +72,13 @@ func show_positions() -> void:
 	role_picker.set_item_disabled(0,true)
 	for label in ["Setter","P1 · Outside hitter 1","P2 · Outside hitter 2","Opposite","M1 · Middle blocker 1","M2 · Middle blocker 2","Libero"]:
 		role_picker.add_item(label)
+		var index:=role_picker.item_count-1
+		role_picker.set_item_disabled(index,CareerSession.SCRIMMAGE_ROLES[index-1] not in CareerSession.TUTORIAL_PLAYER_ROLES)
 	role_picker.select(0)
 	role_panel.add_child(start_match)
 	start_match.text="Start 6v6"
 	start_match.disabled=true
-	role_picker.item_selected.connect(func(index): start_match.disabled=index<=0)
+	role_picker.item_selected.connect(func(index): start_match.disabled=index<=0 or role_picker.is_item_disabled(index))
 	start_match.pressed.connect(func():
 		var index:=role_picker.selected-1
 		if index>=0: CareerSession.open_scrimmage(CareerSession.SCRIMMAGE_ROLES[index],teammates))

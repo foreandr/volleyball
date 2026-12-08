@@ -73,7 +73,9 @@ func show_home() -> void:
 	manager.disabled=true
 	manager.focus_mode=Control.FOCUS_NONE
 	manager.tooltip_text="Future mode · Manage a team through its career."
-	add_menu_button(column,"Play","Quick Play",show_quick_play)
+	var quick:=add_menu_button(column,"Play","Quick Play",Callable())
+	quick.disabled=true
+	quick.focus_mode=Control.FOCUS_NONE
 	add_menu_button(column,"Drills","Drills",go.bind("drills"))
 	var animations:=add_menu_button(column,"Animations","Animations",Callable())
 	animations.disabled=true

@@ -151,12 +151,18 @@ func run():
 	assert(s.rotation_drill.huddle_planted and s.rotation_drill.circle.size()==13)
 	assert(is_instance_valid(s.role_panel) and s.start_match.disabled)
 	assert(s.teammates.size()==11)
-	s.role_picker.select(7)
-	s.role_picker.item_selected.emit(7)
+	for i in range(1,s.role_picker.item_count):
+		var allowed:bool=c.SCRIMMAGE_ROLES[i-1] in ["P1","P2"]
+		assert(s.role_picker.is_item_disabled(i)==(not allowed))
+		s.role_picker.select(i)
+		s.role_picker.item_selected.emit(i)
+		assert(s.start_match.disabled==(not allowed))
+	s.role_picker.select(3)
+	s.role_picker.item_selected.emit(3)
 	assert(not s.start_match.disabled)
 	s.start_match.pressed.emit()
 	assert(await wait_loaded("res://scenes/offline_match.tscn"))
-	assert(root.get_node("StorySession").offline_roster[0].position=="Libero")
+	assert(root.get_node("StorySession").offline_roster[0].position=="P2")
 	var g=current_scene.game
 	assert(g.players.size()==12 and g.team_size==6 and g.away_size==6 and g.win_score==5)
 	for side in 2:

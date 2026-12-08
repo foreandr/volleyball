@@ -194,6 +194,11 @@ func run_routes() -> void:
 	for id in ["Animations","MyGym"]:
 		var home_button:=current_scene.find_child(id,true,false) as Button
 		check(is_instance_valid(home_button) and home_button.icon!=null,"home icon for "+id)
+	var quick:=current_scene.find_child("Play",true,false) as Button
+	check(quick.disabled and quick.focus_mode==Control.FOCUS_NONE,"Home Quick Play unavailable")
+	if mode=="mouse":
+		await mouse_click(quick.get_global_rect().get_center())
+		check(current_scene.route=="Home","disabled Quick Play stays on Home")
 	var animation_button:=current_scene.find_child("Animations",true,false) as Button
 	check(animation_button.disabled and animation_button.focus_mode==Control.FOCUS_NONE,"Home Animations unavailable")
 	if not await activate("My Career") or not await loaded("story.tscn"):return
@@ -209,7 +214,12 @@ func run_routes() -> void:
 	await back()
 	if not await loaded("main.tscn"):return
 	for page in ["Settings","Create / Edit","Quick Play"]:
-		if not await activate(page) or not check(current_scene.route==page,"open "+page):return
+		if page=="Quick Play":
+			# Exercise match setup independently of the disabled home entry.
+			current_scene.show_quick_play()
+			await settle()
+		elif not await activate(page):return
+		if not check(current_scene.route==page,"open "+page):return
 		await audit(page.replace(" / ","-"))
 		if page=="Create / Edit":
 			var cards:=current_scene.find_child("Players",true,false).get_parent()
@@ -234,7 +244,9 @@ func run_routes() -> void:
 			if not check(current_scene.route=="Quick Play","back through five setup pages"):return
 		await back()
 		if not check(current_scene.route=="Home","back from "+page):return
-	if not await activate("Quick Play") or not await activate("Custom match"):return
+	current_scene.show_quick_play()
+	await settle()
+	if not await activate("Custom match"):return
 	for i in 4:
 		if not await activate("Continue"):return
 	await start_and_pause()
