@@ -514,8 +514,20 @@ func jump_if_ready() -> void:
 		g.human.stamina.spend(5,"Block jump")
 		block_buffer=-1.
 
+# Stick directions are relative to the attacking team. Its +X is the
+# opponent's right-front (zone 2), even after the teams switch ends.
+func dump_zone() -> int:
+	if not dump_call or not set_jump: return 0
+	var stick:=Vector2(axis(JOY_AXIS_RIGHT_X),-axis(JOY_AXIS_RIGHT_Y))
+	if stick.length()<.32 or stick.y<-.22: return 0
+	if absf(stick.x)>.45*stick.y: return 2 if stick.x<0. else 4
+	return 3
+
 func aim_set() -> Vector3:
-	if dump_call: return Vector3(g.human.position.x*.65,Flight.FLOOR,g.Net.NET_Z+2.8)
+	if dump_call:
+		var zone:=dump_zone()
+		var x:float=(3-zone)*2.85 if zone else g.human.position.x*.65
+		return Vector3(x,Flight.FLOOR,g.Net.NET_Z+2.8)
 	if playbook_enabled() and not bump_set and lane>=0:
 		var route: String=Playbook.Routes[lane]
 		var hitter: int=g.manual_play_hitter(route)
@@ -788,7 +800,8 @@ func manual_set(previous:float) -> bool:
 		if dump_call and set_jump:
 			if offset<-.26 or not g.set_jumps[0].active or actor.position.y<=g.PLAYER_GROUND_Y+.06: return false
 			Hands.keep_dump_guard(actor,tip_guard,1.)
-			var tip:=Hands.left_dump_tip(actor,point,g.frames[0].global_basis.z.normalized(),smoothstep(-.26,-.09,offset))
+			var brush:Vector3=desired.slide(Vector3.UP).normalized() if dump_zone()!=0 else g.frames[0].global_basis.z.normalized()
+			var tip:=Hands.left_dump_tip(actor,point,brush,smoothstep(-.26,-.09,offset))
 			var touch:=Geometry3D.get_closest_point_to_segment(tip,g.path_point(previous),point)
 			if offset<-.145 or tip.distance_to(touch)>g.Net.RADIUS+.035 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
 			g.platforms[0].touch_time=g.elapsed
