@@ -8,7 +8,7 @@ const Routes := ["left","middle","right","pipe"]
 const DefaultOrigin := Vector3(-1.4,2.65,3.0)
 
 static func in_system(contact: Vector3) -> bool:
-	return contact.z>=Net.NET_Z-2. and contact.z<=Net.NET_Z and absf(contact.x)<=3.6
+	return absf(contact.z-Net.NET_Z)<=3.+Net.CourtDimensions.LINE_MARGIN+.000001
 
 static func lane(route: String, stock: Vector3, contact: Vector3, choice: int, back_row := false) -> Vector3:
 	if not stock.is_finite(): return stock
@@ -24,7 +24,8 @@ static func lane(route: String, stock: Vector3, contact: Vector3, choice: int, b
 
 static func tempo(route: String, contact: Vector3, choice: int, airborne_middle: bool, needs_time: bool, back_row := false) -> int:
 	if not in_system(contact):
-		if route=="middle": return 3 if contact.z<.5 else 2
-		return 2 if needs_time or contact.z<.8 else 1
+		var depth:=absf(contact.z-Net.NET_Z)
+		if route=="middle": return 3 if depth>Net.NET_Z-.5 else 2
+		return 2 if needs_time or depth>Net.NET_Z-.8 else 1
 	if route=="middle": return 0 if airborne_middle else 1
 	return 0 if choice==3 and not back_row else 1

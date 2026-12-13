@@ -18,6 +18,10 @@ var court := Control.new()
 var game: Node3D
 var paths: Array[Dictionary]=[]
 var origin := Plays.DefaultOrigin
+var showing_release:=false
+var pass_id:=-1
+var jump_preview:=false
+var contact_preview:=false
 var refresh_in := 0.
 var drawn_revision := -1
 
@@ -79,9 +83,27 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 	if not display:
 		refresh_in=0.
 		return
-	# A settings diagram, independent of ball flight and moving player positions.
+	# Freeze each pass forecast until the jump or contact changes.
+	var next:=Plays.DefaultOrigin
+	var released:Dictionary={}
+	if game.phase==game.Phase.LIVE:
+		if game.flight_kind=="pass" and game.rally_setter==0:
+			var met:=is_finite(manual.set_met)
+			if pass_id!=game.flight_number or jump_preview!=manual.set_jump or contact_preview!=met or refresh_in<=0.:
+				pass_id=game.flight_number
+				jump_preview=manual.set_jump
+				contact_preview=met
+				next=manual.forecast_set_origin()
+			else:
+				next=origin
+		elif game.flight_kind=="set" and game.replay.release_data.get("flight",-1)==game.flight_number:
+			released=game.replay.release_data
+			next=game.frames[0].to_local(released.start)
+	var changed:=not origin.is_equal_approx(next) or showing_release==released.is_empty()
+	origin=next
+	showing_release=not released.is_empty()
 	var held:bool=manual.width_held()
-	if refresh_in>0. and drawn_revision==manual.play_revision and last_zone==game.setter_zones[0] and held==last_hold: return
+	if not changed and refresh_in>0. and drawn_revision==manual.play_revision and last_zone==game.setter_zones[0] and held==last_hold: return
 	refresh_in=1.
 	drawn_revision=manual.play_revision
 	last_zone=game.setter_zones[0]
@@ -94,7 +116,8 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		var direction:="right" if shift>0 else "left"
 		if slot in [0,2]: direction="inside" if (shift>0)==(slot==0) else "outside"
 		width="%.2f m %s"%[absf(shift),direction]
-	title.text="In-system targets   ·   Preview"
+	var system:bool=Plays.in_system(origin)
+	title.text=("In system" if system else "Out of system")+"   ·   "+("Sent T%d"%released.tempo if showing_release else "Preview")
 	for i in cards.size():
 		cards[i].text=Positions[i]+"  T"+str(manual.base_tempos[i])
 		cards[i].set_pressed_no_signal(i==slot)
@@ -111,13 +134,14 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		if hitter>=0:
 			stock=game.manual_play_lane(hitter,origin)
 			if i==slot: plan=game.manual_play_trajectory(hitter,origin)
-		else: stock.x=manual.shifted_lane(i,stock.x)
+		elif system: stock.x=manual.shifted_lane(i,stock.x)
 		var start:Vector3=[Vector3(4.25,0.,-.8),Vector3(0.,0.,-.8),Vector3(-4.25,0.,-.8),Vector3(0.,0.,-4.)][i]
 		if i==slot:
 			var run:=rad_to_deg(atan2(start.x-stock.x,stock.z-start.z))
 			var text:="Straight" if absf(run)<.5 else "%d° %s"%[roundi(absf(run)),"right" if run>0. else "left"]
 			angles.text="Run  %s     ·     Hitter unavailable"%text
 			if not plan.is_empty():
+				if not system: editor.text="Fallback T%d   ·   Width skipped"%plan.tempo
 				var span:float=(plan.pin-origin).slide(Vector3.UP).length()
 				var rise:float=plan.pin.y-origin.y+.5*Flight.GRAVITY*plan.time*plan.time
 				var pitch:=rad_to_deg(atan2(rise,span))

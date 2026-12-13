@@ -8,7 +8,12 @@ func run() -> void:
 	await scene_changed
 	current_scene.set_process(false)
 	var g=current_scene.game
-	await check(g,1.,2)
+	for side in [-1.,1.]:
+		for x in [-4.9,0.,4.9]:
+			for depth in [0.,2.9,3.,3.03,3.04,4.]:
+				assert(g.manual.Playbook.in_system(Vector3(x,2.4,4.+side*depth))==(depth<=3.03))
+	await check(g,.9,2)
+	await check(g,1.,0)
 	await check(g,2.5,0)
 	quit()
 
@@ -33,6 +38,12 @@ func check(g,z:float,expected:int) -> void:
 	var h:int=g.manual_play_hitter("middle")
 	assert(h>=0)
 	g.release_manual_play(h,p,g.frames[0].to_global(p),true,Vector3.ZERO)
+	var card=load("res://scripts/setter_playbook_card.gd").new()
+	current_scene.add_child(card)
+	card.update_view(g,.02)
+	print("PASS HUD ",card.title.text)
+	assert(card.title.text.begins_with("In system" if expected==0 else "Out of system"))
+	card.queue_free()
 	for j in 15:
 		g.match_clock+=.02
 		g.ball.global_position=g.path_point(j*.02)
@@ -45,6 +56,9 @@ func check(g,z:float,expected:int) -> void:
 	r.seek_frame(g,8)
 	print("PASS ",r.lines.header," ",r.lines.detail," ",r.lines.sent)
 	assert(copy[2].setter_call.tempo==expected)
+	var target:Vector3=g.frames[0].to_local(copy[2].setter_call.pin)
+	assert(is_equal_approx(target.x,1.35 if expected==0 else -.63))
+	assert(copy[2].setter_call.in_system==(expected==0))
 	assert("1.75 m left" in r.lines.header and "T0" in r.lines.header and r.lines.actual.size()==16)
 	r.seek(g,.02)
 	assert("Middle" in r.lines.header and r.lines.actual.is_empty())

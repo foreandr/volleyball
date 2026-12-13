@@ -120,7 +120,7 @@ func run() -> void:
 	game.quick_flight[0]=game.flight_number
 	game.players[middle].position.y=.90
 	assert(game.manual_play_trajectory(middle,origin).tempo==0)
-	var off_net := Vector3(-1.4,2.6,1.4)
+	var off_net := Vector3(-1.4,2.6,.90)
 	assert(game.manual_play_trajectory(left,off_net).tempo in [1,2])
 	assert(game.manual_play_trajectory(middle,off_net).tempo==2)
 	game.manual.lane=1
