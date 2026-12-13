@@ -4182,6 +4182,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var span := (pin-point).slide(Vector3.UP).length()
 			var time_to_hit := maxf(0.68,span/6.2)
 			apex = driver.apex_for_set_time(point.y,apex,time_to_hit)
+		if tempo==1 and six_on_six() and attack_route_for(hitter)=="pipe" and not is_human(index):
+			# Allow a deep runner to gather before a fast cross-court pipe.
+			var depth:=maxf(0.,Net.NET_Z-3.18-players[hitter].position.z)
+			apex=driver.apex_for_set_time(point.y,apex,minf(.94,.56+depth/6.2))
 		if tempo in [0,1] and six_on_six() and absf(pin.x)>2.5:
 			var runner := players[hitter]
 			var jump_height: float = runner.stamina.jump_height(driver.jump.max_height-.2032)
@@ -6410,6 +6414,9 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 	if run_length>.12:
 		var frame:=frames[team(hitter)]
 		var run_target:Vector3=actor.position+heading*run_length
+		# Run toward the takeoff, leaving room for the plant before the attack line.
+		if driver.cpu_c_attack or driver.cpu_pipe_attack:
+			run_target.z=minf(run_target.z,C_BALL_CLEARANCE_Z-.20)
 		if driver.middle_zero:
 			move_cpu_to_approach(hitter,run_target,delta,6.2)
 		else:
