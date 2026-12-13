@@ -62,7 +62,7 @@ const TIMING_LABEL_SECONDS := 1.45
 var timing_note := Label.new()
 var timing_until := 0.0
 const ON_TIME := .065
-const BUMP_ON_TIME := .085
+const BUMP_ON_TIME := .115
 const HAND_CUSHION := .18
 var buffered_at := 0.
 var buffered_contact_time := 0.
@@ -1809,7 +1809,8 @@ func timing_window() -> float:
 	return set_window(setter,not bump_aim.is_zero_approx())
 
 static func set_window(actor:Node3D,forearms:bool) -> float:
-	return .085+.135*clampf(actor.effective_rating("Forearm setting" if forearms else "Hand setting")/100.,0.,1.)
+	var skill:=clampf(actor.effective_rating("Forearm setting" if forearms else "Hand setting")/100.,0.,1.)
+	return (.125 if forearms else .085)+.135*skill
 
 # Predict arrival in flight, then anchor the cue to the hands cushioning the ball.
 func release_offset() -> float:

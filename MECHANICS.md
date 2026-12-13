@@ -247,7 +247,8 @@ Sound settings separate navigation and music levels. Ctrl+M and the mic button i
 - Move with LS before the toss and during the rally. LT shuffles facing the play, RT sprints, and both together fast-shuffle.
 - On serve, tap A/B/X/Y to preview a spin toss, jump float toss, standing toss or underhand toss. Hold the same button to start and release for contact. D-pad up/left/right/down selects topspin, left spin, right spin or float independently of the toss. Aim with RS before the toss and LS during it. Click the aiming stick while adjusting height. LB/RB turn the held ball.
 - For serve receive and digs, hold A while moving. The incoming trajectory picks the assigned reception zone and its overhead or forearm motion. Release at contact. The live and recorded timing meters use the same grade and the same physical cutoff behind the receiver.
-- On second contact, hold and release X/Y/B to set left, middle or back. LB with the target jump sets, RB changes height, and L3 toggles the arc. Aim a bump set with RS and release the stick at contact.
+- On second contact, hold and release X/Y/B to set left, middle or back. LB with the target jump sets, RB changes height, and L3 toggles the arc. Aim a bump set with RS and release the stick at contact. Bump sets have a wider release window and extra forearm contact reach in matches.
+- In the opening career scrimmage, choose Setter, P1 or P2. When blocking in a match, LT reaches with the left hand and RT with the right, regardless of hitting handedness.
 - On attack, hold X/Y/B for left, middle or right court, then release to time the swing. LS adjusts airborne aim. LB selects a roll and RB a tip.
 - At the net on defense, hold A to load and release to jump. The left stick steers the lean. LT and RT extend the left and right arms. Both triggers spread the block. Block contacts use the same animated arm and body shapes as blocking practice.
 

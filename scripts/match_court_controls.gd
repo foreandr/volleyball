@@ -679,7 +679,7 @@ func bump_step(previous:float) -> bool:
 	sampler.reach_platform(predicted-sampler.platform_center(),1.-smoothstep(.055,.38,remaining),.77,true,false)
 	var before:Vector3=g.path_point(previous)
 	var hit:=Setting.bump_overlap(actor,before,point)
-	if before.y>point.y and hit.gap<=.27:
+	if before.y>point.y and hit.gap<=.36:
 		bump_touch=g.elapsed
 		bump_point=hit.point
 	if not is_finite(set_release) or g.elapsed-bump_touch>Setting.BUMP_ON_TIME+.035: return false

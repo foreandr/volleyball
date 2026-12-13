@@ -257,6 +257,8 @@ Spike feedback centers its timing bands 305 ms earlier, checks release against p
 
 ## Future court and multiball modes
 
+- **Moon Court.** Low gravity for players and the ball, with higher jumps, longer hang time and slower ball descent.
+
 - Nine-man volleyball with its own rules and court dimensions.
 - Larger configurable courts, including 10 m and 15 m size options. Exact layouts are open.
 - Multiple live balls at once. In Swedish two-ball, one player on each side serves simultaneously across the net to start two rallies. Scoring and restart rules are open.

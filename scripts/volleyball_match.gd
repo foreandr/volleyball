@@ -5677,7 +5677,9 @@ func tick_blocks(delta: float, previous: float) -> void:
 		if manual and is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(0,team_size))
 			block.lean_input=-manual.axis(JOY_AXIS_LEFT_X)
-			block.reach_input=Vector2(manual.net_block_stance.air_left_reach(manual.axis(PromptControls.trigger(true))),manual.axis(PromptControls.trigger(false)))
+			var left_reach:float=manual.net_block_stance.air_left_reach(manual.axis(PromptControls.trigger(true)))
+			var right_reach:float=manual.axis(PromptControls.trigger(false))
+			block.reach_input=Vector2(right_reach,left_reach) if players[index].mirror_animation else Vector2(left_reach,right_reach)
 		elif not is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(first_on(team(index)),first_on(team(index))+count_for(team(index))))
 		if not holding_commit or not block.last_ball_aim.is_finite():

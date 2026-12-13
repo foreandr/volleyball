@@ -734,7 +734,7 @@ func exit_lesson_practice() -> void:
 	practice_progress=0
 	season_practice=false
 
-const TUTORIAL_PLAYER_ROLES := ["P1","P2"]
+const TUTORIAL_PLAYER_ROLES := ["Setter","P1","P2"]
 const SCRIMMAGE_ROLES := ["Setter","P1","P2","Opposite","M1","M2","Libero"]
 
 const SERVE_ZONES := [1,5,6]
