@@ -55,7 +55,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"timeout_counts":match_.match_report.current.timeouts,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
 	if match_.ball.visible:
-		sample.ball_spin=match_.ball_spin
+		sample.ball_spin=Vector3.ZERO if match_.held_ball else match_.ball_spin
 		sample.ball_flight=match_.flight_number
 	if not match_.attackers.is_empty():
 		var target:Node3D=match_.attackers[0].swing_target

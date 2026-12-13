@@ -1371,7 +1371,7 @@ func step_practice(delta: float) -> void:
 				bump_armed=false
 				aim_bump(Vector2.ZERO)
 				if phase!="pass": return
-			ball.rotation+=toss_spin*delta
+			if not (held>=0 and first_contact>=0 and clock-first_contact<=HAND_CUSHION): ball.rotation+=toss_spin*delta
 			if cpu_setting and not jump.active and (not cpu_forearm or (reception_pose.reach.is_empty() and not reception_pose.low_save.active)): move_to_camp_toss(delta)
 			var height := camp_jump_height if solo_setting else .52
 			var takeoff_lead := cpu_jump_lead

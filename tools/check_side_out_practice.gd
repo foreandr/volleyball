@@ -12,6 +12,7 @@ func test() -> void:
 	assert(g.setter_zones[0]==1 and g.human.handedness=="Left")
 	await process_frame
 	await process_frame
+	var checked_hitters:={}
 	for zone in [2,3,4,5,6,1]:
 		var button:Button=page.rotations[zone-1]
 		var rect:=button.get_global_rect()
@@ -26,6 +27,15 @@ func test() -> void:
 			root.push_input(click,true)
 		await process_frame
 		assert(button.button_pressed and g.setter_zones[0]==zone and g.service_team==1)
+		for id in range(1,6):
+			var role:int=g.active_identities.get(id,g.lineup_role(id))
+			if role==6 or checked_hitters.has(role): continue
+			var hitter=g.players[id]
+			print("CHECK hitter ",role," ",hitter.height_cm," ",hitter.handedness," swing ",hitter.attributes["Arm swing"])
+			assert(hitter.height_cm>=194.)
+			if role!=3: assert(hitter.handedness=="Right")
+			checked_hitters[role]=true
+	assert(checked_hitters.size()==5)
 	for choice in 4:
 		var event:=InputEventJoypadButton.new()
 		event.button_index=g.manual.Playbook.Buttons[choice]
@@ -34,6 +44,8 @@ func test() -> void:
 	g.manual.select_play(0)
 	print("PASS six receivers plus server, left setter, six rotations, all D-pad calls")
 	var last:=""
+	var held_frames:=0
+	var orientation:=Basis.IDENTITY
 	var seated:={}
 	var lifted:={}
 	var spike:=false
@@ -64,6 +76,14 @@ func test() -> void:
 					if previous_tip.is_finite(): assert((previous_tip-tip).dot(across)>.005)
 					previous_tip=tip
 			if not is_finite(g.manual.set_met): lifted[g.manual.lane]=true
+		if g.held_ball and g.flight_kind=="pass":
+			if held_frames>0: assert(orientation.is_equal_approx(g.ball.global_basis))
+			orientation=g.ball.global_basis
+			held_frames+=1
+		elif held_frames>0:
+			print("CHECK frozen frames ",held_frames," released spin ",g.ball_spin.length())
+			assert(held_frames>=2 and g.flight_kind=="set" and g.ball_spin.length()>0.)
+			held_frames=0
 		if is_finite(g.manual.set_met) and g.flight_kind=="pass":
 			assert(g.manual.GymContact.palm(g.human,"l").distance_to(g.manual.GymContact.palm(g.human,"r"))<.171)
 			for side in ["l","r"]:

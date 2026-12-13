@@ -7700,7 +7700,9 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	if flight_kind=="serve":
 		deflect_defender_body(previous)
 		if phase!=Phase.LIVE: return
-	advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
+	# The previous tick's two-hand hold ends only when launch assigns new spin.
+	if not held_ball:
+		advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
 	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and attackers[0].jump.active
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
 	InteractionTrace.begin_work()

@@ -26,6 +26,18 @@ func _ready() -> void:
 			for skill in Profile.RATINGS: person[skill]=randi_range(79,92)
 			person["Hand reception"]=96
 			person["Forearm reception"]=96
+			if i<6:
+				var middle:=i in [2,5]
+				if middle or i in [1,4]: person.handedness="Right"
+				var build:=inverse_lerp(152.4,213.36,float(person.height_cm))
+				person.height_cm=lerpf(200.,206.,build) if middle else lerpf(194.,201.,build)
+				var inches:float=person.height_cm/2.54
+				person.wingspan_in=inches+2.
+				person.reach_in=Profile.natural_reach(inches,person.wingspan_in)
+				person.weight_lb=Profile.natural_weight(inches)
+				person.vertical_in=maxf(33.,float(person.vertical_in))
+				for skill in Profile.RATINGS:
+					person[skill]=mini(98,int(person[skill])+4)
 			if i==6:
 				person.height_cm=201.
 				person.wingspan_in=81.
