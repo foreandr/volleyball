@@ -4594,13 +4594,13 @@ func advance_recoveries(delta: float) -> void:
 		if recovery.has("left_dump") and age<(.40 if recovery.left_dump.get("guard",{}).get("back",false) else .25):
 			var tip: Dictionary = recovery.left_dump
 			var rear:bool=tip.get("guard",{}).get("back",false)
-			var follow := smoothstep(-.018,.173,age) if rear else smoothstep(0.,.11,age)
+			var follow := smoothstep(-.033,.146,age) if rear else smoothstep(0.,.11,age)
 			var weight_tip:=1.-smoothstep(.11,.25,age)
 			var brush:Vector3=tip.push*.22*follow
 			if tip.has("guard"):
 				weight_tip=1.-smoothstep(.158,.40,age) if rear else 1.-smoothstep(.15,.25,age)
 				tip.guard.curl=follow
-				Bump.HandPose.keep_dump_guard(actor,tip.guard,weight_tip)
+				Bump.HandPose.keep_dump_guard(actor,tip.guard,1.-smoothstep(.23,.40,age) if rear else weight_tip)
 				# Reach forward over the tape, then let the fingers sweep down.
 				brush=tip.push*.36*follow+Vector3.UP*(.045*sin(PI*follow)-.08*smoothstep(.045,.15,age))
 			if tip.get("guard",{}).get("back",false): brush=Vector3.ZERO

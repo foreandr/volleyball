@@ -186,7 +186,10 @@ static func keep_dump_guard(actor:Node3D,guard:Dictionary,weight:float) -> void:
 	rig.set_meta("dump_guard_frame",Engine.get_process_frames())
 	rig.set_meta("dump_guard",guard)
 	rig.set_meta("dump_guard_weight",weight)
-	var side:String=actor.animation_side("l" if guard.get("back",false) else "r")
+	if guard.get("back",false):
+		freeze_support_arm(actor,guard,weight)
+		return
+	var side:String=actor.animation_side("r")
 	var arm:="upperarm_"+side
 	var elbow:="lowerarm_"+side
 	var wrist:="hand_"+side
@@ -205,6 +208,32 @@ static func keep_dump_guard(actor:Node3D,guard:Dictionary,weight:float) -> void:
 		rig.set_bone_pose_rotation(idx,pose[idx].basis.orthonormalized().get_rotation_quaternion())
 	var hand:=rig.find_bone(wrist)
 	rig.set_bone_pose_rotation(hand,rig.get_bone_pose_rotation(hand).slerp(guard.rotation,weight))
+
+# A player-space IK target moves relative to the chest during a jump.
+# Keep the whole support chain, including fingers, in its raised local pose.
+static func freeze_support_arm(actor:Node3D,guard:Dictionary,weight:float) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	if not guard.has("support"):
+		var side:String=actor.animation_side("l")
+		var fore:="lowerarm_"+side
+		var hand:="hand_"+side
+		var pose:Array=[]
+		for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+		var author:RefCounted=actor.get_pose_author()
+		var w:Vector3=author.point(pose,hand)
+		var direction:Vector3=w-author.point(pose,fore)
+		author.aim_joint(pose,hand,"middle_01_"+side,w+direction)
+		var support:Dictionary={}
+		var chain:=[rig.find_bone("clavicle_"+side)]
+		while not chain.is_empty():
+			var bone:int=chain.pop_back()
+			if bone<0: continue
+			support[bone]=pose[bone]
+			chain.append_array(rig.get_bone_children(bone))
+		guard.support=support
+	for bone:int in guard.support:
+		var fixed:Transform3D=guard.support[bone]
+		rig.set_bone_pose(bone,fixed if weight>=1. else rig.get_bone_pose(bone).interpolate_with(fixed,weight))
 
 # Left tip by default. The manual back dump mirrors the guard and curls after contact.
 static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount: float, final_pose:=false) -> Vector3:
@@ -282,6 +311,9 @@ static func back_dump_reach(actor:Node3D,pose:Array,guard:Dictionary,contact:Vec
 	var delta:=rig.to_local(contact-push.slide(Vector3.UP).normalized()*.09)-shoulder
 	var reach:=delta.normalized()
 	var bend:=clampf(acos(clampf((delta.length_squared()-a*a-b*b)/(2.*a*b),-1.,1.)),deg_to_rad(9.),deg_to_rad(82.))
+	# Begin flexing as the ball descends; keep enough length for contact.
+	var load:=smoothstep(-.215,-.10,float(guard.get("offset",0.)))
+	bend=maxf(bend,deg_to_rad(9.+16.*load))
 	var pole:=(local*Vector3(-.84,.60,.40)).slide(reach).normalized()
 	var tilt:=atan2(b*sin(bend),a+b*cos(bend))
 	var top:=reach*cos(tilt)+pole*sin(tilt)
@@ -296,11 +328,12 @@ static func back_dump_reach(actor:Node3D,pose:Array,guard:Dictionary,contact:Vec
 	author.aim_joint(pose,hand,"middle_01_"+side,author.point(pose,hand)+fore)
 	var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
 	var palm:=across.cross(fore).normalized()*signf(rig.global_basis.determinant())
-	var inward:Vector3=(author.point(pose,"Head")-author.point(pose,hand)).slide(fore).normalized()
+	var face:Vector3=author.point(pose,"Head")+local*Vector3(0.,.08,.09)
+	var inward:Vector3=(face-author.point(pose,hand)).slide(fore).normalized()
 	var angle:=palm.signed_angle_to(inward,fore)
 	if guard.has("roll"): angle=guard.roll+angle_difference(guard.roll,angle)
 	guard.roll=angle
-	var roll:=smoothstep(.54,.94,amount) if not guard.has("curl") else 1.
+	var roll:=smoothstep(.32,.78,amount) if not guard.has("curl") else 1.
 	author.rotate_world(pose,lower,fore,angle*roll)
 	for i in 3:
 		var idx:=rig.find_bone(joints[i])
