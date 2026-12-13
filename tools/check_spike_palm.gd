@@ -14,6 +14,12 @@ func run() -> void:
 	var failures:=0
 	for hz:int in [30,60,120]:
 		for side:float in [-1.,1.]:
+			# Hand travel across a stationary ball, just inside/outside the drive pad.
+			for gap:float in [.079,.081,.14]:
+				var x:=Palm.BALL_RADIUS+gap
+				var ball:=Vector3.UP*2.
+				var drive:=Palm.sweep(sample_hand(-.22*side,side,x),sample_hand(.22*side,side,x),ball,ball,1./hz,false,-1.,true)
+				assert(drive.is_empty()==(gap>.08))
 			var shot:=Vector3.BACK*side*27.
 			var good:=false
 			var brush:=false
@@ -44,7 +50,7 @@ func run() -> void:
 			if (absf(gap)<.14) != (not touch.is_empty() and touch.part==Palm.PALM): failures+=1
 	for hz:int in [30,60,120]:
 		for height in [-.08,0.,.11]:
-			var target:=Vector3(.20,2.+height,0.)
+			var target:=Vector3(Palm.BALL_RADIUS+.07,2.+height,0.)
 			var from:=sample_hand(-3./hz,1.)
 			var to:=sample_hand(3./hz,1.)
 			var drive:=Palm.sweep(from,to,target,target,1./hz,false,-1.,true)

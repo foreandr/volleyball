@@ -646,6 +646,9 @@ func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
 	var live := phase==Phase.LIVE and flight_kind=="pass"
 	var quick := route=="middle" and middle_showing_quick(0)
 	var tempo: int=manual.Playbook.tempo(route,point,manual.play_choice,quick,live and approach>.82,back)
+	var slot:int=manual.Playbook.Routes.find(route)
+	if manual.play_choice==0 and slot>=0 and manual.Playbook.in_system(point):
+		tempo=manual.base_tempos[slot]
 	if manual.height_requested and is_human(hitter): tempo=manual.requested_tempo
 	var apex := six_set_apex(point.y,reach,tempo)
 	if route!="middle":
@@ -716,7 +719,8 @@ func planned_middle_tempo(side:int) -> int:
 	if warmup_hitter>=0:
 		return 0 if warmup_hitter==front_middle(side) else -1
 	if side==0 and manual_play_routes():
-		return 0 if manual.Playbook.in_system(manual.forecast_set_origin()) else -1
+		if not manual.Playbook.in_system(manual.forecast_set_origin()): return -1
+		return manual.base_tempos[1] if manual.play_choice==0 else 0
 	if side==1 and not opponent_pattern.is_empty() and setter_can_run_middle[side]: return opponent_pattern[1].y
 	return 0 if announced_service_side==side and use_service_play(side) and setter_can_run_middle[side] else -1
 
@@ -725,6 +729,8 @@ func planned_middle_peak(_side:int,_tempo:int) -> float:
 
 func prepare_middle_quick(side:int,delta:float) -> void:
 	if (not setter_can_run_middle[side] and planned_middle_tempo(side) not in [0,1]) or quick_flight[side]==flight_number: return
+	# Higher middle sets need a fresh approach after release.
+	if side==0 and manual_play_routes() and manual.play_choice==0 and planned_middle_tempo(side)>0: return
 	var i:=front_middle(side)
 	if i<0 or yielding.has(i) or interrupted_hitters.has(i) or is_human(i) or i==rally_setter or owns_action(i) or recoveries.has(i): return
 	var actor:=players[i]

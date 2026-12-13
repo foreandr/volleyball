@@ -31,12 +31,32 @@ func run() -> void:
 	var origin: Vector3=game.manual.Playbook.DefaultOrigin
 	var base: Dictionary=game.manual_play_trajectory(left,origin)
 	assert(base.tempo==1)
+	var initial=game.manual.base_tempos.duplicate()
+	for slot in 4:
+		var hitter:int=game.manual_play_hitter(game.manual.Playbook.Routes[slot])
+		assert(hitter>=0 and game.manual.tempo_slot==slot)
+		var peaks:={}
+		for n in 4:
+			call_play(game,JOY_BUTTON_DPAD_UP)
+			var plan:Dictionary=game.manual_play_trajectory(hitter,origin)
+			assert(plan.tempo==(initial[slot]+n+1)%4)
+			peaks[plan.tempo]=plan.apex
+			if slot==1: assert(game.planned_middle_tempo(0)==plan.tempo)
+		print("CHECK route ",slot," apex ",peaks)
+		assert(peaks[3]>peaks[2] and peaks[2]>peaks[1] and peaks[1]>peaks[0])
+		call_play(game,JOY_BUTTON_DPAD_RIGHT)
+	call_play(game,JOY_BUTTON_DPAD_LEFT)
+	call_play(game,JOY_BUTTON_DPAD_DOWN)
+	assert(game.manual.tempo_slot==3 and game.manual.base_tempos==[1,0,1,0])
+	call_play(game,JOY_BUTTON_DPAD_UP)
+	assert(game.manual.base_tempos==initial)
+	print("PASS independent Base tempos and D-pad wrap")
 	page.club_calls.open_call(game)
 	page.club_calls.advance(.1)
 	var rig: Skeleton3D=game.human.skeleton
 	var knuckle:=rig.find_bone("pinky_01_r")
 	var base_sign:=rig.get_bone_pose_rotation(knuckle)
-	call_play(game,JOY_BUTTON_DPAD_LEFT)
+	game.manual.select_play(1)
 	page.club_calls.advance(.1)
 	assert(not base_sign.is_equal_approx(rig.get_bone_pose_rotation(knuckle)))
 	assert(game.attack_lane_for(left).x<base.pin.x-1.)
@@ -45,9 +65,9 @@ func run() -> void:
 	print("PASS pre-serve audible changes the hand signal, route arrows, and trajectory card")
 
 	stage_pass(game,origin)
-	call_play(game,JOY_BUTTON_DPAD_UP)
+	game.manual.select_play(0)
 	assert(game.attack_lane_for(left).x>4.)
-	call_play(game,JOY_BUTTON_DPAD_LEFT)
+	game.manual.select_play(1)
 	var inside: Dictionary=game.manual_play_trajectory(left,origin)
 	assert(absf(inside.pin.x-2.81)<.01 and inside.tempo==1)
 	game.manual.advance_audible_gesture()
@@ -64,10 +84,10 @@ func run() -> void:
 	print("PASS live Inside 4 changes the CPU hitter's run and the actual set landing")
 
 	stage_pass(game,origin)
-	call_play(game,JOY_BUTTON_DPAD_RIGHT)
+	game.manual.select_play(2)
 	if not game.is_back_row_opposite(right):
 		assert(absf(game.manual_play_trajectory(right,origin).pin.x+2.78)<.01)
-	call_play(game,JOY_BUTTON_DPAD_DOWN)
+	game.manual.select_play(3)
 	assert(game.manual_play_trajectory(left,origin).tempo==0)
 	assert(game.manual_play_trajectory(middle,origin).tempo==1)
 	game.quick_flight[0]=game.flight_number

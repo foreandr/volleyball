@@ -12,6 +12,8 @@ const Flight=preload("res://scripts/pass_flight.gd")
 const Ground=preload("res://scripts/player_ground_controls.gd")
 const Playbook=preload("res://scripts/setter_playbook.gd")
 var play_choice:=0
+var tempo_slot:=0
+var base_tempos:Array[int]=[1,0,1,1]
 var play_signal_until:=-INF
 var play_gesture_visible:=false
 var play_revision:=0
@@ -167,6 +169,14 @@ func handle_play_input(event: InputEvent) -> bool:
 	var choice := Playbook.Buttons.find(button)
 	if choice<0: return false
 	if event.is_pressed():
+		if play_choice==0:
+			if button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+				tempo_slot=wrapi(tempo_slot+(1 if button==JOY_BUTTON_DPAD_RIGHT else -1),0,Playbook.Routes.size())
+			else:
+				base_tempos[tempo_slot]=wrapi(base_tempos[tempo_slot]+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,4)
+			play_revision+=1
+			play_signal_until=g.match_clock+.58
+			return true
 		select_play(choice)
 		if button in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
 			var origin:=forecast_set_origin()

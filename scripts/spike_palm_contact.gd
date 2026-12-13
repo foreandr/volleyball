@@ -1,7 +1,7 @@
 extends RefCounted
 
 const BALL_RADIUS := preload("res://scripts/gym_physics.gd").BALL_RADIUS
-const PLAYER_DRIVE_PAD_RADIUS := .16
+const PLAYER_DRIVE_PAD_RADIUS := .08
 const PALM := 0
 const FINGERTIP := 1
 const WRIST := 2

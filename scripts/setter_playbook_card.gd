@@ -4,6 +4,7 @@ const Plays := preload("res://scripts/setter_playbook.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
 const RouteColors := [Color("ffd181"),Color("8cf2ca"),Color("8fbfff"),Color("e5abff")]
 
+var editor := Label.new()
 var title := Label.new()
 var labels: Array[Label]=[]
 var cards: Array[Button]=[]
@@ -31,7 +32,7 @@ func _ready() -> void:
 	column.add_child(row)
 	for i in Plays.Names.size():
 		var button := Button.new()
-		button.text=["↑ ","← ","→ ","↓ "][i]+Plays.Names[i]
+		button.text=Plays.Names[i]
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		button.focus_mode=Control.FOCUS_NONE
 		button.toggle_mode=true
@@ -39,6 +40,8 @@ func _ready() -> void:
 		button.pressed.connect(select.bind(i))
 		row.add_child(button)
 		cards.append(button)
+	editor.add_theme_font_size_override("font_size",14)
+	column.add_child(editor)
 	court.custom_minimum_size.y=65.
 	court.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	court.clip_contents=true
@@ -83,17 +86,25 @@ func update_view(match_game: Node3D, delta: float) -> void:
 	var in_system := Plays.in_system(origin)
 	title.text="%s   ·   %s"%[Plays.Names[manual.play_choice],"In system" if in_system else "Out of system"]
 	for i in cards.size(): cards[i].set_pressed_no_signal(i==manual.play_choice)
+	editor.visible=manual.play_choice==0
+	if editor.visible:
+		var slot:int=manual.tempo_slot
+		editor.text="← →  %s      ↑ ↓  T%d   ·   %s"%[["X Left","Y Middle","B Right","A Pipe"][slot],manual.base_tempos[slot],"Tempo" if in_system else "Next in system"]
+		editor.add_theme_color_override("font_color",RouteColors[slot])
 	paths.clear()
 	for i in Plays.Routes.size():
 		var hitter: int=game.manual_play_hitter(Plays.Routes[i])
 		var label: String=["X · 4","Y · Middle","B · 2","A · Pipe"][i]
 		if in_system and i==0 and manual.play_choice==1: label="X · Inside 4"
 		if in_system and i==2 and manual.play_choice==2 and hitter>=0 and not game.is_back_row_opposite(hitter): label="B · 61"
+		var selected:bool=editor.visible and manual.tempo_slot==i
+		if selected: label="▶ "+label
 		if hitter<0:
 			labels[i].text=label+"  ·  —"
 			continue
 		var path: Dictionary=game.manual_play_trajectory(hitter,origin)
-		path["color"]=RouteColors[i]
+		path["color"]=RouteColors[i] if selected or not editor.visible else Color(RouteColors[i],.56)
+		path["selected"]=selected
 		path["from"]=game.players[hitter].position
 		paths.append(path)
 		var pace := (Vector3(path.pin)-origin).slide(Vector3.UP).length()/float(path.time)*3.6
@@ -115,7 +126,7 @@ func draw_court() -> void:
 		var target := court_pixel(path.pin,rect)
 		var start := court_pixel(Vector3(path.from).clamp(Vector3(-5,0,-5),Vector3(5,9,4)),rect)
 		var line := start.direction_to(target)
-		court.draw_line(start,target,path.color,2.,true)
+		court.draw_line(start,target,path.color,3.5 if path.selected else 2.,true)
 		court.draw_polyline(PackedVector2Array([target-line.rotated(.48)*7.,target,target-line.rotated(-.48)*7.]),path.color,2.,true)
 		court.draw_circle(start,2.,path.color)
 
@@ -142,5 +153,5 @@ func draw_profile() -> void:
 			var time := duration*fraction
 			var height := origin.y+velocity.y*time-.5*Flight.GRAVITY*time*time
 			curve.append(Vector2(rect.position.x+fraction*distance/extent*rect.size.x,rect.end.y-clampf((height-1.4)/(upper-1.4),0.,1.)*rect.size.y))
-		profile.draw_polyline(curve,path.color,2.,true)
+		profile.draw_polyline(curve,path.color,3.5 if path.selected else 2.,true)
 		profile.draw_circle(curve[-1],3.,path.color)

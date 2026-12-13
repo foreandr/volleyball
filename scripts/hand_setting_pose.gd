@@ -132,6 +132,7 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false, 
 	return rig.to_global(center)
 
 static func roll_hands(rig:Skeleton3D,author:RefCounted,roll:Vector3) -> void:
+	if roll.is_zero_approx(): return
 	var finish:Array=author.read_chains(author.PoseChains.HAND_SET)
 	for side in ["l","r"]:
 		var wrist:String="hand_"+side
