@@ -6070,7 +6070,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 		var read_velocity := Vector3.ZERO
 		if incoming_spike and block.edge_seal>0. and not is_human(index):
 			read_velocity=incoming_velocity
-		if not block.step(delta,block.last_ball_aim,read_velocity):
+		if not block.step(delta,block.last_ball_aim,read_velocity,ball.global_position):
 			blocks.erase(index)
 			if attack_block_stamina.has(index): attack_block_stamina[index]=match_clock-.12
 			continue

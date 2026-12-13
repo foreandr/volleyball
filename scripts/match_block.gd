@@ -344,7 +344,20 @@ func read_air_lane(ball_at: Vector3,partners: Array) -> void:
 	reach_input=Vector2(amount,0.) if left else Vector2(0.,amount)
 	lean_input=clampf(gap,-.65,.65) if open else 0.
 
-func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) -> bool:
+var block_gaze:Node
+
+func follow_ball(point:Vector3,delta:float) -> void:
+	if overpass_swing: return
+	if not is_instance_valid(block_gaze):
+		block_gaze=actor.skeleton.get_node_or_null("BallGaze")
+		if not block_gaze:
+			block_gaze=preload("res://scripts/ball_gaze.gd").new()
+			block_gaze.name="BallGaze"
+			actor.skeleton.add_child(block_gaze)
+	block_gaze.follow_block(actor.skeleton,point,delta)
+
+func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, gaze_point:=Vector3.INF) -> bool:
+	if not gaze_point.is_finite(): gaze_point=world_ball
 	if is_finite(net_heading): actor.rotation.y=rotate_toward(actor.rotation.y,net_heading,delta*9.)
 	if drive_elapsed<drive_duration:
 		drive_elapsed=minf(drive_duration,drive_elapsed+delta*tempo)
@@ -366,6 +379,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			drive_author.limb(drive_pose,hip,knee,foot,ankle.origin,pole)
 			drive_author.set_world_basis(drive_pose,foot,ankle.basis)
 		for i in drive_pose.size(): skeleton.set_bone_pose(i,drive_pose[i])
+		follow_ball(gaze_point,delta)
 		if drive_elapsed>=drive_duration: age=START
 		return true
 	age += delta*tempo
@@ -632,6 +646,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			for chain in body_chains:
 				for i in chain.size(): chain[i].z+=shift
 	if age < START+AIR+0.02+landing_recovery:
+		follow_ball(gaze_point,delta)
 		use_displayed_geometry()
 		return true
 	actor.position = base

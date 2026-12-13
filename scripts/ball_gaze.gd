@@ -5,7 +5,31 @@ var track_fast_motion := false
 var angles := Vector2.ZERO
 var previous_origin := Vector3.INF
 
+var block_frame:=-1
+
+# Author the head before joint limits and replay capture. The shoulders and
+# collision chains remain in the block pose even when the ball changes lanes.
+func follow_block(rig:Skeleton3D,point:Vector3,dt:float) -> void:
+	var head:=rig.find_bone("Head")
+	if head<0: return
+	var neck:=rig.get_bone_parent(head)
+	var parent:=rig.get_bone_global_pose(neck).basis.orthonormalized()
+	var neutral:=parent*rig.get_bone_global_rest(neck).basis.orthonormalized().inverse()
+	var local:=neutral.inverse()*(rig.to_local(point)-rig.get_bone_global_pose(head).origin)
+	var yaw:=atan2(local.x,local.z)
+	var pitch:=atan2(local.y,Vector2(local.x,local.z).length())
+	# Release the read smoothly once a ball passes behind the blocker.
+	var front:=1.-smoothstep(1.65,2.55,absf(yaw))
+	var goal:=Vector2(clampf(yaw,-1.15,1.15),clampf(pitch,-.74,1.14))*front
+	angles=angles.move_toward(goal,dt*8.5)
+	var turn:=Basis(Vector3.UP,angles.x)*Basis(Vector3.RIGHT,-angles.y)
+	var aimed:=parent.inverse()*neutral*turn*rig.get_bone_global_rest(head).basis.orthonormalized()
+	rig.set_bone_pose_rotation(head,aimed.orthonormalized().get_rotation_quaternion())
+	block_frame=Engine.get_process_frames()
+	previous_origin=rig.global_position
+
 func _process_modification() -> void:
+	if block_frame==Engine.get_process_frames(): return
 	var rig := get_skeleton()
 	var head := rig.find_bone("Head")
 	if head<0: return
