@@ -1,6 +1,6 @@
 extends "res://scripts/volleyball_match.gd"
 
-var server_only := false
+var wall:Array[int]=[]
 var practice_zone := 1
 var reception_goal := SETTER_BASE
 
@@ -11,30 +11,33 @@ func begin_point() -> void:
 	# Vary the passer's aim before the serve. Actual contact, pace and error
 	# still come from the shared reception and flight simulation.
 	reception_goal=SETTER_BASE+Vector3(randf_range(-1.05,1.35),0.,randf_range(-1.4,.18))
-	server_only=false
+	wall.clear()
 	super.begin_point()
-	# Retain sixes formation data for the receiving playbook only.
-	for i in super.slots_for(1):
-		if i==server_index(): continue
-		players[i].hide()
-		players[i].position=Vector3(20.+i,PLAYER_GROUND_Y,-5.)
-	server_only=true
+	# Keep six formation slots for the match read planner. Only the front
+	# row can move or touch the attack, and the server leaves after serving.
+	for i in slots_for(1):
+		if Formation.zone(lineup_role(i),setter_zones[1]) in [2,3,4]:
+			wall.append(i)
+		players[i].visible=i in wall or i==server_index()
+		if not players[i].visible: players[i].position=Vector3(20.+i,PLAYER_GROUND_Y,-5.)
 
-func slots_for(side:int) -> Array:
-	if side==1 and server_only: return [server_index()]
-	return super.slots_for(side)
+func position_defense(delta:float) -> void:
+	if flight_kind=="serve" and serve.can_run_after_contact(): players[server_index()].hide()
+	if flight_kind=="pass" or flight_kind=="set": players[server_index()].hide()
+	if receiving_team==0 and flight_kind in ["serve","pass","set"]:
+		super.position_defense(delta)
 
-func position_defense(_delta:float) -> void:
-	pass
+func start_block(index:int, remaining:=INF, reads_second:=false, overpass_swing:=false, partner_push:=false) -> void:
+	if index in wall:
+		super.start_block(index,remaining,reads_second,false,partner_push)
 
-func read_six_attack_in_air() -> void:
-	pass
-
-func start_block(_index:int,_remaining:=INF,_reads_second:=false,_overpass_swing:=false,_partner_push:=false) -> void:
-	pass
-
-func tick_blocks(_delta:float,_previous:float) -> void:
-	pass
+func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false, plant_at_side := false) -> void:
+	if team(index)==1 and not wall.is_empty():
+		if index not in wall: return
+		var mark:=frames[1].to_local(target)
+		mark.z=maxf(mark.z,3.10)
+		target=frames[1].to_global(mark)
+	super.move_cpu(index,target,delta,speed,receive_facing,chase,turn_to_travel,turn_rate,paced_run,run_cadence,shuffle_pace,outside_direction,shoulder_x,backpedal,plant_at_side)
 
 func present_wall_score(_points:Vector2i) -> void:
 	pass
@@ -59,8 +62,16 @@ func prepare_serve(style:int,station:=Vector3.INF) -> void:
 	super.prepare_serve(style,Vector3(-2.45,.04,-8.95) if not station.is_finite() else station)
 	serve.tape_clearance=.05
 
-func award(_side:int,reason:String) -> void:
+func award(side:int,reason:String) -> void:
 	if phase!=Phase.LIVE: return
+	# Feed the same rotation and shot memory as a match without running scoring.
+	if not scouted_attack.is_empty():
+		if last_was_block and reason in ["Out","Outside the antenna","Block out"] and side==0:
+			remember_pin_tool(last_player,previous_attacker,origin)
+			finish_scouted_attack(1)
+		elif scouted_attack.blocked: finish_scouted_attack(2)
+		elif side==0 and reason in ["Ball down","Wall"]: finish_scouted_attack(0,bounce_origin if bounce_end>0. else Vector3.INF)
+		else: finish_scouted_attack(3 if side!=0 else 4)
 	# Complete the live flight and bounce without awarding a match point.
 	if bounce_end<=0. and elapsed<flight_end(): dead_flight_from=elapsed
 	for driver in attackers:

@@ -38,6 +38,16 @@ func _ready() -> void:
 				person.vertical_in=maxf(33.,float(person.vertical_in))
 				for skill in Profile.RATINGS:
 					person[skill]=mini(98,int(person[skill])+4)
+			if i>6:
+				person.height_cm=202. if i in [8,11] else 197.
+				var height:float=person.height_cm/2.54
+				person.wingspan_in=height+2.
+				person.reach_in=Profile.natural_reach(height,person.wingspan_in)
+				person.weight_lb=Profile.natural_weight(height)
+				person.vertical_in=32.
+				person["Blocking"]=85
+				person["Block jump"]=84
+				person["Volleyball IQ"]=86
 			if i==6:
 				person.height_cm=201.
 				person.wingspan_in=81.

@@ -8,7 +8,7 @@ func test() -> void:
 	await scene_changed
 	var page=current_scene
 	var g=page.game
-	assert(g.slots_for(0).size()==6 and g.slots_for(1)==[g.server_index()] and g.manual.playbook_enabled() and g.human.mirror_animation)
+	assert(g.slots_for(0).size()==6 and g.wall.size()==3 and g.manual.playbook_enabled() and g.human.mirror_animation)
 	assert(g.setter_zones[0]==1 and g.human.handedness=="Left")
 	await process_frame
 	await process_frame
@@ -42,19 +42,28 @@ func test() -> void:
 		event.pressed=true
 		assert(g.manual.handle_play_input(event) and g.manual.play_choice==choice)
 	g.manual.select_play(0)
-	print("PASS six receivers plus server, left setter, six rotations, all D-pad calls")
+	print("PASS six receivers plus three blockers and server, left setter, six rotations, all D-pad calls")
 	var last:=""
 	var held_frames:=0
 	var orientation:=Basis.IDENTITY
 	var seated:={}
 	var lifted:={}
+	var jumped:={}
 	var spike:=false
 	var bounce:=false
 	for i in 3800:
 		await process_frame
-		assert(g.blocks.is_empty() and g.score[0]==0 and g.score[1]==0)
+		for blocker in g.blocks:
+			assert(blocker in g.wall)
+			jumped[blocker]=true
+		assert(g.score[0]==0 and g.score[1]==0)
 		assert(not page.get_node("MatchScoreCorner").visible)
-		for id in range(6,12): assert(g.players[id].visible==(id==g.server_index()))
+		for id in range(6,12):
+			if id!=g.server_index(): assert(g.players[id].visible==(id in g.wall))
+		if g.phase==g.Phase.LIVE and g.flight_kind in ["pass","set","spike","block"]:
+			assert(not g.players[g.server_index()].visible)
+		if g.phase==g.Phase.LIVE and g.flight_kind=="set" and g.elapsed<.03:
+			print("CHECK memory ",g.rotation_row(0,1))
 		if g.flight_kind=="pass" and g.manual.lane>=0 and (is_finite(g.manual.set_met) or absf(g.manual.set_offset()+.10)<.009):
 			var C=g.manual.GymContact
 			var actor=g.human
@@ -101,6 +110,8 @@ func test() -> void:
 				if bounce and g.rallies>=2:
 					assert(lifted.has(0) and lifted.has(2))
 					assert(seated.has(0) and seated.has(2))
+					print("CHECK jumps ",jumped," memory ",g.rotation_row(0,1))
+					assert(not jumped.is_empty() and g.rotation_row(0,1).total>=2)
 					print("PASS front and back palm gathers, spike, bounce, new whistle and serve")
 					quit()
 					return
