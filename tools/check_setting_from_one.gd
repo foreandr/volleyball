@@ -4,7 +4,7 @@ func _initialize() -> void:
 	check.call_deferred()
 
 func check() -> void:
-	change_scene_to_file("res://scenes/setting_from_one.tscn")
+	change_scene_to_file("res://scenes/coach_toss_from_one.tscn")
 	await scene_changed
 	var g=current_scene
 	assert(not g.automatic_setter() and g.rotation_drill.roster.size()==1)
