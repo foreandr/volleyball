@@ -6157,7 +6157,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
 		play_touch()
 		var deflection_spin:=Vector3.ZERO
-		if first_touch.get("upper_hand",false):
+		if first_touch.get("upper_hand",false) and not result.stuff:
 			var normal:Vector3=first_touch.normal
 			var flick:=normal.cross(incoming_velocity-rebound)
 			deflection_spin=(ball_spin*.35+flick*.48).limit_length(14.)
@@ -7319,12 +7319,21 @@ func position_defense(delta: float) -> void:
 		if hot and not is_human(defender) and not recoveries.has(runner) and quick_pass_point.is_finite() and absf(quick_pass_point.z-Net.NET_Z)<=MIDDLE_SET_DEPTH:
 			var shown:=frame.to_local(players[runner].global_position)
 			var learned:=last_middle_x[hitter_side]
+			var rise:=set_jumps[runner]
+			var airborne:bool=rise.active and rise.elapsed>=rise.load_duration()
+			# Follow the striking shoulder through the runner's visible carry.
+			# Court axes are reversed across the net.
+			if airborne:
+				var projected:Vector3=players[runner].position+rise.projected_air_carry(clampf(quick_setter_eta+.16,0.,.45))
+				shown=frame.to_local(frames[hitter_side].to_global(projected))
+				var reach:=float(players[runner].attributes.wingspan_in)*.0254
+				shown.x+=reach*.265*(-1. if players[runner].mirror_animation else 1.)
 			if shown.z<=Net.NET_Z+2.65 and absf(shown.x-learned)<1.85:
 				shadow_middle=defender
-				shadow_x=lerpf(learned,shown.x,lerpf(.28,.75,skill)*smoothstep(0.,.8,1.-quick_setter_eta))
+				shadow_x=lerpf(learned,shown.x,lerpf(.65,1.,skill) if airborne else .22)
 				quick_read_flight[defense_side]=flight_number
-				var early:=lerpf(.10,.16,skill)
-				if quick_setter_eta>=-.035 and quick_setter_eta<=early and (heat>=4 or (rallies+defender)%3!=0):
+				var early:=lerpf(.12,.20,skill)
+				if quick_setter_eta>=-.035 and quick_setter_eta<=early and (airborne or heat>=4 or (rallies+defender)%3!=0):
 					quick_commit_x=shadow_x
 					# A first-tempo runner is already rising at release. Time
 					# the press to the near shoulder rather than a high set.

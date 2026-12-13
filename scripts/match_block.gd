@@ -53,13 +53,18 @@ static func bonus_height(player: Node3D, base_vertical: float) -> float:
 const START := 0.16
 const CPU_LEAD := .035
 const AIR := 0.74
-const BODY_RADII := [.1575,.09,.13225]
-const BODY_PARTS := ["shoulder","neck","head"]
+const BODY_RADII := [.18,.09,.13225,.205]
+const BODY_PARTS := ["shoulder","neck","head","chest"]
 var body_chains := []
 
-static func body_geometry(left: Vector3,right: Vector3,neck: Vector3,head: Vector3) -> Array:
+static func body_geometry(left: Vector3,right: Vector3,neck: Vector3,head: Vector3,chest:=Vector3.INF) -> Array:
 	var up := neck.direction_to(head)
-	return [[left,neck,head,head+up*.11],[right,neck]]
+	if not chest.is_finite(): chest=(left+right)*.5-up*.27
+	return [[left,neck,head,head+up*.11],[right,neck,chest]]
+
+# The second branch descends from the collar to the upper torso.
+static func body_part(side:int,segment:int) -> int:
+	return 3 if side==1 and segment==1 else segment
 
 func body_hit(previous: Vector3,current: Vector3,ball_radius: float) -> Dictionary:
 	var best := {}
@@ -69,12 +74,12 @@ func body_hit(previous: Vector3,current: Vector3,ball_radius: float) -> Dictiona
 		for segment in chain.size()-1:
 			var pair := Geometry3D.get_closest_points_between_segments(previous,current,chain[segment],chain[segment+1])
 			var travel := previous.distance_squared_to(pair[0])
-			if travel<nearest and pair[0].distance_to(pair[1])<=ball_radius+BODY_RADII[segment]:
+			if travel<nearest and pair[0].distance_to(pair[1])<=ball_radius+BODY_RADII[body_part(side,segment)]:
 				nearest=travel
-				best={"point":pair[0],"part":BODY_PARTS[segment],"side":side if segment==0 else -1}
+				best={"point":pair[0],"part":BODY_PARTS[body_part(side,segment)],"side":side if segment==0 else -1}
 	return best
 
-const ARM_RADII := [.079,.132,.133]
+const ARM_RADII := [.125,.16,.175]
 const HEIGHT := 1.16
 var actor: Node3D
 var age := 0.0
@@ -175,7 +180,7 @@ func capture_displayed_chains() -> void:
 		var face:Vector3=(rig.global_basis*(chain[3]-chain[2]).cross(across)).normalized()
 		if face.dot(actor.global_basis.z)<0.: face=-face
 		palm_faces.append(face)
-	displayed_chains.append([rig.get_bone_global_pose(rig.find_bone("neck_01")).origin,rig.get_bone_global_pose(rig.find_bone("Head")).origin])
+	displayed_chains.append([rig.get_bone_global_pose(rig.find_bone("neck_01")).origin,rig.get_bone_global_pose(rig.find_bone("Head")).origin,rig.get_bone_global_pose(rig.find_bone("spine_02")).origin])
 
 func use_displayed_geometry() -> void:
 	var rig: Skeleton3D=actor.skeleton
@@ -185,7 +190,7 @@ func use_displayed_geometry() -> void:
 			elbows[i]=rig.to_global(displayed_chains[i][1])
 			wrists[i]=rig.to_global(displayed_chains[i][2])
 			hands[i]=rig.to_global(displayed_chains[i][3])
-		body_chains=body_geometry(shoulders[0],shoulders[1],rig.to_global(displayed_chains[2][0]),rig.to_global(displayed_chains[2][1]))
+		body_chains=body_geometry(shoulders[0],shoulders[1],rig.to_global(displayed_chains[2][0]),rig.to_global(displayed_chains[2][1]),rig.to_global(displayed_chains[2][2]))
 	if not rig.skeleton_updated.is_connected(capture_displayed_chains):
 		rig.skeleton_updated.connect(capture_displayed_chains,CONNECT_ONE_SHOT)
 
@@ -196,11 +201,11 @@ func first_block_touch(start:Vector3,finish:Vector3,ball_radius:float) -> Dictio
 		var side:=c if arm else c-hands.size()
 		var chain:Array=[shoulders[c],elbows[c],wrists[c],hands[c]] if arm else body_chains[side]
 		for part in chain.size()-1:
-			var radius:float=ARM_RADII[part] if arm else BODY_RADII[part]
+			var radius:float=ARM_RADII[part] if arm else BODY_RADII[body_part(side,part)]
 			var hit:=first_capsule_touch(start,finish,chain[part],chain[part+1],ball_radius+radius)
 			if hit.is_empty() or (not best.is_empty() and hit.fraction>=best.fraction): continue
 			best=hit
-			best.merge({"arm":arm,"side":side,"segment":part,"part":["upper arm","forearm","hand"][part] if arm else BODY_PARTS[part]})
+			best.merge({"arm":arm,"side":side,"segment":part,"part":["upper arm","forearm","hand"][part] if arm else BODY_PARTS[body_part(side,part)]})
 			if arm and part==2:
 				# Split along the wrist-to-tip axis, retaining a continuous swept collider.
 				var hand_axis:Vector3=hands[side]-wrists[side]
@@ -221,7 +226,11 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 		var deflected:=incoming.bounce(normal).normalized()
 		var carry:=Vector3(lerpf(travel.x,deflected.x,.35),.46+.44*give,attack_direction*.77)
 		return {"stuff":false,"velocity":carry.normalized()*pace}
-	if hit.get("upper_hand",false) and incoming.dot(Vector3.BACK)*attack_direction>0.:
+	# A flush drive into a firm, penetrating hand can be roofed even
+	# when the first point on the capsule is near the end of the fingers.
+	var penetration:float=(Net.NET_Z-hit.get("surface",hit.point).z)*attack_direction
+	var firm_press:=penetration>.09 and -travel.dot(normal)>lerpf(.94,.74,clampf(blocking_skill/100.,0.,1.)) and travel.y<-.22
+	if hit.get("upper_hand",false) and incoming.dot(Vector3.BACK)*attack_direction>0. and not firm_press:
 		var glance:=incoming.bounce(normal)
 		var pace:=incoming.length()
 		# Roll over the fingers with pace instead of forcing the palm's soft rebound.
@@ -629,7 +638,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 		elbows.append(rig.to_global(author.point(pose,"lowerarm_"+side)))
 		hands.append(rig.to_global(tip))
 		wrists.append(rig.to_global(hand))
-	body_chains=body_geometry(shoulders[0],shoulders[1],rig.to_global(author.point(pose,"neck_01")),rig.to_global(author.point(pose,"Head")))
+	body_chains=body_geometry(shoulders[0],shoulders[1],rig.to_global(author.point(pose,"neck_01")),rig.to_global(author.point(pose,"Head")),rig.to_global(author.point(pose,"spine_02")))
 	if previous_hands.is_empty():
 		previous_hands = hands.duplicate()
 		previous_wrists = wrists.duplicate()

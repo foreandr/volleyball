@@ -68,6 +68,10 @@ func locate() -> void:
 			a=joint("upperarm_"+side)
 			b=joint("lowerarm_"+side)
 			radius=.13
+		"chest":
+			a=joint("neck_01")
+			b=joint("spine_02")
+			radius=.205
 		"shoulder":
 			a=joint("upperarm_"+side)
 			b=a.lerp(joint("neck_01"),.5)

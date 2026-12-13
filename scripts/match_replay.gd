@@ -42,7 +42,7 @@ render_mode unshaded, shadows_disabled, depth_draw_never;
 void fragment() {
 	float rim = 1.0 - smoothstep(0.0, 0.48, abs(dot(NORMAL, VIEW)));
 	ALBEDO = vec3(0.02, 0.92, 1.0);
-	ALPHA = 0.22 + 0.75 * rim;
+	ALPHA = 0.13 + 0.68 * rim;
 }
 """
 	hand_overlay.show()
@@ -51,19 +51,22 @@ void fragment() {
 	for slot in first.block_hands:
 		var a:PackedVector3Array=first.block_hands[slot]
 		var b:PackedVector3Array=next.get(slot,a)
-		for i in [0,2]:
+		# Older saves only recorded the two hand segments.
+		var radii:PackedFloat32Array=first.get("block_radii",PackedFloat32Array([.133,.133]))
+		if b.size()!=a.size(): b=a
+		for i in range(0,a.size(),2):
 			var wrist:=a[i].lerp(b[i],blend)
 			var tip:=a[i+1].lerp(b[i+1],blend)
 			if count==hand_overlay.get_child_count():
 				var node:=MeshInstance3D.new()
 				var capsule:=CapsuleMesh.new()
-				capsule.radius=preload("res://scripts/match_block.gd").ARM_RADII[2]
 				node.mesh=capsule
 				node.material_override=hand_material
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				hand_overlay.add_child(node)
 			var shape:MeshInstance3D=hand_overlay.get_child(count)
 			var mesh:CapsuleMesh=shape.mesh
+			mesh.radius=radii[i/2]
 			mesh.height=2.*mesh.radius+wrist.distance_to(tip)
 			var axis:=wrist.direction_to(tip)
 			var rotation:=Quaternion(Vector3.UP,axis) if not axis.is_zero_approx() else Quaternion.IDENTITY
@@ -151,7 +154,22 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		var wall=match_.blocks[slot]
 		if wall.overpass_swing or wall.hands.size()!=2 or wall.wrists.size()!=2: continue
 		if not sample.has("block_hands"): sample.block_hands={}
-		sample.block_hands[slot]=PackedVector3Array([wall.wrists[0],wall.hands[0],wall.wrists[1],wall.hands[1]])
+		var points:=PackedVector3Array()
+		var radii:=PackedFloat32Array()
+		for segment in [2,1,0]:
+			for side in 2:
+				var arm:=[wall.shoulders[side],wall.elbows[side],wall.wrists[side],wall.hands[side]]
+				points.append(arm[segment])
+				points.append(arm[segment+1])
+				radii.append(wall.ARM_RADII[segment])
+		for side in wall.body_chains.size():
+			var chain:Array=wall.body_chains[side]
+			for segment in chain.size()-1:
+				points.append(chain[segment])
+				points.append(chain[segment+1])
+				radii.append(wall.BODY_RADII[wall.body_part(side,segment)])
+		sample.block_hands[slot]=points
+		sample.block_radii=radii
 	if not match_.block_impact.is_empty(): sample["block_impact"]=match_.block_impact
 	if match_.ball.visible:
 		sample.ball_spin=Vector3.ZERO if match_.held_ball else match_.ball_spin

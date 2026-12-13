@@ -2,6 +2,7 @@ extends SceneTree
 func _initialize():
 	run.call_deferred()
 func run():
+	var jump:=OS.get_cmdline_user_args().has("--jump")
 	seed(1234)
 	change_scene_to_file("res://scenes/setting_from_one.tscn")
 	await scene_changed
@@ -27,16 +28,17 @@ func run():
 	var touches=[0,0]
 	var slowed=[0,0]
 	var help=[0,0]
-	for r in 36:
+	for r in (16 if jump else 36):
 		var lane=0 if r<24 else 1
 		g.manual.clear_input()
 		g.begin_point()
-		seed(444+r)
+		seed((1444 if jump else 444)+r)
 		# Isolate the wall after the serve switch.
 		g.pending_pin_exchange.clear()
 		for b in g.wall: g.players[b].position=g.formation_home(b,true)
 		stage_pass(g,Vector3(-1.35+.27*(r%5),2.4,2.85-.21*(r%3)))
 		var key=JOY_BUTTON_Y if lane==0 else JOY_BUTTON_A
+		if jump: call_play(g,g.manual.Xbox.physical(JOY_BUTTON_LEFT_SHOULDER))
 		call_play(g,key)
 		var released=false
 		var swung=false
@@ -63,6 +65,9 @@ func run():
 		elif touch.begins_with("Block touch"): touches[lane]+=1
 		print("REP ",r," ",swung," ",touch," ",g.last_point.reason)
 	print("Middle / pipe swings ",swings," stuffs ",stuffs," touches ",touches," slowed ",slowed," airborne pin help ",help)
+	if jump:
+		quit(0 if swings[0]>=12 and stuffs[0]>=2 and slowed[0]>=2 else 1)
+		return
 	quit(0 if swings[0]>=10 and stuffs[0]>0 and slowed[0]>0 and help[0]>0 and help[1]>0 and slowed[1]>0 else 1)
 
 func call_play(game,physical: int, down:=true) -> void:
@@ -71,7 +76,8 @@ func call_play(game,physical: int, down:=true) -> void:
 	var pads:=Input.get_connected_joypads()
 	if not pads.is_empty(): event.device=pads[0]
 	event.pressed=down
-	assert(game.manual.handle(event))
+	var accepted=game.manual.handle(event)
+	assert(accepted)
 
 func stage_pass(game, origin: Vector3) -> void:
 	game.phase=game.Phase.LIVE

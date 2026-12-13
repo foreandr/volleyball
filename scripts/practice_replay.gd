@@ -252,7 +252,7 @@ func display_frame(value: float) -> void:
 			if a.impact==Vector2i(arm,i) and a.block_sound_count>history[maxi(first-3,0)].block_sound_count:
 				capsule.material_override.albedo_color=Color(1.,.06,.04,.88)
 			used+=1
-			var radius: float=preload("res://scripts/match_block.gd").ARM_RADII[i] if arm>=0 else preload("res://scripts/match_block.gd").BODY_RADII[i]
+			var radius: float=preload("res://scripts/match_block.gd").ARM_RADII[i] if arm>=0 else preload("res://scripts/match_block.gd").BODY_RADII[preload("res://scripts/match_block.gd").body_part((-arm-1)%2,i)]
 			capsule.mesh.radius=radius
 			capsule.mesh.height=segment.length()+2.*radius
 			capsule.global_transform=Transform3D(Basis(Quaternion(Vector3.UP,segment.normalized())),(points[i]+points[i+1])*.5)
