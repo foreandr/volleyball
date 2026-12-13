@@ -214,7 +214,10 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 		rig.set_meta("dump_actor",actor)
 		rig.set_meta("dump_point",contact)
 		rig.set_meta("dump_push",push)
-		rig.set_meta("dump_weight",amount)
+		# Lead with the left hand during the rise. The contact solver and
+		# the last part of the reach use the original weight.
+		var lead:=amount*.45*(1.-smoothstep(.24,.69,amount)) if rig.get_meta("dump_guard_frame",-1)==Engine.get_process_frames() else 0.
+		rig.set_meta("dump_weight",amount+lead)
 	var author: RefCounted = actor.get_pose_author()
 	var pose: Array = []
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))

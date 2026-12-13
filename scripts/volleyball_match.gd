@@ -4595,8 +4595,13 @@ func advance_recoveries(delta: float) -> void:
 			var tip: Dictionary = recovery.left_dump
 			var follow := smoothstep(0.,.11,age)
 			var weight_tip:=1.-smoothstep(.11,.25,age)
-			if tip.has("guard"): Bump.HandPose.keep_dump_guard(actor,tip.guard,weight_tip)
-			Bump.HandPose.left_dump_tip(actor,tip.point+tip.push*.22*follow,tip.push,weight_tip)
+			var brush:Vector3=tip.push*.22*follow
+			if tip.has("guard"):
+				weight_tip=1.-smoothstep(.15,.25,age)
+				Bump.HandPose.keep_dump_guard(actor,tip.guard,weight_tip)
+				# Reach forward over the tape, then let the fingers sweep down.
+				brush=tip.push*.36*follow+Vector3.UP*(.045*sin(PI*follow)-.08*smoothstep(.045,.15,age))
+			Bump.HandPose.left_dump_tip(actor,tip.point+brush,tip.push,weight_tip)
 		if recovery.has("kick_foot"):
 			var flick := smoothstep(0.0,0.070,age)*(1.0-smoothstep(0.07,0.22,age))
 			if flick > 0.001: pose_kick_leg(actor,recovery.kick_foot,(Vector3.UP*0.15+actor.global_basis.z*0.11)*flick)
