@@ -50,13 +50,13 @@ func _ready() -> void:
 			for segment in digit: segment.hide()
 	var strip:=HBoxContainer.new()
 	add_child(strip)
-	strip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	strip.grow_horizontal=Control.GROW_DIRECTION_BOTH
 	strip.position.y=12
 	for zone in range(1,7):
 		var button:=Button.new()
 		button.text="S%d"%zone
-		button.custom_minimum_size=Vector2(49,34)
+		button.custom_minimum_size=Vector2(58,40)
 		button.focus_mode=Control.FOCUS_NONE
 		button.toggle_mode=true
 		button.button_group=rotations[0].button_group if zone>1 else ButtonGroup.new()

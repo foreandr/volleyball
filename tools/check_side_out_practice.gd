@@ -10,10 +10,22 @@ func test() -> void:
 	var g=page.game
 	assert(g.slots_for(0).size()==6 and g.slots_for(1)==[g.server_index()] and g.manual.playbook_enabled() and g.human.mirror_animation)
 	assert(g.setter_zones[0]==1 and g.human.handedness=="Left")
+	await process_frame
+	await process_frame
 	for zone in [2,3,4,5,6,1]:
-		page.rotations[zone-1].button_pressed=true
-		page.rotations[zone-1].pressed.emit()
-		assert(g.setter_zones[0]==zone and g.service_team==1)
+		var button:Button=page.rotations[zone-1]
+		var rect:=button.get_global_rect()
+		print("CLICK S",zone," ",rect)
+		assert(root.get_visible_rect().encloses(rect))
+		for down in [true,false]:
+			var click:=InputEventMouseButton.new()
+			click.position=rect.get_center()
+			click.global_position=click.position
+			click.button_index=MOUSE_BUTTON_LEFT
+			click.pressed=down
+			root.push_input(click,true)
+		await process_frame
+		assert(button.button_pressed and g.setter_zones[0]==zone and g.service_team==1)
 	for choice in 4:
 		var event:=InputEventJoypadButton.new()
 		event.button_index=g.manual.Playbook.Buttons[choice]
