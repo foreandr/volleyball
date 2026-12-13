@@ -100,6 +100,27 @@ var reach_input := Vector2.ZERO
 var lean := 0.
 var reach := Vector2.ZERO
 var read_shift:=Vector2.ZERO
+var soft_read:=0.
+
+# Estimate height at the tape from the visible set, then refine using the hit.
+# Keep the same jump and arm lengths. High balls need vertical hands.
+func read_height(ball_at:Vector3, motion:Vector3, attacking:bool, delta:float) -> void:
+	if overpass_swing: return
+	var skill:=clampf(actor.effective_rating("Blocking")/100.,0.,1.)
+	var depth:=absf(ball_at.z-Net.NET_Z)
+	var peak:float=actor.height_cm*.0123+jump_height*Jump.COURT_VERTICAL_SCALE
+	var crossing:=ball_at.y-.23*depth
+	if attacking and absf(motion.z)>1.:
+		var t:=clampf((Net.NET_Z-ball_at.z)/motion.z,0.,.16)
+		crossing=ball_at.y+motion.y*t-5.*t*t
+	elif not attacking:
+		var eta:=clampf((START+AIR*.36-age)/tempo,0.,.23)
+		crossing+=minf(0.,motion.y)*eta-4.905*eta*eta
+	var high:=smoothstep(peak-.42,peak-.12,crossing)
+	var close:=1.-smoothstep(1.4,2.65,absf(ball_at.x-actor.global_position.x))
+	var goal:=high*close*lerpf(.54,1.,skill)
+	soft_read=lerpf(soft_read,goal,1.-exp(-delta*lerpf(9.,28.,skill)))
+
 
 # A small adjustment to the existing wrist targets, after the square press.
 # Read only the visible ball and observed flight. Keep partner seams intact.
@@ -186,6 +207,14 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 	var normal:Vector3=hit.normal
 	if normal.is_zero_approx(): normal=-incoming.normalized()
 	var travel := incoming.normalized()
+	if soft_read>.52 and hit.get("arm",false) and hit.segment==2 and hit.surface.y>Net.NET_TOP and travel.z*attack_direction>0.:
+		# Yield on real hand contact. Edge touches retain more of the drive.
+		var square:=clampf(-travel.dot(normal),0.,1.)
+		var give:=soft_read*clampf(blocking_skill/100.,0.,1.)*square
+		var pace:=incoming.length()*lerpf(.42,.24,give)
+		var deflected:=incoming.bounce(normal).normalized()
+		var carry:=Vector3(lerpf(travel.x,deflected.x,.35),.46+.44*give,attack_direction*.77)
+		return {"stuff":false,"velocity":carry.normalized()*pace}
 	if hit.get("upper_hand",false) and incoming.dot(Vector3.BACK)*attack_direction>0.:
 		var glance:=incoming.bounce(normal)
 		var pace:=incoming.length()
@@ -386,6 +415,8 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			var shin: Vector3=(author.point(pose,foot)-knee).normalized()
 			author.aim_joint(pose,calf,foot,knee+shin.slerp(direction,pike*.96))
 	var apex_press:=smoothstep(.24,.24+.24/upper_body_rate,phase)*(1.-smoothstep(.59,.88,phase))
+	var high_hands:=soft_read*smoothstep(.04,.31,phase)*(1.-smoothstep(.66,.90,phase))
+	apex_press*=1.-high_hands
 	if not court_aim.is_finite() and not overpass_swing:
 		author.rotate_world(pose,"spine_01",Vector3.RIGHT,.19*apex_press)
 		author.rotate_world(pose,"spine_02",Vector3.RIGHT,.13*apex_press)
@@ -478,6 +509,10 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			if (adjusted-wrist_goal.x)*shift>0.:
 				wrist_goal.x=move_toward(wrist_goal.x,adjusted,absf(shift))
 				target=rig.to_local(wrist_goal)
+		if high_hands>.001:
+			var raised:=rig.to_global(shoulder)+Vector3.UP*.64+actor.global_basis.z.normalized()*.15
+			raised.x=clampf(rig.to_global(target).x,min_hand_x,max_hand_x)
+			target=target.lerp(rig.to_local(raised),high_hands)
 		var pole := Vector3(outward*0.38,-0.55,0.30)
 		if overpass_swing and side == "r":
 			var draw := smoothstep(0.11,0.30,age)*(1.0-smoothstep(0.30,0.47,age))
@@ -555,6 +590,10 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 				var normal:=((inward+Vector3.DOWN*.8).normalized()-incoming).normalized()
 				palm_normal=palm_normal.slerp((rig.global_basis.inverse()*normal).normalized(),seal_weight).normalized()
 				up=up.slide(palm_normal).normalized()
+		if high_hands>.001:
+			var yielding:Vector3=(rig.global_basis.inverse()*(inward+Vector3.UP*.32)).normalized()
+			palm_normal=palm_normal.slerp(yielding,high_hands).normalized()
+			up=(rig.global_basis.inverse()*Vector3.UP).slide(palm_normal).normalized()
 		var edge := up.cross(palm_normal)*-outward
 		var palm := HandPose.hand_basis(up,edge)*HandPose.hand_basis(finger_direction,across).inverse()*wrist.basis
 		author.set_world_basis(pose,hand_name,wrist.basis.orthonormalized().slerp(palm.orthonormalized(),weight))

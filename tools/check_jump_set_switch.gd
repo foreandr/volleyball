@@ -33,6 +33,20 @@ func test() -> void:
 	reader.actor.attributes["Blocking"]=old
 	print("CHECK reach by skill ",shifts)
 	assert(shifts[1]>shifts[0] and shifts[1]<=.14)
+	# Same hand contact, different reads of the approaching attack.
+	reader.jump_height=.72
+	reader.age=.42
+	for step in 12:
+		reader.read_height(Vector3(origin.x,3.95,g.Net.NET_Z-1.),Vector3(0,-3,0),false,1./60.)
+	assert(reader.soft_read>.7)
+	var incoming:=Vector3(0.,-4.,22.)
+	var hit:={"normal":Vector3.FORWARD,"arm":true,"segment":2,"surface":Vector3(origin.x,3.25,g.Net.NET_Z-.1),"side":0}
+	var rebound:Dictionary=reader.block_rebound(hit,incoming,1.,85.)
+	assert(not rebound.stuff and rebound.velocity.y>0. and rebound.velocity.length()<incoming.length()*.45)
+	for step in 15:
+		reader.read_height(Vector3(origin.x,2.80,g.Net.NET_Z-.2),incoming,true,1./60.)
+	assert(reader.soft_read<.10 and reader.block_rebound(hit,incoming,1.,85.).stuff)
+	print("CHECK high touch and low press ",rebound.velocity)
 	var stage:=0
 	var gap:=0.
 	var final_error:=0.

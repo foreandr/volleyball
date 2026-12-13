@@ -5687,6 +5687,9 @@ func tick_blocks(delta: float, previous: float) -> void:
 		elif not is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(first_on(team(index)),first_on(team(index))+count_for(team(index))))
 			block.read_cpu_hands(ball.global_position,incoming_velocity,delta)
+			if incoming_spike or flight_kind=="set":
+				var observed:=incoming_velocity if incoming_spike else (ball.global_position-path_point(previous))/maxf(.0001,elapsed-previous)
+				block.read_height(ball.global_position,observed,incoming_spike,delta)
 		if not holding_commit or not block.last_ball_aim.is_finite():
 			block.last_ball_aim = ball.global_position
 		var read_velocity := Vector3.ZERO
