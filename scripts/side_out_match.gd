@@ -4,6 +4,16 @@ var wall:Array[int]=[]
 var practice_zone := 1
 var reception_goal := SETTER_BASE
 
+func build_six_lineups() -> void:
+	super.build_six_lineups()
+	# The libero is a separate reserve, outside the drill's six starters.
+	var libero:Dictionary=middle_profiles[0][6]
+	var inches:=190./2.54
+	libero.height_cm=190.
+	libero.wingspan_in=inches+2.
+	libero.reach_in=Player.Profile.natural_reach(inches,libero.wingspan_in)
+	libero.weight_lb=Player.Profile.natural_weight(inches)
+
 func begin_point() -> void:
 	drive_only=true
 	service_team=1

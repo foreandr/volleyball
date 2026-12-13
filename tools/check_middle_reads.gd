@@ -18,6 +18,13 @@ func run() -> void:
 		var z:float=[1.,1.4,2.7,1.,.8,2.5][zone-1]
 		var x:float=[-1.4,-4.2,4.2,-1.4,-1.4,-1.4][zone-1]
 		current_scene.swap_zone(zone)
+		var libero_count:=0
+		for i in g.slots_for(0):
+			if g.active_identities.get(i,-1)==6:
+				libero_count+=1
+				assert(is_equal_approx(g.players[i].height_cm,190.))
+				assert(is_equal_approx(g.players[i].scale.y,190./180.))
+		assert(libero_count==1)
 		g.phase=g.Phase.LIVE
 		g.possession_team=0
 		g.touches=1
