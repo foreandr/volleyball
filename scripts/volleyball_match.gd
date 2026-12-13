@@ -1783,7 +1783,12 @@ var impact_light:=preload("res://scripts/block_contact_light.gd").new()
 func show_block_impact(event:Dictionary,now:float) -> void:
 	impact_light.display(players,event,now)
 
+var pending_back_attack:=-1
+var setter_plants:Dictionary={}
+
 func begin_point() -> void:
+	pending_back_attack=-1
+	setter_plants.clear()
 	set_review={}
 	grade_notice=""
 	grade_notice_until=-1.
@@ -2787,7 +2792,36 @@ func track_assist_chain(kind: String, from: int) -> void:
 		career_setter=-1
 		career_passer=-1
 
+func setter_plant_depth(index:int) -> float:
+	var frame:=frames[team(index)]
+	var rig:Skeleton3D=players[index].skeleton
+	var depth:=-INF
+	for foot in ["foot_l","foot_r","ball_l","ball_r"]:
+		var bone:=rig.find_bone(foot)
+		if bone>=0:
+			var world:=rig.to_global(rig.get_bone_global_pose(bone).origin)
+			depth=maxf(depth,frame.to_local(world).z+.07)
+	return depth if is_finite(depth) else players[index].position.z
+
+func back_attack_candidate(index:int,height:float,depth:float) -> bool:
+	return back_row_setter(index) and depth>=Net.NET_Z-3.-.00001 and height>Net.NET_TOP+Net.RADIUS+.00001
+
+func complete_back_attack(opponent:=-1) -> bool:
+	if pending_back_attack<0 or phase!=Phase.LIVE: return false
+	var side:=pending_back_attack
+	if opponent>=0:
+		if team(opponent)==side: return false
+	elif frames[side].to_local(ball.global_position).z<Net.NET_Z+Net.RADIUS: return false
+	pending_back_attack=-1
+	award(1-side,"Back-row attack")
+	return true
+
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false, quick_contact_time := -1.) -> void:
+	if from>=0 and complete_back_attack(from): return
+	pending_back_attack=-1
+	if kind in ["set","dump","free","spike"] and from>=0 and back_row_setter(from):
+		var depth:float=setter_plants[from] if set_jumps[from].active and setter_plants.has(from) else setter_plant_depth(from)
+		if back_attack_candidate(from,point.y,depth): pending_back_attack=team(from)
 	if kind=="set" and from>=0:
 		if hitter>=0 and set_pin!=Vector3.ZERO and (set_pin-point).slide(Vector3.UP).length()>=7.: long_set_this_rally=true
 		cover_starts.clear()
@@ -3908,6 +3942,7 @@ func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=
 
 func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, technique: int, send_free_ball := false) -> void:
 	if setter_skips_serve_receive(index): return
+	if complete_back_attack(index): return
 	if flight_kind=="serve": serve_coverage[team(index)].covered()
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
 	var assigned_cpu_set := six_on_six() and not is_human(index) and index==rally_setter and cpu_is_setting(index)
@@ -4336,7 +4371,9 @@ func release_called_dump(point:Vector3,contact:Vector3,tip:bool) -> void:
 	var seconds:=maxf(.57 if tip else .90,sqrt(2.*lift/(Flight.GRAVITY*fraction*(1.-fraction))))
 	var motion:Vector3=frames[0].global_basis*((target-point)/seconds+Vector3.UP*.5*Flight.GRAVITY*seconds)
 	stroke="Left-hand tip" if tip else "Standing set over"
-	if tip: recoveries[0]["left_dump"]={"point":contact,"push":motion.normalized()}
+	if tip:
+		recoveries[0]["left_dump"]={"point":contact,"push":motion.normalized(),"guard":manual.tip_guard.duplicate()}
+		recoveries[0]["hold"]=.14
 	set_decision=stroke
 	play_touch()
 	launch(contact,motion,"dump",0,0.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
@@ -4557,7 +4594,9 @@ func advance_recoveries(delta: float) -> void:
 		if recovery.has("left_dump") and age<.25:
 			var tip: Dictionary = recovery.left_dump
 			var follow := smoothstep(0.,.11,age)
-			Bump.HandPose.left_dump_tip(actor,tip.point+tip.push*.13*follow,tip.push,1.-smoothstep(.11,.25,age))
+			var weight_tip:=1.-smoothstep(.11,.25,age)
+			if tip.has("guard"): Bump.HandPose.keep_dump_guard(actor,tip.guard,weight_tip)
+			Bump.HandPose.left_dump_tip(actor,tip.point+tip.push*.22*follow,tip.push,weight_tip)
 		if recovery.has("kick_foot"):
 			var flick := smoothstep(0.0,0.070,age)*(1.0-smoothstep(0.07,0.22,age))
 			if flick > 0.001: pose_kick_leg(actor,recovery.kick_foot,(Vector3.UP*0.15+actor.global_basis.z*0.11)*flick)
@@ -4573,6 +4612,8 @@ func advance_set_jumps(delta: float) -> void:
 					players[index].position.y=jump.start.y
 					cancel_cpu_jump_set(index,"Libero takeoff crossed the attack line")
 					continue
+			if jump.elapsed<=jump.load_duration() and jump.elapsed+delta>jump.load_duration() and back_row_setter(index):
+				setter_plants[index]=setter_plant_depth(index)
 			jump.step(players[index],delta,Vector2.ZERO)
 			var side:=team(index)
 			if quick_actor[side]==index:
@@ -6049,6 +6090,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 				launch(body.point,rebound,"block",index,0.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
 				return
 	if touched_by>=0 and can_touch(touched_by,true):
+		if complete_back_attack(touched_by): return
 		var block_pose=blocks[touched_by]
 		var offset: float=(block_pose.age-Block.START-Block.AIR*.5)/block_pose.tempo
 		record_action_timing(touched_by,"Block jump",ActionTiming.window(offset,-.24,.24,-.085,.085,true))
@@ -8042,6 +8084,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	elapsed += delta
 	var previous_ball:=path_point(previous)
 	ball.global_position = path_point(minf(elapsed,flight_end()))
+	if complete_back_attack(): return
 	if not held_ball and last_player>=0:
 		var z0:=previous_ball.z-Net.NET_Z
 		var z1:=ball.global_position.z-Net.NET_Z
@@ -8119,6 +8162,8 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 			var near_net_block:bool=(manual.context()=="block" or (flight_kind=="serve" and service_team==0)) and absf(human.position.z-Net.NET_Z)<manual.net_block_stance.NET_RANGE and (not six_on_six() or Formation.zone(lineup_role(0),setter_zones[0]) in [2,3,4])
 			var latched:bool=manual.net_block_stance.ground(near_net_block,manual.axis(PromptControls.trigger(true)))
 			controls.focus_requested=controls.focus_requested or latched
+			if controls.focus_requested and manual.playbook_enabled() and manual.context() in ["receive","set"]:
+				focus_target=human.global_position+frames[0].global_basis*manual.zone_four_heading()
 			if near_net_block and controls.focus_requested:
 				block_shuffle=GroundMovement.block_shuffle_scale(human)
 				focus_target=human.global_position+frames[0].global_basis.z

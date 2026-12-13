@@ -180,14 +180,45 @@ static func standing_set(actor: Node3D, contact: Vector3, offset: Vector3, push:
 		var weight := 1.-smoothstep(RELEASE_TIME,CPU_FOLLOW_TIME,follow)
 		apply(actor,contact,weight,push*.23*extension,0.,0.,false,Vector3.ZERO,extension,offset,1.,true,-1.,null,Vector3.ZERO,steady_torso)
 
+# Lock the right guard in player space as the torso rotates under a tip.
+static func keep_dump_guard(actor:Node3D,guard:Dictionary,weight:float) -> void:
+	var rig:Skeleton3D=actor.skeleton
+	rig.set_meta("dump_guard_frame",Engine.get_process_frames())
+	rig.set_meta("dump_guard",guard)
+	rig.set_meta("dump_guard_weight",weight)
+	var side:String=actor.animation_side("r")
+	var arm:="upperarm_"+side
+	var elbow:="lowerarm_"+side
+	var wrist:="hand_"+side
+	var author:RefCounted=actor.get_pose_author()
+	var pose:Array=[]
+	for i in rig.get_bone_count(): pose.append(rig.get_bone_pose(i))
+	if guard.is_empty():
+		guard.wrist=actor.to_local(rig.to_global(author.point(pose,wrist)))
+		guard.elbow=actor.to_local(rig.to_global(author.point(pose,elbow)))
+		guard.rotation=pose[rig.find_bone(wrist)].basis.get_rotation_quaternion()
+		return
+	var pole:Vector3=rig.to_local(actor.to_global(guard.elbow))-author.point(pose,arm)
+	author.limb(pose,arm,elbow,wrist,rig.to_local(actor.to_global(guard.wrist)),pole,weight,169.,true)
+	for joint in [arm,elbow]:
+		var idx:=rig.find_bone(joint)
+		rig.set_bone_pose_rotation(idx,pose[idx].basis.orthonormalized().get_rotation_quaternion())
+	var hand:=rig.find_bone(wrist)
+	rig.set_bone_pose_rotation(hand,rig.get_bone_pose_rotation(hand).slerp(guard.rotation,weight))
+
 # Start from the setter's high guard and brush the ball forward with the physical left hand.
-static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount: float) -> Vector3:
+static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount: float, final_pose:=false) -> Vector3:
 	var rig: Skeleton3D = actor.skeleton
+	if not final_pose:
+		rig.set_meta("dump_frame",Engine.get_process_frames())
+		rig.set_meta("dump_actor",actor)
+		rig.set_meta("dump_point",contact)
+		rig.set_meta("dump_push",push)
+		rig.set_meta("dump_weight",amount)
 	var author: RefCounted = actor.get_pose_author()
 	var pose: Array = []
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 	var side: String = actor.animation_side("l")
-	var support: String = actor.animation_side("r")
 	var upper := "upperarm_"+side
 	var lower := "lowerarm_"+side
 	var hand := "hand_"+side
@@ -203,14 +234,8 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 	var wrist_rotation: Basis = pose[hand_bone].basis
 	author.aim_joint(pose,hand,tip,author.point(pose,hand)+fingers)
 	pose[hand_bone].basis = wrist_rotation.slerp(pose[hand_bone].basis,amount).orthonormalized()
-	var guard := "hand_"+support
-	var guard_upper := "upperarm_"+support
-	var guard_lower := "lowerarm_"+support
-	var guard_wrist: Vector3 = author.point(pose,guard)
-	var guard_elbow: Vector3 = author.point(pose,guard_lower)
-	var guard_shoulder: Vector3 = author.point(pose,guard_upper)
-	author.limb(pose,guard_upper,guard_lower,guard,guard_wrist+Vector3.DOWN*.23,guard_elbow-guard_shoulder,amount,145.,true)
-	for joint: String in [upper,lower,hand,guard_upper,guard_lower,guard]:
+	# Leave every support-arm joint in the two-hand guard.
+	for joint: String in [upper,lower,hand]:
 		var bone := rig.find_bone(joint)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 	return rig.to_global(author.point(pose,tip))

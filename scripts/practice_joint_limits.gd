@@ -175,6 +175,15 @@ func measured_joint_constraints() -> void:
 			pose_guide_pull(rig,rig.get_meta("off_elbow_pull",0.))
 	# Solve the hand against the ball after wrist stabilization.
 	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
+	# The displayed hand must still touch the ball after shoulder smoothing.
+	if rig.get_meta("dump_frame",-1)==Engine.get_process_frames():
+		var hands=preload("res://scripts/hand_setting_pose.gd")
+		var actor:Node3D=rig.get_meta("dump_actor")
+		if rig.get_meta("dump_guard_frame",-1)==Engine.get_process_frames():
+			hands.keep_dump_guard(actor,rig.get_meta("dump_guard"),rig.get_meta("dump_guard_weight"))
+		hands.left_dump_tip(actor,rig.get_meta("dump_point"),rig.get_meta("dump_push"),rig.get_meta("dump_weight"),true)
+		for j in joints.size():
+			if push_arm[j]: previous[j]=rig.get_bone_pose_rotation(joints[j]).normalized()
 	if rig.has_meta("studio_adjustment"):
 		rig.get_meta("studio_adjustment").apply(rig)
 	if not editor_bones.is_empty():

@@ -108,8 +108,17 @@ var pending_error:=0.
 var pose_aim:=Vector3.INF
 var set_stance:=Vector3.ZERO
 
+func square_four() -> bool:
+	return playbook_enabled() and Ground.focus(axis)
+
+func zone_four_heading() -> Vector3:
+	return Hands.zone_four_facing(g.human.position,g.ZONE_FOUR)
+
 func setup_heading() -> Vector3:
 	var actor:Node3D=g.human
+	if square_four():
+		set_stance=zone_four_heading()
+		return set_stance
 	if set_stance.is_zero_approx(): set_stance=actor.basis.z.slide(Vector3.UP).normalized()
 	var to:=aim_set()-actor.position
 	return Hands.set_heading_for(set_stance,to,to)
@@ -120,6 +129,7 @@ var set_point:=Vector3.ZERO
 var gather_entry:=Vector3.ZERO
 var set_jump:=false
 var dump_call:=false
+var tip_guard:Dictionary={}
 var bump_set:=false
 var free_ball:=false
 var bump_lateral:=0.
@@ -163,6 +173,7 @@ func configure(game) -> void:
 
 func clear_input() -> void:
 	dump_call=false
+	tip_guard={}
 	pending_up=INF
 	set_stance=Vector3.ZERO
 	pose_aim=Vector3.INF
@@ -597,6 +608,7 @@ func release_feedback() -> void:
 
 func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> void:
 	dump_call=false
+	tip_guard={}
 	var set_away:=kind=="set" and set_pin.is_finite() and absf(set_pin.x-g.human.global_position.x)>1.65
 	if (owners.get(JOY_BUTTON_A)=="block" or block_buffer>=0.) and (kind!="pass" and kind!="set" or set_away or g.team(from)==0):
 		load_block.cancel()
@@ -761,19 +773,24 @@ func manual_set(previous:float) -> bool:
 		if is_finite(set_met):
 			point=Hands.gather_target(actor,actor.to_global(gather_entry),g.elapsed-set_met)
 		var facing:=setup_heading()
-		Ground.face(actor,facing,maxf(0.,g.elapsed-previous))
+		Ground.face(actor,facing,maxf(0.,g.elapsed-previous),7.5 if square_four() else 3.33)
 		var forehead:Vector3=actor.global_position+Vector3.UP*actor.height_cm*.0108+actor.global_basis.z*.19
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
 		var desired:Vector3=g.frames[0].to_global(aim_set())-point
 		if not pose_aim.is_finite(): pose_aim=desired
 		else: pose_aim=pose_aim.lerp(desired,1.-exp(-28.*maxf(0.,g.elapsed-previous)))
 		var push:=pose_aim
+		if dump_call and set_jump:
+			# A neutral guard, never the back-set windup or two-hand release.
+			goal=Hands.high_guard(actor)
+			push=actor.global_basis.z
 		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
 		if dump_call and set_jump:
 			if offset<-.26 or not g.set_jumps[0].active or actor.position.y<=g.PLAYER_GROUND_Y+.06: return false
-			var tip:=Hands.left_dump_tip(actor,point,desired.normalized(),smoothstep(-.26,-.09,offset))
+			Hands.keep_dump_guard(actor,tip_guard,1.)
+			var tip:=Hands.left_dump_tip(actor,point,g.frames[0].global_basis.z.normalized(),smoothstep(-.26,-.09,offset))
 			var touch:=Geometry3D.get_closest_point_to_segment(tip,g.path_point(previous),point)
-			if tip.distance_to(touch)>g.Net.RADIUS+.065 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
+			if offset<-.145 or tip.distance_to(touch)>g.Net.RADIUS+.035 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
 			g.platforms[0].touch_time=g.elapsed
 			g.receive_contact(0,touch,Vector3.UP*6.,2)
 			return true
