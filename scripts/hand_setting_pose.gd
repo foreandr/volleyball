@@ -297,10 +297,12 @@ static func back_dump_reach(actor:Node3D,pose:Array,guard:Dictionary,contact:Vec
 	var lower:="lowerarm_"+side
 	var hand:="hand_"+side
 	var tip:="middle_03_"+side
-	var joints:=[upper,lower,hand]
-	var original:=[pose[rig.find_bone(upper)],pose[rig.find_bone(lower)],pose[rig.find_bone(hand)]]
+	var clavicle:="clavicle_"+side
+	var joints:=[upper,lower,hand,clavicle]
+	var original:Array=[]
+	for joint in joints: original.append(pose[rig.find_bone(joint)])
 	if not guard.has("ready"): guard.ready=original.duplicate()
-	for i in 3: pose[rig.find_bone(joints[i])]=guard.ready[i]
+	for i in joints.size(): pose[rig.find_bone(joints[i])]=guard.ready[i]
 	var shoulder:Vector3=author.point(pose,upper)
 	var elbow:Vector3=author.point(pose,lower)
 	var wrist:Vector3=author.point(pose,hand)
@@ -308,34 +310,53 @@ static func back_dump_reach(actor:Node3D,pose:Array,guard:Dictionary,contact:Vec
 	var b:=elbow.distance_to(wrist)+wrist.distance_to(author.point(pose,tip))
 	var follow:float=guard.get("curl",0.)
 	var local:=rig.global_basis.inverse()*actor.global_basis
-	var delta:=rig.to_local(contact-push.slide(Vector3.UP).normalized()*.09)-shoulder
+	# Match the head's forward axis, not the vector from the hand to the face.
+	var head:=rig.find_bone("Head")
+	var gaze:Vector3=(author.world_pose(pose,head).basis*rig.get_bone_global_rest(head).basis.inverse()*Vector3.BACK).normalized()
+	var offset:float=guard.get("offset",0.)
+	var load:=smoothstep(-.212,-.087,offset)
+	# A limited shoulder shrug lets a straight forearm meet the ball while
+	# staying perpendicular to the head direction. Never lengthen a bone.
+	var delta:=rig.to_local(contact)-shoulder
+	var flat:=delta.slide(gaze).normalized()
+	var lift:Vector3=(delta-flat*b).normalized()
+	if not guard.has("curl"): guard.lift=lift
+	var rise:Vector3=guard.get("lift",lift)
+	var base_point:Vector3=author.point(pose,clavicle)
+	var span:=shoulder-base_point
+	var raised:=span.normalized().slerp(rise,minf(1.,.41/maxf(.001,span.angle_to(rise)))*load*(1.-follow))
+	author.aim_joint(pose,clavicle,upper,base_point+raised)
+	shoulder=author.point(pose,upper)
+	delta=rig.to_local(contact)-shoulder
 	var reach:=delta.normalized()
-	var bend:=clampf(acos(clampf((delta.length_squared()-a*a-b*b)/(2.*a*b),-1.,1.)),deg_to_rad(9.),deg_to_rad(82.))
-	# Begin flexing as the ball descends; keep enough length for contact.
-	var load:=smoothstep(-.215,-.10,float(guard.get("offset",0.)))
-	bend=maxf(bend,deg_to_rad(9.+16.*load))
-	var pole:=(local*Vector3(-.84,.60,.40)).slide(reach).normalized()
-	var tilt:=atan2(b*sin(bend),a+b*cos(bend))
-	var top:=reach*cos(tilt)+pole*sin(tilt)
-	var fore:=reach*cos(bend-tilt)-pole*sin(bend-tilt)
+	var planar:=reach.slide(gaze).normalized()
+	if planar.is_zero_approx(): planar=(local*Vector3.UP).slide(gaze).normalized()
+	# On an off-line pass, limit rotation to what still reaches the surface.
+	var distance:=maxf(.001,delta.length())
+	var radius:=(.10+maxf(0.,-.072-offset)*6.)/rig.global_basis.y.length()
+	var limit:=acos(clampf((distance*distance+b*b-pow(a+radius,2.))/(2.*distance*b),-1.,1.))
+	var turn:=maxf(.001,reach.angle_to(planar))
+	var fore:=reach.slerp(planar,minf(load,maxf(.18,limit)/turn))
+	var top:=(delta-fore*b).normalized()
 	# Anchor the follow-through to the moving player, never the airborne ball.
 	if guard.has("curl"):
 		if not guard.has("release_axes"): guard.release_axes=[top,fore]
 		top=guard.release_axes[0].slerp((local*Vector3(-.39,.91,-.18)).normalized(),follow)
-		fore=guard.release_axes[1].slerp((local*Vector3(.48,.12,-.87)).normalized(),follow)
+		var finish:Vector3=(local*Vector3(.44,.32,-.87)).slide(gaze).normalized()
+		fore=guard.release_axes[1].slerp(finish,follow)
+		fore=fore.slerp(fore.slide(gaze).normalized(),smoothstep(0.,.5,follow))
 	author.aim_joint(pose,upper,lower,shoulder+top)
 	author.aim_joint(pose,lower,hand,author.point(pose,lower)+fore)
 	author.aim_joint(pose,hand,"middle_01_"+side,author.point(pose,hand)+fore)
 	var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
 	var palm:=across.cross(fore).normalized()*signf(rig.global_basis.determinant())
-	var face:Vector3=author.point(pose,"Head")+local*Vector3(0.,.08,.09)
-	var inward:Vector3=(face-author.point(pose,hand)).slide(fore).normalized()
+	var inward:Vector3=(-gaze).slide(fore).normalized()
 	var angle:=palm.signed_angle_to(inward,fore)
 	if guard.has("roll"): angle=guard.roll+angle_difference(guard.roll,angle)
 	guard.roll=angle
 	var roll:=smoothstep(.32,.78,amount) if not guard.has("curl") else 1.
 	author.rotate_world(pose,lower,fore,angle*roll)
-	for i in 3:
+	for i in joints.size():
 		var idx:=rig.find_bone(joints[i])
 		var base:Transform3D=original[i]
 		pose[idx].basis=base.basis.slerp(pose[idx].basis,amount).orthonormalized()
