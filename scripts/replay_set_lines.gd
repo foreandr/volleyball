@@ -7,6 +7,7 @@ var actual:=PackedVector3Array()
 var header:=""
 var detail:=""
 var sent:=""
+var middle:=""
 var first:=-1
 var last:=-1
 var source:Array=[]
@@ -30,10 +31,15 @@ func display(samples:Array,i:int) -> void:
 		show()
 		return
 	var row:Dictionary=samples[i]
+	middle=""
+	if row.has("middle_read"):
+		middle="Middle   ·   "+row.middle_read
+		var goal:Vector3=row.middle_goal
+		if goal.is_finite(): middle+="   ·   %.2f m %s"%[absf(goal.x),"left of centre" if goal.x>0 else "right of centre"]
 	var trace:Dictionary=row.get("trace",{})
 	var data:Dictionary=row.get("setter_call",{})
 	var released:bool=trace.get("flight")=="set"
-	if not released and data.is_empty():
+	if not released and data.is_empty() and middle.is_empty():
 		hide()
 		return
 	source=samples
@@ -44,11 +50,16 @@ func display(samples:Array,i:int) -> void:
 	header="Set · "+str(trace.get("set_decision",""))
 	detail="Original target unavailable in this recording"
 	sent="Recorded ball path"
+	if not released and data.is_empty():
+		header="Pass · Middle approach"
+		detail="No recorded set selection yet"
+		sent=""
 	if not data.is_empty():
 		var d:=data
 		var width:float=d.width
 		var side:="%.2f m %s"%[absf(width),"left" if width<0 else "right"] if width else "standard width"
 		header="%s · T%d · %s"%[d.title,d.configured,side]
+		if d.has("depth"): header+=" · %.2f m from net"%d.depth
 		if not d.in_system:
 			header+=" · out of system"
 			if width: header+=" (width skipped)"
@@ -83,7 +94,8 @@ func _draw() -> void:
 		stroke(cam,actual,PATH,false)
 	var font:=ThemeDB.fallback_font
 	var w:=minf(size.x-24.,maxf(480.,maxf(font.get_string_size(header,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x,font.get_string_size(sent,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)+32.))
-	draw_rect(Rect2(12,14,w,84),Color(.025,.06,.11,.91))
+	draw_rect(Rect2(12,14,w,84 if middle.is_empty() else 107),Color(.025,.06,.11,.91))
+	if not middle.is_empty(): draw_string(font,Vector2(24,108),middle,HORIZONTAL_ALIGNMENT_LEFT,w-20,15,PLAN)
 	draw_string(font,Vector2(24,38),header,HORIZONTAL_ALIGNMENT_LEFT,w-20,17)
 	draw_string(font,Vector2(24,62),detail,HORIZONTAL_ALIGNMENT_LEFT,w-20,15,PLAN)
 	draw_string(font,Vector2(24,85),sent,HORIZONTAL_ALIGNMENT_LEFT,w-20,15,PATH)

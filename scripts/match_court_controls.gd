@@ -106,6 +106,14 @@ var set_release:=INF
 var pending_up:=INF
 var pending_error:=0.
 var pose_aim:=Vector3.INF
+var set_stance:=Vector3.ZERO
+
+func setup_heading() -> Vector3:
+	var actor:Node3D=g.human
+	if set_stance.is_zero_approx(): set_stance=actor.basis.z.slide(Vector3.UP).normalized()
+	var to:=aim_set()-actor.position
+	return Hands.set_heading_for(set_stance,to,to)
+
 const SWITCH_GRACE:=.075
 var set_met:=INF
 var set_point:=Vector3.ZERO
@@ -154,6 +162,7 @@ func configure(game) -> void:
 
 func clear_input() -> void:
 	pending_up=INF
+	set_stance=Vector3.ZERO
 	pose_aim=Vector3.INF
 	owners.clear()
 	modifiers.clear()
@@ -595,6 +604,7 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 		reception.stop_pose()
 	set_met=INF
 	pending_up=INF
+	set_stance=Vector3.ZERO
 	pose_aim=Vector3.INF
 	bump_touch=-INF
 	set_release=INF
@@ -663,8 +673,7 @@ func start_manual_set_jump() -> void:
 	var actor: Node3D=g.human
 	var frame: Node3D=g.frames[0]
 	var ball: Vector3=frame.to_local(g.path_point(hand_ball))
-	var facing := (aim_set()-actor.position).slide(Vector3.UP).normalized()
-	if lane==2: facing=-facing
+	var facing:=setup_heading()
 	if facing.is_zero_approx(): facing=actor.basis.z.normalized()
 	var pocket := actor.position+facing*.19
 	var offset := (ball-pocket).slide(Vector3.UP)
@@ -706,12 +715,11 @@ func manual_set(previous:float) -> bool:
 	if not bump_set:
 		if is_finite(set_met):
 			point=Hands.gather_target(actor,actor.to_global(gather_entry),g.elapsed-set_met)
-		var facing:Vector3=aim_set()-actor.position
-		if lane==2: facing=-facing
+		var facing:=setup_heading()
 		Ground.face(actor,facing,maxf(0.,g.elapsed-previous))
 		var forehead:Vector3=actor.global_position+Vector3.UP*actor.height_cm*.0108+actor.global_basis.z*.19
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
-		var desired:Vector3=aim_set()-point
+		var desired:Vector3=g.frames[0].to_global(aim_set())-point
 		if not pose_aim.is_finite(): pose_aim=desired
 		else: pose_aim=pose_aim.lerp(desired,1.-exp(-28.*maxf(0.,g.elapsed-previous)))
 		var push:=pose_aim
@@ -744,7 +752,7 @@ func manual_set(previous:float) -> bool:
 		var start:=maxf(half,set_release-set_met)
 		var throw_progress:=smoothstep(start,start+half,age+.000001) if is_finite(start) else 0.
 		var pocket:=Hands.gather_target(actor,entry,age)
-		var direction:Vector3=((aim_set()-pocket).slide(Vector3.UP).normalized()*.52+Vector3.UP).normalized()
+		var direction:Vector3=((g.frames[0].to_global(aim_set())-pocket).slide(Vector3.UP).normalized()*.52+Vector3.UP).normalized()
 		var compression:=lerpf(Hands.approach(actor,entry),1.,smoothstep(0.,half,age))*(1.-throw_progress)
 		set_point=Hands.cradle(actor,pocket+direction*.19*throw_progress,1.,false,compression)
 		g.ball.global_position=set_point

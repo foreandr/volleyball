@@ -64,6 +64,8 @@ static func grade_letter(points:float) -> String:
 	return GRADE_STEPS[grade_rank(points)]
 
 const GRADE_WEIGHTS := {
+	"set_single":.20,"set_open":.35,"set_rescue":.25,
+	"set_off_target":-.45,"set_stuffed":-.85,"set_unreachable":-1.25,
 	"kills":2., "blocks":2., "bounce":1., "kong_block":1., "aces":2., "digs":1., "perfect_pass":1., "assists":1.,
 	"errors":-4.5, "missed_assignments":-3., "excess_calls":-1.5, "serves_in":.35, "attacks_in":.5,
 	"pass_assists":1., "cover":.75, "fast_dig":.5, "set_block":.4, "set_win":1., "set_loss":.25,

@@ -7,7 +7,7 @@ const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := Flight.spike_gravity(spin)
@@ -15,6 +15,16 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 	var best_score := -INF
 	var open_single_block_cross := false
 	var formed_block := walls.size()>=2
+	var open_line:=false
+	if read_right_pin and not misread and contact.x< -2.5:
+		var cross_closed:=false
+		var line_closed:=false
+		for wall in walls:
+			if wall.y<Net.NET_TOP+.12: continue
+			var inside:=wall.x-contact.x
+			if inside>.83 and inside<2.1: cross_closed=true
+			if absf(inside)<=.83: line_closed=true
+		open_line=cross_closed and not line_closed
 	var reaiming := not palm.is_empty()
 	var committed := reaiming or not committed_motion.is_zero_approx()
 	var intended_lane := (preferred-contact).slide(Vector3.UP).normalized()
@@ -120,11 +130,16 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if misread:
 					# Favor the hitter's familiar drive and give less weight to the defensive read.
 					score=.28*score+1.10*pace-(target-contact).slide(Vector3.UP).angle_to(intended_lane)*2.3
+				# A readable inside wall leaves the antenna side clear. Reward
+				# only a legal drive that passes outside the actual hand envelope.
+				if open_line and line_shot and not near_block and depth>=7.35 and pace>=.78:
+					score+=5.*smoothstep(.85,2.1,gap)
+					type="Open line"
 				if score > best_score:
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
 	for wall in walls:
-		if not allow_wipe or open_single_block_cross or wall.y<Net.NET_TOP+Net.RADIUS:
+		if best.get("type","")=="Open line" or not allow_wipe or open_single_block_cross or wall.y<Net.NET_TOP+Net.RADIUS:
 			continue
 		if not formed_block and not reaiming and (c_ball or absf(wall.x)<3.25): continue
 		var outside := signf(wall.x)

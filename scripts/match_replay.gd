@@ -28,19 +28,19 @@ func set_plan(g,h:int,p:Vector3,plan:Dictionary) -> Dictionary:
 	var width:float=m.route_steps[slot]*m.WIDTH_STEP if slot>=0 and m.play_choice==0 else 0.
 	var target:Vector3=plan.pin
 	var speed:Vector3=(target-p)/plan.time+Vector3.UP*4.905*plan.time
-	return {"flight":g.flight_number,"start":g.frames[0].to_global(p),"pin":g.frames[0].to_global(target),
+	return {"flight":g.flight_number,"route":plan.route,"start":g.frames[0].to_global(p),"pin":g.frames[0].to_global(target),
 		"runner":g.players[h].global_position,"title":"%s · %s · %s"%[m.Playbook.Names[m.play_choice],plan.route.capitalize(),g.players[h].display_name],
 		"width":width,"tempo":plan.tempo,"peak":plan.apex,"duration":plan.time,
 		"pitch":rad_to_deg(speed.angle_to(speed.slide(Vector3.UP)))*signf(speed.y),
 		"configured":m.base_tempos[slot] if slot>=0 and m.play_choice==0 else plan.tempo,
-		"in_system":m.Playbook.in_system(p),"revision":m.play_revision,"lane":m.lane,"jump":m.set_jump}
+		"depth":absf(m.Playbook.Net.NET_Z-p.z),"in_system":m.Playbook.in_system(p),"revision":m.play_revision,"lane":m.lane,"jump":m.set_jump}
 
 func record_call(g,sample:Dictionary) -> void:
 	if g.flight_kind=="set" and release_data.get("flight",-1)==g.flight_number:
 		sample.setter_call=release_data
 	elif g.flight_kind=="pass" and g.manual and g.rally_setter==0 and g.manual.lane>=0 and g.manual.playbook_enabled():
 		var m=g.manual
-		if preview.get("flight",-1)!=g.flight_number or preview.revision!=m.play_revision or preview.lane!=m.lane or preview.jump!=m.set_jump or preview.get("met")!=m.set_met:
+		if preview.get("flight",-1)!=g.flight_number or preview.revision!=m.play_revision or preview.lane!=m.lane or preview.jump!=m.set_jump or preview.get("met")!=m.set_met or preview.in_system!=m.Playbook.in_system(m.forecast_set_origin()):
 			var h:int=g.manual_play_hitter(m.Playbook.Routes[m.lane])
 			if h<0:
 				preview={}
@@ -49,6 +49,12 @@ func record_call(g,sample:Dictionary) -> void:
 			preview=set_plan(g,h,p,g.manual_play_trajectory(h,p))
 			preview.met=m.set_met
 		sample.setter_call=preview
+	if g.flight_kind=="pass" and g.middle_phase_flight==g.flight_number:
+		sample.middle_read=g.middle_phase
+		sample.middle_goal=g.middle_goal
+	elif sample.has("setter_call") and g.flight_kind=="set" and g.middle_phase_flight==g.flight_number-1:
+		sample.middle_read=g.middle_phase
+		sample.middle_goal=g.middle_goal
 
 func capture_bones(rig:Skeleton3D) -> Array[Transform3D]:
 	var bones:Array[Transform3D]=[]

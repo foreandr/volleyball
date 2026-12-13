@@ -10,6 +10,8 @@ var angles:=Label.new()
 var hint:=Label.new()
 var editor := Label.new()
 var title := Label.new()
+var middle:=Label.new()
+var read_text:=""
 
 var cards: Array[Button]=[]
 var last_zone:=-1
@@ -30,7 +32,7 @@ func _ready() -> void:
 	z_index=15
 	offset_left=-439
 	offset_right=-20
-	offset_top=-284
+	offset_top=-308
 	offset_bottom=-67
 	grow_vertical=Control.GROW_DIRECTION_BEGIN
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1b2c"),Color("68d7bd"),3))
@@ -38,6 +40,10 @@ func _ready() -> void:
 	add_child(column)
 	title.add_theme_font_size_override("font_size",16)
 	column.add_child(title)
+	middle.add_theme_font_size_override("font_size",14)
+	middle.add_theme_color_override("font_color",RouteColors[1])
+	middle.clip_text=true
+	column.add_child(middle)
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	for i in Plays.Routes.size():
@@ -86,22 +92,36 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 	# Freeze each pass forecast until the jump or contact changes.
 	var next:=Plays.DefaultOrigin
 	var released:Dictionary={}
+	var tracking:=false
 	if game.phase==game.Phase.LIVE:
 		if game.flight_kind=="pass" and game.rally_setter==0:
+			tracking=game.receiving_team==0
 			var met:=is_finite(manual.set_met)
-			if pass_id!=game.flight_number or jump_preview!=manual.set_jump or contact_preview!=met or refresh_in<=0.:
+			var forecast:Vector3=manual.forecast_set_origin()
+			if pass_id!=game.flight_number or jump_preview!=manual.set_jump or contact_preview!=met or refresh_in<=0. or Plays.in_system(forecast)!=Plays.in_system(origin) or forecast.distance_to(origin)>.08:
 				pass_id=game.flight_number
 				jump_preview=manual.set_jump
 				contact_preview=met
-				next=manual.forecast_set_origin()
+				next=forecast
 			else:
 				next=origin
 		elif game.flight_kind=="set" and game.replay.release_data.get("flight",-1)==game.flight_number:
 			released=game.replay.release_data
 			next=game.frames[0].to_local(released.start)
-	var changed:=not origin.is_equal_approx(next) or showing_release==released.is_empty()
+	var phase:="Confirmed" if not released.is_empty() else ("Forecast" if tracking else "Preview")
+	var changed:=not origin.is_equal_approx(next) or phase!=read_text
+	read_text=phase
 	origin=next
 	showing_release=not released.is_empty()
+	var status:="Middle   ·   Waiting for pass"
+	if game.flight_kind=="pass" and game.phase==game.Phase.LIVE and game.receiving_team==0 and game.rally_setter!=0:
+		status="Middle   ·   Another player is setting"
+	if game.middle_phase_flight==game.flight_number-int(showing_release) and (tracking or showing_release):
+		status="Middle   ·   "+game.middle_phase
+		var goal:Vector3=game.middle_goal
+		if goal.is_finite():
+			status+="   ·   %.2f m %s"%[absf(goal.x),"left of centre" if goal.x>0 else "right of centre"]
+	if middle.text!=status: middle.text=status
 	var held:bool=manual.width_held()
 	if not changed and refresh_in>0. and drawn_revision==manual.play_revision and last_zone==game.setter_zones[0] and held==last_hold: return
 	refresh_in=1.
@@ -117,7 +137,10 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		if slot in [0,2]: direction="inside" if (shift>0)==(slot==0) else "outside"
 		width="%.2f m %s"%[absf(shift),direction]
 	var system:bool=Plays.in_system(origin)
-	title.text=("In system" if system else "Out of system")+"   ·   "+("Sent T%d"%released.tempo if showing_release else "Preview")
+	title.text="Waiting for pass   ·   Route preview"
+	if tracking or showing_release:
+		title.text=("%s   ·   %s   ·   %.2f m"%["In system" if system else "Out of system",phase,absf(Plays.Net.NET_Z-origin.z)])+("   ·   T%d"%released.tempo if showing_release else "")
+	title.add_theme_color_override("font_color",Color("83f3c1") if system else Color("ffb664"))
 	for i in cards.size():
 		cards[i].text=Positions[i]+"  T"+str(manual.base_tempos[i])
 		cards[i].set_pressed_no_signal(i==slot)
@@ -142,6 +165,11 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 			angles.text="Run  %s     ·     Hitter unavailable"%text
 			if not plan.is_empty():
 				if not system: editor.text="Fallback T%d   ·   Width skipped"%plan.tempo
+				if showing_release and game.attack_route_for(hitter)==released.get("route",""):
+					plan.apex=released.apex
+					plan.time=released.seconds
+					plan.pin=game.frames[0].to_local(released.sent)
+					stock=plan.pin
 				var span:float=(plan.pin-origin).slide(Vector3.UP).length()
 				var rise:float=plan.pin.y-origin.y+.5*Flight.GRAVITY*plan.time*plan.time
 				var pitch:=rad_to_deg(atan2(rise,span))

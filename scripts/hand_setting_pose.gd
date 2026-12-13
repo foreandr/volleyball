@@ -1,6 +1,11 @@
 extends RefCounted
 
 const CPU_SQUARE_RATE := 2.35
+
+static func set_heading_for(stance:Vector3,travel:Vector3,forward:Vector3) -> Vector3:
+	var flat:=travel.slide(Vector3.UP)
+	if flat.dot(stance)<0. or flat.is_zero_approx(): return stance
+	return forward.slide(Vector3.UP).normalized()
 # Both positions are in the setter's own half-court coordinates.
 static func zone_four_facing(stance:Vector3, left_pin:Vector3) -> Vector3:
 	var direction := (left_pin-stance).slide(Vector3.UP)

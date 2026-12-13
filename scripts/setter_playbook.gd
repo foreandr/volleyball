@@ -7,8 +7,10 @@ const Buttons := [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,
 const Routes := ["left","middle","right","pipe"]
 const DefaultOrigin := Vector3(-1.4,2.65,3.0)
 
+const SYSTEM_DEPTH:=3.+Net.CourtDimensions.LINE_MARGIN+.000001
+
 static func in_system(contact: Vector3) -> bool:
-	return absf(contact.z-Net.NET_Z)<=3.+Net.CourtDimensions.LINE_MARGIN+.000001
+	return absf(contact.z-Net.NET_Z)<=SYSTEM_DEPTH
 
 static func lane(route: String, stock: Vector3, contact: Vector3, choice: int, back_row := false) -> Vector3:
 	if not stock.is_finite(): return stock

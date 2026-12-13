@@ -36,7 +36,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if team(index)==1 and not wall.is_empty():
 		if index not in wall: return
 		var mark:=frames[1].to_local(target)
-		mark.z=maxf(mark.z,3.10)
+		var read:Dictionary=pin_defense_plans[1]
+		var tip:bool=read.get("flight",-1)==flight_number and read.has("tip_cover") and index==read.roles.y
+		mark.z=maxf(mark.z,1.85 if tip else 3.10)
 		target=frames[1].to_global(mark)
 	super.move_cpu(index,target,delta,speed,receive_facing,chase,turn_to_travel,turn_rate,paced_run,run_cadence,shuffle_pace,outside_direction,shoulder_x,backpedal,plant_at_side)
 

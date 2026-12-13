@@ -404,18 +404,14 @@ func pose_high_five(world_point:Vector3,weight:float) -> void:
 		skeleton.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
 func pose_setter_signal(call:int) -> void:
-	if shirt_fabric: shirt_fabric.set_shader_parameter("signal_lift",1.)
+	if shirt_fabric: shirt_fabric.set_shader_parameter("signal_lift",0.)
 	var rig:=skeleton
-	if animator.current_animation!="": animator.seek(animator.current_animation_position,true)
 	var author:=get_pose_author()
 	var pose:Array=author.read_chains(author.PoseChains.ARMS)
-	var chest: Vector3=author.point(pose,"spine_02")
-	var scale_:float=rig.global_basis.y.length()
-	var shirt := chest+Vector3(-.18,-.13,.19)/scale_
-	var signal_hand := chest+Vector3(.08,-.16,.15)/scale_
-	author.limb(pose,"upperarm_l","lowerarm_l","hand_l",shirt,Vector3(.7,-.65,0.),1.)
+	var chest:Vector3=author.point(pose,"spine_02")
+	var signal_hand:=chest+Vector3(.16,-.12,.22)/rig.global_basis.y.length()
 	author.limb(pose,"upperarm_r","lowerarm_r","hand_r",signal_hand,Vector3(-.7,-.65,0.),1.)
-	for part in ["upperarm_l","lowerarm_l","hand_l","upperarm_r","lowerarm_r","hand_r"]:
+	for part in ["upperarm_r","lowerarm_r","hand_r"]:
 		var bone:=rig.find_bone(part)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 	var extended: Array = [["index","middle","ring","pinky"],["index"],["index","middle","ring"],["thumb","pinky"],["index","middle"]][call]

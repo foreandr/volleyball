@@ -382,7 +382,7 @@ func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if human_pipe_attack or human_middle_attack or cpu_middle_attack or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
+	if human_pipe_attack or human_middle_attack or cpu_middle_attack or (cpu_pin_attack and fast_pin_set) or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 static func maximum_attack_lift(actor: Node3D) -> float:
@@ -450,7 +450,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	var target := ball_target-shot*forward_space-hitting_side*side_space
 	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
 	# Approach an outward pin set from outside, including a near-vertical set at the antenna.
-	if front_pin and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
+	if front_pin and absf(ball_target.x)>2.5 and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
 		var outward:=signf(ball_target.x)
 		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+.22)
 	target.z = minf(target.z,jump.front_limit)

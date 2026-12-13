@@ -694,11 +694,12 @@ func axis(which: JoyAxis) -> float:
 	return Input.get_joy_axis(id,which) if id >= 0 else 0.0
 
 func set_heading(actor: Node3D,choice: int) -> float:
+	var travel:Vector3=PINS[choice]-actor.position
+	if actor.basis.z.slide(Vector3.UP).dot(travel)<0.: return actor.rotation.y
 	if actor==setter and automatic_setter():
 		var direction:=Hands.zone_four_facing(actor.position,PINS[0])
 		return atan2(direction.x,direction.z)
 	var aim: Vector3=(PINS[choice]-actor.position).slide(Vector3.UP).normalized()
-	if choice==2: aim=(-aim+Vector3.BACK*.85).normalized()
 	return atan2(aim.x,aim.z)
 
 func set_alignment(actor: Node3D,choice: int) -> float:
@@ -1257,19 +1258,20 @@ func step_practice(delta: float) -> void:
 	setter.animator.advance(delta)
 	var gathering := phase=="pass" and (plant_time>=0. or jump.active or squat.charging or (held>=0 and (not cpu_setting or jump_rep() and contact_time-elapsed<.46)))
 	var overhead := bump_aim.is_zero_approx()
-	var open := overhead and (gathering or phase=="set_contact" or (phase=="set" and elapsed<(.34 if target==2 else .28)))
+	var back:bool=phase=="set" and setter.basis.z.slide(Vector3.UP).dot(endpoint-source)<0.
+	var open := overhead and (gathering or phase=="set_contact" or (phase=="set" and elapsed<(.34 if back else .28)))
 	grip_open=move_toward(grip_open,1. if open else 0.,delta*6.)
 	setter.skeleton.set_meta("grip_open",grip_open)
 	setter.skeleton.set_meta("fixed_setting_hands",overhead and grip_open>0.)
 	var follow := smoothstep(0.,.060,elapsed)*(1.-smoothstep(.14,.32,elapsed)) if phase=="set" else 0.
-	if phase=="set" and target!=2:
+	if phase=="set" and not back:
 		# The grip interpolates from 26 degrees back to 23 forward.
 		var flat := 26./49.
 		follow=flat*smoothstep(0.,.045,elapsed)+(1.-flat)*smoothstep(.165,.235,elapsed)
 		follow*=1.-smoothstep(.26,.42,elapsed)
 	setter.skeleton.set_meta("wrist_follow",follow if overhead else 0.)
 	var back_finish := 0.
-	if overhead and target==2 and phase=="set":
+	if overhead and back:
 		back_finish=smoothstep(0.,.095,elapsed)*(1.-smoothstep(.16,.32,elapsed))
 		setter.skeleton.set_meta("wrist_follow",0.)
 	setter.skeleton.set_meta("back_grip",back_finish)
@@ -1568,9 +1570,9 @@ func step_practice(delta: float) -> void:
 				drop_velocity = rebound
 				return
 			if handle_attack_contact(desired-motion,delta): return
-			var follow_weight := 1.-smoothstep(.14,.34,elapsed) if target==2 else 1.-elapsed/.22
+			var follow_weight := 1.-smoothstep(.14,.34,elapsed) if back else 1.-elapsed/.22
 			if follow_weight>0. and bump_aim.is_zero_approx():
-				var arch := smoothstep(0.,.18,SET_RECEIVE_TIME+push_time+elapsed) if target==2 else 1.
+				var arch := smoothstep(0.,.18,SET_RECEIVE_TIME+push_time+elapsed) if back else 1.
 				Hands.apply(setter,source,follow_weight,push_axis*.22,0.,.3,false,Vector3.ZERO,1.,endpoint-source,arch,true)
 			if elapsed>=set_completion_time():
 				if endpoint.distance_to(PINS[target])<targets[target].mouth_radius-0.10: targets[target].impact(ball.position,motion/maxf(delta,.001))
