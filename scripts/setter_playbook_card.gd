@@ -1,10 +1,12 @@
 extends PanelContainer
 
+const Flight:=preload("res://scripts/pass_flight.gd")
 const Plays := preload("res://scripts/setter_playbook.gd")
 
 const RouteColors := [Color("ffd181"),Color("8cf2ca"),Color("8fbfff"),Color("e5abff")]
 
 const Positions:=["X  Left","Y Middle","B  Right","A  Pipe"]
+var angles:=Label.new()
 var hint:=Label.new()
 var editor := Label.new()
 var title := Label.new()
@@ -24,7 +26,7 @@ func _ready() -> void:
 	z_index=15
 	offset_left=-439
 	offset_right=-20
-	offset_top=-246
+	offset_top=-284
 	offset_bottom=-67
 	grow_vertical=Control.GROW_DIRECTION_BEGIN
 	add_theme_stylebox_override("panel",MenuPresentation.box(Color("0c1b2c"),Color("68d7bd"),3))
@@ -50,6 +52,9 @@ func _ready() -> void:
 		cards.append(button)
 	editor.add_theme_font_size_override("font_size",18)
 	column.add_child(editor)
+	angles.add_theme_font_size_override("font_size",14)
+	angles.add_theme_color_override("font_color",Color("c5e6fa"))
+	column.add_child(angles)
 	hint.add_theme_font_size_override("font_size",14)
 	hint.add_theme_color_override("font_color",Color("c9d6e5"))
 	column.add_child(hint)
@@ -63,15 +68,13 @@ func _ready() -> void:
 func select(choice: int) -> void:
 	if is_instance_valid(game):
 		game.manual.tempo_slot=choice
+		game.manual.save_routes()
 		game.manual.play_revision+=1
 
 func update_view(match_game: Node3D, _delta: float) -> void:
 	game=match_game
 	var manual = game.manual
-	var ready: bool = game.phase==game.Phase.READY and game.service_team==1
-	var possession: bool = game.phase==game.Phase.LIVE and game.receiving_team==0 and game.flight_kind in ["serve","free","pass"]
-	var audible: bool=manual!=null and game.match_clock<manual.play_signal_until+1.6
-	var display: bool = not get_tree().paused and not game.replay.active and manual!=null and manual.can_call_play() and (ready or possession or audible)
+	var display:bool=not get_tree().paused and not game.replay.active and manual!=null and manual.playbook_enabled() and game.phase!=game.Phase.FINISHED
 	if visible!=display: visible=display
 	if not display:
 		refresh_in=0.
@@ -91,7 +94,7 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		var direction:="right" if shift>0 else "left"
 		if slot in [0,2]: direction="inside" if (shift>0)==(slot==0) else "outside"
 		width="%.2f m %s"%[absf(shift),direction]
-	title.text="In-system sets"
+	title.text="In-system targets   ·   Preview"
 	for i in cards.size():
 		cards[i].text=Positions[i]+"  T"+str(manual.base_tempos[i])
 		cards[i].set_pressed_no_signal(i==slot)
@@ -104,10 +107,22 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 	for i in Plays.Routes.size():
 		var stock:Vector3=[Vector3(4.25,0.,3.28),Vector3(origin.x+1.,0.,3.30),Vector3(-4.25,0.,3.2),Vector3(0.,0.,1.46)][i]
 		var hitter:int=game.manual_play_hitter(Plays.Routes[i])
-		if hitter>=0: stock=game.manual_play_lane(hitter,origin)
+		var plan:Dictionary={}
+		if hitter>=0:
+			stock=game.manual_play_lane(hitter,origin)
+			if i==slot: plan=game.manual_play_trajectory(hitter,origin)
 		else: stock.x=manual.shifted_lane(i,stock.x)
 		var start:Vector3=[Vector3(4.25,0.,-.8),Vector3(0.,0.,-.8),Vector3(-4.25,0.,-.8),Vector3(0.,0.,-4.)][i]
-		paths.append({"pin":stock,"from":start,"color":RouteColors[i] if i==slot else Color(RouteColors[i],.58),"selected":i==slot})
+		if i==slot:
+			var run:=rad_to_deg(atan2(start.x-stock.x,stock.z-start.z))
+			var text:="Straight" if absf(run)<.5 else "%d° %s"%[roundi(absf(run)),"right" if run>0. else "left"]
+			angles.text="Run  %s     ·     Hitter unavailable"%text
+			if not plan.is_empty():
+				var span:float=(plan.pin-origin).slide(Vector3.UP).length()
+				var rise:float=plan.pin.y-origin.y+.5*Flight.GRAVITY*plan.time*plan.time
+				var pitch:=rad_to_deg(atan2(rise,span))
+				angles.text="Run  %s     ·     Set  %d°     ·     %.2f m peak"%[text,roundi(pitch),plan.apex]
+		paths.append({"plan":plan,"pin":stock,"from":start,"color":RouteColors[i] if i==slot else Color(RouteColors[i],.58),"selected":i==slot})
 	court.queue_redraw()
 
 
@@ -115,7 +130,7 @@ func court_pixel(p: Vector3, rect: Rect2) -> Vector2:
 	return rect.position+Vector2((5.-p.x)*rect.size.x/10.,(4.-p.z)*rect.size.y/9.)
 
 func draw_court() -> void:
-	var rect := Rect2(8,4,court.size.x-16,57)
+	var rect := Rect2(8,4,court.size.x*.55,57)
 	var ink := Color("a0b9bd")
 	court.draw_rect(rect,Color("682e28"))
 	court.draw_rect(rect,ink,false,1.)
@@ -128,4 +143,18 @@ func draw_court() -> void:
 		court.draw_line(start,target,path.color,3.5 if path.selected else 2.,true)
 		court.draw_polyline(PackedVector2Array([target-line.rotated(.48)*7.,target,target-line.rotated(-.48)*7.]),path.color,2.,true)
 		court.draw_circle(start,2.,path.color)
-		if path.selected: court.draw_circle(target,5.,path.color,false,2.,true)
+		if path.selected:
+			court.draw_circle(target,5.,path.color,false,2.,true)
+			court.draw_dashed_line(court_pixel(origin,rect),target,Color.WHITE,1.,4.)
+			var plan:Dictionary=path.plan
+			if plan.is_empty(): continue
+			var graph:=Rect2(rect.end.x+10.,4.,court.size.x-rect.end.x-17.,57.)
+			court.draw_rect(graph,Color("142e41"))
+			var arc:=PackedVector2Array()
+			for k in 25:
+				var t:=k/24.
+				var y:float=lerpf(origin.y,plan.pin.y,t)+.5*Flight.GRAVITY*plan.time*plan.time*t*(1.-t)
+				arc.append(Vector2(graph.position.x+6.+t*(graph.size.x-12.),graph.end.y-4.-(graph.size.y-8.)*clampf((y-2.)/maxf(4.5,plan.apex-2.),0.,1.)))
+			court.draw_polyline(arc,path.color,2.,true)
+			court.draw_circle(arc[0],3.,Color.WHITE)
+			court.draw_circle(arc[-1],4.,path.color)

@@ -36,6 +36,9 @@ func test() -> void:
 			if role!=3: assert(hitter.handedness=="Right")
 			checked_hitters[role]=true
 	assert(checked_hitters.size()==5)
+	var wide:=OS.get_cmdline_user_args().has("--31")
+	g.manual.base_tempos[1]=0
+	g.manual.route_steps[1]=-8 if wide else 0
 	var spikes:={}
 	var passes:={}
 	for i in 2200:
@@ -48,6 +51,9 @@ func test() -> void:
 		if g.phase!=g.Phase.LIVE: continue
 		if g.flight_kind=="spike":
 			assert(g.actual_tempo==0 and g.attackers[0].inherited_quick_jump)
+			if wide:
+				assert(g.attackers[0].rally_set_target.x>1.3)
+				assert(g.attackers[0].pin_arrival<.4)
 			spikes[g.rallies]=true
 		if g.flight_kind=="pass" and g.manual.context()=="set" and not passes.has(g.rallies):
 			passes[g.rallies]=true

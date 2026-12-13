@@ -122,8 +122,30 @@ var feedback:={}
 var feedback_until:=0.
 var feedback_text:=""
 
+const ROUTE_FILE:="user://setter_routes.cfg"
+
+func load_routes() -> void:
+	var cfg:=ConfigFile.new()
+	if cfg.load(ROUTE_FILE)!=OK: return
+	for i in Playbook.Routes.size():
+		var key:String=Playbook.Routes[i]
+		base_tempos[i]=clampi(int(cfg.get_value(key,"tempo",base_tempos[i])),0,3)
+		route_steps[i]=clampi(int(cfg.get_value(key,"width",0)),-24,24)
+	tempo_slot=clampi(int(cfg.get_value("selection","slot",0)),0,3)
+	play_revision+=1
+
+func save_routes() -> void:
+	var cfg:=ConfigFile.new()
+	for i in Playbook.Routes.size():
+		var key:String=Playbook.Routes[i]
+		cfg.set_value(key,"tempo",base_tempos[i])
+		cfg.set_value(key,"width",route_steps[i])
+	cfg.set_value("selection","slot",tempo_slot)
+	if cfg.save(ROUTE_FILE)!=OK: push_warning("Unable to save setter routes")
+
 func configure(game) -> void:
 	g=game
+	load_routes()
 	height_requested=StorySession.game_options.has_section_key("match","incoming_set_tempo")
 	requested_tempo=clampi(int(StorySession.game_options.get_value("match","incoming_set_tempo",2)),0,3)
 	add_child(service)
@@ -177,7 +199,7 @@ func select_play(choice: int) -> void:
 	g.trace.write("setter_audible",g.match_clock,{"choice":Playbook.Names[choice],"live":g.phase==g.Phase.LIVE})
 
 func handle_play_input(event: InputEvent) -> bool:
-	if not can_call_play() or event.is_echo(): return false
+	if event.is_echo() or not (can_call_play() or (playbook_enabled() and g.phase==g.Phase.DEAD)): return false
 	var button := -1
 	if event is InputEventJoypadButton:
 		var pads := Input.get_connected_joypads()
@@ -200,6 +222,7 @@ func handle_play_input(event: InputEvent) -> bool:
 			else:
 				base_tempos[tempo_slot]=wrapi(base_tempos[tempo_slot]+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,4)
 			play_revision+=1
+			save_routes()
 			play_signal_until=g.match_clock+.58
 			return true
 		select_play(choice)

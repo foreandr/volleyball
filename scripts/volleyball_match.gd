@@ -680,7 +680,7 @@ func release_manual_play(hitter: int, point: Vector3, world_point: Vector3, airb
 	else:
 		var quality := clampf(absf(manual.feedback.get("offset",0.))/.21,0.,1.)
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
-		var skill: float=platforms[0].setting_skill_override*human.stamina.effectiveness()
+		var skill:float=human.effective_rating("Hand setting")
 		var error := Bump.Accuracy.sample_set_offset(Bump.Accuracy.spread(quality,incoming.length(),spin,skill,true))
 		var reachable: Vector3=human.reachable_set(point,target+error.slide(Vector3.UP),airborne,carry,seconds)
 		target.x=reachable.x
@@ -3610,7 +3610,11 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=
 			target.z=minf(target.z,Net.NET_Z-.28)
 			target.y=root.y+runner.height_cm*.01065
 		var displacement := target-point
-		if displacement.slide(Vector3.UP).length()>MAX_QUICK_SET_SPEED*duration: continue
+		# A widened 31 must cross the extra distance during the same jump.
+		var speed:=MAX_QUICK_SET_SPEED
+		if manual_quick and manual.route_steps[1]!=0 and absf(displacement.x)>1.5:
+			speed=lerpf(7.5,11.5,clampf(human.effective_rating("Strength")/100.,0.,1.))
+		if displacement.slide(Vector3.UP).length()>speed*duration: continue
 		if not manual_quick and displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
 		return {"target":target,"time":duration}
 	return {}

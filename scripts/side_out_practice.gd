@@ -6,6 +6,48 @@ const CatchPose=preload("res://scripts/hand_setting_pose.gd")
 var catch_panel:=PanelContainer.new()
 var saved_session := {}
 var rotations: Array[Button]=[]
+var stat_sliders:Dictionary={}
+var original_stats:Dictionary={}
+
+func set_stat(key:String,value:float,readout:Label) -> void:
+	game.human.attributes[key]=roundi(value)
+	if key=="Hand setting": game.platforms[0].setting_skill_override=value
+	readout.text=str(roundi(value))
+
+func restore_stats() -> void:
+	for key in stat_sliders: stat_sliders[key].value=original_stats[key]
+
+func add_stats(rows:VBoxContainer) -> void:
+	for key:String in ["Hand setting","Strength"]:
+		var row:=HBoxContainer.new()
+		rows.add_child(row)
+		var caption:=Label.new()
+		caption.text="Setting" if key=="Hand setting" else key
+		caption.custom_minimum_size.x=104
+		row.add_child(caption)
+		var slider:=HSlider.new()
+		slider.focus_mode=Control.FOCUS_NONE
+		slider.custom_minimum_size=Vector2(136,28)
+		slider.min_value=1
+		slider.max_value=100
+		slider.step=1
+		original_stats[key]=game.human.attributes[key]
+		slider.value=original_stats[key]
+		stat_sliders[key]=slider
+		row.add_child(slider)
+		var amount:=Label.new()
+		amount.custom_minimum_size.x=64
+		amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		amount.modulate=Color(.42,.94,.86)
+		amount.text=str(roundi(slider.value))
+		row.add_child(amount)
+		slider.value_changed.connect(func(value:float): set_stat(key,value,amount))
+	var reset:=Button.new()
+	reset.focus_mode=Control.FOCUS_NONE
+	reset.text="Restore player ratings"
+	reset.pressed.connect(restore_stats)
+	rows.add_child(reset)
+
 
 func _ready() -> void:
 	for field in ["offline_controller","offline_size","offline_away_size","career_scrimmage","offline_roster","offline_clubs"]:
@@ -154,6 +196,7 @@ func _ready() -> void:
 		readout.text="%d ms"%ms
 	update_time.call(duration.value)
 	duration.value_changed.connect(update_time)
+	add_stats(rows)
 	duration.drag_ended.connect(func(changed:bool):
 		if changed: CatchPose.save_catch())
 
