@@ -100,6 +100,7 @@ var reach_input := Vector2.ZERO
 var lean := 0.
 var reach := Vector2.ZERO
 var read_shift:=Vector2.ZERO
+var high_press:=0.
 var soft_read:=0.
 
 # Estimate height at the tape from the visible set, then refine using the hit.
@@ -134,11 +135,16 @@ func read_cpu_hands(ball_at:Vector3, motion:Vector3, delta:float) -> void:
 	var near:=1.-smoothstep(.65,2.35,absf(ball_at.z-Net.NET_Z))
 	near*=smoothstep(Net.NET_TOP-.10,Net.NET_TOP+.28,ball_at.y)
 	near*=1.-smoothstep(.85,1.60,absf(at.x-actor.global_position.x))
-	var limit:=lerpf(.025,.14,skill*skill)
+	# Read the height before contact. Hold that angle through the ball
+	# crossing so the arms do not snap downward on a fast drive.
+	if square_block and motion.is_zero_approx():
+		var high:=smoothstep(Net.NET_TOP+.63,Net.NET_TOP+.86,ball_at.y)
+		high_press=lerpf(high_press,high*skill,1.-exp(-18.*delta))
+	var limit:=lerpf(.025,.23 if square_block else .14,skill*skill)
 	for i in 2:
 		var offset:=at.x-shoulders[i].x
 		var same_side:=(shoulders[i].x-actor.global_position.x)*(at.x-actor.global_position.x)>=0.
-		var goal:=clampf(offset*.55,-limit,limit)*near*(1. if same_side else .35)
+		var goal:=clampf(offset*(.85 if square_block else .55),-limit,limit)*near*(1. if same_side else .35)
 		read_shift[i]=lerpf(read_shift[i],goal,1.-exp(-lerpf(7.,24.,skill)*delta))
 
 var court_aim := Vector3.INF
@@ -491,7 +497,7 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 			var arm_length:=shoulder.distance_to(elbow_at)+elbow_at.distance_to(author.point(pose,"hand_"+side))
 			var vertical:Vector3=(rig.global_basis.inverse()*Vector3.UP).normalized()
 			var ahead:Vector3=(rig.global_basis.inverse()*inward).normalized()
-			var angle:=deg_to_rad(lerpf(8.,65.,press))
+			var angle:=deg_to_rad(lerpf(8.,65.-29.*high_press,press))
 			var direction:=vertical*cos(angle)+ahead*sin(angle)
 			if is_finite(late_quick_x):
 				var gap:=late_quick_x-actor.global_position.x

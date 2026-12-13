@@ -7153,14 +7153,14 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 	var read_ready:=elapsed>=read_delay
 	var middle_home:=formation_home(middle,true)
 	var wing:=-1
-	var wing_gap:=1.45
-	if read_ready and elapsed>=read_delay+.08:
+	var wing_gap:=clampf(1.15+eta*5.,1.65,3.6)
+	if read_ready:
 		for i in slots_for(side):
 			if i==middle or is_human(i): continue
 			if blocks.has(i):
 				wing=i
 				break
-			if owns_action(i) or elapsed<players[i].reaction_seconds()+.14: continue
+			if owns_action(i) or elapsed<players[i].reaction_seconds()+.05: continue
 			if Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
 			var gap:=absf(players[i].position.x-x)
 			if gap<wing_gap:
@@ -7268,6 +7268,10 @@ func position_defense(delta: float) -> void:
 			forecast=forecast_pin(defense_side,Scouting.pass_zone(attack_frame.to_local(contact)))
 			if setter_can_run_middle[hitter_side]:
 				var quick_release := next_touch_cue if is_finite(next_touch_cue) else contact_time
+				# A manual setter can cushion the pass after entering reach.
+				# Read the descending ball at hand height, not the first reach cue.
+				if is_human(setter) and not is_finite(next_touch_cue):
+					quick_release=arrival(2.4 if jump_setting else players[setter].height_cm*.0108)+.04
 				quick_setter_eta=quick_release-elapsed
 				quick_pass_point=attack_frame.to_local(path_point(quick_release))
 		if setter_approaching:
@@ -7317,12 +7321,14 @@ func position_defense(delta: float) -> void:
 			var learned:=last_middle_x[hitter_side]
 			if shown.z<=Net.NET_Z+2.65 and absf(shown.x-learned)<1.85:
 				shadow_middle=defender
-				shadow_x=lerpf(learned,shown.x,.28)
+				shadow_x=lerpf(learned,shown.x,lerpf(.28,.75,skill)*smoothstep(0.,.8,1.-quick_setter_eta))
 				quick_read_flight[defense_side]=flight_number
-				var early:=lerpf(.08,.17,skill)
+				var early:=lerpf(.10,.16,skill)
 				if quick_setter_eta>=-.035 and quick_setter_eta<=early and (heat>=4 or (rallies+defender)%3!=0):
 					quick_commit_x=shadow_x
-					quick_commit_eta=quick_setter_eta+.36
+					# A first-tempo runner is already rising at release. Time
+					# the press to the near shoulder rather than a high set.
+					quick_commit_eta=quick_setter_eta+clampf(.135+.022*absf(shown.x+quick_pass_point.x),.15,.30)
 		var approach:=set_jumps[runner]
 		if not hot and anticipate_middle and not is_human(defender) and approach.active and quick_actor[hitter_side]==runner and approach.elapsed>=players[defender].reaction_seconds():
 			shadow_middle=defender
@@ -7540,7 +7546,14 @@ func position_defense(delta: float) -> void:
 				if is_zero_approx(flank): flank=signf(players[i].position.x-quick_lane)
 				shoulder_x=flank*(maxf(flank*quick_lane,flank*players[middle].position.x)+.68)
 				if not is_zero_approx(flank): home.x=clampf(flank*maxf(flank*home.x,flank*shoulder_x),-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
-			var close_quick:=flank!=0. and tracking_set and flank*(quick_lane-formation_home(middle,true).x)>.50
+			# The near pin can pinch on a repeated quick before release.
+			# Only double a visible quick when the middle has committed.
+			var help_side:=1. if quick_lane>=formation_home(middle,true).x else -1.
+			var pinch:=flank==help_side and not ordered and middle_heat[hitter_side]>=2 and (middle_set or is_finite(quick_setter_eta))
+			if pinch and second_ball:
+				home.x=shoulder_x+.16*flank
+				home.z=3.42
+			var close_quick:=flank!=0. and tracking_set and (pinch or flank*(quick_lane-formation_home(middle,true).x)>.50)
 			if close_quick:
 				home.x=shoulder_x
 				home.z=3.42
@@ -7552,7 +7565,13 @@ func position_defense(delta: float) -> void:
 				home=shift_backcourt_cover(i,home,repeated,primary,-1,0.,neighbor)
 			move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position),false,false,12.5,false,0.,4.7 if flank!=0. else 0.,flank,shoulder_x)
 			var seam_gap:=absf(players[i].position.x-(quick_lane+flank*.68))
-			if close_quick and remaining>=-.03 and remaining<=.39 and (seam_gap<.57 or remaining<=.29):
+			if pinch and second_ball and middle_heat[hitter_side]>=4 and quick_commit_eta<=.39 and blocks.has(middle) and blocks[middle].committed_to_hitter and seam_gap<.50:
+				start_block(i,quick_commit_eta)
+				if blocks.has(i):
+					blocks[i].square_block=true
+					blocks[i].committed_to_hitter=true
+					quick_block_flight[i]=flight_number
+			elif close_quick and remaining>=-.03 and remaining<=.39 and seam_gap<.62:
 				start_block(i,remaining)
 				if blocks.has(i):
 					blocks[i].square_block=true
