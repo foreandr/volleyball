@@ -631,8 +631,8 @@ func manual_set(previous:float) -> bool:
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
 		var push:Vector3=aim_set()-point
 		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
-		var proximity:=1.-smoothstep(.18,.6,point.distance_to(forehead))
-		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity))
+		var proximity:=Hands.approach(actor,point)
+		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity),1.,false,proximity)
 		hands=Hands.contact_center(actor)
 		if not is_finite(set_met):
 			var previous_ball: Vector3=g.path_point(previous)
@@ -659,7 +659,8 @@ func manual_set(previous:float) -> bool:
 		var throw_progress:=smoothstep(start,start+Hands.THROW_TIME,age) if is_finite(start) else 0.
 		var pocket:=Hands.gather_target(actor,entry,age)
 		var direction:Vector3=((aim_set()-pocket).slide(Vector3.UP).normalized()*.52+Vector3.UP).normalized()
-		set_point=Hands.cradle(actor,pocket+direction*.19*throw_progress)
+		var compression:=lerpf(Hands.approach(actor,entry),1.,smoothstep(0.,Hands.GATHER_TIME,age))*(1.-throw_progress)
+		set_point=Hands.cradle(actor,pocket+direction*.19*throw_progress,1.,false,compression)
 		g.ball.global_position=set_point
 		if throw_progress<1.:
 			g.held_ball=true

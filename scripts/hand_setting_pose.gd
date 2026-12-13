@@ -22,14 +22,37 @@ const RELEASE_TIME := 0.125
 const GATHER_TIME := .075
 const PALM_CLEARANCE := Contact.BALL_RADIUS*.6
 const THROW_TIME := .075
+const TUNING_PATH := "user://setter_catch.cfg"
+static var palm_degrees:=15.
+static var elbow_cm:=2.
+
+static func _static_init() -> void:
+	var cfg:=ConfigFile.new()
+	if cfg.load(TUNING_PATH)==OK:
+		palm_degrees=clampf(float(cfg.get_value("catch","palms",15.)),0.,40.)
+		elbow_cm=clampf(float(cfg.get_value("catch","bend",2.)),0.,8.)
+
+static func save_catch() -> void:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("catch","palms",palm_degrees)
+	cfg.set_value("catch","bend",elbow_cm)
+	if cfg.save(TUNING_PATH)!=OK: push_warning("Could not save setter catch adjustments")
+
+static func approach(actor:Node3D,ball:Vector3) -> float:
+	return 1.-smoothstep(.13,.96,ball.distance_to(high_guard(actor)))
 const Contact = preload("res://scripts/gym_physics.gd")
 
 # Both hands share one reachable sphere. Solve wrist offsets from each rig's
 # actual knuckles so long arms and mirrored setters keep the same grip.
-static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) -> Vector3:
+static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false, compression:=0.) -> Vector3:
 	var rig:Skeleton3D=actor.skeleton
 	var author:RefCounted=actor.get_pose_author()
 	var pose:Array=author.read_chains(author.PoseChains.HAND_SET)
+	if final_pose: compression=float(rig.get_meta("catch_compression",0.))
+	else:
+		rig.set_meta("catch_compression",compression)
+		target-=Vector3.UP*compression*elbow_cm*.01
+	var tilt:=-deg_to_rad(palm_degrees)*compression
 	var center:=rig.to_local(target)
 	var axes:=rig.global_basis.get_scale().abs()
 	var offsets:Array[Vector3]=[]
@@ -42,8 +65,8 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		var along:Vector3=author.point(pose,"middle_01_"+side)-wrist.origin
 		var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
 		var inward:=Vector3(-s*.8,.6,0.)
-		var tangent:=(Vector3(-s*.28,.96,-.06)/axes).normalized()
-		var facing:=(inward+Vector3.BACK*1.18)*axes
+		var tangent:=(Vector3(-s*.28,.96,-.06).rotated(Vector3.RIGHT,tilt)/axes).normalized()
+		var facing:=(inward+Vector3.BACK*1.18).rotated(Vector3.RIGHT,tilt)*axes
 		var turn:=hand_basis(tangent,facing.cross(tangent)*s)*hand_basis(along,across).inverse()
 		rotations.append(turn*wrist.basis)
 		offsets.append(-inward*Contact.BALL_RADIUS/axes-turn*along*.8)
@@ -450,7 +473,7 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		var guard:=high_guard(actor)
 		var travel:=push.slide(Vector3.UP).limit_length(.16)
 		var raised:=guard+travel+Vector3.UP*(.045-.045*cushion+.10*maxf(0.,set_extension))
-		cradle(actor,raised,hold)
+		cradle(actor,raised,hold,false,maxf(cushion,approach(actor,target))*(1.-clampf(set_extension,0.,1.)))
 		if set_extension>0. and not push.is_zero_approx():
 			var roll:=smoothstep(.12,1.,set_extension)*hold
 			var axis:=Vector3.UP.cross(local_push.slide(Vector3.UP)).normalized()

@@ -956,7 +956,7 @@ func shape_catch_hands(lift := 1., arch := 0.) -> void:
 	var contact_weight := 1. if phase!="pass" else 1.-smoothstep(.035,.18,ball.position.distance_to(receive))
 	var hand_target := receive.lerp(ball.position,contact_weight)
 	Hands.apply(setter,hand_target,lift,Vector3.ZERO,0.,0.,false,Vector3.ZERO,0.,PINS[target]-setter.position if arch>0. else Vector3.INF,arch,true,-1.,null,Vector3.ZERO,true)
-	if contact_weight>0. and lift>=.99: Hands.cradle(setter,Hands.high_guard(setter).lerp(hand_target,.45*contact_weight))
+	if contact_weight>0. and lift>=.99: Hands.cradle(setter,Hands.high_guard(setter).lerp(hand_target,.45*contact_weight),1.,false,Hands.approach(setter,ball.position))
 
 func reach_for_toss(lift: float) -> void:
 	var pocket := extended_receive_point()
@@ -1509,12 +1509,12 @@ func step_practice(delta: float) -> void:
 				var t := clampf(elapsed/SET_RECEIVE_TIME,0.,1.)
 				ball.position=setter.to_global(receive_local).lerp(pocket,1.-pow(1.-t,2.))
 				shape_catch_hands(1.,smoothstep(0.,.18,elapsed))
-				ball.position=Hands.cradle(setter,ball.position)
+				ball.position=Hands.cradle(setter,ball.position,1.,false,lerpf(Hands.approach(setter,setter.to_global(receive_local)),1.,t))
 			else:
 				var extension := smoothstep(0.,push_time,elapsed-SET_RECEIVE_TIME)
 				Hands.apply(setter,pocket,1.,push_axis*.23*extension,0.,0.,false,Vector3.ZERO,extension,endpoint-pocket,smoothstep(0.,.18,elapsed),true,-1.,null,Vector3.ZERO,true)
 				# Carry the ball on the finger pads until elbow extension is complete.
-				ball.position=Hands.cradle(setter,pocket+push_axis*.23*extension)
+				ball.position=Hands.cradle(setter,pocket+push_axis*.23*extension,1.,false,1.-extension)
 				if elapsed>=SET_RECEIVE_TIME+push_time:
 					source=ball.position
 					push_axis=(endpoint-source+Vector3.UP*4.*set_arc_height).normalized()

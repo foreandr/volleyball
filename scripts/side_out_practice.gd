@@ -2,6 +2,8 @@ extends "res://scripts/offline_match.gd"
 
 const PracticeGame=preload("res://scripts/side_out_match.gd")
 const Profile=preload("res://scripts/player_profile.gd")
+const CatchPose=preload("res://scripts/hand_setting_pose.gd")
+var catch_panel:=PanelContainer.new()
 var saved_session := {}
 var rotations: Array[Button]=[]
 
@@ -64,6 +66,46 @@ func _ready() -> void:
 		strip.add_child(button)
 		rotations.append(button)
 	rotations[0].button_pressed=true
+	add_child(catch_panel)
+	catch_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	catch_panel.grow_horizontal=Control.GROW_DIRECTION_BEGIN
+	catch_panel.offset_right=-16
+	catch_panel.offset_top=14
+	var card:=StyleBoxFlat.new()
+	card.bg_color=Color(.04,.075,.12,.91)
+	card.set_corner_radius_all(10)
+	card.set_content_margin_all(12.)
+	catch_panel.add_theme_stylebox_override("panel",card)
+	var rows:=VBoxContainer.new()
+	catch_panel.add_child(rows)
+	for palms in [true,false]:
+		var row:=HBoxContainer.new()
+		rows.add_child(row)
+		var title:=Label.new()
+		title.text="Palms back" if palms else "Elbow bend"
+		title.custom_minimum_size.x=104
+		row.add_child(title)
+		var slider:=HSlider.new()
+		slider.name="PalmTilt" if palms else "ElbowBend"
+		slider.focus_mode=Control.FOCUS_NONE
+		slider.custom_minimum_size=Vector2(136,30)
+		slider.max_value=40 if palms else 8
+		slider.step=1 if palms else .5
+		slider.value=CatchPose.palm_degrees if palms else CatchPose.elbow_cm
+		row.add_child(slider)
+		var amount:=Label.new()
+		amount.custom_minimum_size.x=64
+		amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		amount.modulate=Color(.42,.94,.86)
+		row.add_child(amount)
+		var update:=func(value:float):
+			if palms: CatchPose.palm_degrees=value
+			else: CatchPose.elbow_cm=value
+			amount.text=("%d°" if palms else "%.1f cm")%value
+		update.call(slider.value)
+		slider.value_changed.connect(update)
+		slider.drag_ended.connect(func(changed:bool):
+			if changed: CatchPose.save_catch())
 
 func swap_zone(zone:int) -> void:
 	if game.replay.active: return
@@ -88,8 +130,12 @@ func step_match_view(delta:float) -> void:
 	super.step_match_view(delta)
 	if club_calls and club_calls.manual_call:
 		club_calls.remaining=minf(club_calls.remaining,1.65)
-	if not rotations.is_empty(): rotations[0].get_parent().visible=not game.replay.active
+	if not rotations.is_empty():
+		rotations[0].get_parent().visible=not game.replay.active
+		catch_panel.visible=not game.replay.active
+		catch_panel.offset_top=64 if get_viewport_rect().size.x<1100 else 14
 
 func _exit_tree() -> void:
+	if catch_panel.is_inside_tree(): CatchPose.save_catch()
 	super._exit_tree()
 	for field in saved_session: StorySession.set(field,saved_session[field])
