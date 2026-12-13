@@ -36,13 +36,14 @@ func test() -> void:
 			if role!=3: assert(hitter.handedness=="Right")
 			checked_hitters[role]=true
 	assert(checked_hitters.size()==5)
+	g.manual.tempo_slot=0
 	for slot in 4:
 		var event:=InputEventJoypadButton.new()
 		event.button_index=JOY_BUTTON_DPAD_RIGHT
 		event.pressed=true
 		var pads:=Input.get_connected_joypads()
 		if not pads.is_empty(): event.device=pads[0]
-		assert(g.manual.handle_play_input(event) and g.manual.tempo_slot==(slot+1)%4)
+		assert(g.manual.handle_play_input(event) and g.manual.tempo_slot==mini(slot+1,3))
 	g.manual.select_play(0)
 	print("PASS six receivers plus three blockers and server, left setter, six rotations, all D-pad calls")
 	var last:=""

@@ -218,9 +218,14 @@ func handle_play_input(event: InputEvent) -> bool:
 			if button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
 				var step:=1 if button==JOY_BUTTON_DPAD_RIGHT else -1
 				if width_held(): edit_width(step)
-				else: tempo_slot=wrapi(tempo_slot+step,0,Playbook.Routes.size())
+				else:
+					var next_slot:=clampi(tempo_slot+step,0,Playbook.Routes.size()-1)
+					if next_slot==tempo_slot: return true
+					tempo_slot=next_slot
 			else:
-				base_tempos[tempo_slot]=wrapi(base_tempos[tempo_slot]+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,4)
+				var next_tempo:=clampi(base_tempos[tempo_slot]+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,3)
+				if next_tempo==base_tempos[tempo_slot]: return true
+				base_tempos[tempo_slot]=next_tempo
 			play_revision+=1
 			save_routes()
 			play_signal_until=g.match_clock+.58

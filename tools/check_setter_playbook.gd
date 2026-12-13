@@ -28,6 +28,9 @@ func run() -> void:
 	var middle: int=game.front_middle(0)
 	var right: int=game.manual_play_hitter("right")
 	assert(left>=0 and middle>=0 and right>=0)
+	game.manual.tempo_slot=0
+	game.manual.base_tempos.assign([1,0,1,1])
+	game.manual.route_steps.assign([0,0,0,0])
 	var origin: Vector3=game.manual.Playbook.DefaultOrigin
 	var base: Dictionary=game.manual_play_trajectory(left,origin)
 	assert(base.tempo==1)
@@ -44,21 +47,37 @@ func run() -> void:
 		call_play(game,game.manual.Xbox.physical(JOY_BUTTON_LEFT_SHOULDER),false)
 		assert(game.manual_play_lane(hitter,origin).is_equal_approx(before))
 		var peaks:={}
+		for n in 5: call_play(game,JOY_BUTTON_DPAD_DOWN)
 		for n in 4:
-			call_play(game,JOY_BUTTON_DPAD_UP)
 			var plan:Dictionary=game.manual_play_trajectory(hitter,origin)
-			assert(plan.tempo==(initial[slot]+n+1)%4)
-			peaks[plan.tempo]=plan.apex
+			assert(plan.tempo==n)
+			peaks[n]=plan.apex
 			if slot==1: assert(game.planned_middle_tempo(0)==plan.tempo)
-		print("CHECK route ",slot," apex ",peaks)
+			call_play(game,JOY_BUTTON_DPAD_UP)
+		for n in 3: call_play(game,JOY_BUTTON_DPAD_UP)
+		assert(game.manual.base_tempos[slot]==3)
+		for n in range(3-initial[slot]): call_play(game,JOY_BUTTON_DPAD_DOWN)
+		assert(game.manual.base_tempos==initial)
 		assert(peaks[3]>peaks[2] and peaks[2]>peaks[1] and peaks[1]>peaks[0])
 		call_play(game,JOY_BUTTON_DPAD_RIGHT)
-	call_play(game,JOY_BUTTON_DPAD_LEFT)
-	call_play(game,JOY_BUTTON_DPAD_DOWN)
-	assert(game.manual.tempo_slot==3 and game.manual.base_tempos==[1,0,1,0])
+	for n in 3: call_play(game,JOY_BUTTON_DPAD_RIGHT)
+	assert(game.manual.tempo_slot==3)
+	for slot in [2,1,0,0,0]:
+		call_play(game,JOY_BUTTON_DPAD_LEFT)
+		assert(game.manual.tempo_slot==slot)
+	for key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+		var event:=InputEventKey.new()
+		event.pressed=true
+		event.physical_keycode=key
+		for n in 6: assert(game.manual.handle_play_input(event))
+		if key==KEY_LEFT: assert(game.manual.tempo_slot==0)
+		if key==KEY_RIGHT: assert(game.manual.tempo_slot==3)
+		if key==KEY_UP: assert(game.manual.base_tempos[3]==3)
+		if key==KEY_DOWN: assert(game.manual.base_tempos[3]==0)
 	call_play(game,JOY_BUTTON_DPAD_UP)
-	assert(game.manual.base_tempos==initial)
-	print("PASS independent Base tempos and D-pad wrap")
+	game.manual.load_routes()
+	assert(game.manual.tempo_slot==3 and game.manual.base_tempos==initial)
+	print("PASS controller and keyboard boundaries, reverse steps, width and reload")
 	page.club_calls.open_call(game)
 	page.club_calls.advance(.1)
 	var rig: Skeleton3D=game.human.skeleton
