@@ -807,10 +807,13 @@ func manual_set(previous:float) -> bool:
 			var back:=back_dump()
 			if tip_guard.get("back",false)!=back: tip_guard={}
 			tip_guard.back=back
+			tip_guard.offset=offset
 			Hands.keep_dump_guard(actor,tip_guard,1.)
 			var brush:Vector3=desired.slide(Vector3.UP).normalized() if dump_zone()!=0 else g.frames[0].global_basis.z.normalized()
-			var tip:=Hands.left_dump_tip(actor,point,brush,smoothstep(-.18 if back else -.26,-.09,offset))
-			var touch:=Geometry3D.get_closest_point_to_segment(tip,g.path_point(previous),point)
+			var tip:=Hands.left_dump_tip(actor,point,brush,smoothstep(-.25,-.136,offset) if back else smoothstep(-.26,-.09,offset))
+			var candidate:Vector3=tip_guard.probe if back else tip
+			var touch:=Geometry3D.get_closest_point_to_segment(candidate,g.path_point(previous),point)
+			if back and candidate.distance_to(touch)>g.Net.RADIUS+.035: return false
 			if offset<-.145 or tip.distance_to(touch)>g.Net.RADIUS+.035 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
 			g.platforms[0].touch_time=g.elapsed
 			g.receive_contact(0,touch,Vector3.UP*6.,2)

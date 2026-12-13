@@ -217,13 +217,13 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 		# Lead with the left hand during the rise. The contact solver and
 		# the last part of the reach use the original weight.
 		var lead:=amount*.45*(1.-smoothstep(.24,.69,amount)) if rig.get_meta("dump_guard_frame",-1)==Engine.get_process_frames() else 0.
+		if rig.get_meta("dump_guard",{}).get("back",false): lead=0.
 		rig.set_meta("dump_weight",amount+lead)
 	var author: RefCounted = actor.get_pose_author()
 	var pose: Array = []
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 	var guard:Dictionary=rig.get_meta("dump_guard",{}) if rig.get_meta("dump_guard_frame",-1)==Engine.get_process_frames() else {}
 	var back:bool=guard.get("back",false)
-	var curl:float=guard.get("curl",0.) if back else 0.
 	var side: String = actor.animation_side("r" if back else "l")
 	var upper := "upperarm_"+side
 	var lower := "lowerarm_"+side
@@ -237,9 +237,17 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 	var pole: Vector3 = author.point(pose,lower)-author.point(pose,upper)
 	var goal:=surface-fingers*length
 	if back:
-		var forehead:=rig.to_global(author.point(pose,"Head"))+actor.global_basis*Vector3(-.17,.14,.18)
-		goal=goal.lerp(rig.to_local(forehead),curl)
-		fingers=fingers.slerp((forward-Vector3.UP*.32).normalized(),curl)
+		# Keep the existing gameplay contact window independent of cosmetic reach.
+		if not final_pose and not guard.has("curl"):
+			var probe:=pose.duplicate()
+			var reach:=smoothstep(-.18,-.09,float(guard.get("offset",0.)))
+			author.limb(probe,upper,lower,hand,goal,pole,reach,169.,true)
+			var idx:=rig.find_bone(hand)
+			var before:Basis=probe[idx].basis
+			author.aim_joint(probe,hand,tip,author.point(probe,hand)+fingers)
+			probe[idx].basis=before.slerp(probe[idx].basis,reach).orthonormalized()
+			guard.probe=rig.to_global(author.point(probe,tip))
+		return back_dump_reach(actor,pose,guard,contact,push,amount,side)
 	author.limb(pose,upper,lower,hand,goal,pole,amount,169.,true)
 	var hand_bone := rig.find_bone(hand)
 	var wrist_rotation: Basis = pose[hand_bone].basis
@@ -249,6 +257,56 @@ static func left_dump_tip(actor: Node3D, contact: Vector3, push: Vector3, amount
 	for joint: String in [upper,lower,hand]:
 		var bone := rig.find_bone(joint)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
+	return rig.to_global(author.point(pose,tip))
+
+# Solve shoulder to fingertip as two links, so the hand continues the
+# forearm through the roll and the elbow folds only after the ball leaves.
+static func back_dump_reach(actor:Node3D,pose:Array,guard:Dictionary,contact:Vector3,push:Vector3,amount:float,side:String) -> Vector3:
+	var rig:Skeleton3D=actor.skeleton
+	var author:RefCounted=actor.get_pose_author()
+	var upper:="upperarm_"+side
+	var lower:="lowerarm_"+side
+	var hand:="hand_"+side
+	var tip:="middle_03_"+side
+	var joints:=[upper,lower,hand]
+	var original:=[pose[rig.find_bone(upper)],pose[rig.find_bone(lower)],pose[rig.find_bone(hand)]]
+	if not guard.has("ready"): guard.ready=original.duplicate()
+	for i in 3: pose[rig.find_bone(joints[i])]=guard.ready[i]
+	var shoulder:Vector3=author.point(pose,upper)
+	var elbow:Vector3=author.point(pose,lower)
+	var wrist:Vector3=author.point(pose,hand)
+	var a:=shoulder.distance_to(elbow)
+	var b:=elbow.distance_to(wrist)+wrist.distance_to(author.point(pose,tip))
+	var follow:float=guard.get("curl",0.)
+	var local:=rig.global_basis.inverse()*actor.global_basis
+	var delta:=rig.to_local(contact-push.slide(Vector3.UP).normalized()*.09)-shoulder
+	var reach:=delta.normalized()
+	var bend:=clampf(acos(clampf((delta.length_squared()-a*a-b*b)/(2.*a*b),-1.,1.)),deg_to_rad(9.),deg_to_rad(82.))
+	var pole:=(local*Vector3(-.84,.60,.40)).slide(reach).normalized()
+	var tilt:=atan2(b*sin(bend),a+b*cos(bend))
+	var top:=reach*cos(tilt)+pole*sin(tilt)
+	var fore:=reach*cos(bend-tilt)-pole*sin(bend-tilt)
+	# Anchor the follow-through to the moving player, never the airborne ball.
+	if guard.has("curl"):
+		if not guard.has("release_axes"): guard.release_axes=[top,fore]
+		top=guard.release_axes[0].slerp((local*Vector3(-.39,.91,-.18)).normalized(),follow)
+		fore=guard.release_axes[1].slerp((local*Vector3(.48,.12,-.87)).normalized(),follow)
+	author.aim_joint(pose,upper,lower,shoulder+top)
+	author.aim_joint(pose,lower,hand,author.point(pose,lower)+fore)
+	author.aim_joint(pose,hand,"middle_01_"+side,author.point(pose,hand)+fore)
+	var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
+	var palm:=across.cross(fore).normalized()*signf(rig.global_basis.determinant())
+	var inward:Vector3=(author.point(pose,"Head")-author.point(pose,hand)).slide(fore).normalized()
+	var angle:=palm.signed_angle_to(inward,fore)
+	if guard.has("roll"): angle=guard.roll+angle_difference(guard.roll,angle)
+	guard.roll=angle
+	var roll:=smoothstep(.54,.94,amount) if not guard.has("curl") else 1.
+	author.rotate_world(pose,lower,fore,angle*roll)
+	for i in 3:
+		var idx:=rig.find_bone(joints[i])
+		var base:Transform3D=original[i]
+		pose[idx].basis=base.basis.slerp(pose[idx].basis,amount).orthonormalized()
+		rig.set_bone_pose_rotation(idx,pose[idx].basis.get_rotation_quaternion())
 	return rig.to_global(author.point(pose,tip))
 
 # A tight pass can be gathered anywhere in the raised hand pocket before it crosses.
