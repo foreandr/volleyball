@@ -35,6 +35,7 @@ func test() -> void:
 	print("PASS six receivers plus server, left setter, six rotations, all D-pad calls")
 	var last:=""
 	var seated:={}
+	var lifted:={}
 	var spike:=false
 	var bounce:=false
 	for i in 3800:
@@ -42,6 +43,17 @@ func test() -> void:
 		assert(g.blocks.is_empty() and g.score[0]==0 and g.score[1]==0)
 		assert(not page.get_node("MatchScoreCorner").visible)
 		for id in range(6,12): assert(g.players[id].visible==(id==g.server_index()))
+		if g.flight_kind=="pass" and g.manual.lane>=0 and (is_finite(g.manual.set_met) or absf(g.manual.set_offset()+.10)<.009):
+			var C=g.manual.GymContact
+			var actor=g.human
+			assert(C.joint(actor,"hand_l").distance_to(C.joint(actor,"hand_r"))>.19)
+			for side in ["l","r"]:
+				var elbow:Vector3=C.joint(actor,"lowerarm_"+side)
+				var shoulder:Vector3=C.joint(actor,"upperarm_"+side)
+				var wrist:Vector3=C.joint(actor,"hand_"+side)
+				assert(rad_to_deg((shoulder-elbow).angle_to(wrist-elbow))>120.)
+				assert(wrist.y>shoulder.y+.33)
+			if not is_finite(g.manual.set_met): lifted[g.manual.lane]=true
 		if is_finite(g.manual.set_met) and g.flight_kind=="pass":
 			assert(g.manual.GymContact.palm(g.human,"l").distance_to(g.manual.GymContact.palm(g.human,"r"))<.171)
 			for side in ["l","r"]:
@@ -57,6 +69,7 @@ func test() -> void:
 			if g.phase==g.Phase.LIVE and g.flight_kind=="serve":
 				assert(page.whistle.play_count>g.rallies and g.velocity.length()*3.6>58.)
 				if bounce and g.rallies>=2:
+					assert(lifted.has(0) and lifted.has(2))
 					assert(seated.has(0) and seated.has(2))
 					print("PASS front and back palm gathers, spike, bounce, new whistle and serve")
 					quit()

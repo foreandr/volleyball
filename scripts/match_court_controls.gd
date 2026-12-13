@@ -630,9 +630,9 @@ func manual_set(previous:float) -> bool:
 		var forehead:Vector3=actor.global_position+Vector3.UP*actor.height_cm*.0108+actor.global_basis.z*.19
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
 		var push:Vector3=aim_set()-point
-		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.45,-.10,offset))
+		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
 		var proximity:=1.-smoothstep(.18,.6,point.distance_to(forehead))
-		if proximity>0.: preload("res://scripts/gym_physics.gd").track_hands(actor,point,true,proximity,159.,.68)
+		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity))
 		hands=Hands.contact_center(actor)
 		if not is_finite(set_met):
 			var previous_ball: Vector3=g.path_point(previous)

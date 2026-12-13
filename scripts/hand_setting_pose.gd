@@ -42,8 +42,9 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		var along:Vector3=author.point(pose,"middle_01_"+side)-wrist.origin
 		var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
 		var inward:=Vector3(-s*.8,.6,0.)
-		var tangent:=(Vector3(s*.12,1.,.2)/axes).normalized()
-		var turn:=hand_basis(tangent,(inward*axes).cross(tangent)*s)*hand_basis(along,across).inverse()
+		var tangent:=(Vector3(-s*.60,.80,-.06)/axes).normalized()
+		var facing:=(inward+Vector3.BACK*1.18)*axes
+		var turn:=hand_basis(tangent,facing.cross(tangent)*s)*hand_basis(along,across).inverse()
 		rotations.append(turn*wrist.basis)
 		offsets.append(-inward*Contact.BALL_RADIUS/axes-turn*along*.8)
 		var shoulder:Vector3=author.point(pose,"upperarm_"+side)
@@ -58,7 +59,7 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		var upper:="upperarm_"+side
 		var lower:="lowerarm_"+side
 		var hand:="hand_"+side
-		var pole:=Vector3(.65 if i==0 else -.65,-.55,-.25)
+		var pole:=Vector3(.94 if i==0 else -.94,.42,.40)
 		author.limb(pose,upper,lower,hand,center+offsets[i],pole)
 		author.set_world_basis(pose,hand,rotations[i])
 		# Wrap the phalanges along the surface instead of fanning away.
@@ -66,12 +67,18 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		for digit:String in ["index","middle","ring","pinky"]:
 			var base:Vector3=author.point(pose,digit+"_01_"+side)
 			var radial:=((base-center)*axes).normalized()
+			var fan:float={"index":.18,"middle":.035,"ring":-.09,"pinky":-.22}[digit]
 			for segment in [1,2]:
 				var bone:="%s_0%d_%s"%[digit,segment,side]
 				var child:="%s_0%d_%s"%[digit,segment+1,side]
 				var arc:=radial.rotated(Vector3.BACK,(1. if i==0 else -1.)*(.37 if segment==1 else .67))
+				arc=(arc+Vector3(-.92 if i==0 else .92,0.,.42)*fan*segment*.82).normalized()
 				author.aim_joint(pose,bone,child,center+arc*(Contact.BALL_RADIUS+.009)/axes)
 				driven.append(bone)
+		var thumb_goal:=center+Vector3(.017 if i==0 else -.017,-.091,.056)/axes
+		shape_digit(author,pose,"thumb",side,thumb_goal)
+		driven.append("thumb_01_"+side)
+		driven.append("thumb_02_"+side)
 		for name_ in driven:
 			var id:=rig.find_bone(name_)
 			var q:Quaternion=pose[id].basis.orthonormalized().get_rotation_quaternion()
@@ -87,8 +94,12 @@ static func palm_pocket(actor:Node3D) -> Vector3:
 	return (Contact.palm(actor,"l")+Contact.palm(actor,"r"))*.5+Vector3.UP*PALM_CLEARANCE
 
 # Follow the moving setter and absorb the descent before the push.
+static func high_guard(actor:Node3D) -> Vector3:
+	var shoulders:=(Contact.joint(actor,"upperarm_l")+Contact.joint(actor,"upperarm_r"))*.5
+	return shoulders+Vector3.UP*.595+actor.global_basis.z.normalized()*.145
+
 static func gather_target(actor:Node3D,entry:Vector3,age:float) -> Vector3:
-	var forehead := Contact.joint(actor,"Head")+Vector3.UP*.23+actor.global_basis.z*.145
+	var forehead := high_guard(actor)
 	var settle := 1.-pow(1.-clampf(age/GATHER_TIME,0.,1.),2.)
 	return entry.lerp(forehead,settle)
 const FRONT_WRIST_FOLLOW_TIME := 0.14
@@ -239,6 +250,14 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		var chin := deg_to_rad(27.)*backset*arch_progress*blend
 		author.rotate_world(pose,"neck_01",arch_axis,chin*.55)
 		author.rotate_world(pose,"Head",arch_axis,chin*.45)
+	if overhead_set:
+		# Elevate the shoulder girdle and look through the open hands on the lift.
+		var lift:=smoothstep(.12,.9,blend)
+		for side in ["l","r"]:
+			author.rotate_world(pose,"clavicle_"+side,Vector3.BACK,(.39 if side=="l" else -.39)*lift)
+		var look:=lift*(1.-backset*arch_progress)*(1.-smoothstep(0.,.65,set_extension))
+		author.rotate_world(pose,"neck_01",Vector3.RIGHT,-.33*look)
+		author.rotate_world(pose,"Head",Vector3.RIGHT,-.38*look)
 	var shoulders: Vector3=(author.point(pose,"upperarm_l")+author.point(pose,"upperarm_r"))*.5
 	var spine_axis: Vector3=(shoulders-author.point(pose,"pelvis")).normalized()
 	var turn := 0.0
@@ -420,8 +439,22 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		rig.set_bone_pose_rotation(bone,after if solved or (catching and bone_name.begins_with("hand_")) else before.slerp(after,blend).normalized())
 
 	if overhead_set and blend>.45:
-		var hold:=smoothstep(.45,.95,blend)
-		cradle(actor,palm_pocket(actor),hold)
+		var hold:=smoothstep(.45,.89,blend)
+		var guard:=high_guard(actor)
+		var travel:=push.slide(Vector3.UP).limit_length(.16)
+		var raised:=guard+travel+Vector3.UP*(.045-.045*cushion+.10*maxf(0.,set_extension))
+		cradle(actor,raised,hold)
+		if set_extension>0. and not push.is_zero_approx():
+			var roll:=smoothstep(.12,1.,set_extension)*hold
+			var axis:=Vector3.UP.cross(local_push.slide(Vector3.UP)).normalized()
+			if not axis.is_zero_approx():
+				var finish:Array=author.read_chains(author.PoseChains.HAND_SET)
+				for side in ["l","r"]:
+					var wrist:String="hand_"+side
+					author.rotate_world(finish,wrist,axis,.66*roll)
+					var id:=rig.find_bone(wrist)
+					rig.set_bone_pose_rotation(id,finish[id].basis.get_rotation_quaternion())
+				rig.set_meta("cradle_frame",-1)
 
 static func shape_outer_fingers(author: RefCounted, pose: Array, side: String, ball_center: Vector3) -> void:
 	var inside: Vector3 = author.point(pose,"index_01_"+side)

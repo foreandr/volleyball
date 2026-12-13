@@ -805,7 +805,9 @@ func update_hand_push(time: float, follow: float, incoming: Vector3) -> void:
 		smoothstep(0.0,turnover_end,follow),release_wrist_goals if capture_wrist else null,
 		-(global_basis*incoming).slide(Vector3.UP).normalized() if set_follow_target.is_finite() else Vector3.ZERO)
 	if palm_weight>0.:
-		HandPose.cradle(setter,setter.to_global(anchor)+global_basis*push-Vector3.UP*.078*cushion)
+		var guard:=HandPose.high_guard(setter)
+		var lift:=smoothstep(0.,delay*.6,follow)
+		HandPose.cradle(setter,setter.to_global(anchor).lerp(guard,lift)+global_basis*push)
 	if follow >= delay and not is_finite(release_time):
 		release_time = time
 		release_point = platform_center()

@@ -956,7 +956,7 @@ func shape_catch_hands(lift := 1., arch := 0.) -> void:
 	var contact_weight := 1. if phase!="pass" else 1.-smoothstep(.035,.18,ball.position.distance_to(receive))
 	var hand_target := receive.lerp(ball.position,contact_weight)
 	Hands.apply(setter,hand_target,lift,Vector3.ZERO,0.,0.,false,Vector3.ZERO,0.,PINS[target]-setter.position if arch>0. else Vector3.INF,arch,true,-1.,null,Vector3.ZERO,true)
-	if contact_weight>0. and lift>=.99: Contact.track_hands(setter,hand_target,true,contact_weight,96.)
+	if contact_weight>0. and lift>=.99: Hands.cradle(setter,Hands.high_guard(setter).lerp(hand_target,.45*contact_weight))
 
 func reach_for_toss(lift: float) -> void:
 	var pocket := extended_receive_point()
@@ -1504,7 +1504,7 @@ func step_practice(delta: float) -> void:
 			if automatic_setter() and elapsed>=contact_time+cpu_release_delay-RELEASE_ADVANCE: release(called())
 			elif elapsed>forehead_arrival+0.25: miss("The toss dropped. Hold the target, then release at contact.")
 		"set_contact":
-			var pocket := catch_pocket()
+			var pocket := Hands.high_guard(setter)
 			if elapsed<=SET_RECEIVE_TIME:
 				var t := clampf(elapsed/SET_RECEIVE_TIME,0.,1.)
 				ball.position=setter.to_global(receive_local).lerp(pocket,1.-pow(1.-t,2.))
