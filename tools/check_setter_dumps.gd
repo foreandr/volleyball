@@ -23,6 +23,7 @@ func run():
 		g.human.position.x+=[0.,0.,1.65,0.,1.65,-1.65,0.,0.,0.,1.8][r]
 		if r not in [0,3]: call_play(g,lb)
 		if r in [0,1,2,4,7]: call_play(g,rb)
+		if r==7: call_play(g,rb,false) # Holding both now requests a second-ball spike.
 		if r in [5,6,7,8,9]: call_play(g,JOY_BUTTON_B)
 		page.ground.setter_travel=Vector3.RIGHT*.55 if r in [5,9] else Vector3.ZERO
 		var initial=g.human.position

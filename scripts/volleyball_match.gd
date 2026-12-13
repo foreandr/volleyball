@@ -2820,7 +2820,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if from>=0 and complete_back_attack(from): return
 	pending_back_attack=-1
 	if kind in ["set","dump","free","spike"] and from>=0 and back_row_setter(from):
-		var depth:float=setter_plants[from] if set_jumps[from].active and setter_plants.has(from) else setter_plant_depth(from)
+		var depth:float=setter_plants[from] if (set_jumps[from].active or (cpu_second_spike and kind=="spike")) and setter_plants.has(from) else setter_plant_depth(from)
 		if back_attack_candidate(from,point.y,depth): pending_back_attack=team(from)
 	if kind=="set" and from>=0:
 		if hitter>=0 and set_pin!=Vector3.ZERO and (set_pin-point).slide(Vector3.UP).length()>=7.: long_set_this_rally=true
@@ -3304,7 +3304,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		spin_rate=0. if tip else 2./.52
 		motion=(target-point)/flight+Vector3.UP*.5*ball_spike_gravity(spin_rate)*flight
 	var mistimed:=false
-	if manual and is_human(index) and attackers[0].rally_shot=="spike":
+	if manual and is_human(index) and attackers[0].rally_shot=="spike" and not cpu_second_spike:
 		var error:float=manual.spike_error
 		mistimed=Flight.black_timing(error,manual.Attack.EARLY_LIMIT,manual.Attack.LATE_LIMIT)
 		if mistimed:
@@ -4695,6 +4695,8 @@ func advance_attackers(delta: float) -> void:
 		if not driver.enabled: continue
 		var index := players.find(driver.setter)
 		var stage_before: int=driver.stage
+		if cpu_second_spike and index==0 and back_row_setter(index) and (not driver.jump.active or driver.jump.elapsed<driver.jump.load_duration()):
+			setter_plants[index]=setter_plant_depth(index)
 		driver.tick_attack(delta)
 		if index>=0 and stage_before==driver.Stage.SET and driver.stage==driver.Stage.MISS:
 			record_action_timing(index,ActionTiming.attack_label(driver),{"grade":"Missed"})
@@ -5291,19 +5293,21 @@ func dig_intercept(index: int) -> float:
 	return best
 
 func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
-	if index==middle_set_takeover or excluded_from_attack(index): return false
-	if team(index)==0 and called_this_pass and cpu_is_setting(index): return false
+	var manual_two:bool = is_human(index) and manual!=null and manual.wants_second_spike()
+	if index==middle_set_takeover or (excluded_from_attack(index) and not (manual_two and back_row_setter(index))): return false
+	if not manual_two and team(index)==0 and called_this_pass and cpu_is_setting(index): return false
 	var side := team(index)
 	var driver := attackers[side]
-	if driver.enabled or not net_hit.is_empty() or recoveries.has(index): return false
+	if driver.enabled or recoveries.has(index): return false
 	var at := arrival(driver.set_contact_height())
-	if at-elapsed < 0.57 or at >= flight_end()-0.07: return false
+	if not net_hit.is_empty() and (not manual_two or at>=net_hit.time): return false
+	if at-elapsed < (0.38 if manual_two else 0.57) or at >= flight_end()-0.07: return false
 	var frame := frames[side]
 	var contact := frame.to_local(path_point(at))
-	if contact.z < 2.18 or contact.z > 3.68: return false
+	if not manual_two and (contact.z < 2.18 or contact.z > 3.68): return false
 	var attacker := players[index]
 	var gap := (contact-attacker.position).slide(Vector3.UP).length()
-	if gap < 0.45 or gap > 2.30: return false
+	if not manual_two and (gap < 0.45 or gap > 2.30): return false
 	var blocker: int = defender_assignment[1-side]
 	var wall := Vector3.INF
 	if blocker >= 0:
@@ -5317,6 +5321,13 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 			var closing_time := maxf(0.0,at-elapsed-0.25)
 			var net_gap := maxf(0.0,actual.z-(Net.NET_Z+0.70))
 			if Vector2(maxf(0.0,lane_gap-0.85),net_gap).length() <= closing_time*5.3: return false
+	if manual_two:
+		driver.timed_human=false
+		driver.cpu_pin_attack=false
+		driver.cpu_c_attack=false
+		driver.human_pipe_attack=false
+		driver.jump.plant_limit=INF
+		if exhibition and roster_active: size_attack_jump(driver,index)
 	set_cpu_swing_power(index)
 	driver.cpu_middle_attack=false
 	driver.human_middle_attack=false
@@ -5324,15 +5335,24 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	driver.off_net_shovel=false
 	driver.deferred_shot_read=false
 	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false)
-	if not driver.find_approach_intercept(true).is_finite():
-		driver.enabled = false
+	if not manual_two and not driver.find_approach_intercept(true).is_finite():
+		driver.enabled=false
 		return false
 	driver.queue_jump(Vector2.ZERO)
 	cpu_second_spike = driver.approach_jump_queued
-	if cpu_second_spike:
-		next_touch_cue = at
+	if not cpu_second_spike:
+		driver.enabled=false
+		return false
+	if manual_two:
+		manual.lane=-1
+		manual.dump_call=false
+		manual.set_jump=false
+		manual.spike_error=INF
+		setter_plants.erase(index)
+	else:
 		show_key(index,"Space")
-	return cpu_second_spike
+	next_touch_cue = at
+	return true
 
 var line_read_error := 0.
 
@@ -8134,7 +8154,9 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	# The previous tick's two-hand hold ends only when launch assigns new spin.
 	if not held_ball:
 		advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
-	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and attackers[0].jump.active
+	if flight_kind=="pass" and manual and is_human(0) and not cpu_second_spike and manual.wants_second_spike():
+		start_second_ball_spike(0)
+	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and (attackers[0].jump.active or cpu_second_spike)
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
 	InteractionTrace.begin_work()
 	advance_set_jumps(delta)

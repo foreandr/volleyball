@@ -1,5 +1,7 @@
 # Volleyball mechanics
 
+In Setting from One and manual six-player matches, hold RB with X, Y or B during the incoming pass to commit the setter to a second-ball spike. Either button can come first. The approach needs time and a reachable ball. No release input is required. RB alone sends a standing ball over and LB + RB requests a jump dump. The back-row attack rule uses the takeoff position.
+
 Overhead sets use a two-hand catch with each palm on the 105 mm ball radius. Controlled match setters default to a 50 ms gather and a 50 ms directional throw before releasing, preserving the input timestamp for grading. CPU and mapped sets use the same gather fraction of their release cycle. Forearm sets keep their existing platform.
 
 Private Setting from One (scenes/setting_from_one.tscn) uses the six-player receiving formation with a left-handed copy of the active athlete at setter. The opposite side has only a server. S1 through S6 restart in the selected receive rotation. The referee whistles for another opposing jump serve after the floor bounce. Standard D-pad calls are Up Base, Left Inside 4, Right 61 and Down Fast. Rotation stays fixed until changed. The passer varies the target, retaining contact timing without the extra match-pressure scatter. There are no blocks, defensive contacts or points. The match score and gym score displays stay hidden. This session does not edit the saved athlete.

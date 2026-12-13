@@ -655,6 +655,11 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 
 # A player can hold a target while moving into a set or approach.
 # Preserve its release owner when the previous touch changes the rally role.
+func wants_second_spike() -> bool:
+	if not owners.has(JOY_BUTTON_RIGHT_SHOULDER) or free_ball or is_finite(set_met): return false
+	if not (owners.has(JOY_BUTTON_X) or owners.has(JOY_BUTTON_Y) or owners.has(JOY_BUTTON_B)): return false
+	return playbook_enabled() and context()=="set" and not g.set_jumps[0].active
+
 func arm_dump() -> void:
 	if is_finite(set_met): return
 	dump_call=true
@@ -772,6 +777,8 @@ func start_manual_set_jump() -> void:
 
 
 func manual_set(previous:float) -> bool:
+	if g.cpu_second_spike and g.attackers[0].setter==g.human: return false
+	if wants_second_spike(): return false
 	if free_ball: return can_send_free_ball() and g.can_play_forearms(0) and bump_step(previous)
 	if context()!="set": return false
 	if not dump_call: aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
