@@ -695,6 +695,10 @@ func release_manual_play(hitter: int, point: Vector3, world_point: Vector3, airb
 		"hitter":hitter,"target":target,"arrival_seconds":seconds,"horizontal_kmh":motion.slide(Vector3.UP).length()*3.6},true)
 	launch(world_point,frames[0].global_basis*motion,"set",0,1.,hitter,frames[0].to_global(target),
 		Vector3.INF,Vector3.INF,false,false,seconds)
+	replay.release_data=replay.set_plan(self,hitter,point,plan)
+	replay.release_data.merge({"sent":frames[0].to_global(target),"seconds":seconds,
+		"angle":rad_to_deg(atan2(motion.y,motion.slide(Vector3.UP).length())),"apex":last_set_apex,
+		"quick":not quick.is_empty()})
 
 func front_middle(side:int) -> int:
 	if not six_on_six(): return -1
@@ -7493,7 +7497,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 		step_costs_us.x+=Time.get_ticks_usec()-measure_started
 		step_costs_us.z+=1
 	var impact_frame:=incident_count!=previous_incidents
-	var event_sample := impact_frame or strike_frame or rallies!=previous_rallies or not replay.pending_ball_sounds.is_empty()
+	var event_sample := (flight_number!=previous_flight and flight_kind=="set") or impact_frame or strike_frame or rallies!=previous_rallies or not replay.pending_ball_sounds.is_empty()
 	var allow_regular := phase != Phase.FINISHED or dead_age <= 2.0
 	var regular_sample := allow_regular and record_rendered_frame and match_clock+0.0005 >= next_replay_sample
 	if event_sample or regular_sample:

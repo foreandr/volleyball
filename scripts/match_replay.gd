@@ -18,6 +18,38 @@ var pending_ball_sounds: Array[Dictionary] = []
 var suspended_modifiers: Array[SkeletonModifier3D] = []
 var pose_modifiers := {}
 
+var lines
+var release_data: Dictionary={}
+var preview: Dictionary={}
+
+func set_plan(g,h:int,p:Vector3,plan:Dictionary) -> Dictionary:
+	var m=g.manual
+	var slot:int=m.Playbook.Routes.find(plan.route)
+	var width:float=m.route_steps[slot]*m.WIDTH_STEP if slot>=0 and m.play_choice==0 else 0.
+	var target:Vector3=plan.pin
+	var speed:Vector3=(target-p)/plan.time+Vector3.UP*4.905*plan.time
+	return {"flight":g.flight_number,"start":g.frames[0].to_global(p),"pin":g.frames[0].to_global(target),
+		"runner":g.players[h].global_position,"title":"%s · %s · %s"%[m.Playbook.Names[m.play_choice],plan.route.capitalize(),g.players[h].display_name],
+		"width":width,"tempo":plan.tempo,"peak":plan.apex,"duration":plan.time,
+		"pitch":rad_to_deg(speed.angle_to(speed.slide(Vector3.UP)))*signf(speed.y),
+		"configured":m.base_tempos[slot] if slot>=0 and m.play_choice==0 else plan.tempo,
+		"in_system":m.Playbook.in_system(p),"revision":m.play_revision,"lane":m.lane,"jump":m.set_jump}
+
+func record_call(g,sample:Dictionary) -> void:
+	if g.flight_kind=="set" and release_data.get("flight",-1)==g.flight_number:
+		sample.setter_call=release_data
+	elif g.flight_kind=="pass" and g.manual and g.rally_setter==0 and g.manual.lane>=0 and g.manual.playbook_enabled():
+		var m=g.manual
+		if preview.get("flight",-1)!=g.flight_number or preview.revision!=m.play_revision or preview.lane!=m.lane or preview.jump!=m.set_jump or preview.get("met")!=m.set_met:
+			var h:int=g.manual_play_hitter(m.Playbook.Routes[m.lane])
+			if h<0:
+				preview={}
+				return
+			var p:Vector3=m.forecast_set_origin()
+			preview=set_plan(g,h,p,g.manual_play_trajectory(h,p))
+			preview.met=m.set_met
+		sample.setter_call=preview
+
 func capture_bones(rig:Skeleton3D) -> Array[Transform3D]:
 	var bones:Array[Transform3D]=[]
 	bones.resize(rig.get_bone_count())
@@ -74,6 +106,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 				prop.kit=node.team_color
 			props.append(prop)
 		sample.props=props
+	record_call(match_,sample)
 	return sample
 
 func record(match_: Node3D) -> void:
@@ -93,6 +126,8 @@ func finish_point() -> void:
 	current = []
 
 func reset() -> void:
+	release_data={}
+	preview={}
 	pose_modifiers.clear()
 	pending_ball_sounds.clear()
 	current = []
@@ -273,6 +308,13 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				node.skeleton.set_bone_pose(bone,pose)
 	match_.ball.global_transform = interpolate_ball(first,second,blend)
 	match_.ball.global_position += ball_offset
+	if active and match_.six_on_six():
+		if not is_instance_valid(lines):
+			lines=preload("res://scripts/replay_set_lines.gd").new()
+			match_.add_child(lines)
+		lines.display(frames,index)
+	elif is_instance_valid(lines):
+		lines.clear_view()
 	match_.show_block_impact(first.get("block_impact",{}),lerpf(first.time,second.time,blend))
 	match_.ball.visible = first.visible
 	match_.score_label.text = first.score
