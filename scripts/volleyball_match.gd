@@ -5686,6 +5686,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 			block.reach_input=Vector2(right_reach,left_reach) if players[index].mirror_animation else Vector2(left_reach,right_reach)
 		elif not is_human(index) and not holding_commit:
 			block.read_air_lane(ball.global_position,players.slice(first_on(team(index)),first_on(team(index))+count_for(team(index))))
+			block.read_cpu_hands(ball.global_position,incoming_velocity,delta)
 		if not holding_commit or not block.last_ball_aim.is_finite():
 			block.last_ball_aim = ball.global_position
 		var read_velocity := Vector3.ZERO

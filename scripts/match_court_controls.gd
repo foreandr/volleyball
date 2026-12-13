@@ -78,6 +78,10 @@ var spike_hold:=preload("res://scripts/spike_hold.gd").new()
 var spike_error:=INF
 var aim:=Vector3.ZERO
 var set_release:=INF
+var pending_up:=INF
+var pending_error:=0.
+var pose_aim:=Vector3.INF
+const SWITCH_GRACE:=.075
 var set_met:=INF
 var set_point:=Vector3.ZERO
 var gather_entry:=Vector3.ZERO
@@ -102,6 +106,8 @@ func configure(game) -> void:
 	load_block.configure(self)
 
 func clear_input() -> void:
+	pending_up=INF
+	pose_aim=Vector3.INF
 	owners.clear()
 	modifiers.clear()
 	service.pending=-1
@@ -355,11 +361,15 @@ func handle(event:InputEvent) -> bool:
 	if index<0: return true
 	if mode=="set" and not free_ball:
 		if down:
+			# Retarget the airborne setter without restarting the jump or catch.
+			pending_up=INF
 			lane=index
 			set_release=INF
-			set_jump=JOY_BUTTON_LEFT_SHOULDER in modifiers
+			set_jump=set_jump or g.set_jumps[0].active or JOY_BUTTON_LEFT_SHOULDER in modifiers
 			bump_set=false
-		elif lane==index: release_set()
+		elif lane==index and context()=="set":
+			pending_up=g.elapsed
+			pending_error=set_offset()
 	elif mode=="attack":
 		var driver=g.attackers[0]
 		if down:
@@ -460,8 +470,9 @@ func setting_meter(error:float,released:bool) -> Dictionary:
 	return window_meter(error,-window-.065,late,Setting.BUMP_ON_TIME if bump_set else Setting.ON_TIME,released)
 
 func release_set() -> void:
-	set_release=g.elapsed
-	var error:=set_offset()
+	set_release=pending_up if is_finite(pending_up) else g.elapsed
+	var error:=pending_error if is_finite(pending_up) else set_offset()
+	pending_up=INF
 	report("Free ball" if free_ball else "Set",error,setting_meter(error,true))
 
 func attack_offset() -> float:
@@ -518,6 +529,8 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 	else:
 		reception.stop_pose()
 	set_met=INF
+	pending_up=INF
+	pose_aim=Vector3.INF
 	bump_touch=-INF
 	set_release=INF
 	set_jump=false
@@ -618,6 +631,10 @@ func manual_set(previous:float) -> bool:
 	var actor=g.human
 	var point:Vector3=g.ball.global_position
 	var hands:=Hands.contact_center(actor)
+	# Wait for a replacement button, never beyond the start of the throw.
+	# Grade the original button-up time, independent of the wait.
+	if is_finite(pending_up) and (g.elapsed-pending_up>=SWITCH_GRACE or g.elapsed-set_met>=Hands.gather_seconds()):
+		release_set()
 	start_manual_set_jump()
 	var offset:=set_offset()
 	g.animated[0]=true
@@ -629,7 +646,10 @@ func manual_set(previous:float) -> bool:
 		Ground.face(actor,facing,maxf(0.,g.elapsed-previous))
 		var forehead:Vector3=actor.global_position+Vector3.UP*actor.height_cm*.0108+actor.global_basis.z*.19
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
-		var push:Vector3=aim_set()-point
+		var desired:Vector3=aim_set()-point
+		if not pose_aim.is_finite(): pose_aim=desired
+		else: pose_aim=pose_aim.lerp(desired,1.-exp(-28.*maxf(0.,g.elapsed-previous)))
+		var push:=pose_aim
 		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
 		var proximity:=Hands.approach(actor,point)
 		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity),1.,false,proximity)

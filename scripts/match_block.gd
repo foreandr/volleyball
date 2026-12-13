@@ -99,6 +99,27 @@ var lean_input := 0.
 var reach_input := Vector2.ZERO
 var lean := 0.
 var reach := Vector2.ZERO
+var read_shift:=Vector2.ZERO
+
+# A small adjustment to the existing wrist targets, after the square press.
+# Read only the visible ball and observed flight. Keep partner seams intact.
+func read_cpu_hands(ball_at:Vector3, motion:Vector3, delta:float) -> void:
+	if overpass_swing or shoulders.size()!=2: return
+	var skill:=clampf(actor.effective_rating("Blocking")/100.,0.,1.)
+	var lead:=0.
+	if absf(motion.z)>1.:
+		lead=clampf((Net.NET_Z-ball_at.z)/motion.z,0.,.045*skill)
+	var at:=ball_at+motion*lead
+	var near:=1.-smoothstep(.65,2.35,absf(ball_at.z-Net.NET_Z))
+	near*=smoothstep(Net.NET_TOP-.10,Net.NET_TOP+.28,ball_at.y)
+	near*=1.-smoothstep(.85,1.60,absf(at.x-actor.global_position.x))
+	var limit:=lerpf(.025,.14,skill*skill)
+	for i in 2:
+		var offset:=at.x-shoulders[i].x
+		var same_side:=(shoulders[i].x-actor.global_position.x)*(at.x-actor.global_position.x)>=0.
+		var goal:=clampf(offset*.55,-limit,limit)*near*(1. if same_side else .35)
+		read_shift[i]=lerpf(read_shift[i],goal,1.-exp(-lerpf(7.,24.,skill)*delta))
+
 var court_aim := Vector3.INF
 var elbows: Array[Vector3] = []
 var shoulders: Array[Vector3] = []
@@ -450,6 +471,13 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO) ->
 					arm_length*=.76
 			var upright:=shoulder+direction.normalized()*arm_length*.99
 			target=target.lerp(upright,air_weight)
+		if not read_shift.is_zero_approx() and air_weight>0.:
+			var wrist_goal:=rig.to_global(target)
+			var shift:=read_shift[0 if side=="l" else 1]*air_weight
+			var adjusted:=clampf(wrist_goal.x+shift,min_hand_x,max_hand_x)
+			if (adjusted-wrist_goal.x)*shift>0.:
+				wrist_goal.x=move_toward(wrist_goal.x,adjusted,absf(shift))
+				target=rig.to_local(wrist_goal)
 		var pole := Vector3(outward*0.38,-0.55,0.30)
 		if overpass_swing and side == "r":
 			var draw := smoothstep(0.11,0.30,age)*(1.0-smoothstep(0.30,0.47,age))
