@@ -13,6 +13,29 @@ const Ground=preload("res://scripts/player_ground_controls.gd")
 const Playbook=preload("res://scripts/setter_playbook.gd")
 var play_choice:=0
 var tempo_slot:=0
+# Positive offsets go right in the court diagram, opposite team-local X.
+var route_steps:Array[int]=[0,0,0,0]
+const WIDTH_STEP:=.25
+
+func width_held() -> bool:
+	var pads:=Input.get_connected_joypads()
+	return JOY_BUTTON_LEFT_SHOULDER in modifiers or Input.is_physical_key_pressed(KEY_Z) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_LEFT_SHOULDER)))
+
+func shifted_lane(slot:int,x:float) -> float:
+	var lo:float=[.5,-3.,-4.5,-3.][slot]
+	var hi:float=[4.5,3.,-.5,3.][slot]
+	return clampf(x-route_steps[slot]*WIDTH_STEP,lo,hi)
+
+func edit_width(step:int) -> void:
+	var route:String=Playbook.Routes[tempo_slot]
+	var hitter:int=g.manual_play_hitter(route)
+	if hitter<0: return
+	var base:Vector3=Playbook.lane(route,g.stock_attack_lane(hitter),forecast_set_origin(),0,g.is_back_row_opposite(hitter))
+	var old:=shifted_lane(tempo_slot,base.x)
+	var previous:=route_steps[tempo_slot]
+	route_steps[tempo_slot]+=step
+	if is_equal_approx(old,shifted_lane(tempo_slot,base.x)): route_steps[tempo_slot]=previous
+
 var base_tempos:Array[int]=[1,0,1,1]
 var play_signal_until:=-INF
 var play_gesture_visible:=false
@@ -171,7 +194,9 @@ func handle_play_input(event: InputEvent) -> bool:
 	if event.is_pressed():
 		if play_choice==0:
 			if button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
-				tempo_slot=wrapi(tempo_slot+(1 if button==JOY_BUTTON_DPAD_RIGHT else -1),0,Playbook.Routes.size())
+				var step:=1 if button==JOY_BUTTON_DPAD_RIGHT else -1
+				if width_held(): edit_width(step)
+				else: tempo_slot=wrapi(tempo_slot+step,0,Playbook.Routes.size())
 			else:
 				base_tempos[tempo_slot]=wrapi(base_tempos[tempo_slot]+(1 if button==JOY_BUTTON_DPAD_UP else -1),0,4)
 			play_revision+=1

@@ -35,6 +35,14 @@ func run() -> void:
 	for slot in 4:
 		var hitter:int=game.manual_play_hitter(game.manual.Playbook.Routes[slot])
 		assert(hitter>=0 and game.manual.tempo_slot==slot)
+		var before:Vector3=game.manual_play_lane(hitter,origin)
+		call_play(game,game.manual.Xbox.physical(JOY_BUTTON_LEFT_SHOULDER))
+		call_play(game,JOY_BUTTON_DPAD_RIGHT)
+		assert(game.manual.tempo_slot==slot and game.manual.base_tempos==initial)
+		assert(is_equal_approx(game.manual_play_lane(hitter,origin).x,before.x-.25))
+		call_play(game,JOY_BUTTON_DPAD_LEFT)
+		call_play(game,game.manual.Xbox.physical(JOY_BUTTON_LEFT_SHOULDER),false)
+		assert(game.manual_play_lane(hitter,origin).is_equal_approx(before))
 		var peaks:={}
 		for n in 4:
 			call_play(game,JOY_BUTTON_DPAD_UP)
@@ -61,7 +69,7 @@ func run() -> void:
 	assert(not base_sign.is_equal_approx(rig.get_bone_pose_rotation(knuckle)))
 	assert(game.attack_lane_for(left).x<base.pin.x-1.)
 	page.setter_playbook.update_view(game,.2)
-	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==4 and "Inside 4" in page.setter_playbook.title.text)
+	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==4 and page.setter_playbook.cards[3].button_pressed)
 	print("PASS pre-serve audible changes the hand signal, route arrows, and trajectory card")
 
 	stage_pass(game,origin)
@@ -105,12 +113,12 @@ func run() -> void:
 	await process_frame
 	quit()
 
-func call_play(game,physical: int) -> void:
+func call_play(game,physical: int, down:=true) -> void:
 	var event := InputEventJoypadButton.new()
 	event.button_index=physical
 	var pads:=Input.get_connected_joypads()
 	if not pads.is_empty(): event.device=pads[0]
-	event.pressed=true
+	event.pressed=down
 	assert(game.manual.handle(event))
 
 func stage_pass(game, origin: Vector3) -> void:

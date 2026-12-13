@@ -630,6 +630,9 @@ func manual_play_hitter(route: String) -> int:
 func manual_play_lane(hitter: int, point: Vector3) -> Vector3:
 	var route:=attack_route_for(hitter)
 	var pin:Vector3=manual.Playbook.lane(route,stock_attack_lane(hitter),point,manual.play_choice,is_back_row_opposite(hitter))
+	var slot:int=manual.Playbook.Routes.find(route)
+	if slot>=0 and manual.play_choice==0 and manual.Playbook.in_system(point) and pin.is_finite():
+		pin.x=manual.shifted_lane(slot,pin.x)
 	return manual.requested_pin(pin,route,point.x) if hitter==0 else pin
 
 func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
@@ -667,7 +670,10 @@ func release_manual_play(hitter: int, point: Vector3, world_point: Vector3, airb
 	var seconds: float=plan.time
 	var quick := {}
 	if plan.route=="middle" and plan.tempo==0:
-		quick=planned_quick_contact(hitter,point,plan.apex)
+		# Time a moving quick to the runner's existing jump before trying a fixed apex.
+		if quick_flight[0]==flight_number and set_jumps[hitter].active:
+			quick=airborne_quick_feed(hitter,point,0,true)
+		if quick.is_empty(): quick=planned_quick_contact(hitter,point,plan.apex)
 	if not quick.is_empty():
 		target=quick.target
 		seconds=quick.time
@@ -1620,45 +1626,10 @@ func next_set_service_team() -> int:
 	return (opening_service_team+sets_won.x+sets_won.y)%2
 
 var block_impact:Dictionary={}
-var impact_marker:MeshInstance3D
-var impact_label:Label3D
+var impact_light:=preload("res://scripts/block_contact_light.gd").new()
 
 func show_block_impact(event:Dictionary,now:float) -> void:
-	var age:float=now-event.get("time",-1.)
-	if event.is_empty() or age<0. or age>=.46:
-		if is_instance_valid(impact_marker): impact_marker.hide()
-		return
-	if not is_instance_valid(impact_marker):
-		impact_marker=MeshInstance3D.new()
-		var orb:=SphereMesh.new()
-		orb.radius=.069
-		orb.height=.138
-		var light:=StandardMaterial3D.new()
-		light.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		light.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		light.no_depth_test=true
-		light.albedo_color=Color(1.,.68,.035,.77)
-		light.emission_enabled=true
-		light.emission=Color(.55,.23,0.)
-		orb.material=light
-		impact_marker.mesh=orb
-		impact_marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(impact_marker)
-		impact_label=Label3D.new()
-		impact_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		impact_label.no_depth_test=true
-		impact_label.fixed_size=true
-		impact_label.pixel_size=.001
-		impact_label.font_size=31
-		impact_label.outline_size=10
-		impact_label.offset=Vector2(0.,46.)
-		impact_label.modulate=Color(1.,.86,.25)
-		impact_marker.add_child(impact_label)
-	impact_marker.show()
-	impact_marker.global_position=event.at
-	impact_label.text=event.part
-	impact_marker.transparency=smoothstep(.08,.4,age)
-	impact_label.transparency=smoothstep(.32,.46,age)
+	impact_light.display(players,event,now)
 
 func begin_point() -> void:
 	block_impact={}
@@ -3610,13 +3581,13 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 		best=cost
 		plan={"target":contact,"time":seconds}
 	return plan
-func airborne_quick_feed(hitter: int, point: Vector3, tempo: int) -> Dictionary:
+func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=false) -> Dictionary:
 	var runner := players[hitter]
 	var jump := set_jumps[hitter]
 	var age: float = jump.elapsed-jump.load_duration()
-	if age<=0. or jump.air_time<=0. or (runner.position-point).slide(Vector3.UP).length()<MIDDLE_RUNWAY_DISTANCE-.18:
+	if age<=0. or jump.air_time<=0. or (not manual_quick and (runner.position-point).slide(Vector3.UP).length()<MIDDLE_RUNWAY_DISTANCE-.18):
 		return {}
-	var earliest := maxf(.13,jump.air_time*(.51 if tempo==0 else .55)-age)
+	var earliest := maxf(.13,jump.air_time*(.51 if tempo==0 and not manual_quick else .55)-age)
 	var latest: float = jump.air_time*.73-age
 	if latest<earliest: return {}
 	var right := -runner.basis.x if not runner.mirror_animation else runner.basis.x
@@ -3634,9 +3605,13 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int) -> Dictionary:
 		# Bring tight feeds inside the shoulder's shorter forward-reach envelope.
 		target-=right*.075*tight
 		target.y=root.y+shoulder_y+runner.height_cm*.00248-.11*tight
+		if manual_quick:
+			target=root+right*.18+forward*.28
+			target.z=minf(target.z,Net.NET_Z-.28)
+			target.y=root.y+runner.height_cm*.01065
 		var displacement := target-point
 		if displacement.slide(Vector3.UP).length()>MAX_QUICK_SET_SPEED*duration: continue
-		if displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
+		if not manual_quick and displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
 		return {"target":target,"time":duration}
 	return {}
 
@@ -5826,9 +5801,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 		var rebound:Vector3=result.velocity
 		career_block_touch(touched_by,incoming_velocity,rebound)
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
-		# Pin the flash to the ball skin at impact, independent of later arm movement.
-		block_impact={"time":match_clock,"part":str(first_touch.part).to_upper(),
-			"at":first_touch.point-first_touch.normal*Net.RADIUS}
+		block_impact={"time":match_clock,"part":str(first_touch.part),"actor":touched_by,"side":first_touch.side}
 		show_block_impact(block_impact,match_clock)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
 		play_touch()
