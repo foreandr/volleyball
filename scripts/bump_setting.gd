@@ -775,7 +775,8 @@ func begin_hand_contact(point: Vector3, time: float, spread := Vector2.ZERO) -> 
 	hand_target = {"position":Vector2(endpoint.x,endpoint.z),"height":touch.y+outgoing.y*outgoing.y/(2.0*Flight.GRAVITY),"fit":"height"}
 
 func hand_release_delay() -> float:
-	return 0.078 if quick_hand_receive else HandPose.RELEASE_TIME
+	var base:=0.078 if quick_hand_receive else HandPose.RELEASE_TIME
+	return base*HandPose.contact_scale() if uses_set_accuracy() else base
 
 func update_hand_push(time: float, follow: float, incoming: Vector3) -> void:
 	if follow >= 0.32 and is_finite(release_time): return

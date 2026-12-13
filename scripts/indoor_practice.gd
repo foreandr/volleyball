@@ -19,9 +19,12 @@ const ORDER := [0,2,1]
 var forehead_arrival := 1.0
 var catch_start_local := Vector3.ZERO
 const CATCH_GIVE := .115
-const SET_RECEIVE_TIME := Hands.GATHER_TIME
-const SET_PUSH_TIME := .025
-const PERFECT_PUSH_TIME := .016
+var SET_RECEIVE_TIME:float:
+	get: return Hands.gather_seconds()
+var SET_PUSH_TIME:float:
+	get: return .025*Hands.contact_scale()
+var PERFECT_PUSH_TIME:float:
+	get: return .016*Hands.contact_scale()
 const RELEASE_ADVANCE := .016
 const FOREHEAD_REACH := .075
 var receive_local := Vector3.ZERO

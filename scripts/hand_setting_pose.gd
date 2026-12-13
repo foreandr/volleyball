@@ -21,7 +21,13 @@ const GREEN_CONTACT_ALLOWANCE := 0.17
 const RELEASE_TIME := 0.125
 const GATHER_TIME := .075
 const PALM_CLEARANCE := Contact.BALL_RADIUS*.6
-const THROW_TIME := .075
+static var contact_ms:=100.
+
+static func contact_scale() -> float:
+	return contact_ms/150.
+
+static func gather_seconds() -> float:
+	return contact_ms*.0005
 const TUNING_PATH := "user://setter_catch.cfg"
 static var palm_degrees:=15.
 static var elbow_cm:=2.
@@ -29,11 +35,13 @@ static var elbow_cm:=2.
 static func _static_init() -> void:
 	var cfg:=ConfigFile.new()
 	if cfg.load(TUNING_PATH)==OK:
+		contact_ms=clampf(float(cfg.get_value("catch","contact_ms",100.)),40.,225.)
 		palm_degrees=clampf(float(cfg.get_value("catch","palms",15.)),0.,40.)
 		elbow_cm=clampf(float(cfg.get_value("catch","bend",2.)),0.,8.)
 
 static func save_catch() -> void:
 	var cfg:=ConfigFile.new()
+	cfg.set_value("catch","contact_ms",contact_ms)
 	cfg.set_value("catch","palms",palm_degrees)
 	cfg.set_value("catch","bend",elbow_cm)
 	if cfg.save(TUNING_PATH)!=OK: push_warning("Could not save setter catch adjustments")
@@ -130,7 +138,7 @@ static func high_guard(actor:Node3D) -> Vector3:
 
 static func gather_target(actor:Node3D,entry:Vector3,age:float) -> Vector3:
 	var forehead := high_guard(actor)
-	var settle := 1.-pow(1.-clampf(age/GATHER_TIME,0.,1.),2.)
+	var settle := 1.-pow(1.-clampf(age/gather_seconds(),0.,1.),2.)
 	return entry.lerp(forehead,settle)
 const FRONT_WRIST_FOLLOW_TIME := 0.14
 const SET_WRIST_LOAD_PITCH := -16.0

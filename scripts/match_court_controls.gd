@@ -655,11 +655,12 @@ func manual_set(previous:float) -> bool:
 		if age==0.: gather_entry=actor.to_local(set_point)
 		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false
 		var entry:Vector3=actor.to_global(gather_entry)
-		var start:=maxf(Hands.GATHER_TIME,set_release-set_met)
-		var throw_progress:=smoothstep(start,start+Hands.THROW_TIME,age) if is_finite(start) else 0.
+		var half:=Hands.gather_seconds()
+		var start:=maxf(half,set_release-set_met)
+		var throw_progress:=smoothstep(start,start+half,age+.000001) if is_finite(start) else 0.
 		var pocket:=Hands.gather_target(actor,entry,age)
 		var direction:Vector3=((aim_set()-pocket).slide(Vector3.UP).normalized()*.52+Vector3.UP).normalized()
-		var compression:=lerpf(Hands.approach(actor,entry),1.,smoothstep(0.,Hands.GATHER_TIME,age))*(1.-throw_progress)
+		var compression:=lerpf(Hands.approach(actor,entry),1.,smoothstep(0.,half,age))*(1.-throw_progress)
 		set_point=Hands.cradle(actor,pocket+direction*.19*throw_progress,1.,false,compression)
 		g.ball.global_position=set_point
 		if throw_progress<1.:

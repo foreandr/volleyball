@@ -107,6 +107,34 @@ func _ready() -> void:
 		slider.drag_ended.connect(func(changed:bool):
 			if changed: CatchPose.save_catch())
 
+	var timing:=HBoxContainer.new()
+	rows.add_child(timing)
+	var label:=Label.new()
+	label.text="Time in hands"
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	timing.add_child(label)
+	var readout:=Label.new()
+	readout.add_theme_font_size_override("font_size",21)
+	readout.modulate=Color(.42,.94,.86)
+	timing.add_child(readout)
+	var duration:=HSlider.new()
+	duration.name="ContactTime"
+	duration.focus_mode=Control.FOCUS_NONE
+	duration.custom_minimum_size=Vector2(310,42)
+	duration.min_value=40
+	duration.max_value=225
+	duration.step=5
+	duration.value=CatchPose.contact_ms
+	duration.tooltip_text="Catch + push on a timed set. Previous speed: 150 ms."
+	rows.add_child(duration)
+	var update_time:=func(ms:float):
+		CatchPose.contact_ms=ms
+		readout.text="%d ms"%ms
+	update_time.call(duration.value)
+	duration.value_changed.connect(update_time)
+	duration.drag_ended.connect(func(changed:bool):
+		if changed: CatchPose.save_catch())
+
 func swap_zone(zone:int) -> void:
 	if game.replay.active: return
 	game.practice_zone=zone

@@ -277,7 +277,7 @@ func sample_receiver_base(c: Dictionary,f: float,active: bool,motion_legs: int) 
 		if follow<0.:
 			HandPass.standing_set(player,goal,offset,push,follow,load_weight,Vector3.ZERO,jump_set)
 		else:
-			var delay := HandPass.RELEASE_TIME
+			var delay := HandPass.RELEASE_TIME*HandPass.contact_scale()
 			var extension := HandPass.release_extension(follow,delay)
 			HandPass.apply(player,goal,HandPass.follow_weight(follow),push*.23*extension,
 				HandPass.release_cushion(follow,delay),smoothstep(delay,delay+.10,follow),
