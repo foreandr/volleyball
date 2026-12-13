@@ -108,7 +108,7 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		setter.animator.speed_scale = 1.0
 		jump.carry_run_into_plant(run_entry_velocity,planned_attack_plant)
 	if planned_attack_plant.is_finite() and jump.active and contact_air_time>0.:
-		if cpu_c_attack or (cpu_pipe_attack and absf(pass_motion.x)>3.2):
+		if cpu_c_attack or cpu_pipe_attack:
 			jump.fit_back_row_contact(planned_attack_plant,contact_air_time)
 		else:
 			jump.fit_spike_carry(planned_attack_plant,contact_air_time,true)

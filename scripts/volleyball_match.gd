@@ -602,6 +602,16 @@ func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
 		return manual.requested_pin(stock,attack_route_for(index),manual.Playbook.DefaultOrigin.x)
 	return stock
 
+const BACK_ROW_STAGE_Z := Net.NET_Z-5.25
+
+func back_row_contact_z(index:int, c_ball:bool) -> float:
+	# Keep the runway independent of the lead. Use the same trained lift as the approach.
+	var actor:=players[index]
+	var lift:float=actor.stamina.jump_height(jump_inches(index,attack_vertical,"Attack jump")*.0254)
+	var skill:=clampf(actor.effective_rating("Attack jump")*.01,0.,1.)
+	var carry:=lerpf(.40,.92,skill)*clampf(sqrt(maxf(0.,lift)/.90),.65,1.12)
+	return Net.NET_Z-3.+carry+(.18 if c_ball else .0)
+
 func stock_attack_lane(index: int, preview_rotation := 0) -> Vector3:
 	var role:=lineup_role(index)
 	var rotation:=setter_zones[team(index)] if preview_rotation==0 else preview_rotation
@@ -610,8 +620,8 @@ func stock_attack_lane(index: int, preview_rotation := 0) -> Vector3:
 		"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,ZONE_FOUR.y,ZONE_FOUR.z)
 		"right":
 			if front: return Vector3(-CourtDimensions.HALF_WIDTH+.75,.065,3.20)
-			if role==3: return Vector3(-CourtDimensions.HALF_WIDTH+.85,.065,Net.NET_Z-2.12)
-		"pipe": return Vector3(pipe_gap[team(index)],.065,1.46)
+			if role==3: return Vector3(-CourtDimensions.HALF_WIDTH+.85,.065,back_row_contact_z(index,true))
+		"pipe": return Vector3(pipe_gap[team(index)],.065,back_row_contact_z(index,false))
 		"middle": return Vector3(1.30 if middle_31[team(index)] else 0.,.065,3.30)
 	return Vector3.INF
 
@@ -780,7 +790,7 @@ func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
 		stage=lane-Vector3(signf(lane.x-manual.forecast_set_origin().x)*.42,0.,.64)
 	elif called and is_back_row_opposite(hitter) and absf(lane.x)<=3.5:
 		stage.x=lane.x+signf(lane.x)*.45
-		stage.z=lane.z-1.90
+		stage.z=BACK_ROW_STAGE_Z
 	var plant:=Vector3(lane.x,PLAYER_GROUND_Y,lane.z-.38)
 	if back: plant.z=minf(plant.z,Net.NET_Z-3.18)
 	var runway:=(stage-plant).slide(Vector3.UP)
@@ -6294,7 +6304,8 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	var role := lineup_role(index)
 	var front := Formation.zone(role,setter_zones[team(index)]) in [2,3,4]
 	if not front:
-		stage.z=lane.z-(OPPOSITE_RUNWAY if role==3 else 2.10)
+		# Leave space for the last two steps even on an inside C.
+		stage.z=BACK_ROW_STAGE_Z
 	if absf(lane.x)>2.5 and front:
 		if fast_pin:
 			stage.z=lane.z-2.28
@@ -6305,17 +6316,16 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		else:
 			stage.x=signf(lane.x)*(CourtDimensions.HALF_WIDTH+.72)
 			stage.z=minf(stage.z,lane.z-2.85)
-	if diagonal_pin_entry(index,lane):
+	if front and diagonal_pin_entry(index,lane):
 		# Keep the outside runway diagonal, with about three metres to the set.
 		var depth := minf(lane.z-stage.z,3.0/sqrt(2.))
 		stage.x=lane.x+signf(lane.x)*depth
 		stage.z=lane.z-depth
-	if role==3 and absf(lane.x)>2.5:
+	if front and role==3 and absf(lane.x)>2.5:
 		# Measure the runway along the approach, including the lateral step outside the court.
 		var offset := Vector2(stage.x-lane.x,stage.z-lane.z).limit_length(OPPOSITE_RUNWAY)
 		stage.x=lane.x+offset.x
 		stage.z=lane.z+offset.y
-		if not front: stage.z=minf(stage.z,C_BALL_CLEARANCE_Z)
 	if fast_pin and front and absf(lane.x)>2.5 and flight_kind=="pass":
 		var release := projected_pin_release(team(index))
 		var span := (lane-release).slide(Vector3.UP).length()
