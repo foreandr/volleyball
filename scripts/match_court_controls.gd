@@ -119,6 +119,7 @@ var set_met:=INF
 var set_point:=Vector3.ZERO
 var gather_entry:=Vector3.ZERO
 var set_jump:=false
+var dump_call:=false
 var bump_set:=false
 var free_ball:=false
 var bump_lateral:=0.
@@ -161,6 +162,7 @@ func configure(game) -> void:
 	load_block.configure(self)
 
 func clear_input() -> void:
+	dump_call=false
 	pending_up=INF
 	set_stance=Vector3.ZERO
 	pose_aim=Vector3.INF
@@ -297,7 +299,7 @@ func forecast_set_origin() -> Vector3:
 	return Playbook.DefaultOrigin
 
 func advance_audible_gesture() -> void:
-	var preparing: bool=lane>=0 and context()=="set" and (g.jump_set_started[0] or set_offset()>-.48)
+	var preparing: bool=(lane>=0 or dump_call) and context()=="set" and (g.jump_set_started[0] or set_offset()>-.48)
 	var free_hands: bool=not preparing and not reception.held and not g.owns_action(0) and not g.recoveries.has(0)
 	if g.phase==g.Phase.LIVE and playbook_enabled() and g.match_clock<play_signal_until and free_hands:
 		g.human.pose_setter_signal(Playbook.Signs[play_choice])
@@ -427,13 +429,16 @@ func handle(event:InputEvent) -> bool:
 		if down: modifiers.append(button)
 		if mode=="set":
 			if down and button==JOY_BUTTON_RIGHT_SHOULDER and not playbook_enabled(): high=not high
-			if down and button==JOY_BUTTON_LEFT_SHOULDER and lane>=0: set_jump=true
+			if down and button==JOY_BUTTON_RIGHT_SHOULDER and playbook_enabled() and not free_ball:
+				arm_dump()
+			if down and button==JOY_BUTTON_LEFT_SHOULDER and (lane>=0 or dump_call) and not is_finite(set_met): set_jump=true
 		return true
 	if mode=="set" and button==JOY_BUTTON_LEFT_STICK and down: show_arc=not show_arc
 	var index:=3 if pipe_button else Setting.BUTTONS.find(button)
 	if index<0: return true
 	if mode=="set" and not free_ball:
 		if down:
+			dump_call=false
 			# Retarget the airborne setter without restarting the jump or catch.
 			pending_up=INF
 			lane=index
@@ -499,6 +504,7 @@ func jump_if_ready() -> void:
 		block_buffer=-1.
 
 func aim_set() -> Vector3:
+	if dump_call: return Vector3(g.human.position.x*.65,Flight.FLOOR,g.Net.NET_Z+2.8)
 	if playbook_enabled() and not bump_set and lane>=0:
 		var route: String=Playbook.Routes[lane]
 		var hitter: int=g.manual_play_hitter(route)
@@ -590,6 +596,7 @@ func release_feedback() -> void:
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
 func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> void:
+	dump_call=false
 	var set_away:=kind=="set" and set_pin.is_finite() and absf(set_pin.x-g.human.global_position.x)>1.65
 	if (owners.get(JOY_BUTTON_A)=="block" or block_buffer>=0.) and (kind!="pass" and kind!="set" or set_away or g.team(from)==0):
 		load_block.cancel()
@@ -619,9 +626,22 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 
 # A player can hold a target while moving into a set or approach.
 # Preserve its release owner when the previous touch changes the rally role.
+func arm_dump() -> void:
+	if is_finite(set_met): return
+	dump_call=true
+	lane=-1
+	pending_up=INF
+	set_release=INF
+	bump_set=false
+	set_jump=g.set_jumps[0].active or width_held()
+
 func claim_held_target() -> void:
 	var mode:=context()
 	if free_ball or mode not in ["set","attack"]: return
+	if mode=="set" and playbook_enabled() and owners.get(JOY_BUTTON_RIGHT_SHOULDER)=="receive" and JOY_BUTTON_RIGHT_SHOULDER in modifiers:
+		owners[JOY_BUTTON_RIGHT_SHOULDER]="set"
+		arm_dump()
+		return
 	for key in owners:
 		var index:=Setting.BUTTONS.find(key)
 		if index<0: continue
@@ -664,7 +684,31 @@ func aim_bump(stick:Vector2) -> void:
 static func jump_set_assist_radius(skill: float) -> float:
 	return lerpf(.66,1.22,clampf(skill/100.,0.,1.))
 
+# The jumping pocket reaches the descending pass above the release meter's
+# reference height. Lead along the actual path, including lateral drift.
+func jumping_pocket_time(at:float) -> float:
+	return clampf(g.arrival(2.68),at-.10,at)
+
+# Feed the existing acceleration and footwork controller, in camera space.
+func jump_set_steps(stick:Vector2,controls:RefCounted) -> Vector2:
+	if not set_jump or bump_set or is_finite(set_met) or (lane<0 and not dump_call): return stick
+	var at:float=g.arrival(2.4)
+	var left:float=at-g.elapsed
+	if left<.39 or left>1.05: return stick
+	var target:Vector3=g.frames[0].to_local(g.path_point(jumping_pocket_time(at)))
+	var actor:Node3D=g.human
+	var gap:Vector3=(target-actor.position-setup_heading()*.19).slide(Vector3.UP)
+	var radius:=lerpf(1.5,2.,sqrt(clampf(actor.effective_rating("Hand setting")*.01,0.,1.)))
+	if target.y<2.29 or target.z>g.Net.NET_Z-g.Net.RADIUS or (target-actor.position).slide(Vector3.UP).length()>radius: return stick
+	var right:Vector3=controls.match_move_direction(Vector2.RIGHT)
+	var forward:Vector3=controls.match_move_direction(Vector2.DOWN)
+	var toward:=Vector2(gap.dot(right),gap.dot(forward))
+	if stick.dot(toward.normalized())<-.55: return stick
+	var pace:=clampf((gap.length()-.28)/maxf(.35,(left-.36)*4.),0.,1.)
+	return (toward.normalized()*pace+stick*.12).limit_length(1.)
+
 func start_manual_set_jump() -> void:
+	if dump_call and not set_jump: return
 	if bump_set or is_finite(set_met) or g.jump_set_started[0] or g.set_jumps[0].active: return
 	if not set_jump and not playbook_enabled(): return
 	var hand_ball: float=g.arrival(2.4)
@@ -672,13 +716,14 @@ func start_manual_set_jump() -> void:
 	if remaining>.406: return
 	var actor: Node3D=g.human
 	var frame: Node3D=g.frames[0]
-	var ball: Vector3=frame.to_local(g.path_point(hand_ball))
+	var guide_at:=jumping_pocket_time(hand_ball) if set_jump else hand_ball
+	var ball: Vector3=frame.to_local(g.path_point(guide_at))
 	var facing:=setup_heading()
 	if facing.is_zero_approx(): facing=actor.basis.z.normalized()
 	var pocket := actor.position+facing*.19
 	var offset := (ball-pocket).slide(Vector3.UP)
 	var radius := jump_set_assist_radius(actor.effective_rating("Hand setting"))
-	var guide: bool=remaining>=.19 and absf(ball.y-2.4)<.11 and ball.z<=g.Net.NET_Z-g.Net.RADIUS and offset.length()<=radius
+	var guide: bool=remaining>=.19 and ball.y>=2.29 and ball.z<=g.Net.NET_Z-g.Net.RADIUS and offset.length()<=radius
 	if not set_jump:
 		if not guide or offset.length()<.49: return
 		var standing_at: float=g.arrival(actor.height_cm*.0108)
@@ -690,18 +735,18 @@ func start_manual_set_jump() -> void:
 	var jump = g.set_jumps[0]
 	jump.front_limit=maxf(actor.position.z,g.Net.NET_Z-.60)
 	jump.begin_set_jump(actor,.07,.52)
-	if guide and offset.length()>.18:
-		var move := offset.move_toward(Vector3.ZERO,.14).limit_length(.93)
+	if guide and offset.length()>.08:
+		var move := offset.move_toward(Vector3.ZERO,.045).limit_length(.93)
 		move.z=minf(move.z,jump.front_limit-actor.position.z)
-		jump.guide_set_jump(move,remaining-jump.load_duration())
+		jump.guide_set_jump(move,guide_at-g.elapsed-jump.load_duration())
 		g.trace.write("jump_set_assist",g.match_clock,{"ball":ball,"offset":offset,"glide":jump.approach_lunge,"radius":radius})
 
 
 func manual_set(previous:float) -> bool:
 	if free_ball: return can_send_free_ball() and g.can_play_forearms(0) and bump_step(previous)
 	if context()!="set": return false
-	aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
-	if lane<0: return false
+	if not dump_call: aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
+	if lane<0 and not dump_call: return false
 	var actor=g.human
 	var point:Vector3=g.ball.global_position
 	var hands:=Hands.contact_center(actor)
@@ -724,10 +769,19 @@ func manual_set(previous:float) -> bool:
 		else: pose_aim=pose_aim.lerp(desired,1.-exp(-28.*maxf(0.,g.elapsed-previous)))
 		var push:=pose_aim
 		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
+		if dump_call and set_jump:
+			if offset<-.26 or not g.set_jumps[0].active or actor.position.y<=g.PLAYER_GROUND_Y+.06: return false
+			var tip:=Hands.left_dump_tip(actor,point,desired.normalized(),smoothstep(-.26,-.09,offset))
+			var touch:=Geometry3D.get_closest_point_to_segment(tip,g.path_point(previous),point)
+			if tip.distance_to(touch)>g.Net.RADIUS+.065 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
+			g.platforms[0].touch_time=g.elapsed
+			g.receive_contact(0,touch,Vector3.UP*6.,2)
+			return true
 		var proximity:=Hands.approach(actor,point)
 		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity),1.,false,proximity)
 		hands=Hands.contact_center(actor)
 		if not is_finite(set_met):
+			if (set_jump or dump_call) and offset<-.40: return false
 			var previous_ball: Vector3=g.path_point(previous)
 			var closest:=Geometry3D.get_closest_point_to_segment(hands,previous_ball,point)
 			var tight:=Hands.tight_set_pocket(g.frames[0].to_local(closest))
@@ -745,7 +799,9 @@ func manual_set(previous:float) -> bool:
 		if not is_finite(set_met): return false
 		var age:float=g.elapsed-set_met
 		if age>Setting.HAND_CUSHION and not is_finite(set_release): return false
-		if age==0.: gather_entry=actor.to_local(set_point)
+		if age==0.:
+			gather_entry=actor.to_local(set_point)
+			if dump_call: set_release=set_met
 		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false
 		var entry:Vector3=actor.to_global(gather_entry)
 		var half:=Hands.gather_seconds()
@@ -769,7 +825,7 @@ func manual_set(previous:float) -> bool:
 	if g.recoveries.has(0):
 		var target:Vector3=g.attackers[0].rally_set_target if g.flight_kind=="set" else aim_set()
 		var push:Vector3=g.frames[0].to_global(target)-contact
-		if g.flight_kind=="free": push=g.velocity
+		if g.flight_kind in ["free","dump"]: push=g.velocity
 		g.recoveries[0]["set_push"]={"point":contact,"direction":push}
 	return true
 

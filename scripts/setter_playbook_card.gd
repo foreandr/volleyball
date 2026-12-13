@@ -121,6 +121,8 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		var goal:Vector3=game.middle_goal
 		if goal.is_finite():
 			status+="   ·   %.2f m %s"%[absf(goal.x),"left of centre" if goal.x>0 else "right of centre"]
+	if tracking and manual.dump_call:
+		status="LB + RB   ·   Left-hand tip" if manual.set_jump else "RB   ·   Standing set over"
 	if middle.text!=status: middle.text=status
 	var held:bool=manual.width_held()
 	if not changed and refresh_in>0. and drawn_revision==manual.play_revision and last_zone==game.setter_zones[0] and held==last_hold: return

@@ -3999,6 +3999,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		recoveries[index]["elbow_bend"] = bend
 		if bump.knee_bend_depth > 0.001:
 			recoveries[index]["hold"] = maxf(FAST_DIG_ELBOW_DURATION,recoveries[index].get("hold",0.))
+	if index==0 and manual and manual.dump_call and touches==2 and technique!=0 and is_human(index):
+		release_called_dump(point,world_point,technique==2)
+		return
 	var planned_dump := cpu_dump and index==cpu_choice and not forearm_outlet
 	var cpu_dump_attempt := touches==2 and not emergency_pin and planned_dump and not is_human(index)
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
@@ -4324,6 +4327,19 @@ func drill_pass_motion(contact: Vector3, motion: Vector3) -> Vector3:
 
 func dump_cooldown_allows(side: int, estimate: float) -> bool:
 	return estimate>=.99 or dump_looks[side]-last_ordinary_dump[side]>=10
+
+func release_called_dump(point:Vector3,contact:Vector3,tip:bool) -> void:
+	var target:Vector3=manual.aim_set()
+	var fraction:=clampf((Net.NET_Z-point.z)/maxf(.1,target.z-point.z),.04,.95)
+	var clearance:=Net.NET_TOP+Net.RADIUS+(.13 if tip else .32)
+	var lift:=maxf(0.,clearance-lerpf(point.y,target.y,fraction))
+	var seconds:=maxf(.57 if tip else .90,sqrt(2.*lift/(Flight.GRAVITY*fraction*(1.-fraction))))
+	var motion:Vector3=frames[0].global_basis*((target-point)/seconds+Vector3.UP*.5*Flight.GRAVITY*seconds)
+	stroke="Left-hand tip" if tip else "Standing set over"
+	if tip: recoveries[0]["left_dump"]={"point":contact,"push":motion.normalized()}
+	set_decision=stroke
+	play_touch()
+	launch(contact,motion,"dump",0,0.,-1,Vector3.ZERO,Vector3.INF,Vector3.INF,true)
 
 func try_left_hand_dump(index: int, point: Vector3, world_point: Vector3) -> bool:
 	var side := team(index)
@@ -7074,7 +7090,28 @@ func defend_pipe(side:int,x:float,driver:Node3D,delta:float) -> void:
 			start_block(i,eta)
 			if blocks.has(i): blocks[i].square_block=true
 
+func react_to_dump() -> void:
+	# Only the released flight can trigger this read. A fast tip may beat the wall.
+	var side:=receiving_team
+	if side==0 and manual and manual.block_call==manual.BlockCall.OFF: return
+	var frame:=frames[side]
+	var here:=frame.to_local(ball.global_position)
+	var speed:float=(frame.global_basis.inverse()*velocity).z
+	if speed>=-.1: return
+	var eta:float=(Net.NET_Z-here.z)/speed
+	if eta<.19 or eta>.39: return
+	var cross_at:=frame.to_local(path_point(elapsed+eta))
+	if cross_at.y>Net.NET_TOP+.72: return
+	for i in slots_for(side):
+		if blocks.has(i) or is_human(i) or owns_action(i) or recoveries.has(i): continue
+		if Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
+		if elapsed<players[i].reaction_seconds() or players[i].position.z<Net.NET_Z-1.55: continue
+		if absf(players[i].position.x-cross_at.x)<.62: start_block(i,eta,true)
+
 func position_defense(delta: float) -> void:
+	if six_on_six() and flight_kind=="dump":
+		react_to_dump()
+		return
 	if position_overpass(delta): return
 	if flight_kind not in ["serve","pass","set","free"]: return
 	var hitter_side := receiving_team
@@ -7142,7 +7179,7 @@ func position_defense(delta: float) -> void:
 			second_ball_eta = contact_time-elapsed
 			if is_finite(driver.approach_expected_hit_at):
 				second_ball_eta = driver.approach_expected_hit_at-driver.clock
-		elif jump_setting and contact_depth >= 2.55 and contact_depth <= Net.NET_Z:
+		elif jump_setting and not six_on_six() and contact_depth >= 2.55 and contact_depth <= Net.NET_Z:
 			threat = contact
 			second_ball_eta = contact_time-elapsed
 		elif six_on_six():
@@ -8086,7 +8123,8 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 				block_shuffle=GroundMovement.block_shuffle_scale(human)
 				focus_target=human.global_position+frames[0].global_basis.z
 		if not stage_human_attack(delta,motion):
-			var setting_now:bool=manual!=null and manual.lane>=0 and not manual.bump_set and manual.context()=="set"
+			var setting_now:bool=manual!=null and (manual.lane>=0 or manual.dump_call) and not manual.bump_set and manual.context()=="set"
+			if setting_now: motion=manual.jump_set_steps(motion,controls)
 			if setting_now and manual.set_stance.is_zero_approx(): manual.setup_heading()
 			var before_move_yaw:=human.rotation.y
 			controls.move_player(motion,delta,false,focus_target,mobility,0.15,true,3.42,0.0,0.0,true,false,block_shuffle)
