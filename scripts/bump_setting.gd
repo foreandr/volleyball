@@ -102,6 +102,7 @@ var bump_receive_phase := 0.0
 var touch_time := -INF
 var touch: Vector3
 var hand_anchor: Vector3
+var palm_weight := 0.
 var hand_catch_from := Vector3.INF
 var hand_target := {}
 var set_follow_target := Vector3.INF
@@ -169,6 +170,7 @@ func set_custom_backward(animation: Animation) -> void:
 var forearm_bend := 0.
 
 func reset() -> void:
+	palm_weight=0.
 	forearm_bend=0.
 	bump_load_depth=0.0
 	planned_bump_effort=-1.0
@@ -221,7 +223,10 @@ func movement_scale(time: float, arrival: float, ball_position: Vector3) -> floa
 	return 1.0-brake
 
 func platform_center() -> Vector3:
-	if hand_setting: return to_local(HandPose.contact_center(setter))
+	if hand_setting:
+		var center:=HandPose.contact_center(setter)
+		if palm_weight>0. and is_finite(touch_time): center=center.lerp(HandPose.palm_pocket(setter),palm_weight)
+		return to_local(center)
 	var rig: Skeleton3D = setter.skeleton
 	var elbows := []
 	var wrists := []
@@ -776,6 +781,7 @@ func update_hand_push(time: float, follow: float, incoming: Vector3) -> void:
 	if follow >= 0.32 and is_finite(release_time): return
 	var delay := hand_release_delay()
 	var cushion := HandPose.release_cushion(follow,delay)
+	palm_weight=cushion if uses_set_accuracy() else 0.
 	var extension := HandPose.release_extension(follow,delay)
 	var force := smoothstep(4.0,10.0,outgoing.length())
 	var direction := outgoing.normalized()

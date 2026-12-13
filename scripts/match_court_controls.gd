@@ -80,6 +80,7 @@ var aim:=Vector3.ZERO
 var set_release:=INF
 var set_met:=INF
 var set_point:=Vector3.ZERO
+var gather_entry:=Vector3.ZERO
 var set_jump:=false
 var bump_set:=false
 var free_ball:=false
@@ -621,6 +622,8 @@ func manual_set(previous:float) -> bool:
 	var offset:=set_offset()
 	g.animated[0]=true
 	if not bump_set:
+		if is_finite(set_met):
+			point=Hands.gather_target(actor,actor.to_global(gather_entry),g.elapsed-set_met)
 		var facing:Vector3=aim_set()-actor.position
 		if lane==2: facing=-facing
 		Ground.face(actor,facing,maxf(0.,g.elapsed-previous))
@@ -646,11 +649,17 @@ func manual_set(previous:float) -> bool:
 				if palm.distance_to(closest)<=g.Net.RADIUS+.065:
 					set_met=g.elapsed
 					set_point=closest
-		if is_finite(set_met) and g.elapsed-set_met<=Setting.HAND_CUSHION:
-			g.ball.global_position=set_point
-		elif is_finite(set_met): return false
-		if not is_finite(set_release) or not is_finite(set_met): return false
-		if set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION: return false
+		if not is_finite(set_met): return false
+		var age:float=g.elapsed-set_met
+		if age>Setting.HAND_CUSHION: return false
+		if age==0.: gather_entry=actor.to_local(set_point)
+		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false
+		var entry:Vector3=actor.to_global(gather_entry)
+		set_point=Hands.gather_target(actor,entry,age).lerp(Hands.palm_pocket(actor),smoothstep(0.,Hands.GATHER_TIME*.65,age))
+		g.ball.global_position=set_point
+		if not is_finite(set_release) or age<Hands.GATHER_TIME:
+			g.held_ball=true
+			return true
 	else: return bump_step(previous)
 	g.platforms[0].height=set_apex()
 	g.platforms[0].hand_setting=true

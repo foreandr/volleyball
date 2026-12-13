@@ -34,6 +34,7 @@ func test() -> void:
 	g.manual.select_play(0)
 	print("PASS six receivers plus server, left setter, six rotations, all D-pad calls")
 	var last:=""
+	var seated:={}
 	var spike:=false
 	var bounce:=false
 	for i in 3800:
@@ -41,6 +42,10 @@ func test() -> void:
 		assert(g.blocks.is_empty() and g.score[0]==0 and g.score[1]==0)
 		assert(not page.get_node("MatchScoreCorner").visible)
 		for id in range(6,12): assert(g.players[id].visible==(id==g.server_index()))
+		if is_finite(g.manual.set_met) and g.flight_kind=="pass" and g.elapsed-g.manual.set_met>=.049:
+			assert(g.ball.global_position.distance_to(g.manual.Hands.palm_pocket(g.human))<.005)
+			assert(g.ball.global_position.distance_to(g.manual.GymContact.joint(g.human,"Head"))>.24)
+			seated[g.manual.lane]=true
 		var stage:String=str(g.phase)+g.flight_kind
 		if stage!=last:
 			last=stage
@@ -48,7 +53,8 @@ func test() -> void:
 			if g.phase==g.Phase.LIVE and g.flight_kind=="serve":
 				assert(page.whistle.play_count>g.rallies and g.velocity.length()*3.6>58.)
 				if bounce and g.rallies>=2:
-					print("PASS spike, bounce, new whistle and serve")
+					assert(seated.has(0) and seated.has(2))
+					print("PASS front and back palm gathers, spike, bounce, new whistle and serve")
 					quit()
 					return
 			if g.phase==g.Phase.LIVE and g.flight_kind=="spike": spike=true
@@ -58,8 +64,8 @@ func test() -> void:
 				print("CHECK pass at ",at)
 				assert((at-g.SETTER_BASE).slide(Vector3.UP).length()<3.5)
 				g.human.position=Vector3(at.x-.14,.04,at.z)
-				g.manual.lane=0
-		if g.manual.context()=="set" and g.manual.lane==0 and g.manual.set_offset()>=-.006 and not is_finite(g.manual.set_release):
+				g.manual.lane=0 if g.rallies%2==0 else 2
+		if g.manual.context()=="set" and g.manual.lane>=0 and g.manual.set_offset()>=-.006 and not is_finite(g.manual.set_release):
 			g.manual.release_set()
 		if spike and g.phase==g.Phase.DEAD and g.bounce_end>0. and g.dead_age>g.bounce_start+.05: bounce=true
 	push_error("FAILED side-out sequence")

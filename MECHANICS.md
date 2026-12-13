@@ -1,5 +1,7 @@
 # Volleyball mechanics
 
+Overhead sets use a shared palm pocket 45 mm above the midpoint of the palm pads. Match setters absorb the pass for 75 ms before releasing, preserving the input timestamp for grading. CPU and mapped sets use the same gather fraction of their release cycle. Forearm sets keep their existing platform.
+
 Private Setting from One (scenes/setting_from_one.tscn) uses the six-player receiving formation with a left-handed copy of the active athlete at setter. The opposite side has only a server. S1 through S6 restart in the selected receive rotation. The referee whistles for another opposing jump serve after the floor bounce. Standard D-pad calls are Up Base, Left Inside 4, Right 61 and Down Fast. Rotation stays fixed until changed. The passer varies the target, retaining contact timing without the extra match-pressure scatter. There are no blocks, defensive contacts or points. The match score and gym score displays stay hidden. This session does not edit the saved athlete.
 
 Private Coach Toss (scenes/coach_toss_from_one.tscn) starts the human at the shared back-right marker every rep. The opposite coach sends a high randomized toss across the net without a defender. Run to the ball with standard indoor controls. Hold and release X, Y when available, or B for the outside, middle or back set. LB adds a jump, RB changes height and the right stick aims a bump set. Hits and misses recycle automatically. View switches to the CPU using the same setter pose. No menu entry or career progress.

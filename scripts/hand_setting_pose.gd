@@ -19,16 +19,28 @@ const SET_CONTACT_FORWARD := 0.05
 const CONTACT_RADIUS := 0.40
 const GREEN_CONTACT_ALLOWANCE := 0.17
 const RELEASE_TIME := 0.125
+const GATHER_TIME := .075
+const PALM_CLEARANCE := .045
+const Contact = preload("res://scripts/gym_physics.gd")
+
+static func palm_pocket(actor:Node3D) -> Vector3:
+	return (Contact.palm(actor,"l")+Contact.palm(actor,"r"))*.5+Vector3.UP*PALM_CLEARANCE
+
+# Follow the moving setter and absorb the descent before the push.
+static func gather_target(actor:Node3D,entry:Vector3,age:float) -> Vector3:
+	var forehead := Contact.joint(actor,"Head")+Vector3.UP*.23+actor.global_basis.z*.145
+	var settle := 1.-pow(1.-clampf(age/GATHER_TIME,0.,1.),2.)
+	return entry.lerp(forehead,settle)
 const FRONT_WRIST_FOLLOW_TIME := 0.14
 const SET_WRIST_LOAD_PITCH := -16.0
 const SET_PALM_LOAD_ANGLE := 48.0
 
 static func release_cushion(follow: float, delay: float) -> float:
 	var scale_ := delay/RELEASE_TIME
-	return smoothstep(0.,.045*scale_,follow)*(1.-smoothstep(.045*scale_,.11*scale_,follow))
+	return smoothstep(0.,GATHER_TIME*scale_,follow)*(1.-smoothstep(GATHER_TIME*scale_,delay,follow))
 
 static func release_extension(follow: float, delay: float) -> float:
-	return smoothstep(.045*delay/RELEASE_TIME,delay,follow)
+	return smoothstep(GATHER_TIME*delay/RELEASE_TIME,delay,follow)
 
 static func follow_weight(follow: float) -> float:
 	return 1.-smoothstep(.22,.32,follow)
@@ -178,7 +190,7 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		author.rotate_world(pose,"spine_02",Vector3.UP,turn*0.42)
 		author.rotate_world(pose,"spine_03",Vector3.UP,turn*0.58)
 		author.rotate_world(pose,"spine_02",Vector3.RIGHT,clampf(local_push.z,-0.17,0.17)*0.55*torso_follow)
-	diamond += local_push-Vector3.UP*0.055*cushion
+	diamond += local_push-Vector3.UP*(.078 if overhead_set else .055)*cushion
 	var catching := steady_torso and overhead_set and set_extension<=0. and push.is_zero_approx()
 	var elbow_limit := lerpf(152.0,176.0,clampf(push.length()/0.24,0.0,1.0))-12.0*cushion
 	if set_extension >= 0.0:
@@ -186,7 +198,8 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 	for side in ["l","r"]:
 		var sign_ := 1.0 if side == "l" else -1.0
 		var hand: String = "hand_"+side
-		var wrist := diamond+Vector3(sign_*lerpf(0.14,0.11,frontset),-0.08,-0.015).rotated(Vector3.UP,turn*0.65)
+		var cup := (1.-clampf(set_extension,0.,1.)) if overhead_set else 0.
+		var wrist := diamond+Vector3(sign_*(lerpf(0.14,0.11,frontset)-.012*cup),-.08+.012*cup,-.015).rotated(Vector3.UP,turn*0.65)
 		var upper: String = "upperarm_"+side
 		var lower: String = "lowerarm_"+side
 		var pole := Vector3(sign_*lerpf(0.9,0.45,frontset),-0.55,0.30)
