@@ -331,9 +331,11 @@ func begin(player: Node3D, held_depth := 0., base_vertical := -1.) -> void:
 		takeoff_target.append(end_pose)
 		actor.skeleton.set_bone_pose(i,takeoff_pose[i])
 
-func read_air_lane(ball_at: Vector3,partners: Array) -> void:
+func read_air_lane(ball_at: Vector3,partners: Array, motion:=Vector3.ZERO) -> void:
 	if shoulders.size()!=2 or overpass_swing: return
 	var gap := ball_at.x-actor.global_position.x
+	if square_block and aggressive_press and absf(motion.z)>1.:
+		gap+=motion.x*clampf((Net.NET_Z-ball_at.z)/motion.z,0.,.055)
 	min_hand_x=-INF
 	max_hand_x=INF
 	for partner in partners:
@@ -344,14 +346,19 @@ func read_air_lane(ball_at: Vector3,partners: Array) -> void:
 		if offset.x<0.: min_hand_x=maxf(min_hand_x,seam+.06)
 		else: max_hand_x=minf(max_hand_x,seam-.06)
 	var open := not is_finite(min_hand_x) if gap<0. else not is_finite(max_hand_x)
-	if square_block:
-		reach_input=Vector2.ZERO
-		lean_input=0.
-		return
 	var amount := smoothstep(.20,.78,absf(gap)) if open else 0.
+	if square_block:
+		# Read the exposed edge near contact. Ignore the path of a long set
+		# across the court and never reach through a neighboring blocker.
+		var skill:=clampf(actor.effective_rating("Blocking")*.01,0.,1.)
+		var depth:=absf(ball_at.z-Net.NET_Z)
+		var ready:=smoothstep(START-.08,START+.14,age)*smoothstep(Net.NET_TOP-.10,Net.NET_TOP+.18,ball_at.y)
+		var outside:=smoothstep(lerpf(.58,.38,skill),.84,absf(gap))
+		var reachable:=(1.-smoothstep(1.25,1.78,absf(gap)))*(1.-smoothstep(1.2,2.45,depth))
+		amount=outside*reachable*ready if open and aggressive_press else 0.
 	var left := (shoulders[0].x-shoulders[1].x)*gap>0.
 	reach_input=Vector2(amount,0.) if left else Vector2(0.,amount)
-	lean_input=clampf(gap,-.65,.65) if open else 0.
+	lean_input=signf(gap)*.72*amount if square_block else (clampf(gap,-.65,.65) if open else 0.)
 
 var block_gaze:Node
 
@@ -460,6 +467,8 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 	reach=reach.lerp(reach_input,1.-exp(-16.*delta*(upper_body_rate if phase>0. and phase<1. else 1.)))
 	if absf(lean)*air_weight>.0001:
 		var axis_local := (rig.global_basis.inverse()*Vector3.BACK).normalized()
+		# A mirrored rig reverses the handedness of rotation axes.
+		if square_block and aggressive_press and rig.global_basis.determinant()<0.: axis_local=-axis_local
 		author.rotate_world(pose,"spine_01",axis_local,-lean*.20*air_weight)
 		author.rotate_world(pose,"spine_02",axis_local,-lean*.15*air_weight)
 	if close_direction!=0. and air_weight>0.:
@@ -530,7 +539,9 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 				else:
 					arm_length*=.76
 			var upright:=shoulder+direction.normalized()*arm_length*.99
-			target=target.lerp(upright,air_weight)
+			# Blend the existing one-arm reach and counterweight through
+			# the square press instead of overriding both wrist targets.
+			target=target.lerp(upright,air_weight*(1.-maxf(spread,balance)))
 		if not read_shift.is_zero_approx() and air_weight>0.:
 			var wrist_goal:=rig.to_global(target)
 			var shift:=read_shift[0 if side=="l" else 1]*air_weight
