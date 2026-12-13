@@ -1,6 +1,6 @@
 # Volleyball mechanics
 
-Overhead sets use a shared palm pocket 45 mm above the midpoint of the palm pads. Match setters absorb the pass for 75 ms before releasing, preserving the input timestamp for grading. CPU and mapped sets use the same gather fraction of their release cycle. Forearm sets keep their existing platform.
+Overhead sets use a two-hand catch with each palm on the 105 mm ball radius. Controlled match setters gather for 75 ms and carry through a 75 ms directional throw before releasing, preserving the input timestamp for grading. CPU and mapped sets use the same gather fraction of their release cycle. Forearm sets keep their existing platform.
 
 Private Setting from One (scenes/setting_from_one.tscn) uses the six-player receiving formation with a left-handed copy of the active athlete at setter. The opposite side has only a server. S1 through S6 restart in the selected receive rotation. The referee whistles for another opposing jump serve after the floor bounce. Standard D-pad calls are Up Base, Left Inside 4, Right 61 and Down Fast. Rotation stays fixed until changed. The passer varies the target, retaining contact timing without the extra match-pressure scatter. There are no blocks, defensive contacts or points. The match score and gym score displays stay hidden. This session does not edit the saved athlete.
 

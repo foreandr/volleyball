@@ -651,13 +651,17 @@ func manual_set(previous:float) -> bool:
 					set_point=closest
 		if not is_finite(set_met): return false
 		var age:float=g.elapsed-set_met
-		if age>Setting.HAND_CUSHION: return false
+		if age>Setting.HAND_CUSHION and not is_finite(set_release): return false
 		if age==0.: gather_entry=actor.to_local(set_point)
 		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false
 		var entry:Vector3=actor.to_global(gather_entry)
-		set_point=Hands.gather_target(actor,entry,age).lerp(Hands.palm_pocket(actor),smoothstep(0.,Hands.GATHER_TIME*.65,age))
+		var start:=maxf(Hands.GATHER_TIME,set_release-set_met)
+		var throw_progress:=smoothstep(start,start+Hands.THROW_TIME,age) if is_finite(start) else 0.
+		var pocket:=Hands.gather_target(actor,entry,age)
+		var direction:Vector3=((aim_set()-pocket).slide(Vector3.UP).normalized()*.52+Vector3.UP).normalized()
+		set_point=Hands.cradle(actor,pocket+direction*.19*throw_progress)
 		g.ball.global_position=set_point
-		if not is_finite(set_release) or age<Hands.GATHER_TIME:
+		if throw_progress<1.:
 			g.held_ball=true
 			return true
 	else: return bump_step(previous)

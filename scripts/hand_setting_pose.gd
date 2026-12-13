@@ -20,8 +20,68 @@ const CONTACT_RADIUS := 0.40
 const GREEN_CONTACT_ALLOWANCE := 0.17
 const RELEASE_TIME := 0.125
 const GATHER_TIME := .075
-const PALM_CLEARANCE := .045
+const PALM_CLEARANCE := Contact.BALL_RADIUS*.6
+const THROW_TIME := .075
 const Contact = preload("res://scripts/gym_physics.gd")
+
+# Both hands share one reachable sphere. Solve wrist offsets from each rig's
+# actual knuckles so long arms and mirrored setters keep the same grip.
+static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) -> Vector3:
+	var rig:Skeleton3D=actor.skeleton
+	var author:RefCounted=actor.get_pose_author()
+	var pose:Array=author.read_chains(author.PoseChains.HAND_SET)
+	var center:=rig.to_local(target)
+	var axes:=rig.global_basis.get_scale().abs()
+	var offsets:Array[Vector3]=[]
+	var rotations:Array[Basis]=[]
+	var anchors:Array[Vector3]=[]
+	var lengths:Array[float]=[]
+	for side:String in ["l","r"]:
+		var s:=1. if side=="l" else -1.
+		var wrist:Transform3D=author.world_pose(pose,rig.find_bone("hand_"+side))
+		var along:Vector3=author.point(pose,"middle_01_"+side)-wrist.origin
+		var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
+		var inward:=Vector3(-s*.8,.6,0.)
+		var tangent:=(Vector3(s*.12,1.,.2)/axes).normalized()
+		var turn:=hand_basis(tangent,(inward*axes).cross(tangent)*s)*hand_basis(along,across).inverse()
+		rotations.append(turn*wrist.basis)
+		offsets.append(-inward*Contact.BALL_RADIUS/axes-turn*along*.8)
+		var shoulder:Vector3=author.point(pose,"upperarm_"+side)
+		var elbow:Vector3=author.point(pose,"lowerarm_"+side)
+		anchors.append(shoulder-offsets.back())
+		lengths.append(shoulder.distance_to(elbow)+elbow.distance_to(wrist.origin)-.004)
+	for iteration in 3:
+		for i in 2:
+			center=anchors[i]+(center-anchors[i]).limit_length(lengths[i])
+	for i in 2:
+		var side:="l" if i==0 else "r"
+		var upper:="upperarm_"+side
+		var lower:="lowerarm_"+side
+		var hand:="hand_"+side
+		var pole:=Vector3(.65 if i==0 else -.65,-.55,-.25)
+		author.limb(pose,upper,lower,hand,center+offsets[i],pole)
+		author.set_world_basis(pose,hand,rotations[i])
+		# Wrap the phalanges along the surface instead of fanning away.
+		var driven:=[upper,lower,hand]
+		for digit:String in ["index","middle","ring","pinky"]:
+			var base:Vector3=author.point(pose,digit+"_01_"+side)
+			var radial:=((base-center)*axes).normalized()
+			for segment in [1,2]:
+				var bone:="%s_0%d_%s"%[digit,segment,side]
+				var child:="%s_0%d_%s"%[digit,segment+1,side]
+				var arc:=radial.rotated(Vector3.BACK,(1. if i==0 else -1.)*(.37 if segment==1 else .67))
+				author.aim_joint(pose,bone,child,center+arc*(Contact.BALL_RADIUS+.009)/axes)
+				driven.append(bone)
+		for name_ in driven:
+			var id:=rig.find_bone(name_)
+			var q:Quaternion=pose[id].basis.orthonormalized().get_rotation_quaternion()
+			rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id).slerp(q,weight).normalized())
+	if weight==1. and not final_pose:
+		rig.set_meta("cradle_actor",actor)
+		rig.set_meta("cradle_center",rig.to_global(center))
+		rig.set_meta("cradle_frame",Engine.get_process_frames())
+	return rig.to_global(center)
+
 
 static func palm_pocket(actor:Node3D) -> Vector3:
 	return (Contact.palm(actor,"l")+Contact.palm(actor,"r"))*.5+Vector3.UP*PALM_CLEARANCE
@@ -358,6 +418,10 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 		var bone_name := rig.get_bone_name(bone)
 		var solved := not face_save and (bone_name.begins_with("spine_") or bone_name.begins_with("upperarm_") or bone_name.begins_with("lowerarm_"))
 		rig.set_bone_pose_rotation(bone,after if solved or (catching and bone_name.begins_with("hand_")) else before.slerp(after,blend).normalized())
+
+	if overhead_set and blend>.45:
+		var hold:=smoothstep(.45,.95,blend)
+		cradle(actor,palm_pocket(actor),hold)
 
 static func shape_outer_fingers(author: RefCounted, pose: Array, side: String, ball_center: Vector3) -> void:
 	var inside: Vector3 = author.point(pose,"index_01_"+side)

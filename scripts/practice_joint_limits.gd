@@ -132,12 +132,13 @@ func measured_joint_constraints() -> void:
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
 	var driven_arm := int(rig.get_meta("driven_arm_frame",-1))==Engine.get_process_frames()
 	var toss_hand:=int(rig.get_meta("toss_pose_hand",-1)) if int(rig.get_meta("toss_pose_frame",-1))==Engine.get_process_frames() else -1
+	var cradling:=int(rig.get_meta("cradle_frame",-1))==Engine.get_process_frames()
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
 		var q := original.normalized()
 		var carrying:bool=push_arm[j] and (toss_hand==1 or toss_hand==(0 if right_arm[j] else 2))
-		if carrying or (driven_arm and right_arm[j]):
+		if carrying or (cradling and push_arm[j]) or (driven_arm and right_arm[j]):
 			previous[j]=q
 			continue
 		if absf(neutral[j].dot(q))<excursion_cos[j]:
@@ -155,13 +156,17 @@ func measured_joint_constraints() -> void:
 		var grip := preload("res://scripts/hand_setting_pose.gd").setting_grip(rig)
 		var follow: float=rig.get_meta("wrist_follow",0.)
 		for joint in grip:
+			if cradling: continue
 			var target: Quaternion=grip[joint][0].slerp(grip[joint][1],follow)
 			rig.set_bone_pose_rotation(joint,rig.get_bone_pose_rotation(joint).slerp(target,rig.get_meta("grip_open",1.)))
 		var back_grip: float=rig.get_meta("back_grip",0.)
-		if back_grip>0.:
+		if back_grip>0. and not cradling:
 			for side in ["l","r"]:
 				orient_back_palm(rig,side,back_grip,rig.get_meta("back_extension",0.))
 	enforce_court_floor(rig)
+	if cradling:
+		# Spine smoothing and floor corrections move the shoulders after animation.
+		preload("res://scripts/hand_setting_pose.gd").cradle(rig.get_meta("cradle_actor"),rig.get_meta("cradle_center"),1.,true)
 	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))

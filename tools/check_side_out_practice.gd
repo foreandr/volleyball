@@ -42,7 +42,11 @@ func test() -> void:
 		assert(g.blocks.is_empty() and g.score[0]==0 and g.score[1]==0)
 		assert(not page.get_node("MatchScoreCorner").visible)
 		for id in range(6,12): assert(g.players[id].visible==(id==g.server_index()))
-		if is_finite(g.manual.set_met) and g.flight_kind=="pass" and g.elapsed-g.manual.set_met>=.049:
+		if is_finite(g.manual.set_met) and g.flight_kind=="pass":
+			assert(g.manual.GymContact.palm(g.human,"l").distance_to(g.manual.GymContact.palm(g.human,"r"))<.171)
+			for side in ["l","r"]:
+				var radius:float=g.ball.global_position.distance_to(g.manual.GymContact.palm(g.human,side))
+				assert(absf(radius-g.manual.GymContact.BALL_RADIUS)<.002)
 			assert(g.ball.global_position.distance_to(g.manual.Hands.palm_pocket(g.human))<.005)
 			assert(g.ball.global_position.distance_to(g.manual.GymContact.joint(g.human,"Head"))>.24)
 			seated[g.manual.lane]=true

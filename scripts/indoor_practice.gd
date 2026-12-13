@@ -1509,13 +1509,12 @@ func step_practice(delta: float) -> void:
 				var t := clampf(elapsed/SET_RECEIVE_TIME,0.,1.)
 				ball.position=setter.to_global(receive_local).lerp(pocket,1.-pow(1.-t,2.))
 				shape_catch_hands(1.,smoothstep(0.,.18,elapsed))
-				ball.position=ball.position.lerp(Hands.palm_pocket(setter),smoothstep(0.,.035,elapsed))
+				ball.position=Hands.cradle(setter,ball.position)
 			else:
 				var extension := smoothstep(0.,push_time,elapsed-SET_RECEIVE_TIME)
 				Hands.apply(setter,pocket,1.,push_axis*.23*extension,0.,0.,false,Vector3.ZERO,extension,endpoint-pocket,smoothstep(0.,.18,elapsed),true,-1.,null,Vector3.ZERO,true)
 				# Carry the ball on the finger pads until elbow extension is complete.
-				Contact.track_hands(setter,pocket,true,1.-extension)
-				ball.position=Hands.palm_pocket(setter)
+				ball.position=Hands.cradle(setter,pocket+push_axis*.23*extension)
 				if elapsed>=SET_RECEIVE_TIME+push_time:
 					source=ball.position
 					push_axis=(endpoint-source+Vector3.UP*4.*set_arc_height).normalized()
