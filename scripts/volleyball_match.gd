@@ -862,6 +862,16 @@ func prepare_planned_middle_zero(hitter:int,meet:Vector3,lane:Vector3,remaining:
 		var setting := platforms[rally_setter]
 		var until_touch: float = setting.touch_time-elapsed if is_finite(setting.touch_time) else remaining
 		until_liftoff=until_touch+setting.hand_release_delay()+flight-rise
+	# A widened quick travels while the middle is airborne. Account for
+	# hand dwell and the same speed ceiling used by the release solver.
+	if team(hitter)==0 and manual_play_routes() and manual.route_steps[1]!=0:
+		var span:float=(lane-meet).slide(Vector3.UP).length()
+		if span>1.5:
+			var touch:float=arrival(2.4 if manual.set_jump else human.height_cm*.0108)
+			var release_in:float=touch-elapsed+2.*manual.Hands.gather_seconds()
+			var transit:=span/manual_quick_speed()
+			# Meet slightly after peak (52% rise plus 9% of that rise for the drive).
+			until_liftoff=maxf(until_liftoff,release_in+transit-rise*1.09)
 	if remaining<-.04 or flight>.60 or until_liftoff>.32 or (lane-actor.position).slide(Vector3.UP).length()>2.15:
 		stage_grounded_middle(hitter,delta,meet)
 		return
@@ -3726,6 +3736,10 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 		best=cost
 		plan={"target":contact,"time":seconds}
 	return plan
+
+func manual_quick_speed() -> float:
+	return lerpf(7.5,11.5,clampf(human.effective_rating("Strength")/100.,0.,1.))
+
 func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=false) -> Dictionary:
 	var runner := players[hitter]
 	var jump := set_jumps[hitter]
@@ -3758,7 +3772,7 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=
 		# A widened 31 must cross the extra distance during the same jump.
 		var speed:=MAX_QUICK_SET_SPEED
 		if manual_quick and manual.route_steps[1]!=0 and absf(displacement.x)>1.5:
-			speed=lerpf(7.5,11.5,clampf(human.effective_rating("Strength")/100.,0.,1.))
+			speed=manual_quick_speed()
 		if displacement.slide(Vector3.UP).length()>speed*duration: continue
 		if not manual_quick and displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
 		return {"target":target,"time":duration}
