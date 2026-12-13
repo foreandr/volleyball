@@ -14,6 +14,8 @@ Planned replay feature: from a replay, mark the start and end of a great play an
 
 ## Indoor practice baseline
 
+All current and future setters share overhead and back-set animation through scripts/hand_setting_pose.gd. Apply technique edits there for humans and CPUs across practice, demonstrations, career, tournaments and matches. Use the same motion in replay. Scenario scripts own the feed and starting positions. They must not fork the setter pose. Check standing and jumping releases in practice and match play when tuning the shared motion.
+
 On spike and serve timing meters, red contact retains the aimed shot with ordinary timing drift. Only releases in the black beyond either contact limit trigger the wild swing trajectory.
 
 Click the shared top-left clock to copy its displayed timestamp, including tenths of a second. In a match, Report replay queues the current replay position or the most recent live play for the chat relay.

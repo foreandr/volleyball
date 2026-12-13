@@ -1,5 +1,7 @@
 # Volleyball mechanics
 
+Private Setting from One (scenes/setting_from_one.tscn) starts the human at the shared back-right marker every rep. The opposite coach sends a high randomized toss across the net without a defender. Run to the ball with standard indoor controls. Hold and release X, Y when available, or B for the outside, middle or back set. LB adds a jump, RB changes height and the right stick aims a bump set. Hits and misses recycle automatically. View switches to the CPU using the same setter pose. No menu entry or career progress.
+
 Use this index when tuning a rep. Each row identifies the inputs to inspect and where they enter play.
 
 In shared sixes the opposite uses up to 3 m of horizontal approach runway measured from the expected set. A C-ball plant stays behind the attack line. The shared top-left clock copies its displayed timestamp on click. The adjacent Report replay button queues the latest match play or active replay position for the chat relay. Save for montage stores an editable rally under Saved highlights, with the selected frame, camera and speed when reviewing a replay. Saving during play keeps the match running.

@@ -526,6 +526,9 @@ func called() -> int:
 func middle_available() -> bool:
 	return camp_receive_spot.z>1. and absf(camp_receive_spot.x)<CourtDimensions.HALF_WIDTH
 
+func camp_toss_rise(air_time: float) -> float:
+	return maxf(3.2,9.81*air_time*air_time/8.)
+
 func choose_camp_toss() -> Vector3:
 	if solo_setting and StorySession.drill_preset.has("set_drift"):
 		var drift := float(StorySession.drill_preset.set_drift)
@@ -1346,7 +1349,7 @@ func step_practice(delta: float) -> void:
 				if solo_setting:
 					var run_distance := (camp_receive_spot-setter.position).slide(Vector3.UP).length()
 					var air_time := run_distance/4.8+.45+PLANT_DURATION+(.48 if jump_rep() else .30)
-					toss_curve=maxf(3.2,9.81*air_time*air_time/8.)
+					toss_curve=camp_toss_rise(air_time)
 				var apex := maxf(source.y,catch_point.y)+toss_curve
 				if solo_setting: apex=minf(apex,gym.CEILING_HEIGHT-.85) # Leave clearance under the gym roof steel.
 				forehead_arrival=sqrt(2.*(apex-source.y)/9.81)+sqrt(2.*(apex-forehead_target.y)/9.81)
