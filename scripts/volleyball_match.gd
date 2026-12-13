@@ -158,6 +158,7 @@ var wall_contacts := preload("res://scripts/gym_physics.gd").new()
 var serve_style := TOPSPIN_SERVE
 var jump_serve_gaze: Node
 var cpu_serve_override := -1
+var drive_only := false
 var score := [0,0]
 var sets_won:=Vector2i.ZERO
 var sets_to_win:=1
@@ -2782,8 +2783,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 		attackers[side].middle_zero=attackers[side].cpu_middle_attack and actual_tempo==0
 		var plan:Dictionary={}
 		attackers[side].off_net_shovel=false
-		attackers[side].controlled_outlet=diving_outlet and not is_human(hitter)
-		if six_on_six() and not is_human(hitter) and not drill_spike_target.is_finite():
+		attackers[side].controlled_outlet=diving_outlet and not is_human(hitter) and not drive_only
+		if not drive_only and six_on_six() and not is_human(hitter) and not drill_spike_target.is_finite():
 			var at:=frame.to_local(set_pin)
 			if at.y<1.: at.y=attackers[side].set_contact_height(last_set_apex)
 			var setter_contact := frame.to_local(origin)
@@ -3099,7 +3100,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var tip_drive:bool=part==1 and not drive.cpu_middle_attack and drive.shot_plan not in ["Tip","Wipe block"]
 		if tip_drive or clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,ball_spike_gravity(spin_rate),30 if tip_drive else 15)
-		if six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate)):
+		if not drive_only and six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate)):
 			var soft_spin := 2.
 			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(soft_spin))
 			var planned := (shot-start).slide(Vector3.UP)
@@ -3218,11 +3219,14 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
 	if committed and palm.is_empty() and six_on_six() and not is_human(index) and walls.size()>=2:
 		var variation := (flight_number+index*7)%10
-		if variation<2:
+		if not drive_only and variation<2:
 			var change:=CpuShots.change_of_pace(contact,defenders,walls,variation==0)
 			if not change.is_empty(): return change
-	return CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
+	var plan:=CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
 		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false))
+
+	if drive_only and plan.get("type","") in ["Tip","Roll shot"]: return {}
+	return plan
 
 func high_pin_attack(side:int,contact:Vector3) -> bool:
 	return six_on_six() and absf(contact.x)>2.50 and (actual_tempo>=3 or frames[side].to_local(origin).z<Net.NET_Z-2.50 or first_ball_source not in ["serve","free"])

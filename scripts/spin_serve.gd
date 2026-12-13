@@ -17,6 +17,7 @@ var released_spin_scale := 1.0
 var topspin_rise := 0.0
 var ball_spin_response := 1.0
 var spin_enabled:=true
+var use_spin_clearance:=false
 
 func apply_spin_rating(rating:float) -> void:
 	topspin_rise=.90*smoothstep(45.,100.,rating)
@@ -94,7 +95,7 @@ func clear_net_launch(start: Vector3,launch: Vector3) -> Vector3:
 
 func aimed_velocity(start: Vector3,pace := 1.) -> Vector3:
 	var launch := super.aimed_velocity(start,pace)
-	return launch if test_speed_mps>0. and not compact_toss else clear_net_launch(start,launch)
+	return launch if test_speed_mps>0. and (not compact_toss or use_spin_clearance) else clear_net_launch(start,launch)
 
 func launch_velocity(start: Vector3, duration: float) -> Vector3:
 	return clear_net_launch(start,(target-start)/duration+Vector3.UP*(0.5*Flight.GRAVITY*duration))

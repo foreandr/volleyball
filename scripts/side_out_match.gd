@@ -5,12 +5,13 @@ var practice_zone := 1
 var reception_goal := SETTER_BASE
 
 func begin_point() -> void:
+	drive_only=true
 	service_team=1
 	setter_zones[0]=practice_zone
 	server_slot[1]=rotation_server(1)
 	# Vary the passer's aim before the serve. Actual contact, pace and error
 	# still come from the shared reception and flight simulation.
-	reception_goal=SETTER_BASE+Vector3(randf_range(-1.05,1.35),0.,randf_range(-1.4,.18))
+	reception_goal=SETTER_BASE+Vector3(randf_range(-1.40,1.75),0.,randf_range(-1.85,.18))
 	wall.clear()
 	super.begin_point()
 	# Keep six formation slots for the match read planner. Only the front
@@ -56,11 +57,15 @@ func receive_contact(index:int,world_point:Vector3,world_motion:Vector3,techniqu
 
 func pick_serve_lane(server:int, fallback:Vector3, preferred_lane:int) -> Vector3:
 	# Drive through the passing lanes instead of hunting the sidelines.
-	return Vector3(randf_range(-2.35,2.35),Flight.FLOOR,randf_range(11.65,12.35))
+	return Vector3(randf_range(-2.85,2.85),Flight.FLOOR,randf_range(10.95,12.65))
 
 func prepare_serve(style:int,station:=Vector3.INF) -> void:
 	super.prepare_serve(style,Vector3(-2.45,.04,-8.95) if not station.is_finite() else station)
-	serve.tape_clearance=.05
+	serve.tape_clearance=.12
+	if style==TOPSPIN_SERVE:
+		# The topspin curve already accounts for net clearance.
+		serve.use_spin_clearance=true
+		serve.test_speed_mps=randf_range(75.,83.)/3.6
 
 func award(side:int,reason:String) -> void:
 	if phase!=Phase.LIVE: return

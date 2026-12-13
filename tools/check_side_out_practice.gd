@@ -115,7 +115,10 @@ func test() -> void:
 					print("PASS front and back palm gathers, spike, bounce, new whistle and serve")
 					quit()
 					return
-			if g.phase==g.Phase.LIVE and g.flight_kind=="spike": spike=true
+			if g.phase==g.Phase.LIVE and g.flight_kind=="spike":
+				assert(g.drive_only and g.attackers[0].rally_shot=="spike" and g.stroke not in ["Tip","Roll shot"])
+				print("CHECK attack ",g.stroke," ",g.attackers[0].shot_plan)
+				spike=true
 			if g.phase==g.Phase.LIVE and g.flight_kind=="pass" and g.manual.context()=="set":
 				# Stage feet under the actual received ball for deterministic contact testing.
 				var at:Vector3=g.path_point(g.arrival(g.human.height_cm*.0108))
