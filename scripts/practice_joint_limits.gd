@@ -59,7 +59,7 @@ func finish_contact_pose(rig: Skeleton3D, prior: Array[Quaternion], delta: float
 	var pose: Array[Transform3D]=[]
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
 	var target:=rig.to_local(strike_center-strike_outward*(StrikePalm.BALL_RADIUS+float(StrikePalm.PAD_RADII[strike_part])))
-	var rates := {"spine_02":420.,"upperarm_r":960.,"lowerarm_r":1080.}
+	var rates := {"spine_02":420.,"upperarm_r":1800.,"lowerarm_r":1800.}
 	for iteration in 5:
 		var pad:=contact_pad(pose)
 		var error:=target-pad
@@ -167,13 +167,14 @@ func measured_joint_constraints() -> void:
 	if cradling:
 		# Spine smoothing and floor corrections move the shoulders after animation.
 		preload("res://scripts/hand_setting_pose.gd").cradle(rig.get_meta("cradle_actor"),rig.get_meta("cradle_center"),1.,true)
-	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
 	if spike_arm or rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
 		stabilize_swing_joints(rig)
 		if rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
 			pose_guide_pull(rig,rig.get_meta("off_elbow_pull",0.))
+	# Solve the hand against the ball after wrist stabilization.
+	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	if rig.has_meta("studio_adjustment"):
 		rig.get_meta("studio_adjustment").apply(rig)
 	if not editor_bones.is_empty():
