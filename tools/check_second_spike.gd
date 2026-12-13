@@ -28,12 +28,17 @@ func run():
 			g.step_match(1./60.,page.ground)
 			call_play(g,face if j%2 else rb)
 			var queued=false
+			var marker=false
 			for i in 150:
 				g.step_match(1./60.,page.ground)
+				var driver=g.attackers[0]
+				if g.cpu_second_spike and driver.swing_target.is_visible_in_tree():
+					marker=true
+					if pad.attack_lane!=j%3 or driver.rally_shot!="spike":fail+=1
 				queued=queued or g.cpu_second_spike
 				if g.flight_kind!="pass" or g.phase==g.Phase.DEAD: break
 			print("TWO ",end," ",j," ",queued," ",g.flight_kind," ",g.stroke," ",g.velocity," ",g.attackers[0].nearest_swing_palm)
-			if g.flight_kind!="spike" or g.last_player!=0 or not queued:fail+=1
+			if g.flight_kind!="spike" or g.last_player!=0 or not queued or not marker:fail+=1
 			if not g.net_hit.is_empty(): fail+=1
 			if j==6:
 				print("PENDING ",g.pending_back_attack)

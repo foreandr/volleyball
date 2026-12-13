@@ -693,18 +693,28 @@ func claim_held_target() -> void:
 
 func attack_step(dt:float) -> void:
 	var driver=g.attackers[0]
-	driver.swing_target.visible=g.expected_hitter==0 and g.flight_kind=="set"
+	var second:bool=g.cpu_second_spike and g.flight_kind=="pass" and driver.enabled and driver.setter==g.human and driver.stage==driver.Stage.SET
+	if second:
+		var selected:=-1
+		for button in owners:
+			var slot:=Setting.BUTTONS.find(button)
+			if slot>=0: selected=slot
+		if selected>=0 and selected!=attack_lane: select_attack_lane(selected)
+	driver.swing_target.visible=second or (g.expected_hitter==0 and g.flight_kind=="set")
 	if not driver.swing_target.visible: return
 	if attack_lane<0:
 		driver.swing_target.position=Vector3(driver.swing_aim.x,.065,driver.swing_aim.z)
 		return
 	var lane_x:float=[3.75,0.,-3.75][attack_lane]
-	if driver.jump.active:
+	if second or driver.jump.active:
 		var move:=Vector2(axis(JOY_AXIS_LEFT_X),axis(JOY_AXIS_LEFT_Y))
 		var pace := 1.35 if Perks.active(g.human.attributes,"Spike placement") else 1.
 		aim.x=clampf(aim.x-move.x*3.*dt*pace,lane_x-2.5,lane_x+2.5)
 		aim.z=clampf(aim.z-move.y*10.*dt*pace,4.65,16.)
 	driver.aim_swing(aim)
+	if second:
+		driver.rally_shot="spike"
+		return
 	var last:int=-1 if modifiers.is_empty() else modifiers.back()
 	driver.rally_shot="roll" if last==JOY_BUTTON_LEFT_SHOULDER else ("tip" if last==JOY_BUTTON_RIGHT_SHOULDER else "spike")
 
