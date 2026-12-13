@@ -4370,7 +4370,7 @@ func release_called_dump(point:Vector3,contact:Vector3,tip:bool) -> void:
 	var lift:=maxf(0.,clearance-lerpf(point.y,target.y,fraction))
 	var seconds:=maxf(.57 if tip else .90,sqrt(2.*lift/(Flight.GRAVITY*fraction*(1.-fraction))))
 	var motion:Vector3=frames[0].global_basis*((target-point)/seconds+Vector3.UP*.5*Flight.GRAVITY*seconds)
-	stroke="Left-hand tip" if tip else "Standing set over"
+	stroke=("Right-hand back dump" if manual.tip_guard.get("back",false) else "Left-hand tip") if tip else "Standing set over"
 	if tip:
 		recoveries[0]["left_dump"]={"point":contact,"push":motion.normalized(),"guard":manual.tip_guard.duplicate()}
 		recoveries[0]["hold"]=.14
@@ -4598,9 +4598,11 @@ func advance_recoveries(delta: float) -> void:
 			var brush:Vector3=tip.push*.22*follow
 			if tip.has("guard"):
 				weight_tip=1.-smoothstep(.15,.25,age)
+				tip.guard.curl=follow
 				Bump.HandPose.keep_dump_guard(actor,tip.guard,weight_tip)
 				# Reach forward over the tape, then let the fingers sweep down.
 				brush=tip.push*.36*follow+Vector3.UP*(.045*sin(PI*follow)-.08*smoothstep(.045,.15,age))
+			if tip.get("guard",{}).get("back",false): brush=Vector3.ZERO
 			Bump.HandPose.left_dump_tip(actor,tip.point+brush,tip.push,weight_tip)
 		if recovery.has("kick_foot"):
 			var flick := smoothstep(0.0,0.070,age)*(1.0-smoothstep(0.07,0.22,age))

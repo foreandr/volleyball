@@ -523,11 +523,16 @@ func dump_zone() -> int:
 	if absf(stick.x)>.45*stick.y: return 2 if stick.x<0. else 4
 	return 3
 
+func back_dump() -> bool:
+	if dump_zone()!=4: return false
+	var rear:=Vector3(-3.85,0.,g.Net.NET_Z+2.8)
+	return (rear-g.human.position).slide(Vector3.UP).dot(g.human.basis.z)<-.05
+
 func aim_set() -> Vector3:
 	if dump_call:
 		var zone:=dump_zone()
 		var x:float=(3-zone)*2.85 if zone else g.human.position.x*.65
-		return Vector3(x,Flight.FLOOR,g.Net.NET_Z+2.8)
+		return Vector3(-3.85 if back_dump() else x,Flight.FLOOR,g.Net.NET_Z+2.8)
 	if playbook_enabled() and not bump_set and lane>=0:
 		var route: String=Playbook.Routes[lane]
 		var hitter: int=g.manual_play_hitter(route)
@@ -799,9 +804,12 @@ func manual_set(previous:float) -> bool:
 		Hands.standing_set(actor,goal,push,push.normalized(),-1.,smoothstep(-.53,-.16,offset))
 		if dump_call and set_jump:
 			if offset<-.26 or not g.set_jumps[0].active or actor.position.y<=g.PLAYER_GROUND_Y+.06: return false
+			var back:=back_dump()
+			if tip_guard.get("back",false)!=back: tip_guard={}
+			tip_guard.back=back
 			Hands.keep_dump_guard(actor,tip_guard,1.)
 			var brush:Vector3=desired.slide(Vector3.UP).normalized() if dump_zone()!=0 else g.frames[0].global_basis.z.normalized()
-			var tip:=Hands.left_dump_tip(actor,point,brush,smoothstep(-.26,-.09,offset))
+			var tip:=Hands.left_dump_tip(actor,point,brush,smoothstep(-.18 if back else -.26,-.09,offset))
 			var touch:=Geometry3D.get_closest_point_to_segment(tip,g.path_point(previous),point)
 			if offset<-.145 or tip.distance_to(touch)>g.Net.RADIUS+.035 or g.frames[0].to_local(touch).z>=g.Net.NET_Z: return false
 			g.platforms[0].touch_time=g.elapsed

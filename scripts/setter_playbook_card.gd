@@ -122,7 +122,7 @@ func update_view(match_game: Node3D, _delta: float) -> void:
 		if goal.is_finite():
 			status+="   ·   %.2f m %s"%[absf(goal.x),"left of centre" if goal.x>0 else "right of centre"]
 	if tracking and manual.dump_call:
-		status="LB + RB   ·   Left-hand tip" if manual.set_jump else "RB   ·   Standing set over"
+		status=("LB + RB   ·   Back dump" if manual.back_dump() else "LB + RB   ·   Left-hand tip") if manual.set_jump else "RB   ·   Standing set over"
 		var zone:int=manual.dump_zone()
 		if zone: status+="   /   Zone %d"%zone
 	if middle.text!=status: middle.text=status
