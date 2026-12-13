@@ -5320,7 +5320,11 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	var side := team(index)
 	var driver := attackers[side]
 	if driver.enabled or recoveries.has(index): return false
-	var at := arrival(driver.set_contact_height())
+	# A high jumper can reach above a low pass. Use the same descending
+	# contact band as start_set so that the approach can still be queued.
+	if manual_two and exhibition and roster_active: size_attack_jump(driver,index)
+	var apex:=origin.y+maxf(0.,velocity.y)**2/(2.*Flight.GRAVITY)
+	var at := arrival(driver.set_contact_height(apex if manual_two else INF))
 	if not net_hit.is_empty() and (not manual_two or at>=net_hit.time): return false
 	if at-elapsed < (0.38 if manual_two else 0.57) or at >= flight_end()-0.07: return false
 	var frame := frames[side]
@@ -5348,7 +5352,6 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 		driver.cpu_c_attack=false
 		driver.human_pipe_attack=false
 		driver.jump.plant_limit=INF
-		if exhibition and roster_active: size_attack_jump(driver,index)
 	set_cpu_swing_power(index)
 	driver.cpu_middle_attack=false
 	driver.human_middle_attack=false
