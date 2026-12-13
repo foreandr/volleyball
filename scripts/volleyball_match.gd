@@ -638,7 +638,7 @@ func manual_play_lane(hitter: int, point: Vector3) -> Vector3:
 func inside_pin(hitter:int,lane:Vector3) -> bool:
 	return team(hitter)==0 and manual!=null and manual.playbook_enabled() and not is_back_row_opposite(hitter) and absf(lane.x)<=3.5 and attack_route_for(hitter) in ["left","right"]
 
-func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
+func manual_play_trajectory(hitter: int, point: Vector3, forecasting:=false) -> Dictionary:
 	var route := attack_route_for(hitter)
 	var pin := manual_play_lane(hitter,point)
 	var actor := players[hitter]
@@ -648,7 +648,7 @@ func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
 	var reach := Attack.set_contact_band(standing+jump*.91+.40*extra,extra)
 	var back := is_back_row_opposite(hitter)
 	var rise: float=attackers[0].jump.flight_duration(jump,true)
-	var approach := pin_approach_time(hitter,pin,rise) if route!="middle" else .0
+	var approach := pin_approach_time(hitter,pin,rise) if route!="middle" and not forecasting else .0
 	var live := phase==Phase.LIVE and flight_kind=="pass"
 	var quick := route=="middle" and middle_showing_quick(0)
 	var tempo: int=manual.Playbook.tempo(route,point,manual.play_choice,quick,live and approach>.82,back)
@@ -659,7 +659,7 @@ func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
 	var apex := six_set_apex(point.y,reach,tempo)
 	if route!="middle":
 		var span := (pin-point).slide(Vector3.UP).length()
-		var ready := approach if live else (.78 if back else .47)
+		var ready := approach if live and not forecasting else (.78 if back else .47)
 		# A compact inside approach starts during the pass. Do not buy a
 		# second full sideline approach with extra height on a quick call.
 		if tempo<=1 and inside_pin(hitter,pin) and manual.Playbook.in_system(point):
@@ -677,7 +677,7 @@ func manual_play_trajectory(hitter: int, point: Vector3) -> Dictionary:
 		var vy:float=(contact-point.y)/duration+.5*Flight.GRAVITY*duration
 		apex=point.y+maxf(0.,vy)**2/(2.*Flight.GRAVITY)
 	pin.y=contact
-	return {"route":route,"pin":pin,"apex":apex,"tempo":tempo,"time":duration}
+	return {"route":route,"pin":pin,"apex":apex,"tempo":tempo,"time":duration,"rise":rise}
 
 func release_manual_play(hitter: int, point: Vector3, world_point: Vector3, airborne: bool, carry: Vector3) -> void:
 	var plan := manual_play_trajectory(hitter,point)
@@ -733,6 +733,68 @@ var middle_phase:="Waiting"
 var middle_phase_flight:=-1
 var middle_goal:=Vector3.INF
 
+func manual_release_in() -> float:
+	if is_finite(manual.set_met):
+		return maxf(0.,manual.set_met+2.*manual.Hands.gather_seconds()-elapsed)
+	var touch:float=arrival(2.4 if manual.set_jump else human.height_cm*.0108)
+	return maxf(0.,touch-elapsed+2.*manual.Hands.gather_seconds())
+
+# Plan every available route, not just the currently selected receiver. The
+# release solver can still adjust for execution error and late changes.
+func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
+	if flight_kind!="pass" or not six_on_six() or not lane.is_finite(): return false
+	var side:=team(hitter)
+	var called:=side==0 and manual_play_routes()
+	var route:=attack_route_for(hitter)
+	if not called and (side!=1 or rally_setter<0 or opponent_pattern.is_empty() or opponent_route_slot(route)<0): return false
+	if is_human(hitter) or hitter==rally_setter or excluded_from_attack(hitter) or route=="": return false
+	if owns_action(hitter) or recoveries.has(hitter) or interrupted_hitters.has(hitter) or yielding.has(hitter): return true
+	var actor:=players[hitter]
+	var release:float
+	var flight:float
+	var rise:float
+	var tempo:int
+	if called:
+		var meet:Vector3=manual.forecast_set_origin()
+		if not manual.Playbook.in_system(meet): return false
+		var plan:=manual_play_trajectory(hitter,meet,true)
+		release=manual_release_in()
+		flight=plan.time
+		rise=plan.rise
+		tempo=plan.tempo
+		lane=human.reachable_set(meet,plan.pin,manual.set_jump,Vector3.ZERO,flight)
+	else:
+		var cue:=next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(2))
+		var meet:=frames[side].to_local(path_point(cue))
+		if absf(meet.z-Net.NET_Z)>MIDDLE_SET_DEPTH: return false
+		release=maxf(0.,cue-elapsed+platforms[rally_setter].hand_release_delay())
+		tempo=opponent_pattern[opponent_route_slot(route)].y
+		var lift:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+		rise=attackers[side].jump.flight_duration(lift,true)
+		var reach:=Attack.set_contact_band(Player.Profile.attack_standing_reach(actor.attributes)-.14+lift*.91,0.)
+		flight=Attack.set_flight_time(meet.y,six_set_apex(meet.y,reach,tempo),reach)
+	var back:=is_back_row_opposite(hitter) or route=="pipe"
+	var stage:=pin_staging(hitter,lane,tempo<=1)
+	if called and route=="middle":
+		# A wide middle still enters from the setter side, never from the antenna.
+		stage=lane-Vector3(signf(lane.x-manual.forecast_set_origin().x)*.42,0.,.64)
+	elif called and is_back_row_opposite(hitter) and absf(lane.x)<=3.5:
+		stage.x=lane.x+signf(lane.x)*.45
+		stage.z=lane.z-1.90
+	var plant:=Vector3(lane.x,PLAYER_GROUND_Y,lane.z-.38)
+	if back: plant.z=minf(plant.z,Net.NET_Z-3.18)
+	var runway:=(stage-plant).slide(Vector3.UP)
+	# Budget the last two steps and ascent before allocating time to run.
+	var spare:=maxf(0.,release+flight-rise*.46-.22)
+	var pace:=CPU_SPRINT_SPEED*lerpf(.76,1.,clampf(actor.effective_rating("Speed")*.01,0.,1.))
+	var room:=.78+spare*pace*.66
+	stage=plant+runway.limit_length(room)
+	if back: stage.z=minf(stage.z,Net.NET_Z-3.18)
+	var gap:=(stage-actor.position).slide(Vector3.UP)
+	var speed:=clampf(gap.length()/maxf(.10,release-.16),2.8,minf(6.2,pace))
+	move_cpu_to_approach(hitter,stage,delta,speed)
+	return true
+
 func run_called_middle(delta:float) -> void:
 	var h:=front_middle(0)
 	var meet:Vector3=manual.forecast_set_origin()
@@ -773,8 +835,7 @@ func run_called_middle(delta:float) -> void:
 			middle_phase="Committed"
 			return
 	else:
-		# Stay grounded for the slower feed, but move into its runway now.
-		stage_grounded_middle(h,delta,meet)
+		if not stage_called_hitter(h,lane,delta): stage_grounded_middle(h,delta,meet)
 	var gap:=(players[h].position-lane).slide(Vector3.UP).length()
 	middle_phase="In position" if gap<1.05 else "Approaching"
 
@@ -864,11 +925,10 @@ func prepare_planned_middle_zero(hitter:int,meet:Vector3,lane:Vector3,remaining:
 		until_liftoff=until_touch+setting.hand_release_delay()+flight-rise
 	# A widened quick travels while the middle is airborne. Account for
 	# hand dwell and the same speed ceiling used by the release solver.
-	if team(hitter)==0 and manual_play_routes() and manual.route_steps[1]!=0:
+	if team(hitter)==0 and manual_play_routes():
 		var span:float=(lane-meet).slide(Vector3.UP).length()
 		if span>1.5:
-			var touch:float=arrival(2.4 if manual.set_jump else human.height_cm*.0108)
-			var release_in:float=touch-elapsed+2.*manual.Hands.gather_seconds()
+			var release_in:=manual_release_in()
 			var transit:=span/manual_quick_speed()
 			# Meet slightly after peak (52% rise plus 9% of that rise for the drive).
 			until_liftoff=maxf(until_liftoff,release_in+transit-rise*1.09)
@@ -3771,7 +3831,7 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=
 		var displacement := target-point
 		# A widened 31 must cross the extra distance during the same jump.
 		var speed:=MAX_QUICK_SET_SPEED
-		if manual_quick and manual.route_steps[1]!=0 and absf(displacement.x)>1.5:
+		if manual_quick and displacement.slide(Vector3.UP).length()>1.5:
 			speed=manual_quick_speed()
 		if displacement.slide(Vector3.UP).length()>speed*duration: continue
 		if not manual_quick and displacement.y/duration-.5*Flight.GRAVITY*duration>-.25: continue
@@ -6173,7 +6233,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 	var time_left: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
 	var plant_extension: float = driver.approach_plant_extension()
-	if six_on_six() and (driver.cpu_middle_attack or driver.cpu_pin_attack or absf(pin.x)>2.5):
+	if six_on_six() and (driver.cpu_middle_attack or driver.cpu_pin_attack or driver.cpu_pipe_attack or absf(pin.x)>2.5):
 		prepare_pin_approach(hitter,driver,time_left,plant_extension,delta)
 		return
 	var staging := GroundMovement.attack_staging(pin)
@@ -6205,7 +6265,7 @@ func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
 func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extension:float,delta:float) -> void:
 	var actor:=players[hitter]
 	var pin:Vector3=driver.rally_set_target
-	if driver.cpu_c_attack and actor.position.z>Net.NET_Z-3.18:
+	if (driver.cpu_c_attack or driver.cpu_pipe_attack) and actor.position.z>Net.NET_Z-3.18:
 		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,C_BALL_CLEARANCE_Z),delta)
 		return
 	if recoveries.has(hitter): return
@@ -6443,6 +6503,7 @@ func position_attack(delta: float) -> void:
 			var role:=lineup_role(i)
 			var target:=formation_home(i,true)
 			if lane.is_finite():
+				if stage_called_hitter(i,lane,delta): continue
 				if manual_play_routes() and inside_pin(i,lane):
 					move_cpu_to_approach(i,pin_staging(i,lane),delta,5.8)
 					continue
@@ -6489,6 +6550,7 @@ func position_attack(delta: float) -> void:
 	var receive_at := arrival(1.55)
 	var lane := set_pin_for(setter)
 	if setter==0 and manual_play_routes(): lane=attack_lane_for(hitter)
+	if stage_called_hitter(hitter,lane,delta): return
 	if manual_play_routes() and inside_pin(hitter,lane):
 		move_cpu_to_approach(hitter,pin_staging(hitter,lane),delta,5.8)
 		return
