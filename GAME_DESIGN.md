@@ -117,9 +117,7 @@ Indoor practice counts descending rim rebounds that enter the called basket. Ear
 
 ## Future setter moves
 
-Manual six-player setters can commit to a second-ball swing with RB plus X, Y or B before committing to a set or dump. Preserve normal attack reach and back-row scoring in the shared match controller.
-
-Manual six-player setters can commit to a second-ball swing with RB plus X, Y or B before committing to a set or dump. Preserve normal attack reach and back-row scoring in the shared match controller.
+Manual six-player setters can commit to a second-ball swing with RB plus X, Y or B before committing to a set or dump. Preserve normal attack reach and back-row scoring in the shared match controller. Before impact, releasing RB with the hitter button held carries the approach into a two-handed set to that hitter.
 
 Setters should be able to tip-set to a teammate with either hand, or send the second ball over the net with a left- or right-handed dump. A jumping setter can choose a soft tip dump or a hard, spike-like attack dump. A full spike approach should also support either a set to a teammate or a hit over the net.
 

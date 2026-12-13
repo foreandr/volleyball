@@ -129,6 +129,7 @@ var set_point:=Vector3.ZERO
 var gather_entry:=Vector3.ZERO
 var set_jump:=false
 var dump_call:=false
+var fake_set:=false
 var tip_guard:Dictionary={}
 var bump_set:=false
 var free_ball:=false
@@ -172,6 +173,7 @@ func configure(game) -> void:
 	load_block.configure(self)
 
 func clear_input() -> void:
+	fake_set=false
 	dump_call=false
 	tip_guard={}
 	pending_up=INF
@@ -437,6 +439,7 @@ func handle(event:InputEvent) -> bool:
 		return true
 	if button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 		modifiers.erase(button)
+		if button==JOY_BUTTON_RIGHT_SHOULDER and not down and switch_spike_to_set(): return true
 		if down: modifiers.append(button)
 		if mode=="set":
 			if down and button==JOY_BUTTON_RIGHT_SHOULDER and not playbook_enabled(): high=not high
@@ -456,7 +459,7 @@ func handle(event:InputEvent) -> bool:
 			set_release=INF
 			set_jump=set_jump or g.set_jumps[0].active or JOY_BUTTON_LEFT_SHOULDER in modifiers
 			bump_set=false
-		elif lane==index and context()=="set":
+		elif lane==index and context()=="set" and not fake_set:
 			pending_up=g.elapsed
 			pending_error=set_offset()
 	elif mode=="attack":
@@ -624,6 +627,7 @@ func release_feedback() -> void:
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
 func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> void:
+	fake_set=false
 	dump_call=false
 	tip_guard={}
 	var set_away:=kind=="set" and set_pin.is_finite() and absf(set_pin.x-g.human.global_position.x)>1.65
@@ -655,6 +659,44 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 
 # A player can hold a target while moving into a set or approach.
 # Preserve its release owner when the previous touch changes the rally role.
+func switch_spike_to_set() -> bool:
+	if not g.cpu_second_spike or context()!="set": return false
+	var driver=g.attackers[0]
+	if not driver.enabled or driver.setter!=g.human or driver.stage!=driver.Stage.SET: return false
+	var selected:=-1
+	for button in owners:
+		var slot:=Setting.BUTTONS.find(button)
+		if slot>=0: selected=slot
+	if selected<0: return false
+	# Hand the active jump to the setter so the same arc continues through release.
+	if driver.jump.active:
+		var spare=g.set_jumps[0]
+		g.set_jumps[0]=driver.jump
+		driver.jump=spare
+		var jump=g.set_jumps[0]
+		jump.attack_arm_lift=false
+		var lead:float=driver.approach_expected_hit_at-driver.clock
+		if jump.elapsed<jump.load_duration() and is_finite(lead):
+			var target:Vector3=g.frames[0].to_local(g.path_point(g.elapsed+lead))
+			jump.fit_spike_carry(target-Vector3.BACK*.16,lead+jump.elapsed-jump.load_duration(),true)
+		g.jump_set_started[0]=true
+	driver.enabled=false
+	driver.approach_jump_queued=false
+	driver.approach_space_held=false
+	driver.swing_target.hide()
+	g.cpu_second_spike=false
+	attack_lane=-1
+	lane=selected
+	set_jump=true
+	dump_call=false
+	bump_set=false
+	set_stance=Vector3.ZERO
+	pose_aim=Vector3.INF
+	pending_up=INF
+	set_release=INF
+	fake_set=true
+	return true
+
 func wants_second_spike() -> bool:
 	if not owners.has(JOY_BUTTON_RIGHT_SHOULDER) or free_ball or is_finite(set_met): return false
 	if not (owners.has(JOY_BUTTON_X) or owners.has(JOY_BUTTON_Y) or owners.has(JOY_BUTTON_B)): return false
@@ -791,7 +833,7 @@ func manual_set(previous:float) -> bool:
 	if wants_second_spike(): return false
 	if free_ball: return can_send_free_ball() and g.can_play_forearms(0) and bump_step(previous)
 	if context()!="set": return false
-	if not dump_call: aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
+	if not dump_call and not fake_set: aim_bump(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
 	if lane<0 and not dump_call: return false
 	var actor=g.human
 	var point:Vector3=g.ball.global_position
@@ -806,7 +848,7 @@ func manual_set(previous:float) -> bool:
 	if not bump_set:
 		if is_finite(set_met):
 			point=Hands.gather_target(actor,actor.to_global(gather_entry),g.elapsed-set_met)
-		var facing:=setup_heading()
+		var facing:=setup_heading() if not fake_set or square_four() else Vector3.BACK
 		Ground.face(actor,facing,maxf(0.,g.elapsed-previous),7.5 if square_four() else 3.33)
 		var forehead:Vector3=actor.global_position+Vector3.UP*actor.height_cm*.0108+actor.global_basis.z*.19
 		var goal:Vector3=forehead+(point-forehead).limit_length(.43)*(1.-smoothstep(.12,.8,absf(offset)))
@@ -860,7 +902,7 @@ func manual_set(previous:float) -> bool:
 		if age==0.:
 			g.mark_contact(0,"hand")
 			gather_entry=actor.to_local(set_point)
-			if dump_call: set_release=set_met
+			if dump_call or fake_set: set_release=set_met
 		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false
 		var entry:Vector3=actor.to_global(gather_entry)
 		var half:=Hands.gather_seconds()
