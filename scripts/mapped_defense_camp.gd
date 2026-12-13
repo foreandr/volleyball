@@ -149,6 +149,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 	var timing_error := dig_contact_error(previous)
 	if timing_error<0.: return false
 	last_digger=dig_defender()
+	contact_glow.touch(last_digger,"hand" if defense_recipe.kind=="overhead" else "forearm")
 	play_drill_result(true)
 	rings.pulse_stamina(last_digger)
 	dig_incoming=drop_velocity

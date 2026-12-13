@@ -142,7 +142,9 @@ func choose_jump_serve(identity: String, athlete: Node) -> Dictionary:
 	var long_toss:=best_serve_option(history,"toss_distance_%d"%flight,[.55-distance_bias,.53+distance_bias])==1
 	var depth:=0
 	if flight==3:
-		depth=best_serve_option(history,"float_depth",[.53,.53+clampf((70.-power)*.003,-.08,.12)])
+		# Let successful short serves earn more attempts without taking over.
+		var preferred:=best_serve_option(history,"float_depth",[.57,.50+clampf((70.-power)*.002,-.04,.06)])
+		depth=int(randf()<(.20 if preferred==1 else .10))
 	current_jump_serve={"identity":identity,"technique":technique,"spin_toss":spin_toss,"flight":flight,"toss":toss,"long_toss":long_toss,"short":depth==1}
 	return current_jump_serve
 

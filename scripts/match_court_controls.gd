@@ -848,6 +848,7 @@ func manual_set(previous:float) -> bool:
 		var age:float=g.elapsed-set_met
 		if age>Setting.HAND_CUSHION and not is_finite(set_release): return false
 		if age==0.:
+			g.mark_contact(0,"hand")
 			gather_entry=actor.to_local(set_point)
 			if dump_call: set_release=set_met
 		if is_finite(set_release) and (set_release<set_met-Setting.set_window(actor,false)-.065 or set_release>set_met+Setting.HAND_CUSHION): return false

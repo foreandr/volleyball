@@ -672,6 +672,7 @@ func _process(delta: float) -> void:
 		pending_serve=-1
 		return
 	if serves.is_empty(): return
+	contact_glow.advance(delta)
 	update_speech(delta)
 	var active:Node3D=call("controlled_passer") if has_method("controlled_passer") and not passers.is_empty() else hitter
 	if active: GroundControls.face(coach,active.position-coach.position,delta)
@@ -819,6 +820,7 @@ func _process(delta: float) -> void:
 				configure_flight(shot,shot.origin)
 				strike_serve(shot,shot.origin,destination,error,toss_style==0,false,shot.player.effective_rating(serve_skill(toss_style,spin_selection,serve_arc_offset)))
 				ContactTiming.launch_speed(shot.velocity,serve_speed_line(shot.player,toss_style,spin_selection,shot,serve_test_kmh,serve_arc_offset))
+				contact_glow.strike(hitter,shot.origin)
 				trace("serve_launch",{"aim":str(destination),"origin":str(shot.origin),"speed_kmh":shot.velocity.length()*3.6,"tape_clearance":float_clearance,"predicted_landing":str(shot.flight_point(shot.planned_duration))})
 				plan_serve_reception(shot)
 				shot.ball.basis=ball.basis
@@ -977,6 +979,7 @@ func step_serve_reception(shot,previous: Vector3,delta: float) -> void:
 	begin_offense(passer,platform)
 
 func begin_offense(passer: Node3D,platform: Reception) -> void:
+	contact_glow.touch(passer,"hand" if platform.hand_setting else "forearm")
 	if phase=="serve_flight":
 		receive_read.covered()
 		serve_attempt_result(true)
@@ -1289,6 +1292,7 @@ func step_reception_rally(delta: float) -> void:
 			pin_attack.approach_expected_hit_at=pin_attack.stage_start+duration
 			for slot in recent_set_share.size(): recent_set_share[slot]*=.75
 			recent_set_share[attack_slot]+=.25
+			contact_glow.touch(second_contact_player(),"hand")
 			rings.pulse_stamina(second_contact_player())
 			trace("serve_attack_set",{"slot":attack_slot,"duration":duration,"hitter_gap_m":ready_gap,"stamina":selected.stamina.fraction(),"contact_height":pass_end.y,"approach_started":prepared,"release_depth_m":pass_start.z-BallNet.NET_Z,"in_system":pass_in_system,"middle_commit":middle_commit})
 			aim_read=false
@@ -1396,6 +1400,7 @@ func block_on_flight_segment(previous: Vector3) -> bool:
 		sample_defensive_contact(platform,start,dt,until_floor,path)
 		if not is_finite(platform.touch_time): continue
 		defense_read.covered()
+		contact_glow.touch(defender,"hand" if platform.hand_setting else "forearm")
 		last_digger=defender
 		rings.pulse_stamina(defender)
 		dig_incoming=drop_velocity
@@ -1552,6 +1557,7 @@ func return_struck(_actor: Node3D,point: Vector3,velocity: Vector3,_spin: float)
 		var lift := BallNet.NET_TOP+BallNet.RADIUS+clearance-lerpf(point.y,goal.y,fraction)
 		duration=maxf(duration,sqrt(maxf(0.,lift)/(4.905*fraction*(1.-fraction))))
 		velocity=offset/maxf(.05,duration)+Vector3.UP*4.905*duration
+	contact_glow.strike(_actor,point)
 	trace("serve_attack_strike",{"slot":attack_slot,"shot":pin_attack.rally_shot,"speed_kmh":velocity.length()*3.6,"point":str(point)})
 	for defender in wall: defender.block_read(_actor).record_velocity(velocity)
 	for i in recent_misses.size(): recent_misses[i]*=.8

@@ -1778,7 +1778,19 @@ func next_set_service_team() -> int:
 	return (opening_service_team+sets_won.x+sets_won.y)%2
 
 var block_impact:Dictionary={}
-var impact_light:=preload("res://scripts/block_contact_light.gd").new()
+var impact_light:=preload("res://scripts/contact_highlights.gd").new()
+
+func mark_contact(index:int,part:String,side:=-1) -> void:
+	impact_light.record(players,index,part,side,match_clock)
+	block_impact=impact_light.events
+
+func mark_strike(index:int,point:Vector3) -> void:
+	var rig:Skeleton3D=players[index].skeleton
+	var local:=rig.to_local(point)
+	var left:=rig.get_bone_global_pose(rig.find_bone("hand_l")).origin
+	var right:=rig.get_bone_global_pose(rig.find_bone("hand_r")).origin
+	mark_contact(index,"hand",int(local.distance_squared_to(right)<local.distance_squared_to(left)))
+
 
 func show_block_impact(event:Dictionary,now:float) -> void:
 	impact_light.display(players,event,now)
@@ -1795,6 +1807,7 @@ func begin_point() -> void:
 	middle_phase_flight=-1
 	stance_flight=-1
 	block_impact={}
+	impact_light.events={}
 	show_block_impact({},match_clock)
 	var point_started := Time.get_ticks_usec() if measure_step_costs else 0
 	called_service_route=""
@@ -2014,8 +2027,11 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		var placement := cpu_policy.choose(side,"serve lane",[0,-1,1],0)
 		aim.x = randf_range(-3.35,3.35)
 		if placement != 0: aim.x = clampf(aim.x*0.35+placement*2.45,-3.35,3.35)
-		aim.z = randf_range(9.2,12.4)
-		if not choice.is_empty() and choice.short: aim.z=randf_range(Net.NET_Z+2.1,Net.NET_Z+3.15)
+		if style in [1,2]:
+			var short_float:bool=choice.short if not choice.is_empty() else randf()<.15
+			aim.z=preload("res://scripts/serve_rules.gd").cpu_float_target_z(short_float)
+		else:
+			aim.z=randf_range(9.2,12.4)
 		if not external_point_reset: aim=pick_serve_lane(index,aim,placement)
 	serve.test_speed_mps=preload("res://scripts/swing_speed.gd").serve_kmh(players[index],style==TOPSPIN_SERVE)*poise_multiplier(index)*pow(preload("res://scripts/serve_rules.gd").TOSS_POWER_STEP,3-style)/3.6
 	if style==TOPSPIN_SERVE and not choice.is_empty():
@@ -2819,6 +2835,7 @@ func complete_back_attack(opponent:=-1) -> bool:
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false, quick_contact_time := -1.) -> void:
 	if from>=0 and complete_back_attack(from): return
 	pending_back_attack=-1
+	if from>=0 and (kind=="spike" or (kind=="serve" and not motion.slide(Vector3.UP).is_zero_approx())): mark_strike(from,point)
 	if kind in ["set","dump","free","spike"] and from>=0 and back_row_setter(from):
 		var depth:float=setter_plants[from] if (set_jumps[from].active or (cpu_second_spike and kind=="spike")) and setter_plants.has(from) else setter_plant_depth(from)
 		if back_attack_candidate(from,point.y,depth): pending_back_attack=team(from)
@@ -4040,6 +4057,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	var planned_dump := cpu_dump and index==cpu_choice and not forearm_outlet
 	var cpu_dump_attempt := touches==2 and not emergency_pin and planned_dump and not is_human(index)
 	if cpu_dump_attempt and try_left_hand_dump(index,point,world_point): return
+	if technique==0: mark_contact(index,"forearm")
+	elif not (index==0 and manual and is_finite(manual.set_met)): mark_contact(index,"hand")
 	var called_set:=side==0 and called_this_pass and rally_hitter==0 and index==rally_setter and flight_kind=="pass"
 	var aiming_to_set: bool = not planned_dump and (bump.destination.y<4.0 or (is_human(index) and technique!=0))
 	if not send_free_ball and touches==2 and (emergency_pin or assigned_cpu_set or called_set or cpu_dump_attempt or aiming_to_set):
@@ -4372,6 +4391,7 @@ func release_called_dump(point:Vector3,contact:Vector3,tip:bool) -> void:
 	var motion:Vector3=frames[0].global_basis*((target-point)/seconds+Vector3.UP*.5*Flight.GRAVITY*seconds)
 	stroke=("Right-hand back dump" if manual.tip_guard.get("back",false) else "Left-hand tip") if tip else "Standing set over"
 	if tip:
+		mark_strike(0,contact)
 		recoveries[0]["left_dump"]={"point":contact,"push":motion.normalized(),"guard":manual.tip_guard.duplicate()}
 		recoveries[0]["hold"]=.14
 	set_decision=stroke
@@ -4392,6 +4412,7 @@ func try_left_hand_dump(index: int, point: Vector3, world_point: Vector3) -> boo
 	recoveries[index]["left_dump"] = {"point":world_point,"push":push}
 	if plan.score<.99: last_ordinary_dump[side] = dump_looks[side]
 	stroke = "Left-hand tip"
+	mark_strike(index,world_point)
 	play_touch()
 	released_set_reads[index]={"action":"Setter dump","reason":"Open court %.2f · best set %.2f"%[plan.score,attack.get("score",0.)],"candidates":attack.get("candidates",{})}
 	trace.write("left_hand_dump",match_clock,{"setter":index,"contact":world_point,"tip_gap":tip.distance_to(world_point),"target":plan.target,"score":plan.score,"set_score":attack.get("score",0.)})
@@ -5865,6 +5886,7 @@ func try_foot_save(previous: float) -> void:
 		var heading := Vector3.BACK.rotated(Vector3.UP,randf_range(-PI,PI))
 		var rebound := heading*randf_range(1.8,6.0)+Vector3.UP*randf_range(3.2,6.0)
 		trace.write("foot_save",match_clock,{"player":index,"foot":foot_side,"point":contact,"rebound":rebound},true)
+		mark_contact(index,"foot",int(foot_side=="r"))
 		stroke = "Kick save"
 		launch(contact,rebound,"pass",index)
 		return
@@ -5927,6 +5949,8 @@ func deflect_defender_body(previous: float) -> void:
 			surface = normal
 			body_part = segment[0]
 	if player<0: return
+	var region:String={"upperarm":"upper arm","pelvis":"body","spine":"body","neck":"neck"}.get(body_part.get_slice("_",0),body_part.get_slice("_",0))
+	mark_contact(player,region,int(body_part.ends_with("_r")))
 	if serving:
 		ball.global_position=contact
 		play_touch()
@@ -6126,8 +6150,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 		var rebound:Vector3=result.velocity
 		career_block_touch(touched_by,incoming_velocity,rebound)
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
-		block_impact={"time":match_clock,"part":str(first_touch.part),"actor":touched_by,"side":first_touch.side}
-		show_block_impact(block_impact,match_clock)
+		mark_contact(touched_by,str(first_touch.part),first_touch.side)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
 		play_touch()
 		var deflection_spin:=Vector3.ZERO

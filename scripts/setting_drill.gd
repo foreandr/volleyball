@@ -286,13 +286,17 @@ func reset_feed() -> void:
 		"cpu_contact_clock":0.45+SERVE_TIME,"set_timing_clock":0.45+SERVE_TIME+timing_arrival,
 	})
 
+var drill_glow:=preload("res://scripts/contact_highlights.gd").new()
+
 func step(delta: float) -> void:
+	drill_glow.advance(delta)
 	var previous := clock-0.45-SERVE_TIME
 	clock += delta
 	bump.update_aim()
 	var elapsed := clock-0.45
 	if elapsed < 0.0: return
 	var after_pass := elapsed-SERVE_TIME
+	if previous<0. and after_pass>=0.: drill_glow.touch(receiver,"forearm")
 	var start := -Dive.WINDUP if is_forward_dive() else -contact_frame
 	var finish := Dive.DURATION-Dive.WINDUP if is_forward_dive() else receive_duration-contact_frame
 	if is_knee_slide(): finish = KneeSlide.DURATION
@@ -338,7 +342,9 @@ func step_bump(time: float, previous: float, delta: float) -> void:
 	var incoming := pass_velocity+Vector3.DOWN*Flight.GRAVITY*time
 	var old_grade: int = bump.grade
 	var old_move := setter_move_name()
+	var waiting:=not is_finite(bump.touch_time)
 	bump.update_attempt(time,previous,landing,path,incoming,delta,timing_arrival)
+	if waiting and is_finite(bump.touch_time): drill_glow.touch(setter,"forearm" if bump_enabled else "hand")
 	update_timing_cue(time)
 	var reset_at := landing
 	if is_finite(bump.touch_time):

@@ -5,6 +5,7 @@ var targets:Array[MeshInstance3D]=[]
 var material:ShaderMaterial
 var part:String
 var side:String
+var paired:=false
 
 func clear() -> void:
 	if is_instance_valid(rig) and rig.skeleton_updated.is_connected(locate):
@@ -32,8 +33,10 @@ func display(players:Array,event:Dictionary,now:float) -> void:
 				targets.append(mesh)
 		rig.skeleton_updated.connect(locate)
 	part=event.part
-	side="l" if event.side==0 else "r"
-	material.set_shader_parameter("strength",.83*(1.-smoothstep(.12,.46,age)))
+	paired=event.side==-1
+	side="r" if event.side==1 else "l"
+	material.set_shader_parameter("paired",paired)
+	material.set_shader_parameter("strength",.9*smoothstep(-.012,.048,age)*(1.-smoothstep(.12,.46,age)))
 	locate()
 
 func joint(bone:String) -> Vector3:
@@ -54,6 +57,13 @@ func locate() -> void:
 		"forearm":
 			a=joint("lowerarm_"+side)
 			b=joint("hand_"+side)
+		"body":
+			a=joint("pelvis")
+			b=joint("neck_01")
+			radius=.23
+		"thigh","calf","foot":
+			a=joint(part+"_"+side)
+			b=joint({"thigh":"calf","calf":"foot","foot":"ball"}[part]+"_"+side)
 		"upper arm":
 			a=joint("upperarm_"+side)
 			b=joint("lowerarm_"+side)
@@ -69,6 +79,9 @@ func locate() -> void:
 			a=joint("Head")
 			b=a+Vector3.UP*.12
 			radius=.155
+	if paired:
+		material.set_shader_parameter("other_start",joint("lowerarm_r" if part=="forearm" else "hand_r"))
+		material.set_shader_parameter("other_end",joint("hand_r" if part=="forearm" else "middle_03_r"))
 	material.set_shader_parameter("start_point",a)
 	material.set_shader_parameter("end_point",b)
 	material.set_shader_parameter("radius",radius)

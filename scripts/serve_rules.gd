@@ -68,6 +68,11 @@ static func serve_target_at_pace(target:Vector3,spinning:bool,speed_mps:float) -
 		target.z=maxf(target.z,BallNet.NET_Z+minimum_depth)
 	return target
 
+# Pick a depth once before looking for an open lateral lane.
+static func cpu_float_target_z(short:bool) -> float:
+	if short: return BallNet.NET_Z+randf_range(2.25,3.15)
+	return BallNet.NET_Z+(randf_range(5.1,6.5) if randf()<.28 else randf_range(6.5,8.45))
+
 static func float_depth_power(target:Vector3) -> float:
 	return lerpf(.70,1.,smoothstep(.75,5.,target.z-BallNet.NET_Z))
 

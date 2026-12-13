@@ -1064,6 +1064,7 @@ func resolve_swing_contact(previous:Vector3,delta:float,serve_toss:bool) -> bool
 			strike_launch_speed=drop_velocity.length()
 			hard_spike_floor_pending=driven and strike_launch_speed>=Contact.HARD_SPIKE_SPEED
 			if not has_meta("live_sampler") and not has_meta("sampling_attack"):
+				contact_glow.strike(hitter,ball.global_position)
 				# The contact pose and its crack share the same physics tick.
 				var sound := preload("res://scripts/ball_contact_sounds.gd").SET_TOUCH if tip_shot else StorySession.SPIKE_SOUND
 				StorySession.play_hand_contact(sound,0. if hard_spike_floor_pending else (-10. if roll_shot else -6.))
@@ -1401,6 +1402,7 @@ func resolve_block_contact(previous: Vector3,block_jumps: Array, attack_directio
 	var stuff:bool=result.stuff
 	ball.global_position=best.point
 	drop_velocity=result.velocity
+	contact_glow.touch(block.actor,body_part,best.side)
 	set_meta("block_impact_segment",Vector2i(key,segment))
 	spin_acceleration = Vector3.ZERO
 	set_meta("blocked_attack",true)

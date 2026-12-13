@@ -1,5 +1,9 @@
 # Volleyball mechanics
 
+Settings > Graphics > Highlight ball contacts controls the yellow fade in matches, indoor drills and their replays. The previous block preference is retained. A hand set or platform pass lights the pair, a strike lights the striking hand and a block lights the contacted segment. Each player fades independently over 0.46 s.
+
+CPU float serves in matches and Receive CPU Serves choose depth before comparing lanes. Short targets are 2.25–3.15 m past the net, midcourt 5.1–6.5 m and deep 6.5–8.45 m. The reception drill uses 15% short. A match server uses 10% or 20% depending on learned preference. Flight, drift and reach still affect actual landing.
+
 In Setting from One and manual six-player matches, hold RB with X, Y or B during the incoming pass to commit the setter to a second-ball spike. Either button can come first. The approach needs time and a reachable ball. No release input is required. RB alone sends a standing ball over and LB + RB requests a jump dump. The back-row attack rule uses the takeoff position.
 
 Overhead sets use a two-hand catch with each palm on the 105 mm ball radius. Controlled match setters default to a 50 ms gather and a 50 ms directional throw before releasing, preserving the input timestamp for grading. CPU and mapped sets use the same gather fraction of their release cycle. Forearm sets keep their existing platform.

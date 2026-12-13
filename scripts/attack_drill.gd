@@ -729,6 +729,7 @@ func advances_receiver_animation() -> bool:
 	return true
 
 func step(delta: float) -> void:
+	drill_glow.advance(delta)
 	if uses_assisted_approach():
 		approach_rings.position = Vector3(setter.position.x,0.061,setter.position.z)
 	clock += delta
@@ -798,6 +799,7 @@ func play_serve(time: float, previous: float, delta: float) -> void:
 	var incoming_ball: Vector3 = (path.call(sample_end)-path.call(sample_start))/(sample_end-sample_start)
 	var awaiting_touch:=not is_finite(bump.touch_time)
 	bump.update_attempt(time,previous,end,path,incoming_ball,delta,cue,incoming_serve_spin())
+	if awaiting_touch and is_finite(bump.touch_time): drill_glow.touch(setter,"hand" if bump.hand_setting else "forearm")
 	if awaiting_touch and is_finite(bump.touch_time) and is_finite(bump.pressed_at):
 		var reference:float=bump.touch_time if bump.low_save.active else cue
 		var offset:float=bump.pressed_at+lerpf(bump.green_start,bump.green_end,.4)-reference
@@ -955,6 +957,7 @@ func play_cpu_set(time: float, delta: float) -> void:
 		if not set_requested():
 			shank("Set missed",time)
 			return
+		drill_glow.touch(receiver,"forearm" if active_cpu_set_style==1 else "hand")
 		cpu_set.height = cpu_set_apex()
 		var ideal := cpu_set_launch(cpu_contact_point)
 		var target := flight_point(cpu_contact_point,ideal,Flight.landing_time(cpu_contact_point,ideal))
@@ -1172,6 +1175,7 @@ func strike_angular_velocity(direction:Vector3) -> Vector3:
 	return SpikeSpin.rotation_axis(direction,struck_spike_spin)*spike_topspin_rps
 
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
+	if not has_signal("struck"): drill_glow.strike(setter,to_global(point))
 	if uses_assisted_approach(): capture_approach_arm_pose()
 	spike_bounce_speed = 0.0
 	swing_contact = point

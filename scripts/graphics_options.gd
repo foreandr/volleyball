@@ -67,7 +67,7 @@ static func build(sound_panel:Control) -> void:
 		StorySession.apply_video_options())
 	display_toggle(sound_panel,"Show time","show_time")
 	display_toggle(sound_panel,"Show FPS","show_fps")
-	display_toggle(sound_panel,"Highlight block contact","block_highlight")
+	display_toggle(sound_panel,"Highlight ball contacts","block_highlight")
 
 static func display_toggle(sound_panel:Control,caption:String,key:String) -> void:
 	var toggle:=CheckButton.new()

@@ -217,9 +217,10 @@ func cpu_serve_target() -> Vector3:
 	var best := Vector3.ZERO
 	var best_space := -1.
 	# Spin serves and hybrids compare several landing lanes for open court.
+	var float_z:=ServeRules.cpu_float_target_z(randf()<.15) if spin_selection==3 else 0.
 	var candidates := 1 if cpu_serve==1 else 4
 	for i in candidates:
-		var target := Vector3(randf_range(-4.45,4.45),.145,BallNet.NET_Z+randf_range(3.05,8.95))
+		var target := Vector3(randf_range(-4.45,4.45),.145,float_z if spin_selection==3 else BallNet.NET_Z+randf_range(3.05,8.95))
 		var space := INF
 		for passer in passers:
 			space=minf(space,(target-passer.global_position).slide(Vector3.UP).length_squared())

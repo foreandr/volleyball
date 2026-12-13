@@ -168,6 +168,7 @@ func reception_frame() -> float:
 	return clampf(recipe.contact+(flight_age-receive_at)*60.,0.,recipe.frames)
 
 func complete_reception() -> void:
+	contact_glow.touch(first_contact_player(),"hand" if recipe.kind=="overhead" else "forearm")
 	play_drill_result(true)
 	receive_read.covered()
 	pass_start=ball.position

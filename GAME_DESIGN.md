@@ -14,6 +14,8 @@ Planned replay feature: from a replay, mark the start and end of a great play an
 
 ## Indoor practice baseline
 
+Use the saved ball-contact highlight preference in matches and indoor practice. Keep contact locations attached to the moving athlete and use recorded time when reviewing the play. CPU float serves should favor midcourt and deep lanes, with occasional short floats. Keep manual serve aiming and scripted targets independent.
+
 All current and future setters share overhead and back-set animation through scripts/hand_setting_pose.gd. Apply technique edits there for humans and CPUs across practice, demonstrations, career, tournaments and matches. Use the same motion in replay. Scenario scripts own the feed and starting positions. They must not fork the setter pose. Check standing and jumping releases in practice and match play when tuning the shared motion.
 
 On spike and serve timing meters, red contact retains the aimed shot with ordinary timing drift. Only releases in the black beyond either contact limit trigger the wild swing trajectory.
@@ -114,6 +116,8 @@ When a request begins with “game notes,” record the idea here for future con
 Indoor practice counts descending rim rebounds that enter the called basket. Early release has 65 ms of additional grace while the ball reaches the hands. Timing percentages are measured against the setter's timing window. Collectors turn and accelerate into new paths, and huddle neighbors can reopen a gap for a late arrival. Gameplay pause opens on Resume, with Options, Restart and Quit below.
 
 ## Future setter moves
+
+Manual six-player setters can commit to a second-ball swing with RB plus X, Y or B before committing to a set or dump. Preserve normal attack reach and back-row scoring in the shared match controller.
 
 Manual six-player setters can commit to a second-ball swing with RB plus X, Y or B before committing to a set or dump. Preserve normal attack reach and back-row scoring in the shared match controller.
 

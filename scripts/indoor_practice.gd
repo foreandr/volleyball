@@ -875,7 +875,10 @@ func finish_setter_change(skipping: bool) -> void:
 	reset_feed()
 	changing_turn = false
 
+var contact_glow:=preload("res://scripts/contact_highlights.gd").new()
+
 func _process(delta: float) -> void:
+	if not replay_inspector.active and not settings.visible: contact_glow.advance(delta)
 	InteractionTrace.begin_work()
 	measured_practice_gameplay(delta)
 	InteractionTrace.end_work("practice_gameplay")
@@ -1240,6 +1243,7 @@ func play_bump(previous: Vector3, incoming: Vector3, dt: float) -> void:
 	energy[setter].spend(2)
 	rings.pulse_stamina(setter)
 	sampler.bump_back_set=target==2
+	contact_glow.touch(setter,"forearm")
 	sampler.capture_bump_contact()
 	sampler.touch=source
 	sampler.touch_time=elapsed
@@ -1951,6 +1955,7 @@ func release(index: int) -> void:
 	receive_local=setter.to_local(ball.position)
 	push_axis=(endpoint-source+Vector3.UP*4.*set_arc_height).normalized()
 	shape_catch_hands()
+	contact_glow.touch(setter,"hand")
 	begin("set_contact")
 
 var bubble := Panel.new()
