@@ -42,7 +42,7 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		var along:Vector3=author.point(pose,"middle_01_"+side)-wrist.origin
 		var across:Vector3=author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)
 		var inward:=Vector3(-s*.8,.6,0.)
-		var tangent:=(Vector3(-s*.60,.80,-.06)/axes).normalized()
+		var tangent:=(Vector3(-s*.28,.96,-.06)/axes).normalized()
 		var facing:=(inward+Vector3.BACK*1.18)*axes
 		var turn:=hand_basis(tangent,facing.cross(tangent)*s)*hand_basis(along,across).inverse()
 		rotations.append(turn*wrist.basis)
@@ -62,20 +62,27 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false) 
 		var pole:=Vector3(.94 if i==0 else -.94,.42,.40)
 		author.limb(pose,upper,lower,hand,center+offsets[i],pole)
 		author.set_world_basis(pose,hand,rotations[i])
-		# Wrap the phalanges along the surface instead of fanning away.
+		# Fan in hand space so each fingertip stays on its own side of its neighbours.
 		var driven:=[upper,lower,hand]
+		var knuckle:Vector3=author.point(pose,"middle_01_"+side)
+		var along:Vector3=(knuckle-author.point(pose,hand)).normalized()
+		var across:Vector3=(author.point(pose,"index_01_"+side)-author.point(pose,"pinky_01_"+side)).slide(along).normalized()
+		var curl:Vector3=along.cross(across)*(1. if i==0 else -1.)
 		for digit:String in ["index","middle","ring","pinky"]:
-			var base:Vector3=author.point(pose,digit+"_01_"+side)
-			var radial:=((base-center)*axes).normalized()
-			var fan:float={"index":.18,"middle":.035,"ring":-.09,"pinky":-.22}[digit]
-			for segment in [1,2]:
+			var fan:float={"index":.27,"middle":.07,"ring":-.11,"pinky":-.32}[digit]
+			for segment in [1,2,3]:
 				var bone:="%s_0%d_%s"%[digit,segment,side]
-				var child:="%s_0%d_%s"%[digit,segment+1,side]
-				var arc:=radial.rotated(Vector3.BACK,(1. if i==0 else -1.)*(.37 if segment==1 else .67))
-				arc=(arc+Vector3(-.92 if i==0 else .92,0.,.42)*fan*segment*.82).normalized()
-				author.aim_joint(pose,bone,child,center+arc*(Contact.BALL_RADIUS+.009)/axes)
+				var id:=rig.find_bone(bone)
+				pose[id].basis=rig.get_bone_rest(id).basis.orthonormalized()
+				if segment<3:
+					var child:="%s_0%d_%s"%[digit,segment+1,side]
+					var direction:=along+across*fan+curl*(.05 if segment==1 else .23)
+					var outward:=1. if i==0 else -1.
+					direction.x=outward*((.27 if segment==1 else -.045)-fan*.95)
+					direction.y=maxf(.78,direction.y)
+					author.aim_joint(pose,bone,child,author.point(pose,bone)+direction)
 				driven.append(bone)
-		var thumb_goal:=center+Vector3(.017 if i==0 else -.017,-.091,.056)/axes
+		var thumb_goal:=center+Vector3(.037 if i==0 else -.037,-.091,.056)/axes
 		shape_digit(author,pose,"thumb",side,thumb_goal)
 		driven.append("thumb_01_"+side)
 		driven.append("thumb_02_"+side)

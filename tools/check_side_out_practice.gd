@@ -53,6 +53,16 @@ func test() -> void:
 				var wrist:Vector3=C.joint(actor,"hand_"+side)
 				assert(rad_to_deg((shoulder-elbow).angle_to(wrist-elbow))>120.)
 				assert(wrist.y>shoulder.y+.33)
+				var rig:Skeleton3D=actor.skeleton
+				var across:Vector3=(C.joint(actor,"index_01_"+side)-C.joint(actor,"pinky_01_"+side)).normalized()
+				var pocket:Vector3=g.manual.Hands.palm_pocket(actor)
+				var outward:Vector3=rig.global_basis.x.normalized()*(1. if side=="l" else -1.)
+				var previous_tip:=Vector3.INF
+				for digit in ["index","middle","ring","pinky"]:
+					var tip:Vector3=C.joint(actor,digit+"_03_"+side)
+					assert((tip-pocket).dot(outward)>.012)
+					if previous_tip.is_finite(): assert((previous_tip-tip).dot(across)>.005)
+					previous_tip=tip
 			if not is_finite(g.manual.set_met): lifted[g.manual.lane]=true
 		if is_finite(g.manual.set_met) and g.flight_kind=="pass":
 			assert(g.manual.GymContact.palm(g.human,"l").distance_to(g.manual.GymContact.palm(g.human,"r"))<.171)
