@@ -54,6 +54,7 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"timeout_counts":match_.match_report.current.timeouts,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+	if not match_.block_impact.is_empty(): sample["block_impact"]=match_.block_impact
 	if match_.ball.visible:
 		sample.ball_spin=Vector3.ZERO if match_.held_ball else match_.ball_spin
 		sample.ball_flight=match_.flight_number
@@ -272,6 +273,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				node.skeleton.set_bone_pose(bone,pose)
 	match_.ball.global_transform = interpolate_ball(first,second,blend)
 	match_.ball.global_position += ball_offset
+	match_.show_block_impact(first.get("block_impact",{}),lerpf(first.time,second.time,blend))
 	match_.ball.visible = first.visible
 	match_.score_label.text = first.score
 	match_.present_sets(first.get("sets_score",match_.sets_won))

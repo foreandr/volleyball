@@ -1613,7 +1613,50 @@ func shade_serve_receive(side:int, marks:PackedVector2Array) -> void:
 func next_set_service_team() -> int:
 	return (opening_service_team+sets_won.x+sets_won.y)%2
 
+var block_impact:Dictionary={}
+var impact_marker:MeshInstance3D
+var impact_label:Label3D
+
+func show_block_impact(event:Dictionary,now:float) -> void:
+	var age:float=now-event.get("time",-1.)
+	if event.is_empty() or age<0. or age>=.46:
+		if is_instance_valid(impact_marker): impact_marker.hide()
+		return
+	if not is_instance_valid(impact_marker):
+		impact_marker=MeshInstance3D.new()
+		var orb:=SphereMesh.new()
+		orb.radius=.069
+		orb.height=.138
+		var light:=StandardMaterial3D.new()
+		light.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		light.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		light.no_depth_test=true
+		light.albedo_color=Color(1.,.68,.035,.77)
+		light.emission_enabled=true
+		light.emission=Color(.55,.23,0.)
+		orb.material=light
+		impact_marker.mesh=orb
+		impact_marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(impact_marker)
+		impact_label=Label3D.new()
+		impact_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		impact_label.no_depth_test=true
+		impact_label.fixed_size=true
+		impact_label.pixel_size=.001
+		impact_label.font_size=31
+		impact_label.outline_size=10
+		impact_label.offset=Vector2(0.,46.)
+		impact_label.modulate=Color(1.,.86,.25)
+		impact_marker.add_child(impact_label)
+	impact_marker.show()
+	impact_marker.global_position=event.at
+	impact_label.text=event.part
+	impact_marker.transparency=smoothstep(.08,.4,age)
+	impact_label.transparency=smoothstep(.32,.46,age)
+
 func begin_point() -> void:
+	block_impact={}
+	show_block_impact({},match_clock)
 	var point_started := Time.get_ticks_usec() if measure_step_costs else 0
 	called_service_route=""
 	announced_service_side=-1
@@ -5777,6 +5820,10 @@ func tick_blocks(delta: float, previous: float) -> void:
 		var rebound:Vector3=result.velocity
 		career_block_touch(touched_by,incoming_velocity,rebound)
 		stroke=("Stuff block / " if result.stuff else "Block touch / ")+str(first_touch.part)
+		# Pin the flash to the ball skin at impact, independent of later arm movement.
+		block_impact={"time":match_clock,"part":str(first_touch.part).to_upper(),
+			"at":first_touch.point-first_touch.normal*Net.RADIUS}
+		show_block_impact(block_impact,match_clock)
 		trace.write("block_contact",match_clock,{"blocker":touched_by,"part":first_touch.part,"point":first_touch.point,"rebound":rebound})
 		play_touch()
 		var deflection_spin:=Vector3.ZERO
@@ -7568,6 +7615,9 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 
 func step_match(delta: float, controls: RefCounted, record_rendered_frame := true) -> void:
 	match_clock += delta
+	if not block_impact.is_empty():
+		show_block_impact(block_impact,match_clock)
+		if match_clock-block_impact.time>=.46: block_impact={}
 	cpu_reception.land(delta)
 	backup_reception.land(delta)
 	if manual: manual.reception.land(delta)

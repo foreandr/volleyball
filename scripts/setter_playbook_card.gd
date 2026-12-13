@@ -2,7 +2,7 @@ extends PanelContainer
 
 const Plays := preload("res://scripts/setter_playbook.gd")
 const Flight := preload("res://scripts/pass_flight.gd")
-const RouteColors := [Color("ffd181"),Color("8cf2ca"),Color("8fbfff")]
+const RouteColors := [Color("ffd181"),Color("8cf2ca"),Color("8fbfff"),Color("e5abff")]
 
 var title := Label.new()
 var labels: Array[Label]=[]
@@ -48,8 +48,9 @@ func _ready() -> void:
 	profile.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	column.add_child(profile)
 	profile.draw.connect(draw_profile)
-	var speeds := HBoxContainer.new()
-	speeds.add_theme_constant_override("separation",8)
+	var speeds := GridContainer.new()
+	speeds.columns=2
+	speeds.add_theme_constant_override("h_separation",8)
 	column.add_child(speeds)
 	for ink in RouteColors:
 		var label := Label.new()
@@ -85,9 +86,9 @@ func update_view(match_game: Node3D, delta: float) -> void:
 	paths.clear()
 	for i in Plays.Routes.size():
 		var hitter: int=game.manual_play_hitter(Plays.Routes[i])
-		var label: String=["4","Middle","2"][i]
-		if in_system and i==0 and manual.play_choice==1: label="Inside 4"
-		if in_system and i==2 and manual.play_choice==2 and hitter>=0 and not game.is_back_row_opposite(hitter): label="61"
+		var label: String=["X · 4","Y · Middle","B · 2","A · Pipe"][i]
+		if in_system and i==0 and manual.play_choice==1: label="X · Inside 4"
+		if in_system and i==2 and manual.play_choice==2 and hitter>=0 and not game.is_back_row_opposite(hitter): label="B · 61"
 		if hitter<0:
 			labels[i].text=label+"  ·  —"
 			continue

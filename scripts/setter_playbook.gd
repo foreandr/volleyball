@@ -4,7 +4,7 @@ const Net := preload("res://scripts/net_collision.gd")
 const Names := ["Base","Inside 4","61","Fast"]
 const Signs := [0,2,4,1]
 const Buttons := [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN]
-const Routes := ["left","middle","right"]
+const Routes := ["left","middle","right","pipe"]
 const DefaultOrigin := Vector3(-1.4,2.65,3.0)
 
 static func in_system(contact: Vector3) -> bool:

@@ -277,7 +277,8 @@ func handle(event:InputEvent) -> bool:
 	if event.is_pressed() and owners.has(button): return true
 	var down:=event.is_pressed()
 	var mode:=context() if down else str(owners.get(button,""))
-	if down and button==JOY_BUTTON_A and can_send_free_ball(): mode="free"
+	var pipe_button:=button==JOY_BUTTON_A and mode=="set" and playbook_enabled()
+	if down and button==JOY_BUTTON_A and not pipe_button and can_send_free_ball(): mode="free"
 	if down: owners[button]=mode
 	else: owners.erase(button)
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and not playbook_enabled() and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
@@ -327,7 +328,7 @@ func handle(event:InputEvent) -> bool:
 		if down and not g.serve_pending and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 			service.adjust_toss_height(1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1)
 		return true
-	if button==JOY_BUTTON_A:
+	if button==JOY_BUTTON_A and not pipe_button:
 		if mode=="free":
 			if down:
 				free_ball=true
@@ -357,7 +358,7 @@ func handle(event:InputEvent) -> bool:
 			if down and button==JOY_BUTTON_LEFT_SHOULDER and lane>=0: set_jump=true
 		return true
 	if mode=="set" and button==JOY_BUTTON_LEFT_STICK and down: show_arc=not show_arc
-	var index:=Setting.BUTTONS.find(button)
+	var index:=3 if pipe_button else Setting.BUTTONS.find(button)
 	if index<0: return true
 	if mode=="set" and not free_ball:
 		if down:
@@ -430,6 +431,7 @@ func aim_set() -> Vector3:
 		var route: String=Playbook.Routes[lane]
 		var hitter: int=g.manual_play_hitter(route)
 		if hitter>=0: return g.manual_play_lane(hitter,forecast_set_origin())
+	if lane==3: return Vector3(0.,.065,1.46)
 	var x:float=-3.75*bump_lateral if bump_set else [3.75,0.,-3.75][maxi(0,lane)]
 	return Vector3(x,.065,3.2)
 

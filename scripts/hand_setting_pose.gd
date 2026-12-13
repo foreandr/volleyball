@@ -59,6 +59,7 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false, 
 	if final_pose: compression=float(rig.get_meta("catch_compression",0.))
 	else:
 		rig.set_meta("catch_compression",compression)
+		rig.set_meta("release_roll",Vector3.ZERO)
 		target-=Vector3.UP*compression*elbow_cm*.01
 	var tilt:=-deg_to_rad(palm_degrees)*compression
 	var center:=rig.to_local(target)
@@ -125,7 +126,18 @@ static func cradle(actor:Node3D, target:Vector3, weight:=1., final_pose:=false, 
 		rig.set_meta("cradle_actor",actor)
 		rig.set_meta("cradle_center",rig.to_global(center))
 		rig.set_meta("cradle_frame",Engine.get_process_frames())
+	if final_pose:
+		var roll:Vector3=rig.get_meta("release_roll",Vector3.ZERO)
+		if not roll.is_zero_approx(): roll_hands(rig,author,roll)
 	return rig.to_global(center)
+
+static func roll_hands(rig:Skeleton3D,author:RefCounted,roll:Vector3) -> void:
+	var finish:Array=author.read_chains(author.PoseChains.HAND_SET)
+	for side in ["l","r"]:
+		var wrist:String="hand_"+side
+		author.rotate_world(finish,wrist,roll.normalized(),roll.length())
+		var id:=rig.find_bone(wrist)
+		rig.set_bone_pose_rotation(id,finish[id].basis.get_rotation_quaternion())
 
 
 static func palm_pocket(actor:Node3D) -> Vector3:
@@ -486,13 +498,10 @@ static func apply(actor: Node3D, target: Vector3, blend: float, push := Vector3.
 			var roll:=smoothstep(.12,1.,set_extension)*hold
 			var axis:=Vector3.UP.cross(local_push.slide(Vector3.UP)).normalized()
 			if not axis.is_zero_approx():
-				var finish:Array=author.read_chains(author.PoseChains.HAND_SET)
-				for side in ["l","r"]:
-					var wrist:String="hand_"+side
-					author.rotate_world(finish,wrist,axis,.66*roll)
-					var id:=rig.find_bone(wrist)
-					rig.set_bone_pose_rotation(id,finish[id].basis.get_rotation_quaternion())
-				rig.set_meta("cradle_frame",-1)
+				# Keep both arms constrained together during final joint smoothing.
+				var rotation:=axis*(.66*roll)
+				if hold==1.: rig.set_meta("release_roll",rotation)
+				roll_hands(rig,author,rotation)
 
 static func shape_outer_fingers(author: RefCounted, pose: Array, side: String, ball_center: Vector3) -> void:
 	var inside: Vector3 = author.point(pose,"index_01_"+side)

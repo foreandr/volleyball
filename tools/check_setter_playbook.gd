@@ -41,7 +41,7 @@ func run() -> void:
 	assert(not base_sign.is_equal_approx(rig.get_bone_pose_rotation(knuckle)))
 	assert(game.attack_lane_for(left).x<base.pin.x-1.)
 	page.setter_playbook.update_view(game,.2)
-	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==3 and "Inside 4" in page.setter_playbook.title.text)
+	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==4 and "Inside 4" in page.setter_playbook.title.text)
 	print("PASS pre-serve audible changes the hand signal, route arrows, and trajectory card")
 
 	stage_pass(game,origin)
@@ -118,7 +118,8 @@ func check_jump_set_assist(game) -> void:
 		game.advance_set_jumps(dt)
 		game.ball.global_position=game.path_point(game.elapsed)
 		assert(game.flight_kind=="pass")
-		launched=game.manual.manual_set(previous)
+		game.manual.manual_set(previous)
+		launched=game.flight_kind=="set"
 		if launched: break
 		if is_finite(game.manual.set_met) and not touched:
 			assert(not is_finite(game.manual.set_release) and game.flight_kind=="pass")
