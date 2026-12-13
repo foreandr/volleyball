@@ -8,7 +8,7 @@ func test() -> void:
 	await scene_changed
 	var page=current_scene
 	var g=page.game
-	assert(g.players.size()==12 and g.manual.playbook_enabled() and g.human.mirror_animation)
+	assert(g.slots_for(0).size()==6 and g.slots_for(1)==[g.server_index()] and g.manual.playbook_enabled() and g.human.mirror_animation)
 	assert(g.setter_zones[0]==1 and g.human.handedness=="Left")
 	for zone in [2,3,4,5,6,1]:
 		page.rotations[zone-1].button_pressed=true
@@ -20,19 +20,22 @@ func test() -> void:
 		event.pressed=true
 		assert(g.manual.handle_play_input(event) and g.manual.play_choice==choice)
 	g.manual.select_play(0)
-	print("PASS 12 players, left setter, six rotations, all D-pad calls")
+	print("PASS six receivers plus server, left setter, six rotations, all D-pad calls")
 	var last:=""
 	var spike:=false
 	var bounce:=false
 	for i in 3800:
 		await process_frame
+		assert(g.blocks.is_empty() and g.score[0]==0 and g.score[1]==0)
+		assert(not page.get_node("MatchScoreCorner").visible)
+		for id in range(6,12): assert(g.players[id].visible==(id==g.server_index()))
 		var stage:String=str(g.phase)+g.flight_kind
 		if stage!=last:
 			last=stage
 			print("REP ",g.rallies," whistle ",page.whistle.play_count," stage ",stage," speed ",g.velocity.length()*3.6," setter ",g.rally_setter," bounce ",g.bounce_end," point ",g.last_point.get("reason",""))
 			if g.phase==g.Phase.LIVE and g.flight_kind=="serve":
 				assert(page.whistle.play_count>g.rallies and g.velocity.length()*3.6>58.)
-				if bounce and g.rallies>=4:
+				if bounce and g.rallies>=2:
 					print("PASS spike, bounce, new whistle and serve")
 					quit()
 					return

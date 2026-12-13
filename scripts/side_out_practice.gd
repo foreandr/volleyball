@@ -42,9 +42,12 @@ func _ready() -> void:
 	game.cpu_serve_override=game.TOPSPIN_SERVE
 	await super._ready()
 	game.track_match_report=false
-	game.win_score=1000000
-	var caption:Label=board.get_parent().get_child(0)
-	caption.text="SIDE OUT   /   6v6"
+	get_node("MatchScoreCorner").hide()
+	if is_instance_valid(game.venue_scoreboard) and "digits" in game.venue_scoreboard:
+		var gym=game.venue_scoreboard
+		for label in gym.board_headings+gym.suspended_scores: label.hide()
+		for digit in gym.digits:
+			for segment in digit: segment.hide()
 	var strip:=HBoxContainer.new()
 	add_child(strip)
 	strip.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -71,6 +74,9 @@ func swap_zone(zone:int) -> void:
 	whistle.signal_time=-1.
 	game.begin_point()
 	setter_playbook.refresh_in=0.
+
+func react_to_point() -> void:
+	crowd_rally=game.rallies
 
 func greet_between_points(_delta:float) -> bool:
 	return false
