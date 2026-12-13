@@ -18,6 +18,60 @@ var pending_ball_sounds: Array[Dictionary] = []
 var suspended_modifiers: Array[SkeletonModifier3D] = []
 var pose_modifiers := {}
 
+var show_hands:=false
+var hand_overlay:Node3D
+var hand_material:ShaderMaterial
+
+func toggle_hands(match_:Node3D) -> void:
+	if not active: return
+	show_hands=not show_hands
+	seek(match_,clock)
+
+func display_hands(match_:Node3D, first:Dictionary, second:Dictionary, blend:float) -> void:
+	if is_instance_valid(hand_overlay): hand_overlay.hide()
+	if not active or not show_hands or not first.has("block_hands"): return
+	if not is_instance_valid(hand_overlay):
+		hand_overlay=Node3D.new()
+		hand_overlay.name="ReplayBlockHands"
+		match_.add_child(hand_overlay)
+		hand_material=ShaderMaterial.new()
+		hand_material.shader=Shader.new()
+		hand_material.shader.code="""
+shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+void fragment() {
+	float rim = 1.0 - smoothstep(0.0, 0.48, abs(dot(NORMAL, VIEW)));
+	ALBEDO = vec3(0.02, 0.92, 1.0);
+	ALPHA = 0.22 + 0.75 * rim;
+}
+"""
+	hand_overlay.show()
+	var count:=0
+	var next:Dictionary=second.get("block_hands",{})
+	for slot in first.block_hands:
+		var a:PackedVector3Array=first.block_hands[slot]
+		var b:PackedVector3Array=next.get(slot,a)
+		for i in [0,2]:
+			var wrist:=a[i].lerp(b[i],blend)
+			var tip:=a[i+1].lerp(b[i+1],blend)
+			if count==hand_overlay.get_child_count():
+				var node:=MeshInstance3D.new()
+				var capsule:=CapsuleMesh.new()
+				capsule.radius=preload("res://scripts/match_block.gd").ARM_RADII[2]
+				node.mesh=capsule
+				node.material_override=hand_material
+				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				hand_overlay.add_child(node)
+			var shape:MeshInstance3D=hand_overlay.get_child(count)
+			var mesh:CapsuleMesh=shape.mesh
+			mesh.height=2.*mesh.radius+wrist.distance_to(tip)
+			var axis:=wrist.direction_to(tip)
+			var rotation:=Quaternion(Vector3.UP,axis) if not axis.is_zero_approx() else Quaternion.IDENTITY
+			shape.global_transform=Transform3D(Basis(rotation),(wrist+tip)*.5)
+			shape.show()
+			count+=1
+	for i in range(count,hand_overlay.get_child_count()): hand_overlay.get_child(i).hide()
+
 var lines
 var release_data: Dictionary={}
 var preview: Dictionary={}
@@ -92,6 +146,12 @@ func capture(match_: Node3D, rendered_pose := false) -> Dictionary:
 		"held_buttons":match_.held_input.read_buttons(),"time":match_.match_clock,"recorded_at":preload("res://scripts/game_recording.gd").local_clock(),"actors":actors,"ball":shown.global_transform,"visible":shown.visible,
 		"match_ball":match_.ball.global_transform,"match_visible":match_.ball.visible,"serve_visible":match_.serve.ball.visible,
 		"score":match_.score_label.text,"timeout_counts":match_.match_report.current.timeouts,"point_score":Vector2i(match_.score[0],match_.score[1]),"sets_score":match_.sets_won,"info":match_.info.text,"keys":keys,"aim":match_.aim_ring.visible,"guide":match_.trajectory_node.visible}
+	# Save the collision endpoints actually tested, including any pose corrections.
+	for slot in match_.blocks:
+		var wall=match_.blocks[slot]
+		if wall.overpass_swing or wall.hands.size()!=2 or wall.wrists.size()!=2: continue
+		if not sample.has("block_hands"): sample.block_hands={}
+		sample.block_hands[slot]=PackedVector3Array([wall.wrists[0],wall.hands[0],wall.wrists[1],wall.hands[1]])
 	if not match_.block_impact.is_empty(): sample["block_impact"]=match_.block_impact
 	if match_.ball.visible:
 		sample.ball_spin=Vector3.ZERO if match_.held_ball else match_.ball_spin
@@ -132,6 +192,7 @@ func finish_point() -> void:
 	current = []
 
 func reset() -> void:
+	if is_instance_valid(hand_overlay): hand_overlay.hide()
 	release_data={}
 	preview={}
 	pose_modifiers.clear()
@@ -145,6 +206,7 @@ func duration() -> float:
 func toggle(match_: Node3D, current_finished: bool, rep_frames: Array[Dictionary] = []) -> void:
 	if active:
 		active = false
+		show_hands=false
 		playing = false
 		ball_offset = Vector3.ZERO
 		actor_offsets.clear()
@@ -321,6 +383,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		lines.display(frames,index)
 	elif is_instance_valid(lines):
 		lines.clear_view()
+	display_hands(match_,first,second,blend)
 	match_.show_block_impact(first.get("block_impact",{}),lerpf(first.time,second.time,blend))
 	match_.ball.visible = first.visible
 	match_.score_label.text = first.score

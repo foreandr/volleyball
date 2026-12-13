@@ -1480,10 +1480,10 @@ func refresh_prompts() -> void:
 			footer.remove_child(child)
 			child.queue_free()
 		var help:=Label.new()
-		help.text="Space  Play / pause     ← →  Frame     Tab  Speed     F5  Save     R  Return"
+		help.text="Space  Play / pause     ← →  Frame     Tab  Speed     H  Hand hitboxes     F5  Save     R  Return"
 		footer.add_child(help)
 	else:
-		Xbox.prompts(footer,[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_RIGHT_STICK,"Speed"],[JOY_BUTTON_Y,"Save"],["View","Return"]],true)
+		Xbox.prompts(footer,[["LT","Rewind"],["RT","Advance"],[JOY_BUTTON_A,"Play / pause"],["D-pad Left/Right","Frame"],["LS","Move"],["RS","Look"],[JOY_BUTTON_RIGHT_STICK,"Speed"],[JOY_BUTTON_DPAD_UP,"Hand hitboxes"],[JOY_BUTTON_Y,"Save"],["View","Return"]],true)
 
 var greeting_rally := -1
 var greeting_age := 0.
@@ -1904,6 +1904,7 @@ func step_match_view(delta: float) -> void:
 		timeline.set_value_no_signal(game.replay.clock)
 		var frame:Dictionary=game.replay.frames[game.replay.index]
 		var heading:String=replay_notice if Time.get_ticks_msec()<replay_notice_until else ("Replay" if game.six_on_six() else game.replay_meter.get("label","Replay"))
+		if game.replay.show_hands: heading="Hand hitboxes ON"
 		banner.text="%s   ·   %sx   ·   Frame %d / %d"%[heading,game.replay.speed,game.replay.index+1,game.replay.frames.size()]
 		if frame.has("recorded_at"): banner.text+="   ·   "+str(frame.recorded_at)
 		banner.show()
@@ -2602,6 +2603,13 @@ func toggle_match_replay() -> void:
 	refresh_prompts()
 
 func _input(event:InputEvent) -> void:
+	if is_instance_valid(game) and game.replay.active and not cinematic_replay and not get_tree().paused and not (is_instance_valid(match_summary) and match_summary.visible):
+		var hands_key:bool=event is InputEventKey and event.physical_keycode==KEY_H
+		var hands_pad:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_UP
+		if hands_key or hands_pad:
+			if event.is_pressed() and not event.is_echo(): game.replay.toggle_hands(game)
+			get_viewport().set_input_as_handled()
+			return
 	if is_instance_valid(game) and game.replay.active and not get_tree().paused and event is InputEventJoypadButton and event.pressed and event.button_index==Xbox.physical(JOY_BUTTON_Y):
 		var pads := Input.get_connected_joypads()
 		if pads.is_empty() or event.device==pads[0]:
