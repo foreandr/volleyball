@@ -77,7 +77,9 @@ func prepare_serve(style:int,station:=Vector3.INF) -> void:
 	if style==TOPSPIN_SERVE:
 		# The topspin curve already accounts for net clearance.
 		serve.use_spin_clearance=true
-		serve.test_speed_mps=randf_range(75.,83.)/3.6
+		# Use the manual jump-spin power curve even when the drill forces the serve type.
+		var index:=server_index()
+		serve.test_speed_mps=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(players[index])*poise_multiplier(index)/3.6
 
 func award(side:int,reason:String) -> void:
 	if phase!=Phase.LIVE: return

@@ -95,9 +95,8 @@ func _ready() -> void:
 				person.wingspan_in=81.
 				person.reach_in=Profile.natural_reach(201./2.54,81.)
 				person.vertical_in=39.
-				person["Serve jump"]=98
-				person["Spin serve"]=94
-				person["Arm swing"]=91
+				for skill in ["Serve jump","Spin serve","Arm swing","Strength","Confidence"]:
+					person[skill]=100
 		person.position=PracticeGame.Formation.ROLES[i%6]
 		roster.append(Profile.clean(person))
 	StorySession.offline_roster=roster
