@@ -50,7 +50,7 @@ func run() -> void:
 		var sample:Dictionary=g.replay.capture(g)
 		assert(sample.middle_read==g.middle_phase and sample.middle_goal==g.middle_goal)
 		var to:Vector3=g.players[h].position
-		print("PASS? S",zone," ",start," -> ",to," ",current_scene.setter_playbook.title.text," ",current_scene.setter_playbook.middle.text," goal ",g.middle_goal)
+		print("PASS? S",zone," ",start," -> ",to," ",g.middle_phase," goal ",g.middle_goal)
 		assert(g.middle_goal.is_finite() and g.middle_goal.is_equal_approx(current_scene.setter_playbook.paths[1].pin))
 		assert(to.distance_to(g.middle_goal)<start.distance_to(g.middle_goal))
 		assert(g.setter_can_run_middle[0]==(zone!=5))
