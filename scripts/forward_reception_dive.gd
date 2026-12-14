@@ -3,7 +3,8 @@ extends RefCounted
 const RECOVERY_CORRECTION = preload("res://assets/animations/reception_dive_correction.tres")
 const TWO_ARM_REACH_EDIT = preload("res://assets/animations/two_arm_dive_reach_edit.tres")
 const PlatformPose = preload("res://scripts/reception_platform_pose.gd")
-const WINDUP := 0.33
+const LUNGE_RATE := 1.5
+const WINDUP := 0.33/LUNGE_RATE
 const CONTACT_POSE_TIME := 0.40
 const POSE_DURATION := 1.28
 const GET_UP_EXTENSION := 0.40
@@ -300,6 +301,21 @@ static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D],
 	for bone in rig.get_bone_count():
 		rig.set_bone_pose_position(bone,pose[bone].origin)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
+
+	limit_torso_pitch(rig)
+
+static func limit_torso_pitch(rig:Skeleton3D) -> void:
+	var pelvis:=rig.find_bone("pelvis")
+	var head:=rig.find_bone("Head")
+	if head<0 or pelvis<0: return
+	var axis:=(rig.get_bone_global_pose(head).origin-rig.get_bone_global_pose(pelvis).origin).normalized()
+	var up:=(rig.global_basis.inverse()*Vector3.UP).normalized()
+	if axis.dot(up)>=0.: return
+	var horizontal:=axis.slide(up)
+	if horizontal.length_squared()<.00001: horizontal=Vector3.BACK.slide(up)
+	var parent:=rig.get_bone_global_pose(rig.get_bone_parent(pelvis)).basis.orthonormalized().get_rotation_quaternion()
+	var turn:=Quaternion(axis,horizontal.normalized())
+	rig.set_bone_pose_rotation(pelvis,parent.inverse()*turn*parent*rig.get_bone_pose_rotation(pelvis))
 
 static func flatten_palm(pose: Array, author: RefCounted, rig: Skeleton3D, weight: float, side := "r") -> void:
 	var wrist := rig.find_bone("hand_"+side)

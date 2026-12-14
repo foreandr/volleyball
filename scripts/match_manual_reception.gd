@@ -3,7 +3,7 @@ extends Node3D
 const Map=preload("res://scripts/mapped_reception.gd")
 const Contact=preload("res://scripts/gym_physics.gd")
 const Accuracy=preload("res://scripts/reception_accuracy.gd")
-const CPU_DIVE_WINDUP := .17
+const CPU_DIVE_WINDUP := .22
 var mapper:=Map.new()
 var anchor:=Node3D.new()
 var boxes:Array[Dictionary]
@@ -21,6 +21,8 @@ var next_check:=0.
 var prepare_weight:=0.
 var steering:=Vector3.ZERO
 var mapped_shift:=Vector3.ZERO
+var dive_goal:=Vector3.INF
+var dive_start:=Vector3.ZERO
 var cpu_dive_started:=INF
 var landing_actor:Node3D
 var fall_speed:=0.
@@ -56,6 +58,7 @@ func stop_pose(keep_reflection:=false, play_idle:=true) -> void:
 	released=INF
 	next_check=0.
 	cpu_dive_started=INF
+	dive_goal=Vector3.INF
 
 func land(dt:float) -> void:
 	if not is_instance_valid(landing_actor): return
@@ -151,24 +154,26 @@ func plan(g,previous:float,index:=0) -> void:
 
 static func cpu_dig_frame(contact_frame: float, now: float, contact: float, dive_started: float) -> float:
 	if is_finite(dive_started) and now<contact:
-		return lerpf(5.,contact_frame,clampf(inverse_lerp(dive_started,contact,now),0.,1.))
+		return lerpf(5.,contact_frame,clampf(Map.Dive.LUNGE_RATE*inverse_lerp(dive_started,contact,now),0.,1.))
 	return contact_frame+(now-contact)*60.
 
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
 func chase_low_drive(g,index:int,previous:float) -> bool:
 	if g.flight_kind not in ["spike","dump","block"]: return false
 	var actor:Node3D=g.players[index]
-	var at:float=g.arrival(.38)
+	var at:float=g.arrival(0.4)
 	var left:float=at-previous
 	if left<.075 or at>=g.flight_end() or g.frames[g.team(index)].to_local(g.path_point(at)).z>g.Net.NET_Z: return false
 	var target:Vector3=g.path_point(at)
 	var delta:Vector3=(target-actor.global_position).slide(Vector3.UP)
 	var gap:=delta.length()
 	var heading:=delta.normalized()
-	if gap<1.46 or heading.dot(actor.global_basis.z)<-.1: return false
+	if gap<1.45 or heading.dot(actor.global_basis.z)<-.1: return false
 	var upright:Vector3=g.path_point(g.arrival(.94))
 	if (upright-actor.global_position).slide(Vector3.UP).length()<1.13: return false
-	if left>Map.Dive.WINDUP or gap>2.08:
+	# Keep running on short reads. Long reaches need time to carry momentum into the fall.
+	var windup:=lerpf(CPU_DIVE_WINDUP,.37,smoothstep(1.85,3.12,gap))
+	if left>windup or gap>3.7:
 		var facing:Vector3=g.frames[g.team(index)].global_basis.inverse()*heading
 		g.move_cpu(index,target,g.elapsed-previous,g.FIRST_TOUCH_SPEED_LIMIT,facing,true,true,g.GymPaths.TURN_RATE,true)
 		return true
@@ -185,6 +190,12 @@ func chase_low_drive(g,index:int,previous:float) -> bool:
 	var box:={"cell":Vector3i(1,0,2),"part":0,"id":11}
 	motion=mapper.begin_mapped_motion(anchor,actor,home,home+heading,box,.0)
 	cpu_dive_started=previous
+	# Solve the root endpoint once against the authored platform. The ball can
+	# still miss, since normal movement caps and swept contact checks apply.
+	dive_start=home
+	mapper.sample_receiver(motion,motion.contact,true,mapper.legs)
+	dive_goal=actor.global_position+(target-mapper.platform_center(motion)).slide(Vector3.UP)
+	actor.global_position=home
 	mapper.entry_frame=5.
 	mapper.entry_duration=10.
 	mapped_shift=mapper.intercept_shift
@@ -225,13 +236,13 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var target_yaw := atan2(facing.x,facing.z)
 	var forward:Vector3=g.frames[g.team(index)].global_basis.z
 	var net_yaw:=atan2(forward.x,forward.z)
-	var yaw_limit:float=g.cpu_dig_turn_limit(index)
+	var yaw_limit:float=1.65 if dive_goal.is_finite() else g.cpu_dig_turn_limit(index)
 	var guide_yaw:=net_yaw+clampf(angle_difference(net_yaw,target_yaw),-yaw_limit,yaw_limit)
 	var yaw := rotate_toward(before_yaw,guide_yaw,g.GymPaths.TURN_RATE*step)
 	var pose := actor.global_transform
 	pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*pose.basis
 	var travel := pose.origin-before
-	var max_speed:float=g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
+	var max_speed:float=g.FIRST_TOUCH_SPEED_LIMIT*Map.Dive.LUNGE_RATE if motion.kind in ["dive","wide_dive","pancake"] and offset<0. else g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
 	if motion.kind=="overhead" and offset<=.09:
 		# Carry the hands to the read point within the first-touch movement limit.
 		actor.global_transform=pose
@@ -240,6 +251,10 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 		var stride:Vector3=(target-before).slide(Vector3.UP)
 		travel=Vector3(stride.x,travel.y,stride.z)
 		max_speed=g.FIRST_TOUCH_SPEED_LIMIT
+	if dive_goal.is_finite() and is_finite(cpu_dive_started) and motion.kind=="dive":
+		var t:=clampf(inverse_lerp(cpu_dive_started,contact_at,g.elapsed),0.,1.)
+		var aim:=dive_start.lerp(dive_goal,t)
+		travel=(aim-before).slide(Vector3.UP)+Vector3.UP*travel.y
 	var horizontal := travel.slide(Vector3.UP).limit_length(max_speed*step)
 	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose
@@ -296,13 +311,14 @@ func step(g,previous:float,delta:float,controls) -> bool:
 		steering+=shift
 		mapper.intercept_shift=mapped_shift-steering.limit_length(.45)
 	var rate:=1.+.8*smoothstep(40.,110.,mapper.feed_kmh) if g.defensive_ball() else 1.
+	if motion.kind in ["dive","wide_dive","pancake"]: rate*=Map.Dive.LUNGE_RATE
 	var offset:float=g.elapsed-contact_at
 	var frame:=float(motion.contact)+offset*60.
 	if offset<0.: frame=motion.contact+minf(0.,(mapper.incoming_lead_seconds+offset)*rate-mapper.incoming_lead_seconds)*60.
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
 	if g.defensive_ball():
 		var travel:Vector3=g.human.global_position-before
-		var speed_limit:float=g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
+		var speed_limit:float=g.FIRST_TOUCH_SPEED_LIMIT*(Map.Dive.LUNGE_RATE if offset<0. else 1.) if motion.kind in ["dive","wide_dive","pancake"] else 2.4
 		g.human.global_position=before+travel.slide(Vector3.UP).limit_length(speed_limit*delta)+Vector3.UP*travel.y
 	g.animated[0]=true
 	var a:Vector3=g.path_point(previous)

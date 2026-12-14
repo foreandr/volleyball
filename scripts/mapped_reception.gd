@@ -139,6 +139,7 @@ func sample_receiver(c: Dictionary,f: float,active := true,motion_legs := -2) ->
 		pose_position=entry_position.lerp(pose_position,blend)
 		pose_yaw=lerp_angle(entry_yaw,pose_yaw,blend)
 	for bone in athlete_bone_scales.size(): rig.set_bone_pose_scale(bone,athlete_bone_scales[bone])
+	if defensive_contact: Dive.limit_torso_pitch(rig)
 	var lift := 0.
 	for joint in ["foot_l","foot_r","ball_l","ball_r","calf_l","calf_r","pelvis","hand_l","hand_r","Head"]:
 		var bone := rig.find_bone(joint)
@@ -547,7 +548,9 @@ func sample_layer(which: int, timeline: Dictionary, f: float) -> void:
 		var anchor := Transform3D.IDENTITY
 		if pose_origin:
 			anchor=player.get_parent_node_3d().global_transform.affine_inverse()*pose_origin.global_transform
-		var aim: Vector3 = anchor*(dir*(c.forward+.55)+Vector3.UP*.30)
+		var local_aim:Vector3=anchor*(dir*(c.forward+.55)+Vector3.UP*.30)
+		var aim:Vector3=player.get_parent_node_3d().to_global(local_aim)
+		aim+=(set_intercept-aim).limit_length(.35)
 		var yaw_limit := Vector2(atan2(anchor.basis.z.x,anchor.basis.z.z),maxf(0.,f-entry_frame)/60.*3.15) if pose_origin else Vector2.INF
 		player.pose_reception_dive(ready_pose,clasp,anchor.origin,(anchor.basis*dir).normalized(),t,aim,Dive.WINDUP+.05,c.kind=="pancake",c.forward+.25,true,"r" if c.kind=="wide_dive" else "",Vector3.ZERO,yaw_limit)
 		var recovery := smoothstep(c.frames-32.,c.frames-8.,f)
@@ -868,11 +871,13 @@ func segment_gap(actor:Node3D,motion:Dictionary,previous:Vector3,end:Vector3) ->
 		for shape in RECEPTION_CAPSULES:
 			var seg := reception_segment(actor.skeleton,shape)
 			var points := Geometry3D.get_closest_points_between_segments(previous,end,seg[0],seg[1])
-			gap=minf(gap,points[0].distance_to(points[1])-BALL_RADIUS-limb_contact_radius(shape))
+			gap=minf(gap,points[0].distance_to(points[1])-BALL_RADIUS-limb_contact_radius(shape,motion))
 			if gap<=0.: return 0.
 	return maxf(0.,gap)
 
-func limb_contact_radius(shape: Array) -> float:
+func limb_contact_radius(shape:Array,motion:Dictionary) -> float:
+	if motion.get("kind","") in ["dive","wide_dive","pancake"] and (str(shape[0]).begins_with("lowerarm") or str(shape[0]).begins_with("hand_")):
+		return float(shape[2])+.085
 	return float(shape[2])*DIG_LIMB_RADIUS_SCALE if defensive_contact else float(shape[2])+FOREARM_CONTACT_GRACE
 
 func defense_shapes(actor: Node3D, motion: Dictionary) -> Array[Vector4]:
@@ -888,7 +893,7 @@ func defense_shapes(actor: Node3D, motion: Dictionary) -> Array[Vector4]:
 			var segment := reception_segment(actor.skeleton,shape)
 			var first := segment[0]
 			var second := segment[1]
-			shapes.append_array([Vector4(first.x,first.y,first.z,limb_contact_radius(shape)),Vector4(second.x,second.y,second.z,0.)])
+			shapes.append_array([Vector4(first.x,first.y,first.z,limb_contact_radius(shape,motion)),Vector4(second.x,second.y,second.z,0.)])
 	return shapes
 
 func point_gap(center:Vector3,start:Vector3,end:Vector3,radius:float) -> float:
