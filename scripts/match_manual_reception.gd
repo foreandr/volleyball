@@ -155,6 +155,42 @@ static func cpu_dig_frame(contact_frame: float, now: float, contact: float, dive
 	return contact_frame+(now-contact)*60.
 
 # CPU first contacts use the same authored cells, playback and swept limb shapes.
+func chase_low_drive(g,index:int,previous:float) -> bool:
+	if g.flight_kind not in ["spike","dump","block"]: return false
+	var actor:Node3D=g.players[index]
+	var at:float=g.arrival(.38)
+	var left:float=at-previous
+	if left<.075 or at>=g.flight_end() or g.frames[g.team(index)].to_local(g.path_point(at)).z>g.Net.NET_Z: return false
+	var target:Vector3=g.path_point(at)
+	var delta:Vector3=(target-actor.global_position).slide(Vector3.UP)
+	var gap:=delta.length()
+	var heading:=delta.normalized()
+	if gap<1.46 or heading.dot(actor.global_basis.z)<-.1: return false
+	var upright:Vector3=g.path_point(g.arrival(.94))
+	if (upright-actor.global_position).slide(Vector3.UP).length()<1.13: return false
+	if left>Map.Dive.WINDUP or gap>2.08:
+		var facing:Vector3=g.frames[g.team(index)].global_basis.inverse()*heading
+		g.move_cpu(index,target,g.elapsed-previous,g.FIRST_TOUCH_SPEED_LIMIT,facing,true,true,g.GymPaths.TURN_RATE,true)
+		return true
+	# A low ball outside the standing cells needs the authored two-arm dive.
+	var home:=actor.global_position
+	home.y=.04
+	contact_at=at
+	mapper.set_intercept=target
+	mapper.incoming_lead_seconds=left
+	mapper.feed_kmh=target.distance_to(g.path_point(at-.02))/.02*3.6
+	mapper.pass_goal=g.frames[g.team(index)].to_global(g.DIG_TARGET)
+	mapper.pass_rise=3.4
+	landing_actor=null
+	var box:={"cell":Vector3i(1,0,2),"part":0,"id":11}
+	motion=mapper.begin_mapped_motion(anchor,actor,home,home+heading,box,.0)
+	cpu_dive_started=previous
+	mapper.entry_frame=5.
+	mapper.entry_duration=10.
+	mapped_shift=mapper.intercept_shift
+	steering=Vector3.ZERO
+	return true
+
 func cpu_dig(g,index:int,previous:float) -> bool:
 	mapper.defensive_contact=true
 	var actor:Node3D=g.players[index]
@@ -167,9 +203,13 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	previous=maxf(previous,read_at)
 	if not motion.is_empty() and mapper.player!=actor: g.finish_mapped_receive_pose(self)
 	if motion.is_empty():
-		if g.elapsed<next_check or g.cpu_dig_attempts.get(index,-1)==g.flight_number: return false
-		next_check=g.elapsed+.035
-		plan(g,previous,index)
+		if g.cpu_dig_attempts.get(index,-1)==g.flight_number: return false
+		if chase_low_drive(g,index,previous):
+			if motion.is_empty(): return true
+		else:
+			if g.elapsed<next_check: return false
+			next_check=g.elapsed+.035
+			plan(g,previous,index)
 		if motion.is_empty(): return false
 		g.cpu_dig_attempts[index]=g.flight_number
 		g.platforms[index].reset()

@@ -270,6 +270,8 @@ var next_replay_sample := 0.0
 var overpass_flight := -1
 var overpass_plan_flight := -1
 var overpass_player := -1
+var overpass_action := ""
+var overpass_at := INF
 var rear_chaser := -1
 var backshuffle_receiver := -1
 var setter_chasing := -1
@@ -3969,6 +3971,7 @@ func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=
 
 func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, technique: int, send_free_ball := false) -> void:
 	if setter_skips_serve_receive(index): return
+	if index>0 and team(index)==0 and flight_kind=="pass" and player_has_set_window(): return
 	if complete_back_attack(index): return
 	if flight_kind=="serve": serve_coverage[team(index)].covered()
 	if frames[team(index)].to_local(world_point).z > Net.NET_Z+0.07: return
@@ -4363,7 +4366,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 	if technique == 0 and sample_after > sample_before:
 		var incoming_motion := (path_point(sample_after)-path_point(sample_before))/(sample_after-sample_before)
 		outgoing_spin = Flight.forearm_spin(incoming_motion,world_motion,ball_spin,BallPreview.RADIUS)
+	var overpass:=over and touches==1 and not send_free_ball
 	launch(world_point,world_motion,("dump" if touches == 2 and technique != 0 else "free") if over else "pass",index,outgoing_spin.length(),-1,Vector3.ZERO,Vector3.INF,outgoing_spin)
+	if overpass and flight_kind=="free": overpass_flight=flight_number
 
 func read_pin_depth(setter:int,hitter:int,pin:Vector3,technique:int) -> float:
 	var actor := players[hitter]
@@ -4893,8 +4898,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
-	if sprint and index==backup_digger and flight_kind=="block":
-		acceleration=maxf(acceleration,7.2)
+	if first_touch and chase and defensive_ball():
+		acceleration=maxf(acceleration,11. if sprint else 8.)
 	var setting_footwork := index==rally_setter and cpu_is_setting(index)
 	var setter_release := not external_point_reset and six_on_six() and chase and turn_to_travel and index!=cpu_choice \
 		and side==receiving_team and lineup_role(index)==0 and flight_kind in ["serve","free"]
@@ -5130,8 +5135,34 @@ func forearm_set_cue(index: int, require_reach := false) -> float:
 		if second_ball_reach(index,[Vector2(at,height)])>=0.: return at
 	return flight_end() if require_reach else first
 
+func player_has_set_window() -> bool:
+	if not manual or not is_human(0) or lineup_role(0)!=0 or last_player<=0 or team(last_player)!=0: return false
+	if receiving_team!=0 or not cpu_is_setting(0) or recoveries.has(0) or blocks.has(0): return false
+	if rally_setter==0 and (set_jumps[0].active or is_finite(manual.set_met)): return true
+	if elapsed>arrival(1.1)+.055: return false
+	var radius:float=manual.jump_set_assist_radius(human.effective_rating("Hand setting"))
+	var pocket:=human.position+human.basis.z.slide(Vector3.UP).normalized()*.19
+	for height in [2.68,2.4,human.height_cm*.0108,1.1]:
+		var at:=arrival(height)
+		if at<elapsed-.055 or at>=flight_end()-.02: continue
+		var point:=frames[0].to_local(path_point(at))
+		if point.z>Net.NET_Z or point.y<height-.16: continue
+		if (point-pocket).slide(Vector3.UP).length()<=radius: return true
+	return false
+
 func assign_emergency_setter() -> void:
-	if not six_on_six() or flight_kind!="pass" or last_player<0 or not cpu_is_setting(last_player) or elapsed<next_setter_read or held_ball: return
+	if not six_on_six() or flight_kind!="pass" or last_player<0 or not cpu_is_setting(last_player) or held_ball: return
+	if player_has_set_window():
+		if rally_setter!=0 and not cpu_second_spike:
+			if rally_setter>=0:
+				if is_finite(platforms[rally_setter].touch_time): return
+				platforms[rally_setter].reset()
+			rally_setter=0
+			middle_set_takeover=-1
+			next_touch_cue=INF
+			select_receiver()
+		return
+	if elapsed<next_setter_read: return
 	if cpu_second_spike and attackers[receiving_team].enabled: return
 	cpu_second_spike=false
 	next_setter_read=elapsed+.08
@@ -5449,7 +5480,11 @@ var stance_flight:=-1
 var stance_actor:=-1
 var cpu_stance:=Vector3.ZERO
 
+func net_player_committed() -> bool:
+	return overpass_flight==flight_number and overpass_plan_flight==flight_number and overpass_action in ["block","spike"] and elapsed<=overpass_at+.07
+
 func tick_receive(delta: float, previous: float) -> void:
+	if net_player_committed(): return
 	if expected_hitter >= 0 and flight_kind == "set" and not touched_tape:
 		var hitter := expected_hitter
 		var driver := attackers[team(hitter)]
@@ -5497,7 +5532,7 @@ func tick_receive(delta: float, previous: float) -> void:
 			return
 	if cpu_second_spike: return
 	if not is_human(index) and not is_finite(platforms[index].pressed_at):
-		var planned_attack := overpass_flight == flight_number
+		var planned_attack := overpass_flight == flight_number and overpass_plan_flight!=flight_number
 		var opportunistic_attack := cpu_is_setting(index) and not cpu_dump and not cpu_fake_dump and not drill_set_pin.is_finite()
 		if (planned_attack or opportunistic_attack) and start_second_ball_spike(index,not planned_attack): return
 	var frame := frames[team(index)]
@@ -5860,6 +5895,7 @@ func try_foot_save(previous: float) -> void:
 	if minf(last.y,lookahead.y) > 0.42 or maxf(first.y,last.y) < Flight.FLOOR: return
 	var side := receiving_team
 	for index in slots_for(side):
+		if setter_skips_serve_receive(index) or (index>0 and side==0 and flight_kind=="pass" and player_has_set_window()): continue
 		if is_human(index) and match_clock > kick_pressed_until: continue
 		if cannot_cover_own_attack(index) or (index == last_player and not last_was_block): continue
 		if not can_play_forearms(index) or owns_action(index) or recoveries.has(index): continue
@@ -6699,6 +6735,7 @@ func position_attack(delta: float) -> void:
 		move_cpu_to_approach(hitter,staging,delta,speed)
 
 func step_backup_digger(delta: float, previous: float) -> void:
+	if net_player_committed(): return
 	if cpu_choice<0 or not defensive_ball() or last_player<0 or (possession_team==receiving_team and touches>0 and not last_was_block and not touched_tape): return
 	var primary := cpu_choice
 	if manual and receiving_team==0 and not setter_skips_serve_receive(0) and not manual.reception.motion.is_empty(): primary=0
@@ -6828,6 +6865,14 @@ func position_overpass(delta: float) -> bool:
 		if is_finite(driver.approach_expected_hit_at): contact_eta=driver.approach_expected_hit_at-driver.clock
 		if driver.enabled and contact_eta>=-.04 and elapsed+contact_eta<=crossing+.04: return false
 	if crossing-elapsed > 1.0: return false
+	if overpass_plan_flight==flight_number:
+		if overpass_action=="pass": return false
+		if blocks.has(overpass_player):
+			if elapsed>overpass_at+.07: overpass_action="pass"
+			return true
+		if elapsed>overpass_at-.09:
+			overpass_action="pass"
+			return false
 	var at := INF
 	var point := Vector3.ZERO
 	for delay in [0.0,0.045,0.09,0.145,0.21,0.28,0.36,0.45,0.55]:
@@ -6839,20 +6884,37 @@ func position_overpass(delta: float) -> bool:
 		at = sample
 		point = trial
 		break
-	if not is_finite(at): return false
+	if not is_finite(at):
+		if overpass_flight==flight_number:
+			overpass_plan_flight=flight_number
+			overpass_action="pass"
+			overpass_player=-1
+		return false
 	var target := Vector3(clampf(point.x,-4.30,4.30),PLAYER_GROUND_Y,clampf(point.z-0.32,2.45,3.55))
 	var world_target := frame.to_global(target)
 	if overpass_plan_flight != flight_number:
 		overpass_plan_flight = flight_number
 		overpass_player=overpass_front_player(side,world_target)
+		overpass_at=at
+		overpass_action="pass"
+		if overpass_player<0 or is_human(overpass_player) or recoveries.has(overpass_player): return false
+		if side==0 and manual and manual.reception.owns_pose(human): return false
+		var distance:float=(players[overpass_player].position-target).slide(Vector3.UP).length()
+		if distance>.72+maxf(0.,at-elapsed-.24)*4.2: return false
+		if point.z>=Net.NET_Z-.38 and point.y<Net.NET_TOP+.45:
+			overpass_action="block"
+		elif point.z>=Net.NET_Z-.87 and cpu_spike_has_lane(point):
+			overpass_action="spike"
+		else: return false
 	var hitter := overpass_player
 	var eta := at-elapsed
 	defender_assignment[side] = hitter
 	if not is_human(hitter):
 		move_cpu(hitter,world_target,delta,9.2,Vector3.BACK,true,false)
 		var approach_gap := (players[hitter].position-target).slide(Vector3.UP).length()
-		if eta <= 0.46 and approach_gap <= 0.72 and cpu_spike_has_lane(point):
-			start_block(hitter,eta,false,true)
+		if eta <= 0.46 and approach_gap <= 0.72:
+			start_block(hitter,eta,false,overpass_action=="spike")
+	if overpass_action=="block": return true
 	var opposing := 1-side
 	var opposing_frame := frames[opposing]
 	var opposing_target := opposing_frame.to_local(world_target)
@@ -6860,7 +6922,7 @@ func position_overpass(delta: float) -> bool:
 	var wall := opposing_frame.to_global(opposing_target)
 	var blocker:=overpass_front_player(opposing,wall)
 	defender_assignment[opposing] = blocker
-	if not is_human(blocker) and not (manual and opposing==0 and manual.block_call==manual.BlockCall.OFF):
+	if blocker>=0 and not is_human(blocker) and not (manual and opposing==0 and manual.block_call==manual.BlockCall.OFF):
 		move_cpu(blocker,wall,delta,6.8,Vector3.INF,true)
 		if blocks.has(hitter) and blocks[hitter].overpass_swing and eta >= 0.10 and eta <= 0.31 and absf(players[blocker].position.x-opposing_target.x) <= 0.65:
 			start_block(blocker,eta+0.075)
