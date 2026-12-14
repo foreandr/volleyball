@@ -810,6 +810,7 @@ static func advance_playoff(world: Dictionary, event: Dictionary) -> void:
 		return
 	var eliminated: String=bracket.get("eliminated_by","")
 	var champion: String=winners[0]
+	if event.tier==2 and champion==world.user_team: world.premier_champion=true
 	var result := {"type":"playoffs","day":world.day,"title":LeagueNames[event.tier]+" Championship","winner":world.teams[champion].name,
 		"champion":champion,"mvp":bracket.mvp,"bracket":bracket.matches,"eliminated_by":eliminated,"standings":bracket.standings}
 	world.results["playoffs-%d"%event.tier]=result

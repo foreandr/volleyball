@@ -355,6 +355,7 @@ func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: fl
 func save_season(world: Dictionary, vp := 0) -> bool:
 	var before: Dictionary = data.get_value("seasons",athlete_id,{})
 	var previous := balance()
+	if preload("res://scripts/career_cheats.gd").unlocked(world): world.premier_champion=true
 	data.set_value("seasons",athlete_id,world)
 	data.set_value("points",athlete_id,previous+vp)
 	if persist(): return true
@@ -635,6 +636,8 @@ func play_season_match() -> void:
 			supporters+=fans() if id=="user" else maxi(0,int(world.players[id].get("fame",0)))
 		team["roster_fans"]=supporters
 		var selected := Season.lineup(world,club_id)
+		# Only the local roster copy receives boosts. Preserve the real lineup and season ratings.
+		preload("res://scripts/career_cheats.gd").apply_match(world,club_id)
 		var libero: String = selected.pop_back()
 		var reserves: Array = team.roster.filter(func(id): return id not in selected and id!=libero)
 		if club_id==world.user_team:

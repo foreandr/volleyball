@@ -367,7 +367,9 @@ In six-on-six auto defense the CPU front middle tracks the opposing quick runner
 
 In six-on-six matches, the CPU libero starts hitter coverage when the set leaves the setter. Before release, the libero holds normal positioning, yields the setter lane, and remains available for second contact. The libero runs toward an open spot behind and to the side of the actual set target, including middle, pipe, and C-ball sets, and stays in support through the swing. A libero taking second contact can move once their set motion finishes. Human movement remains under player control.
 
-On a six-on-six overpass, each team assigns its nearest front-row player to contest the ball at the net. This also applies when the controlled player or back-row setter is standing directly underneath it.
+On a tight six-on-six overpass, nearby front-row teammates can join the first blocker on either shoulder. Allow a double or triple block when there is room and time. A late middle can keep closing on a pin before committing to tip coverage.
+
+Winning the Premier League championship unlocks Cheat Codes for that career. Match-only boosts cover player stats, perks and teammates. Arcade Mode boosts both clubs.
 
 In 6v6, a setter first contact targets the active libero, who can front or back jump set a pin from behind the attack line. Available approach time, jump height and horizontal carry determine reach across the line. A libero already in front or unable to reach legally bump sets. A controlled hitter selects incoming CPU set tempo with D-pad up/down and sees the spike aim on the floor. Both teams gather and high-five between points before returning to formation. Tap A or Space during the gathering to return to serve formation and go straight to the ref's whistle.
 

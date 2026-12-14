@@ -6900,9 +6900,16 @@ func position_overpass(delta: float) -> bool:
 		if driver.enabled and contact_eta>=-.04 and elapsed+contact_eta<=crossing+.04: return false
 	if crossing-elapsed > 1.0: return false
 	if overpass_plan_flight==flight_number:
-		if overpass_action=="pass": return false
+		if overpass_action=="pass":
+			# A player can load A after the initial read has already yielded to them.
+			if side==0 and overpass_player==0 and manual_overpass_wall():
+				join_overpass_wall(side,0,frame.to_local(path_point(overpass_at)),delta,false)
+				return true
+			return false
 		if blocks.has(overpass_player):
 			if elapsed>overpass_at+.07: overpass_action="pass"
+			elif overpass_action=="block":
+				join_overpass_wall(side,overpass_player,frame.to_local(path_point(overpass_at)),delta,false)
 			elif overpass_action=="spike":
 				# Keep closing while the attacker is airborne, using the original read.
 				guard_overpass(side,delta)
@@ -6952,7 +6959,9 @@ func position_overpass(delta: float) -> bool:
 		var approach_gap := (players[hitter].position-target).slide(Vector3.UP).length()
 		if eta <= 0.46 and approach_gap <= 0.72:
 			start_block(hitter,eta,false,overpass_action=="spike")
-	if overpass_action=="block": return true
+	if overpass_action=="block":
+		join_overpass_wall(side,hitter,point,delta,false)
+		return true
 	guard_overpass(side,delta)
 	return true
 
@@ -6964,29 +6973,67 @@ func guard_overpass(attacking_side:int,delta:float) -> void:
 	target.x=clampf(target.x,-4.3,4.3)
 	target.y=PLAYER_GROUND_Y
 	target.z=3.55
-	var wall:=frame.to_global(target)
-	var blocker:=-1
+	var primary:=-1
 	var best:=INF
 	for i in slots_for(side):
 		if six_on_six() and Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
 		var gap:float=(players[i].position-target).slide(Vector3.UP).length()
-		if blocks.has(i) and not blocks[i].overpass_swing and gap<.85:
-			defender_assignment[side]=i
-			return
+		if gap<.95 and ((blocks.has(i) and not blocks[i].overpass_swing) or (is_human(i) and manual_overpass_wall())):
+			primary=i
+			if is_human(i): break
+			best=0.
+			continue
 		if is_human(i) or recoveries.has(i) or owns_action(i): continue
 		if gap<best:
-			blocker=i
+			primary=i
 			best=gap
-	defender_assignment[side]=blocker
-	if blocker<0: return
+	defender_assignment[side]=primary
+	if primary>=0: join_overpass_wall(side,primary,target,delta,true)
+
+func manual_overpass_wall() -> bool:
+	if not manual or not is_human(0) or overpass_at-elapsed<.10: return false
+	if not (manual.load_block.charging or blocks.has(0)): return false
+	var point:=frames[0].to_local(path_point(overpass_at))
+	return point.z>=Net.NET_Z-.8 and absf(human.position.x-point.x)<.95 and human.position.z>=2.8 and absf(path_point(flight_end()).z-Net.NET_Z)<=1.85
+
+func join_overpass_wall(side:int,primary:int,contact:Vector3,delta:float,defending:bool) -> void:
+	if side==0 and manual and manual.block_call==manual.BlockCall.OFF: return
 	var eta:=overpass_at-elapsed
-	if eta<.10 or best>.75+maxf(0.,eta-.15)*6.8: return
-	var sprint:=best>.85
-	move_cpu(blocker,wall,delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint,0.,0.,0.,0.,false,true)
-	if not blocks.has(overpass_player) or not blocks[overpass_player].overpass_swing: return
-	var offset:=players[blocker].position-target
-	if eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:
-		start_block(blocker,eta+.045)
+	if eta<.10: return
+	var center:=clampf(contact.x,-4.3,4.3)
+	var anchor:=players[primary].position.x if blocks.has(primary) or is_human(primary) else center
+	var lanes:Array[float]=[]
+	if six_on_six():
+		for sign_x in [-1.,1.]:
+			var x:float=anchor+.68*sign_x
+			if absf(x)<=4.35 and absf(x-center)<=1.14: lanes.append(x)
+	var attack_ready:bool=not defending or (blocks.has(overpass_player) and blocks[overpass_player].overpass_swing)
+	for i in slots_for(side):
+		if i==primary or not blocks.has(i): continue
+		for lane in lanes.duplicate():
+			if absf(players[i].position.x-lane)<.49: lanes.erase(lane)
+	for i in slots_for(side):
+		if is_human(i) or blocks.has(i) or recoveries.has(i) or owns_action(i): continue
+		if six_on_six() and Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
+		var x:=center
+		if i==primary:
+			if not defending: continue
+		else:
+			if lanes.is_empty(): continue
+			x=lanes[0]
+			for lane in lanes:
+				if absf(players[i].position.x-lane)<absf(players[i].position.x-x): x=lane
+			if (players[i].position.x-anchor)*(x-anchor)<-.10: continue
+		var target:=Vector3(x,PLAYER_GROUND_Y,3.55)
+		var gap:float=(players[i].position-target).slide(Vector3.UP).length()
+		if gap>.75+maxf(0.,eta-.15)*6.8: continue
+		if i!=primary: lanes.erase(x)
+		var sprint:=gap>.85
+		move_cpu(i,frames[side].to_global(target),delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint,0.,0.,0.,0.,false,true)
+		var offset:=players[i].position-target
+		if i!=primary and (absf(players[i].position.x-anchor)<.40 or absf(players[i].position.x-center)>1.28): continue
+		if attack_ready and eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:
+			start_block(i,eta+(.045 if defending else 0.))
 
 # A set to either antenna gives the pin ownership of the outside shoulder.
 # Use the team's saved lanes so the same read works on both sides of the net.
@@ -7125,7 +7172,7 @@ var pin_defense_plans:Array[Dictionary]=[{},{}]
 # Estimate lateral coverage at the net, without giving a planted jumper
 # extra running steps. Allow space for a cross-court lane inside the pin.
 static func useful_pin_help(pos:Vector3,speed:Vector3,pin_x:float,attack_x:float,eta:float,skill:float) -> bool:
-	var step:=clampf(eta-.24,0.,.14)
+	var step:=clampf(eta-.18,0.,.20)
 	var projected:=pos+speed.slide(Vector3.UP).limit_length(4.7)*step
 	var inside:=signf(attack_x)*(pin_x-projected.x)
 	var span:=lerpf(1.32,1.68,clampf(skill/100.,0.,1.))
@@ -7201,7 +7248,9 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var triple:bool=far>=0 and triple_block_flight[side]==flight_number
 	if not is_human(middle) and not blocks.has(middle) and eta<=.38 and not plan.has("tip_cover"):
 		var speed:Vector3=court_velocities.get(middle,Vector3.ZERO) if match_clock-movement_times.get(middle,-INF)<.06 else Vector3.ZERO
-		if not useful_pin_help(players[middle].position,speed,pin_x,attack_x,eta,block_absorption_skill(middle)):
+		var useful:=useful_pin_help(players[middle].position,speed,pin_x,attack_x,eta,block_absorption_skill(middle))
+		# Give a closing middle time to reach a late plant before peeling off for tips.
+		if not useful and (eta<=.20 or absf(players[middle].position.x-pin_x)>1.75+maxf(0.,eta-.18)*6.8):
 			plan.tip_cover=Vector3(pin_x-outward*1.25,PLAYER_GROUND_Y,Net.NET_Z-2.15)
 	if plan.has("tip_cover"): triple=false
 	for i in slots_for(side):
@@ -7218,7 +7267,8 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			if i==middle:
 				var inside:=minf(outward*pin_x,outward*players[pin].position.x)-.68
 				target.x=clampf(outward*inside,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
-			move_cpu(i,frame.to_global(target),delta,7.6,sight,false,false,9.,false,0.,4.7)
+			var rush:bool=i==middle and absf(players[i].position.x-target.x)>.95 and eta>.24
+			move_cpu(i,frame.to_global(target),delta,7.6,sight,rush,rush,9.,rush,0.,0. if rush else 4.7)
 			# Keep closing early. At the last plant a square block can still cover part of the lane.
 			var block_width:=.68 if eta<=.24 else .38
 			if i==pin and eta>=-.04 and eta<=.37 and (absf(players[i].position.x-target.x)<block_width or eta<=.26):
@@ -7252,6 +7302,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 					third.age=leader.age
 					third.tempo=leader.tempo
 	if blocks.has(middle) or is_human(middle) or plan.has("tip_cover"): return
+	if not useful_pin_help(players[middle].position,Vector3.ZERO,pin_x,attack_x,eta,block_absorption_skill(middle)): return
 	var seam:=outward*(players[pin].position.x-players[middle].position.x)
 	if not leader or seam<.32 or seam>1.08 or leader.age>Block.START*.65:
 		# Plant from the ground even after missing the double-block rendezvous.

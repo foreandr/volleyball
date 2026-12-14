@@ -474,7 +474,16 @@ func show_athlete() -> void:
 		MenuPresentation.load_scene("res://scenes/create.tscn"),"jersey")
 	MenuPresentation.prepare_development()
 	add_button("Player development",development,"growth")
-	var animations:=add_button("Animations",Callable(),"profile")
+	var extras:=HBoxContainer.new()
+	column.add_child(extras)
+	var animations:=add_button("Animations",Callable(),"profile",extras)
+	animations.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var cheats:=add_button("Cheat Codes",show_cheats,"growth",extras)
+	cheats.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	cheats.disabled=not Cheats.unlocked(career_world)
+	if cheats.disabled:
+		cheats.text="Cheat Codes  ·  Locked"
+		cheats.tooltip_text=Cheats.LOCK
 	animations.disabled=true
 	animations.tooltip_text="Planned: elbow bend and finger spread"
 	var directories:=HBoxContainer.new()
@@ -496,6 +505,30 @@ func show_athlete() -> void:
 	add_button("Back",show_home,"back")
 	show_calendar()
 	(wardrobe if preferred.disabled else preferred).grab_focus()
+
+const Cheats=preload("res://scripts/career_cheats.gd")
+
+func show_cheats(focus_key:="arcade") -> void:
+	var world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{})
+	if not Cheats.unlocked(world): return
+	clear_menu("CHEAT CODES","Cheat Codes")
+	season_text(column,"Applies to played career matches. Your saved ratings stay unchanged.")
+	season_text(column,"Arcade Mode gives both teams maximum stats and all available perks.")
+	var options:Dictionary=world.get("cheats",{})
+	for key:String in Cheats.OPTIONS:
+		var label_:String=Cheats.OPTIONS[key]+"  ·  "+("On" if options.get(key,false) else "Off")
+		var item:=add_button(label_,toggle_cheat.bind(key))
+		item.disabled=key!="arcade" and options.get("arcade",false)
+		if focus_key==key: item.grab_focus()
+	add_button("Back",show_athlete,"back")
+
+func toggle_cheat(key:String) -> void:
+	var world:Dictionary=CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}).duplicate()
+	if not Cheats.unlocked(world) or not Cheats.OPTIONS.has(key): return
+	var options:Dictionary=world.get("cheats",{}).duplicate()
+	options[key]=not options.get(key,false)
+	world.cheats=options
+	if CareerSession.save_season(world): show_cheats(key)
 
 func resource_icon(host:Container,key:String) -> void:
 	var icon:=TextureRect.new()
