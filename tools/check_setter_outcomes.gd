@@ -79,20 +79,21 @@ func run() -> void:
 	print("PASS rear and forward")
 	g.track_match_report=true
 	g.human.attributes["scouting_id"]="career:test"
-	for trial in ["set_single","set_open","set_rescue","set_stuffed","clean_stuff","set_unreachable","set_off_target"]:
+	for trial in ["set_single","set_open","set_rescue","set_stuffed","clean_stuff","single_stuff","rescue_stuff","backup_stuff","set_unreachable","set_off_target"]:
 		g.match_clock+=1.
 		g.begin_point()
 		g.phase=g.Phase.LIVE
 		g.career_stat_lines.clear()
 		var hitter:int=g.manual_play_hitter("left")
 		var pin:=Vector3(3.6,3.15,3.1)
-		var origin:=Vector3(-1.,2.55,0. if trial=="set_rescue" else 2.6)
+		var origin:=Vector3(-1.,2.55,0. if trial in ["set_rescue","rescue_stuff"] else 2.6)
+		if trial=="backup_stuff": g.lineup_roles[0][0]=3
 		g.launch(origin,Vector3(6.,4.,0.),"set",0,1.,hitter,pin)
 		if trial in ["set_stuffed","set_unreachable","set_off_target"]: g.set_review.error=1.2
 		if trial=="set_unreachable":
 			g.career_point(1,"Ball down","")
 		else:
-			var wall:=1 if trial=="set_single" else (2 if trial in ["clean_stuff","set_stuffed"] else 0)
+			var wall:=1 if trial in ["set_single","single_stuff","backup_stuff","rescue_stuff"] else (2 if trial in ["clean_stuff","set_stuffed"] else 0)
 			var roles:Vector3i=g.pin_coverage_roles(1,-3.6)
 			for j in wall:
 				var id:int=roles[j]
@@ -100,7 +101,7 @@ func run() -> void:
 				g.blocks[id]=g.Block.new()
 			g.launch(pin,Vector3(0.,-3.,12.),"spike",hitter)
 			g.review_chance(hitter,pin,wall)
-			if wall==2:
+			if wall==2 or trial.ends_with("_stuff"):
 				g.last_was_block=true
 				g.last_player=roles.x
 				g.flight_kind="block"
@@ -109,7 +110,10 @@ func run() -> void:
 			else: g.finish_set_review(false)
 		var stats:Dictionary=g.career_stat_lines.get("user",{})
 		print("CHECK ",trial," ",stats," ",g.grade_notice)
-		if trial=="clean_stuff": assert(not stats.has("set_stuffed") and not stats.has("nearby_drops"))
+		if trial.ends_with("_stuff"):
+			assert(stats.get("set_stuffed",0)==1 and not stats.has("set_off_target") and not stats.has("nearby_drops"))
+			assert(g.grade_notice.contains("Your set was blocked"))
+			if trial=="backup_stuff": g.lineup_roles[0][0]=0
 		else: assert(stats.get(trial,0)==1)
 		if trial=="set_single": assert(stats.get("assists")==1)
 		g.blocks.clear()

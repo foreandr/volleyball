@@ -1811,6 +1811,7 @@ var pending_back_attack:=-1
 var setter_plants:Dictionary={}
 
 func begin_point() -> void:
+	attack_setter=-1
 	pending_back_attack=-1
 	setter_plants.clear()
 	set_review={}
@@ -2362,6 +2363,7 @@ var cover_starts:Dictionary={}
 var missed_blocker_at_swing := -1
 var career_stat_lines: Dictionary = {}
 var career_setter := -1
+var attack_setter := -1
 var career_passer := -1
 var last_in_play_credit := -1
 signal career_milestone(title:String, count:int, vp:int)
@@ -2369,7 +2371,7 @@ var user_grade_revision:=0
 var grade_notice := ""
 var grade_notice_until := -1.
 const GRADE_PLAYS:={"set_single":"+ Created one-on-one","set_open":"+ Open net","set_rescue":"+ Out-of-system chance",
-	"set_off_target":"− Set off target","set_stuffed":"− Off-target set into a stuff block","set_unreachable":"− Unplayable set","forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","bounce":"+ Bounce","kong_block":"+ Kong block","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","middle_help":"+ Helped seal the middle","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
+	"set_off_target":"− Set off target","set_stuffed":"− Your set was blocked","set_unreachable":"− Unplayable set","forced_attack_error":"+ Forced attack error","cover_attempt":"+ Moved into cover","cover":"+ Block cover","fast_dig":"+ Hard-driven dig","set_block":"+ Established block","set_win":"+ Set won","set_loss":"+ Set completed","excess_calls":"− Excess calls","aces":"+ Service ace","blocks":"+ Stuff block","errors":"− Error","kills":"+ Kill","bounce":"+ Bounce","kong_block":"+ Kong block","digs":"+ Dig","block_touch":"+ Block touch","slowdown":"+ Attack slowed","missed_assignments":"− Missed blocking assignment","beaten_block":"− Scored on your block","aced_against":"− Aced","in_system_pass":"+ In-system pass","shank":"− Off-target pass","tip_kill":"+ Tip kill","roll_kill":"+ Roll-shot kill","second_kill":"+ Second-contact kill","triple_close":"+ Closed triple block","middle_help":"+ Helped seal the middle","serves_in":"+ Serve in","attacks_in":"+ Attack in","wipe":"+ Block out","pass_assists":"+ Pass to assist","assists":"+ Direct assist","nearby_drops":"− Ball dropped nearby"}
 
 var career_waiting_for_sub := false
 var track_match_report := false
@@ -2405,7 +2407,7 @@ func career_count(index: int, key: String, simulated:=false, block_out_kill:=fal
 	if not simulated and id=="user" and GRADE_PLAYS.has(key):
 		grade_notice=GRADE_PLAYS[key]
 		grade_notice_until=match_clock+5.
-		if not prior_notice.is_empty(): grade_notice=prior_notice.get_slice("\n",prior_notice.count("\n"))+"\n"+grade_notice
+		if key!="set_stuffed" and not prior_notice.is_empty(): grade_notice=prior_notice.get_slice("\n",prior_notice.count("\n"))+"\n"+grade_notice
 
 func credit_in_play() -> void:
 	if last_player<0 or last_in_play_credit==flight_number or flight_kind not in ["serve","spike"]: return
@@ -2422,6 +2424,7 @@ func credit_nearby_drop(side:int,landing:Vector3) -> void:
 		if gap<limit_sq:
 			limit_sq=gap
 			nearest=index
+	if nearest>=0 and nearest==attack_setter and last_was_block: return
 	if nearest>=0 and nearest==set_review.get("setter",-1) and (last_was_block or flight_kind=="set"): return
 	if nearest>=0: career_count(nearest,"nearby_drops")
 
@@ -2492,11 +2495,13 @@ func career_point(winner: int, reason: String, highlight: String) -> void:
 	var blocker:=scoring_blocker(winner,reason)
 	if not set_review.is_empty() and winner==team(set_review.setter):
 		set_review={}
-	finish_set_review(blocker>=0 and previous_attacker==set_review.get("hitter",-1),reason=="Ball down")
+	finish_set_review(blocker>=0,reason=="Ball down")
 	if blocker>=0:
 		career_count(blocker,"blocks")
 		if previous_attacker>=0 and team(previous_attacker)!=winner:
 			career_count(previous_attacker,"errors")
+			if attack_setter>=0 and team(attack_setter)!=winner:
+				career_count(attack_setter,"set_stuffed")
 			if career_player_id(previous_attacker)=="user": grade_notice="− Stuff blocked · hitting error"
 		if track_match_report:
 			match_report.offer_highlight("Block",highlight if not highlight.is_empty() else "Point block",players[blocker].display_name,match_clock,rallies,velocity.length())
@@ -2801,8 +2806,7 @@ func finish_set_review(stuffed:bool,down:bool=false) -> void:
 	set_review={}
 	if review.is_empty() or not review.inside or review.error<=.85: return
 	if review.swung:
-		if stuffed and review.wall>=2: career_count(review.setter,"set_stuffed")
-		elif not stuffed: career_count(review.setter,"set_off_target")
+		if not stuffed: career_count(review.setter,"set_off_target")
 	elif down and review.flight==flight_number and flight_kind=="set":
 		career_count(review.setter,"set_unreachable")
 
@@ -2889,6 +2893,8 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 			finish_scouted_attack(2 if scouted_attack.blocked else 4)
 	if kind in ["spike","dump"] and from>=0: career_count(from,"attack_attempts")
 	if kind=="spike":
+		# Preserve the actual second contact through a block and attempted cover.
+		attack_setter=career_setter if career_setter>=0 and career_setter!=from and team(career_setter)==team(from) else -1
 		previous_attacker=from
 		previous_attack_origin=point
 		missed_blocker_at_swing=-1
