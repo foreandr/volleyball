@@ -325,6 +325,14 @@ func axis(which:int) -> float:
 	var pads:=Input.get_connected_joypads()
 	return Input.get_joy_axis(pads[0],which) if pads.size() else 0.
 
+func overpass_block_window() -> bool:
+	if g.phase!=g.Phase.LIVE or not g.six_on_six() or not g.is_human(0): return false
+	if g.human.position.z<2.25 or g.Formation.zone(g.lineup_role(0),g.setter_zones[0]) not in [2,3,4]: return false
+	if g.overpass_plan_flight==g.flight_number and g.overpass_action in ["spike","block"]: return true
+	if g.flight_kind!="free" or g.overpass_flight!=g.flight_number: return false
+	# A human may be the intended blocker, so there need not be a CPU plan.
+	return absf(g.path_point(g.flight_end()).z-g.Net.NET_Z)<=1.85
+
 func context() -> String:
 	if g.warmup_control:
 		if g.warmup_receiver==0 and (g.phase==g.Phase.READY or g.flight_kind=="free"): return "receive"
@@ -332,6 +340,8 @@ func context() -> String:
 		return ""
 	if g.phase==g.Phase.READY: return "serve" if g.is_human(g.server_index()) else "receive"
 	if g.phase!=g.Phase.LIVE: return ""
+	if overpass_block_window(): return "block"
+	if g.six_on_six() and g.flight_kind=="free" and g.overpass_flight==g.flight_number: return "receive"
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
 	if g.expected_hitter==0 or (not g.back_row_setter(0) and g.flight_kind=="pass" and g.possession_team==0 and g.touches==1): return "attack"
 	var pre_set:bool=g.flight_kind=="pass" and g.possession_team==1 and g.touches==1
@@ -365,7 +375,7 @@ func handle(event:InputEvent) -> bool:
 	var down:=event.is_pressed()
 	var mode:=context() if down else str(owners.get(button,""))
 	var pipe_button:=button==JOY_BUTTON_A and mode=="set" and playbook_enabled()
-	if down and button==JOY_BUTTON_A and not pipe_button and can_send_free_ball(): mode="free"
+	if down and button==JOY_BUTTON_A and mode!="block" and not pipe_button and can_send_free_ball(): mode="free"
 	if down: owners[button]=mode
 	else: owners.erase(button)
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and not playbook_enabled() and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
@@ -501,7 +511,13 @@ func report(label:String,error:float,state:Dictionary) -> void:
 func jump_if_ready() -> void:
 	var owner:String=owners.get(JOY_BUTTON_A,"")
 	var early_hold:bool=owner=="attack" and g.flight_kind=="pass" and g.possession_team==1
-	if (owner=="receive" or early_hold) and context()=="block" and g.flight_kind in ["pass","set"]:
+	var take_over:bool=owner in ["receive","attack","set","free"] and overpass_block_window()
+	if take_over or ((owner=="receive" or early_hold) and context()=="block" and g.flight_kind in ["pass","set"]):
+		if take_over:
+			free_ball=false
+			lane=-1
+			bump_set=false
+			set_jump=false
 		owners[JOY_BUTTON_A]="block"
 		reception.held=false
 		load_block.begin(g.human)

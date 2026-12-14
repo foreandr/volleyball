@@ -592,7 +592,14 @@ func sample_layer(which: int, timeline: Dictionary, f: float) -> void:
 	pose_position=Vector3.ZERO
 	pose_yaw=0.
 	if c.kind in ["dive","wide_dive","pancake"] and weight>.0001:
-		var dir := Vector3(c.side,0,c.forward).normalized()
+		# sample_receiver already maps the intercept into the source pose's space.
+		var frame:Node3D=pose_origin if pose_origin else player.get_parent_node_3d()
+		var travel:=frame.to_local(set_intercept).slide(Vector3.UP)
+		var dir:=Vector3(c.side,0,c.forward).normalized()
+		if travel.length_squared()>.01:
+			# Keep the pancake's forward push-off while steering the reach.
+			var steer:=.4 if c.kind=="pancake" and dir.dot(travel.normalized())>.5 else 1.
+			dir=dir.lerp(travel.normalized(),steer).normalized()
 		var t: float = Dive.WINDUP*clampf((f-5.)/(c.contact-5.),0.,1.)+maxf(0.,f-c.contact)/(c.frames-c.contact-8.)*(Dive.DURATION-Dive.WINDUP)
 		var anchor := Transform3D.IDENTITY
 		if pose_origin:
@@ -786,6 +793,10 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 	posed_lead_foot=lead_foot(best.cell,best.part)
 	var basis:=Basis(Vector3.UP,atan2(source.x-home.x,source.z-home.z))
 	var flipped: bool=StorySession.game_options.get_value("studio_mirror",key,default_mirror(best.cell,best.part,recipe))
+	# Pick the reaching side once, before sampling contact and computing the root shift.
+	var lateral:float=(set_intercept-home).dot(basis.x)
+	if recipe.kind in ["dive","wide_dive","pancake"] and absf(lateral)>.08 and absf(recipe.side)>.001:
+		flipped=(lateral<0.)!=(recipe.side<0.)
 	mirror_motion=flipped
 	root.global_transform=Transform3D(basis,home)
 	if flipped and posed_lead_foot!="Auto": posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
