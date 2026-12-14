@@ -19,9 +19,8 @@ func begin_point() -> void:
 	service_team=1
 	setter_zones[0]=practice_zone
 	server_slot[1]=rotation_server(1)
-	# Vary the passer's aim before the serve. Actual contact, pace and error
-	# still come from the shared reception and flight simulation.
-	reception_goal=SETTER_BASE+Vector3(randf_range(-1.40,1.75),0.,randf_range(-1.85,.18))
+	# Aim a little off the tape. Match reception physics supplies the error at contact.
+	reception_goal=SETTER_BASE+Vector3(randf_range(-.15,.15),0.,randf_range(-.55,-.25))
 	wall.clear()
 	super.begin_point()
 	# Keep six formation slots for the match read planner. Only the front
@@ -58,14 +57,6 @@ func present_wall_score(_points:Vector2i) -> void:
 func cpu_pass_target(index:int) -> Vector3:
 	if flight_kind=="serve" and team(index)==0: return reception_goal
 	return super.cpu_pass_target(index)
-
-func receive_contact(index:int,world_point:Vector3,world_motion:Vector3,technique:int,send_free_ball:=false) -> void:
-	# Use the practice reception target for first contact only. No extra
-	# match-pressure scatter on top of the variable aim and platform timing.
-	if flight_kind=="serve":
-		drill_pass_target=frames[0].to_global(reception_goal+Vector3.UP*2.12)
-	super.receive_contact(index,world_point,world_motion,technique,send_free_ball)
-	drill_pass_target=Vector3.INF
 
 func pick_serve_lane(server:int, fallback:Vector3, preferred_lane:int) -> Vector3:
 	# Drive through the passing lanes instead of hunting the sidelines.

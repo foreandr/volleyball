@@ -28,7 +28,11 @@ static func spread(timing: float, speed: float, spin_rps: float, skill: float, s
 # Horizontal landing scatter at setter height, in metres.
 static func serve_receive_radius(speed_mps:float,skill:float) -> float:
 	var skill_gap:=1.-clampf(skill/100.,0.,1.)
-	return skill_gap*lerpf(.8,4.8,smoothstep(18.,75.,speed_mps*3.6))
+	var kmh:=speed_mps*3.6
+	var pressure:=smoothstep(18.,85.,kmh)
+	# Less adjustment time on hard drives, even with an elite platform.
+	var drive:=smoothstep(85.,140.,kmh)
+	return lerpf(.45,2.25,pressure)+skill_gap*lerpf(1.1,4.6,pressure)+drive*(.35+.60*skill_gap)
 
 static func dig_spread(speed_mps:float,skill:float) -> Vector2:
 	var gap:=1.-clampf(skill/100.,0.,1.)
