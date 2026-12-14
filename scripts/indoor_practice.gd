@@ -695,10 +695,10 @@ func axis(which: JoyAxis) -> float:
 
 func set_heading(actor: Node3D,choice: int) -> float:
 	var travel:Vector3=PINS[choice]-actor.position
-	if actor.basis.z.slide(Vector3.UP).dot(travel)<0.: return actor.rotation.y
 	if actor==setter and automatic_setter():
 		var direction:=Hands.zone_four_facing(actor.position,PINS[0])
 		return atan2(direction.x,direction.z)
+	if actor.basis.z.slide(Vector3.UP).dot(travel)<0.: return actor.rotation.y
 	var aim: Vector3=(PINS[choice]-actor.position).slide(Vector3.UP).normalized()
 	return atan2(aim.x,aim.z)
 

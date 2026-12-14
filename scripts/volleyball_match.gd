@@ -312,6 +312,21 @@ var pin_depth_reads := preload("res://scripts/pin_set_depth.gd").new()
 var pin_depth_trial := {}
 var highlight_writes: Array[int] = []
 var next_setter_read := 0.
+var recent_routes:Array[Array]=[[],[]]
+var scoring_run:Dictionary={}
+
+func record_outlet(side:int,route:String) -> void:
+	if route not in ["left","right","middle","pipe"]: return
+	var history:=recent_routes[side]
+	history.append(route)
+	if history.size()>11: history.pop_front()
+
+func outlet_value(side:int,route:String,player_key:String,quality:float) -> float:
+	# One extra recent set matters more than a small difference in readiness.
+	var volume:=recent_routes[side].count(route)
+	var streak:=clampi(int(scoring_run.get(player_key,0))-1,0,3)
+	return quality-.16*volume+.12*streak
+
 var last_set_to: Dictionary[int,int] = {}
 var rally_hitter := -1
 var deep_defenders := [-1,-1]
@@ -1007,7 +1022,7 @@ func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	var side := team(setter)
 	match attack_route_for(hitter):
 		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
-		"pipe": return setter!=front_middle(side) and (middle_showing_quick(side) or (is_human(hitter) and called_this_pass)) \
+		"pipe": return setter!=front_middle(side) and (middle_showing_quick(side) or (not is_human(setter) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH) or (is_human(hitter) and called_this_pass)) \
 			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
 	return true
 
@@ -1210,8 +1225,8 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 				candidate.reason="Middle outside approach range"
 				continue
 			lane=middle_set_lane(side,point) if i==0 or side==1 else setter_relative_quick(point,middle_31[side])
-		if route=="pipe" and (not quick or not pipe_open[side] or not pipe_runner_ready(i)):
-			candidate.reason="Quick threat missing" if not quick else ("Seam covered" if not pipe_open[side] else "Pipe approach not ready")
+		if route=="pipe" and (point.z<Net.NET_Z-MIDDLE_SET_DEPTH or not pipe_runner_ready(i)):
+			candidate.reason="Pass off net" if point.z<Net.NET_Z-MIDDLE_SET_DEPTH else "Pipe approach not ready"
 			continue
 		var actor := players[i]
 		var travel := (lane-actor.position).slide(Vector3.UP).length()
@@ -1246,7 +1261,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		var pace_score := .24*smoothstep(40.,115.,pace)
 		var floor_score := .18*smoothstep(1.,4.,floor_gap)
 		var block_cost := .12*minf(2.4,block_risk)
-		var age := flight_number-int(last_set_to.get(i,flight_number-(16 if is_back_row_opposite(i) else 8)))
+		var age := flight_number-int(last_set_to.get(i,flight_number-12))
 		var variety := .045*smoothstep(2.,16.,float(age))
 		var request_bonus := .025 if cpu_set_calls.has(i) and not external_point_reset else 0.
 		var score := clampf(.15+runway_score+pace_score+floor_score-block_cost+variety+request_bonus,.05,.97)
@@ -1265,20 +1280,24 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		elif first_ball_source=="serve" and not transition_possession[side] and not use_service_play(side):
 			var default_call:=club_default_call(side)
 			if default_call>=0 and SERVICE_ROUTES[default_call]==route: score+=.07
+		var quality:=score
+		if not is_human(setter):
+			if route=="pipe" and not pipe_open[side]: score-=.08
+			score=outlet_value(side,route,scouting_id(i),score)
 		candidate.merge({"score":score,"runway":runway_score,"pace":pace_score,"floor":floor_score,"block":block_cost,"variety":variety})
 		scores[route] = score
-		reads[route]={"hitter":i,"route":route,"score":score,"ready":ready_time}
+		reads[route]={"hitter":i,"route":route,"score":quality,"priority":score,"ready":ready_time}
 		if score>best_score:
 			best_score = score
-			best = {"hitter":i,"route":route,"score":score,"ready":ready_time}
+			best = {"hitter":i,"route":route,"score":quality,"priority":score,"ready":ready_time}
 	if best.is_empty() and late.is_empty(): return best
 	if best.is_empty(): best={"hitter":-1,"score":0.}
 	if reads.size()>1 and not is_human(setter) and reads_play_incorrectly(setter,true):
 		var alternate := {}
 		for route in reads:
 			var choice:Dictionary=reads[route]
-			if choice.hitter==best.hitter or choice.score<best.score-.18: continue
-			if alternate.is_empty() or choice.score>alternate.score: alternate=choice
+			if choice.hitter==best.hitter or choice.priority<best.priority-.18: continue
+			if alternate.is_empty() or choice.priority>alternate.priority: alternate=choice
 		if not alternate.is_empty(): best=alternate
 	best["options"]=scores
 	best["late"]=late
@@ -1628,6 +1647,8 @@ func reset_match() -> void:
 	pin_depth_trial.clear()
 	scored_31.assign([0,0])
 	last_set_to.clear()
+	recent_routes=[[],[]]
+	scoring_run.clear()
 	lost_point_runs=Vector2i.ZERO
 	career_stat_lines.clear()
 	user_grade_revision+=1
@@ -1721,6 +1742,7 @@ func finish_scouted_attack(result: int, landing := Vector3.INF) -> void:
 	if result==2 and scouting.landing_zone(destination)==0:
 		destination=scouted_attack.get("intended",destination)
 	if six_on_six() and scouted_attack.has("lane_name"):
+		scoring_run[scouted_attack.player]=int(scoring_run.get(scouted_attack.player,0))+1 if result in [0,1] else 0
 		remember_middle_result(scouted_attack.side,scouted_attack.lane_name,result in [0,1],frames[1-scouted_attack.side].to_local(previous_attack_origin).x)
 	scouting.record(scouted_attack.player,scouted_attack.pass_area,scouted_attack.route,destination,result,scouted_attack.rotation)
 	if result in [0,1] and six_on_six() and scouted_attack.has("lane_name"):
@@ -1818,7 +1840,6 @@ func begin_point() -> void:
 	grade_notice=""
 	grade_notice_until=-1.
 	middle_phase_flight=-1
-	stance_flight=-1
 	block_impact={}
 	impact_light.events={}
 	show_block_impact({},match_clock)
@@ -2977,6 +2998,7 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if six_on_six() and kind=="set" and hitter>=0: last_set_to[hitter]=flight_number
 	if warmup_hitter<0 and six_on_six() and kind=="set" and hitter>=0:
 		var side := team(hitter)
+		if not is_human(from): record_outlet(side,attack_route_for(hitter))
 		var rotation := setter_zones[side]
 		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
 		var row:=rotation_row(side,rotation)
@@ -5484,9 +5506,6 @@ func try_chest_dig(index: int, previous: float) -> bool:
 	receive_contact(index,touch,outgoing,0)
 	return flight_number!=flight
 
-var stance_flight:=-1
-var stance_actor:=-1
-var cpu_stance:=Vector3.ZERO
 
 func net_player_committed() -> bool:
 	return overpass_flight==flight_number and overpass_plan_flight==flight_number and overpass_action in ["block","spike"] and elapsed<=overpass_at+.07
@@ -5677,19 +5696,9 @@ func tick_receive(delta: float, previous: float) -> void:
 		elif run_to_drop: face=drop_heading
 		elif rear_chaser==index: face=actor.basis.z.normalized()
 		elif is_dig or flight_kind=="serve": face=GroundMovement.forward_sight(face)
-		var rear_set:=false
+		# The setter's feet face their own zone four, independent of the chosen hitter.
 		if cpu_setting:
 			face=Bump.HandPose.zone_four_facing(actor.position,ZONE_FOUR)
-			if technique!=0 and not cpu_dump and rally_hitter>=0:
-				if stance_flight!=flight_number or stance_actor!=index:
-					stance_flight=flight_number
-					stance_actor=index
-					cpu_stance=actor.basis.z.slide(Vector3.UP).normalized()
-				var lane:=attack_lane_for(rally_hitter)
-				if lane.is_finite():
-					var travel:=lane-frame.to_local(catch_point)
-					rear_set=cpu_stance.dot(travel)<0.
-					face=Bump.HandPose.set_heading_for(cpu_stance,travel,face)
 		var offset := (FOREARM_DIG_REACH if cpu_dig else 0.52) if technique == 0 else hand_receive_reach(index)
 		if not recovering and not set_jumps[index].active and not bump.low_save.active and not bump.reach.get("deep_side",false):
 			var spacing := 0.88 if square_receive and cpu_dig and cue < 0.40 else offset
@@ -5728,7 +5737,7 @@ func tick_receive(delta: float, previous: float) -> void:
 				setter_chase=(set_travel>gap or needs_quick_steps) and (lead>gather or set_travel>1.55)
 				setter_chasing=index if setter_chase else -1
 				if setter_chase:
-					move_cpu(index,target,delta,CPU_SPRINT_SPEED,face,true,true,GymPaths.TURN_RATE)
+					move_cpu(index,target,delta,CPU_SPRINT_SPEED,face,true,false,8.5)
 				else:
 					move_cpu(index,target,delta,pace,face,false,false,Bump.HandPose.CPU_SQUARE_RATE,false,0.,pace)
 			else:
@@ -5737,9 +5746,9 @@ func tick_receive(delta: float, previous: float) -> void:
 			bump.low_save_approach_velocity = (actor.position-before_move)/maxf(delta,0.001)
 			set_jump_travel=frame.global_basis.inverse()*(target-actor.global_position).slide(Vector3.UP)
 			set_jump_plant_gap=set_jump_travel.length()
-		if cpu_setting and (not setter_chase or rear_set):
+		if cpu_setting:
 			# Footwork, jump anticipation and arm targets share one bounded LT turn.
-			actor.rotation.y=rotate_toward(before_set_yaw,atan2(face.x,face.z),delta*Bump.HandPose.CPU_SQUARE_RATE)
+			actor.rotation.y=rotate_toward(before_set_yaw,atan2(face.x,face.z),delta*8.5)
 		var prep := set_jump_rise+0.16 if technique == 2 else (0.40 if cpu_dig else (0.18 if cpu_setting and technique == 0 else 0.27))
 		if elapsed >= cue-prep: queue_receive(index,technique)
 	if not is_finite(bump.pressed_at): return
