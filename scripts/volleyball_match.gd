@@ -6869,6 +6869,9 @@ func position_overpass(delta: float) -> bool:
 		if overpass_action=="pass": return false
 		if blocks.has(overpass_player):
 			if elapsed>overpass_at+.07: overpass_action="pass"
+			elif overpass_action=="spike":
+				# Keep closing while the attacker is airborne, using the original read.
+				guard_overpass(side,delta)
 			return true
 		if elapsed>overpass_at-.09:
 			overpass_action="pass"
@@ -6915,18 +6918,39 @@ func position_overpass(delta: float) -> bool:
 		if eta <= 0.46 and approach_gap <= 0.72:
 			start_block(hitter,eta,false,overpass_action=="spike")
 	if overpass_action=="block": return true
-	var opposing := 1-side
-	var opposing_frame := frames[opposing]
-	var opposing_target := opposing_frame.to_local(world_target)
-	opposing_target.z = 3.42
-	var wall := opposing_frame.to_global(opposing_target)
-	var blocker:=overpass_front_player(opposing,wall)
-	defender_assignment[opposing] = blocker
-	if blocker>=0 and not is_human(blocker) and not (manual and opposing==0 and manual.block_call==manual.BlockCall.OFF):
-		move_cpu(blocker,wall,delta,6.8,Vector3.INF,true)
-		if blocks.has(hitter) and blocks[hitter].overpass_swing and eta >= 0.10 and eta <= 0.31 and absf(players[blocker].position.x-opposing_target.x) <= 0.65:
-			start_block(blocker,eta+0.075)
+	guard_overpass(side,delta)
 	return true
+
+func guard_overpass(attacking_side:int,delta:float) -> void:
+	var side:=1-attacking_side
+	if side==0 and manual and manual.block_call==manual.BlockCall.OFF: return
+	var frame:=frames[side]
+	var target:=frame.to_local(path_point(overpass_at))
+	target.x=clampf(target.x,-4.3,4.3)
+	target.y=PLAYER_GROUND_Y
+	target.z=3.55
+	var wall:=frame.to_global(target)
+	var blocker:=-1
+	var best:=INF
+	for i in slots_for(side):
+		if six_on_six() and Formation.zone(lineup_role(i),setter_zones[side]) not in [2,3,4]: continue
+		var gap:float=(players[i].position-target).slide(Vector3.UP).length()
+		if blocks.has(i) and not blocks[i].overpass_swing and gap<.85:
+			defender_assignment[side]=i
+			return
+		if is_human(i) or recoveries.has(i) or owns_action(i): continue
+		if gap<best:
+			blocker=i
+			best=gap
+	defender_assignment[side]=blocker
+	if blocker<0: return
+	var eta:=overpass_at-elapsed
+	if eta<.10 or best>.75+maxf(0.,eta-.15)*6.8: return
+	move_cpu(blocker,wall,delta,6.8,Vector3.BACK,true)
+	if not blocks.has(overpass_player) or not blocks[overpass_player].overpass_swing: return
+	var offset:=players[blocker].position-target
+	if eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:
+		start_block(blocker,eta+.045)
 
 # A set to either antenna gives the pin ownership of the outside shoulder.
 # Use the team's saved lanes so the same read works on both sides of the net.
