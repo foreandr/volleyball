@@ -504,22 +504,42 @@ func media_activity(activity:="Interview") -> bool:
 	if not MEDIA_OPTIONS.has(activity) or not off_day_available(world): return false
 	return finish_off_day(world,record_media(world,activity))
 
+const TRAINING_NAMES:={"setting_lesson":"Setting","hitting_lesson":"Hitting","blocking_lesson":"Blocking","defense_lesson":"Defense"}
+
+static func training_drill(world:Dictionary) -> String:
+	var role:String=world.players.user.get("role","P1")
+	var cross_train:=int(world.get("sessions_completed",0))%4==3
+	match role:
+		"Setter": return "defense_lesson" if cross_train else "setting_lesson"
+		"Libero": return "setting_lesson" if cross_train else "defense_lesson"
+		"M1","M2": return "hitting_lesson" if cross_train else "blocking_lesson"
+		"Opposite": return "blocking_lesson" if cross_train else "hitting_lesson"
+	return "defense_lesson" if cross_train else "hitting_lesson"
+
+func complete_training(hits:int,attempts:int) -> void:
+	var lesson:=practice_stage
+	exit_lesson_practice()
+	finish_practice_score(lesson,hits,attempts)
+	season_return=true
+	MenuPresentation.load_scene("res://scenes/story.tscn")
+
 func simulate_off_day(world:Dictionary) -> int:
 	var readiness:=Season.readiness(world)
 	var next_match:=Season.next_match_day(world)
 	if readiness<55 or next_match==int(world.day)+Season.Day:
 		apply_rest(world)
 		return 0
-	var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
+	var drill:=training_drill(world)
+	var best:Dictionary=world.get("practice_records",{}).get(drill,{})
 	var cycle:=posmod(floori(float(world.day)/Season.Day),6)
 	var media_day:=cycle%3==0
 	if readiness>=75 and not best.is_empty() and not media_day:
-		return record_practice_score(world,"hitting_lesson",best.hits,best.attempts,true,int(best.get("special",0))).vp
+		return record_practice_score(world,drill,best.hits,best.attempts,true,int(best.get("special",0))).vp
 	return record_media(world,"Interview" if cycle==0 else ("Fan Q&A" if media_day else "Club promo"))
 
 func practice_season() -> void:
 	if not off_day_available(season_world()): return
-	practice_lesson("hitting_lesson")
+	practice_lesson(training_drill(season_world()))
 	season_practice=true
 
 static func practice_grade(hits:int, attempts:int, special:=0) -> String:
@@ -561,7 +581,8 @@ func record_practice_score(world:Dictionary,drill:String,hits:int,attempts:int,s
 	var date_key:=str(world.day)
 	var prior=world.practice.get(date_key,{})
 	var old:Dictionary=prior.get(drill,{})
-	var score:={"hits":hits,"attempts":attempts,"special":special,"grade":practice_grade(hits,attempts,special)}
+	if prior.is_empty(): world.sessions_completed=int(world.get("sessions_completed",0))+1
+	var score:={"drill":drill,"hits":hits,"attempts":attempts,"special":special,"grade":practice_grade(hits,attempts,special)}
 	var grades:=["F","D","C","B","A","S","SS","SSS"]
 	var old_rank:=-1 if best.is_empty() else grades.find(practice_grade(best.hits,best.attempts,int(best.get("special",0))))
 	var rank:=grades.find(score.grade)

@@ -44,7 +44,7 @@ func start_drill() -> void:
 	register_student(hitter,1)
 	for blocker in wall: blocker.hide()
 	cpu_defense=watching
-	title.text="DEFENSE   /   %d of 5 attacks"%balls
+	title.text="DEFENSE   /   %d of %d attacks"%[balls,9 if CareerSession.season_practice else 5]
 
 func next_serve() -> void:
 	if leaving_court: return
@@ -52,7 +52,11 @@ func next_serve() -> void:
 		attack_in_play=false
 		balls+=1
 		digs+=int(last_digger==hitter)
-		if balls==5:
+		if CareerSession.season_practice and balls==9:
+			leaving_court=true
+			CareerSession.complete_training(digs,balls)
+			return
+		if balls==5 and not CareerSession.season_practice:
 			if CareerSession.checkpoint("serving_lesson",0):
 				leaving_court=true
 				if StorySession.game_options.get_value("presentation","coach_feedback",true):
@@ -61,12 +65,12 @@ func next_serve() -> void:
 				get_tree().create_timer(1.7,false).timeout.connect(func(): MenuPresentation.load_scene("res://scenes/career_serving_lesson.tscn"))
 			return
 		CareerSession.checkpoint("defense_lesson",balls)
-	feed_slot=replay_rally%5 if watching else balls
+	feed_slot=replay_rally%5 if watching else balls%5
 	prepare_defense_feed(feed_slot,digs)
 	floor_target=FIVE+Vector3(FEEDS[feed_slot].x,.105,.55)
 	attack_landing=floor_target
 	cpu_defense=watching
-	title.text="DEFENSE   /   %d of 5 attacks"%balls
+	title.text="DEFENSE   /   %d of %d attacks"%[balls,9 if CareerSession.season_practice else 5]
 
 func step_serve_wall(_delta:float) -> void:
 	pass

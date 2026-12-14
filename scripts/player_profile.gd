@@ -210,7 +210,7 @@ const DEFENSIVE_SKILLS := ["Blocking","Block jump","Forearm reception","Hand rec
 const RATINGS := ["Attack jump","Block jump","Serve jump","Confidence","Charisma","Volleyball IQ", "Forearm reception", "Forearm setting", "Forearm defense", "Hand setting", "Hand reception", "Hand defense", "Blocking", "Spike placement", "Arm swing", "Athleticism", "Reflexes", "Strength", "Speed", "Stamina", "Endurance", "Underhand serve", "Standing float", "Jump float", "Spin serve", "Hybrid spin to float", "Hybrid float to spin", "Sky ball"]
 
 static func generate() -> Dictionary:
-	var values := {"name":"%s %s" % [["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol"].pick_random(), ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera"].pick_random()], "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(int(MIN_VERTICAL),int(MAX_VERTICAL)), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
+	var values := {"name":preload("res://scripts/athlete_names.gd").person(), "height_cm":randf_range(152.4,213.36), "vertical_in":randi_range(int(MIN_VERTICAL),int(MAX_VERTICAL)), "wingspan_in":randi_range(58,90), "handedness":["Right","Left"].pick_random()}
 	values.age = randi_range(14,18)
 	values.hometown = ["Hamilton","Burlington","Toronto","Oshawa","Kingston"].pick_random()
 	for rating in RATINGS:

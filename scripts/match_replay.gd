@@ -75,6 +75,7 @@ void fragment() {
 			count+=1
 	for i in range(count,hand_overlay.get_child_count()): hand_overlay.get_child(i).hide()
 
+var show_analysis:=true
 var lines
 var release_data: Dictionary={}
 var preview: Dictionary={}
@@ -327,11 +328,11 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 	if not match_.attackers.is_empty():
 		var target:Node3D=match_.attackers[0].swing_target
 		if is_instance_valid(target):
-			target.visible=first.has("attack_aim")
+			target.visible=(show_analysis or not active) and first.has("attack_aim")
 			if target.visible: target.position=first.attack_aim.lerp(second.get("attack_aim",first.attack_aim),blend)
 	var mesh:=match_.get_parent().get_node_or_null("VolleyballCourt/DynamicNet")
 	if mesh: mesh.sample(first.get("net_ripple",{}),lerpf(first.time,second.time,blend))
-	match_.replay_meter=first.get("meter",{})
+	match_.replay_meter=first.get("meter",{}) if show_analysis else {}
 	var first_ring: Vector3=first.get("action_stamina",Vector3(-1,0,0))
 	var next_ring: Vector3=second.get("action_stamina",first_ring)
 	match_.replay_action_stamina=first_ring.lerp(next_ring,blend) if first_ring.x==next_ring.x else first_ring
@@ -370,7 +371,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 		key.global_position = actor.global_position+Vector3.UP*2.18
 		var animation_label: Label3D = match_.animation_labels[i]
 		animation_label.text = first.keys[i][2] if first.keys[i].size() > 2 else ""
-		animation_label.visible = first.keys[i].size() > 3 and first.keys[i][3]
+		animation_label.visible = (show_analysis or not active) and first.keys[i].size() > 3 and first.keys[i][3]
 		animation_label.global_position = key.global_position+Vector3.UP*0.32
 	var props: Array=first.get("props",[])
 	var following: Array=second.get("props",props)
@@ -394,7 +395,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				node.skeleton.set_bone_pose(bone,pose)
 	match_.ball.global_transform = interpolate_ball(first,second,blend)
 	match_.ball.global_position += ball_offset
-	if active and match_.six_on_six():
+	if active and show_analysis and match_.six_on_six():
 		if not is_instance_valid(lines):
 			lines=preload("res://scripts/replay_set_lines.gd").new()
 			match_.add_child(lines)
@@ -415,7 +416,7 @@ func apply(match_: Node3D, first: Dictionary, second: Dictionary, blend: float) 
 				var home:=halves[0].get_slice("   ",halves[0].get_slice_count("   ")-1)
 				var away:=halves[1].get_slice("   ",0)
 				if home.is_valid_int() and away.is_valid_int(): match_.present_wall_score(Vector2i(home.to_int(),away.to_int()))
-	match_.info.text = first.info
+	match_.info.text = first.info if show_analysis or not active else ""
 	match_.player_label.global_position = match_.human.global_position+Vector3.UP*2.17
 
 static func interpolate_ball(first: Dictionary, second: Dictionary, weight: float) -> Transform3D:

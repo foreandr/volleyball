@@ -3,6 +3,7 @@ extends "res://scripts/indoor_practice.gd"
 const LANES := ["Left side (4)","Middle","Right side (2)"]
 const METHODS := ["Standing hand set","Jump hand set"]
 var credit:=0
+var training_balls:=0
 var completed_slots:=0
 var performed:=-1
 var watching:=true
@@ -54,6 +55,8 @@ func start_drill() -> void:
 	say(coach,"Good passing. Now you set. Watch the release, then take a turn.",4.)
 
 func next_slot() -> int:
+	if CareerSession.season_practice:
+		return [0,2,4,6,8,10,0,8,4][mini(8,training_balls)]
 	for slot in 12:
 		if (completed_slots & (1<<slot))==0: return slot
 	return 12
@@ -84,6 +87,8 @@ func accepts_rim_touch() -> bool:
 
 func camp_title() -> String:
 	if watching: return "%s   /   %s   /   CPU demo"%[LANES[called()],METHODS[int(jump_rep())]]
+	if CareerSession.season_practice:
+		return "%s   /   %s   /   Ball %d/9   /   %d correct"%[LANES[called()],METHODS[method()],mini(9,training_balls+1),credit]
 	return "%s   /   %s   /   %d / 2 correct"%[LANES[called()],METHODS[method()],next_slot()%2]
 
 func jump_rep() -> bool:
@@ -99,6 +104,16 @@ func enter_hitting() -> void:
 	if CareerSession.checkpoint("hitting_lesson",0):
 		MenuPresentation.load_scene("res://scenes/career_hitting_lesson.tscn")
 
+func play_drill_result(made:bool) -> void:
+	var score:=CareerSession.season_practice and not watching and not closing and not drill_result_played and not replay_inspector.active
+	super.play_drill_result(made)
+	if score and drill_result_played:
+		training_balls+=1
+		credit+=int(made)
+		if training_balls>=9:
+			closing=true
+			CareerSession.complete_training.call_deferred(credit,training_balls)
+
 func finish_set() -> void:
 	if not watching and success and (performed!=method() or target!=called()):
 		success=false
@@ -106,7 +121,7 @@ func finish_set() -> void:
 		if method()==1 and performed!=1:
 			ContactTiming.display("Jump set required  /  "+Xbox.hint("Hold LB with the target button","Hold Space with the target key"),Color("ffd571"))
 	super.finish_set()
-	if watching or not success or closing: return
+	if CareerSession.season_practice or watching or not success or closing: return
 	completed_slots|=1<<next_slot()
 	credit+=1
 	CareerSession.data.set_value(CareerSession.key(),"setting_slots",completed_slots)

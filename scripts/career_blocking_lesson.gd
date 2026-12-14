@@ -3,6 +3,7 @@ extends "res://scripts/blocking_camp.gd"
 
 const REQUIRED_TOUCHES := 5
 var touches := 0
+var training_balls:=0
 var pending_player_touch := false
 const PLAYER_JUMP_ASSIST_IN := 8.
 const OBSERVER := Vector3(6.,START.y,7.1)
@@ -17,6 +18,7 @@ func next_attack_route() -> int:
 
 func camp_title() -> String:
 	if automatic_block: return "BLOCKING   /   WATCH THE STUFF BLOCK"
+	if CareerSession.season_practice: return "BLOCKING   /   Ball %d/9   /   %d touches"%[mini(9,training_balls+1),touches]
 	return "BLOCKING   /   POSITION 4   /   %d of %d touches"%[touches,REQUIRED_TOUCHES]
 
 func start_drill() -> void:
@@ -186,6 +188,13 @@ func attack_surface_contact(point:Vector3,floor_hit:bool) -> void:
 	super.attack_surface_contact(point,floor_hit)
 	if automatic_block and not already_decided and attack_decided:
 		trace("block_demo_result",{"deflected":deflected,"in_bounds":floor_hit and CourtDimensions.contains(point),"pace_kmh":strike_launch_speed*3.6,"stuff":last_block_result.text.begins_with("Stuff block")})
+	if CareerSession.season_practice and not automatic_block and not already_decided and attack_decided:
+		training_balls+=1
+		touches+=int(pending_player_touch and floor_hit and CourtDimensions.contains(point))
+		pending_player_touch=false
+		title.text=camp_title()
+		if training_balls==9: CareerSession.complete_training.call_deferred(touches,training_balls)
+		return
 	if already_decided or not attack_decided or not pending_player_touch: return
 	pending_player_touch=false
 	if not floor_hit or not CourtDimensions.contains(point): return

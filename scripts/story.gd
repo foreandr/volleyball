@@ -427,14 +427,15 @@ func show_athlete() -> void:
 		var world:=CareerSession.season_world()
 		var available:=CareerSession.off_day_available(world)
 		var today=world.practice.get(str(world.day),{})
+		var drill:=CareerSession.training_drill(world)
 		next_activity.disabled=not available
 		next_activity.text="Off-day activity complete"
 		if available:
 			var career_hits:=int(world.players.user.career.get("practice_targets",0))
-			var practice:=activity_dropdown(daily,"Hitting practice",{"stamina":roundi(maximum*maxi(25,condition-20)*.01)-current_stamina})
+			var practice:=activity_dropdown(daily,CareerSession.TRAINING_NAMES[drill]+" practice",{"stamina":roundi(maximum*maxi(25,condition-20)*.01)-current_stamina})
 			next_activity.reparent(practice,false)
 			next_activity.text="Play"
-			var best:Dictionary=world.get("practice_records",{}).get("hitting_lesson",{})
+			var best:Dictionary=world.get("practice_records",{}).get(drill,{})
 			var sim:=add_button("Sim · Play once to unlock",Callable(),"forward",practice)
 			sim.disabled=best.is_empty()
 			if not best.is_empty():
@@ -442,7 +443,7 @@ func show_athlete() -> void:
 				sim.text="Sim · Best grade"
 				activity_amounts(sim,{"grade":grade,"vp":CareerSession.practice_payout(best.hits,best.attempts,0,career_hits,CareerSession.training_quality(world))})
 				var simulate:=func():
-					if CareerSession.finish_practice_score("hitting_lesson",best.hits,best.attempts,true): show_athlete()
+					if CareerSession.finish_practice_score(drill,best.hits,best.attempts,true): show_athlete()
 				sim.pressed.connect(off_day_choice.bind("Sim practice",maxi(25,condition-20),maximum,simulate))
 			var media:=activity_dropdown(daily,"Media")
 			var choices:Dictionary={"Sim":sim if not sim.disabled else next_activity}
@@ -461,8 +462,8 @@ func show_athlete() -> void:
 			activity_amounts(rest,{"stamina":roundi(maximum*(condition+CareerSession.rest_gain(world))*.01)-current_stamina})
 		elif today is Dictionary and today.has("media"):
 			season_text(daily,"Media interview · +%d fans · +%d "%[today.media.fans,today.media.get("vp",0)])
-		elif today is Dictionary and today.has("hitting_lesson"):
-			var last:Dictionary=today.hitting_lesson
+		elif today is Dictionary and not today.is_empty() and today.keys()[0] in CareerSession.TRAINING_NAMES:
+			var last:Dictionary=today.values()[0]
 			season_text(daily,"%s · Grade %s · +%d "%["Simulated practice" if last.get("simulated",false) else "Practice",CareerSession.practice_grade(last.hits,last.attempts,int(last.get("special",0))),last.get("vp",0)])
 	for activity_button in daily.get_children():
 		if activity_button is Button:

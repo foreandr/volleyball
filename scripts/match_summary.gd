@@ -124,7 +124,10 @@ func reveal_drill(score:Dictionary) -> void:
 	reveal.tween_property(grade_card,"modulate:a",1.,.14)
 	reveal.tween_property(grade_card,"scale",Vector2.ONE,.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await reveal.finished
-	label(layout,"%d/%d targets   ·   %d precision drives   ·   %d  possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
+	if score.get("drill","hitting_lesson")!="hitting_lesson":
+		label(layout,"%s   ·   %d/%d successful   ·   %d VP possible"%[CareerSession.TRAINING_NAMES[score.drill],score.hits,score.attempts,score.possible_vp],21)
+	else:
+		label(layout,"%d/%d targets   ·   %d precision drives   ·   %d  possible"%[score.hits,score.attempts,score.special,score.possible_vp],21)
 	layout.add_child(body)
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	layout.add_child(save_status)

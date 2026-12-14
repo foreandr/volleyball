@@ -247,6 +247,7 @@ func _ready() -> void:
 	building_court=DisplayServer.get_name()!="headless" and is_instance_valid(MenuPresentation.loading_screen)
 	var build_started:=Time.get_ticks_usec()
 	season_match=not CareerSession.season_fixture.is_empty()
+	game.replay.show_analysis=not (season_match or StorySession.career_scrimmage)
 	exchange_profile=CareerSession.season_substitute.duplicate(true) if season_match else {}
 	game.career_waiting_for_sub=not exchange_profile.is_empty()
 	add_to_group("gameplay_pause")

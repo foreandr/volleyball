@@ -27,8 +27,6 @@ const Ratings := {
 	"Libero":["Forearm defense","Forearm reception","Reflexes"],
 }
 const Clubs := ["Alder","Harbour","Lantern","Riverside","Brighton","Humber","Timberline","Oakridge","Bayview","Windsor","Summit","Seabrook","Sundale","Eastgate","Cedar","Kingston","Northshore","Briar","Lakeside","Ashford","Newport","Westfield","Pinecrest","Glendale","Redstone","Highland"]
-const First := ["Kai","Maya","Noor","Luca","Sam","Imani","Rin","Alex","Jules","Ari","Leah","Sol","Milo","Tariq","Lena","Evan","Hugo","Leon","Nico","Amir","Rafael","Tomas","Jin","Theo","Dani","Jamal","Andre","Ilya","Lian","Mika","Omar","Ravi"]
-const Last := ["Reyes","Park","Diallo","Costa","Singh","Chen","Silva","Ito","Martin","Aziz","Kim","Rivera","Hayes","Bennett","Cooper","Foster","Nguyen","Santos","Torres","Kobayashi","Roy","Patel","Green","Grant","Wright","Miller","Taylor","Sato","Rossi","Gomes","Reed","Baker"]
 const ClubCities := [
 	["Valparaiso","Tbilisi","Bilbao","Tangier","Recife","Brno","Sapporo","Guadalajara","Graz","Bergen","Bursa","Kaohsiung","Split","Puebla","Riga","Oaxaca","Granada","Salvador"],
 	["Busan","Tallinn","Ljubljana","Marseille","Porto","Fukuoka","Izmir","Medellin","Gdansk","Catania","Antwerp","Valencia","Dakar","Helsinki","Kobe","Wroclaw","Lyon","Nagoya","Verona","Tampere","Toulouse","Ghent"],
@@ -41,8 +39,6 @@ const ClubNicknames := [
 	["Red Kites","Jaguars","Janissaries","Winged Hussars","Basilisks","Condors","Tempest","White Tigers","Dragons","Sea Wolves","Vesuvius","Royals","Thunderbirds","Cape Leopards","Mantas","Voyageurs","Frost Giants","Sun Kings","Cloud Cats","Iron Bulls","Argonauts","Black Storks","Kitsune","Golems","Tritons","Harriers"],
 	["Falcons","Fireflies","Chamois","Kites","Breakwater","Alpine Hares","Pronghorns","Crested Eagles"],
 ]
-const MoreFirst := ["Amina","Zora","Nerea","Kacper","Renata","Inez","Cem","Darya","Linh","Saskia","Saoirse","Thabo","Zuri","Mireya","Ciro","Bojan","Anouk","Minseo","Aleksandar","Ximena","Riku","Esra","Mateus","Leilani","Nikos","Iskra","Javiera","Moussa","Oona","Kenji","Signe","Youssef","Davi","Ainhoa","Kofi","Vesa","Yuna","Giorgi","Isabel","Kenza","Milos","Mar","Teo","Nádia"]
-const MoreLast := ["Okafor","Mensah","Tanaka","Dubois","Petrovic","Moreau","Kowalska","Bergström","Haddad","Ibrahim","Nunes","Azevedo","Stefanov","Velasquez","Bautista","Khalil","Schneider","Yilmaz","Demir","Machado","Gutiérrez","Fujimoto","Benali","Traoré","Jensen","Rasmussen","Rojas","Navarro","Mäkinen","Nowak","Szymanska","Stojanović","Adebayo","Duarte","Leclerc","Suleiman","Rahman","Carvalho","Jokic","Kovac","Cabrera","Correia","Bianchi","Da Silva"]
 const Nations := ["CA","US","BR","JP","IT","FR","PL","DE","NL","AR","TR","KR","CN","SI","BE","CU"]
 const Staff := ["Owner","General manager","Head coach","Assistant coach","Trainer","Medical lead"]
 const Contests := ["Bounce-off","Target setting","Spin receive","Short court"]
@@ -92,9 +88,7 @@ static func random_for(value: int) -> RandomNumberGenerator:
 	return rng
 
 static func person(rng: RandomNumberGenerator) -> String:
-	var given := rng.randi_range(0,First.size()+MoreFirst.size()-1)
-	var family := rng.randi_range(0,Last.size()+MoreLast.size()-1)
-	return "%s %s"%[First[given] if given<First.size() else MoreFirst[given-First.size()],Last[family] if family<Last.size() else MoreLast[family-Last.size()]]
+	return preload("res://scripts/athlete_names.gd").person(rng)
 
 static func club_title(tier: int, index: int) -> String:
 	return "%s %s" % [ClubCities[tier][index],ClubNicknames[tier][index]]
