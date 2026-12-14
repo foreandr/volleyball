@@ -4842,7 +4842,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		local=switch_target
 		receive_facing=Vector3.BACK
 		backpedal=actor.position.z>local.z+.12
-	var block_stance := not backpedal and guarding_net(index,local.z)
+	# Turn and sprint on a long overpass close, then square up for the jump.
+	var closing_overpass:bool=overpass_plan_flight==flight_number and overpass_action=="spike" and defender_assignment[side]==index and side==team(last_player)
+	var block_stance := not backpedal and guarding_net(index,local.z) and not (closing_overpass and turn_to_travel)
 	if block_stance:
 		receive_facing = Vector3.BACK
 		chase = false
@@ -6850,6 +6852,23 @@ func overpass_front_player(side:int,point:Vector3) -> int:
 			closest=i
 	return closest
 
+# Estimate a short, downward put-away from this player's reachable contact.
+func tight_overpass_attack(hitter:int,point:Vector3,landing_depth:float) -> bool:
+	var profile:Dictionary=players[hitter].attributes
+	var standing:=Player.Profile.attack_standing_reach(profile)
+	var jump:=Player.Profile.trained_jump_inches(profile,"Attack jump")*.0254
+	var reach:=standing+jump
+	var skill:=clampf((players[hitter].effective_rating("Arm swing")+players[hitter].effective_rating("Spike placement"))/200.,0.,1.)
+	if landing_depth>lerpf(1.25,1.85,skill) or point.y>reach+Net.RADIUS: return false
+	var gap:=Net.NET_Z-point.z
+	if gap<.045 or gap>lerpf(.48,.80,skill): return false
+	var depth:=3.-Net.RADIUS
+	var travel:=gap+depth
+	var fraction:=gap/travel
+	var seconds:=travel/lerpf(12.,22.,skill)
+	var height:=lerpf(minf(point.y,reach),Flight.FLOOR,fraction)+.5*ball_spike_gravity(6.)*seconds*seconds*fraction*(1.-fraction)
+	return height>=Net.NET_TOP+Net.RADIUS+.04
+
 func position_overpass(delta: float) -> bool:
 	if last_player < 0 or (flight_kind not in ["pass","set"] and overpass_flight != flight_number): return false
 	var side := 1-team(last_player)
@@ -6910,9 +6929,10 @@ func position_overpass(delta: float) -> bool:
 		if side==0 and manual and manual.reception.owns_pose(human): return false
 		var distance:float=(players[overpass_player].position-target).slide(Vector3.UP).length()
 		if distance>.72+maxf(0.,at-elapsed-.24)*4.2: return false
-		if point.z>=Net.NET_Z-.38 and point.y<Net.NET_TOP+.45:
+		var depth:=Net.NET_Z-frame.to_local(path_point(flight_end())).z
+		if depth<=1.45 and point.z>=Net.NET_Z-.38 and point.y<Net.NET_TOP+.45:
 			overpass_action="block"
-		elif point.z>=Net.NET_Z-.87 and cpu_spike_has_lane(point):
+		elif tight_overpass_attack(overpass_player,point,depth):
 			overpass_action="spike"
 		else: return false
 	var hitter := overpass_player
@@ -6952,7 +6972,8 @@ func guard_overpass(attacking_side:int,delta:float) -> void:
 	if blocker<0: return
 	var eta:=overpass_at-elapsed
 	if eta<.10 or best>.75+maxf(0.,eta-.15)*6.8: return
-	move_cpu(blocker,wall,delta,6.8,Vector3.BACK,true)
+	var sprint:=best>.85
+	move_cpu(blocker,wall,delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint,0.,0.,0.,0.,false,true)
 	if not blocks.has(overpass_player) or not blocks[overpass_player].overpass_swing: return
 	var offset:=players[blocker].position-target
 	if eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:

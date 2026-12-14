@@ -171,7 +171,7 @@ func _ready() -> void:
 	mirror.toggled.connect(func(on):
 		StorySession.game_options.set_value("studio_mirror",assignment_key(cell,quadrant),on)
 		StorySession.save_options()
-		defenders[receiving].scale.x=-1. if on else 1.
+		mirror_motion=on
 		draw_pose())
 	button(row,"-1 frame",step.bind(-1))
 	row.add_child(play_button)
@@ -480,14 +480,14 @@ func grid_for(i: int) -> MeshInstance3D:
 func activate_receiver(i: int) -> void:
 	if receiving==i: return
 	sample_layer(-1,clips[index],0.)
-	defenders[receiving].scale.x=1.
+	mirror_motion=false
 	receiving=i
 	player=actors[i]
 	ready_pose.assign(player.get_pose_author().baseline)
 	clasp=Save.sample_clip(player.skeleton,FOREARM,FOREARM.get_meta("contact_time"))
 	forearm_frames.clear()
 	contact_key.clear()
-	defenders[i].scale.x=-1. if mirror.button_pressed else 1.
+	mirror_motion=mirror.button_pressed
 	highlight.reparent(grid_for(i),false)
 
 func _input(event: InputEvent) -> void:
@@ -571,7 +571,6 @@ func draw_pose() -> void:
 	for anchor in defenders:
 		var toward_server := serve_from-anchor.position
 		var facing := Basis(Vector3.UP,atan2(toward_server.x,toward_server.z))
-		if anchor==defenders[receiving] and mirror.button_pressed: facing.x=-facing.x
 		anchor.basis=facing
 	var aim := highlight.global_position+feed_offset
 	var launch: Vector3=feed.preview_origin
@@ -622,16 +621,14 @@ func draw_pose() -> void:
 		incoming_lead_seconds=duration
 		touch_frame=duration*60.
 	c=reception_recipe(c,address,region.w)
+	mirror_motion=mirror.button_pressed
 	if active and not selected and assigned>0:
-		var routed_mirror := default_mirror(address,region.w,c)
-		var orientation := Basis(Vector3.UP,atan2(serve_from.x-defenders[receiving].position.x,serve_from.z-defenders[receiving].position.z))
-		if StorySession.game_options.get_value("studio_mirror",assignment_key(address,region.w),routed_mirror): orientation.x=-orientation.x
-		defenders[receiving].basis=orientation
+		mirror_motion=StorySession.game_options.get_value("studio_mirror",assignment_key(address,region.w),default_mirror(address,region.w,c))
 	var pose_frame := clampf(frame-touch_frame+c.contact,0.,c.frames)
 	posed_lead_foot=lead_foot(address,region.w) if region.w>=0 else "Auto"
-	if defenders[receiving].basis.determinant()<0. and posed_lead_foot!="Auto":
+	if mirror_motion and posed_lead_foot!="Auto":
 		posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
-	var signature := [posed_lead_foot,active,serve_type,launch,index,legs,mirror.button_pressed,incoming_speed.value,source,region,assigned,motion_legs,target,feed_offset,cell_action(),defenders[receiving].position]
+	var signature := [posed_lead_foot,active,serve_type,launch,index,legs,mirror_motion,incoming_speed.value,source,region,assigned,motion_legs,target,feed_offset,cell_action(),defenders[receiving].position]
 	if signature!=contact_key:
 		contact_key=signature
 		reach_adjustment=Vector3.ZERO
@@ -1091,7 +1088,7 @@ func apply_cell_mirror(clip: Dictionary) -> void:
 	var automatic := default_mirror(cell,quadrant,clip)
 	var on: bool=StorySession.game_options.get_value("studio_mirror",assignment_key(cell,quadrant),automatic)
 	mirror.set_pressed_no_signal(on)
-	defenders[receiving].scale.x=-1. if on else 1.
+	mirror_motion=on
 
 func update_region() -> void:
 	foot_choice.text="Lead foot: "+lead_foot(cell,quadrant)

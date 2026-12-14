@@ -127,8 +127,57 @@ func zone_interval(start: Vector3,finish: Vector3,bounds: AABB) -> Vector2:
 		if interval.x>=interval.y: return Vector2.ZERO
 	return interval
 
+# Mirror the authored movement in receiver space, never the character or its kit.
+var mirror_motion:=false
+var mirror_rig_id:=0
+var opposite_bones:=PackedInt32Array()
+var mirror_parent:Array[Basis]=[]
+var mirror_local:Array[Basis]=[]
+var source_poses:Array[Transform3D]=[]
+
+func mirror_receiver_pose(rig:Skeleton3D) -> void:
+	if mirror_rig_id!=rig.get_instance_id():
+		mirror_rig_id=rig.get_instance_id()
+		var flip:=Basis.from_scale(Vector3(-1,1,1))
+		opposite_bones.resize(rig.get_bone_count())
+		mirror_parent.resize(rig.get_bone_count())
+		mirror_local.resize(rig.get_bone_count())
+		source_poses.resize(rig.get_bone_count())
+		for bone in rig.get_bone_count():
+			var joint:=String(rig.get_bone_name(bone))
+			var other:=bone
+			if joint.ends_with("_l") or joint.ends_with("_r"):
+				other=rig.find_bone(joint.left(-1)+("r" if joint.ends_with("_l") else "l"))
+				if other<0: other=bone
+			opposite_bones[bone]=other
+			# Map the source bone's rest axes into its partner's local coordinates.
+			var axes:=rig.get_bone_global_rest(bone).basis.orthonormalized().transposed()*flip*rig.get_bone_global_rest(other).basis.orthonormalized()
+			mirror_local[bone]=axes.transposed()
+			mirror_parent[bone]=rig.get_bone_rest(bone).basis.orthonormalized()*axes*rig.get_bone_rest(other).basis.orthonormalized().transposed()
+	for bone in source_poses.size(): source_poses[bone]=rig.get_bone_pose(bone)
+	for bone in source_poses.size():
+		var other:=opposite_bones[bone]
+		var source:=source_poses[other]
+		var rotation:=mirror_parent[bone]*source.basis.orthonormalized()*mirror_local[bone]
+		var position:=rig.get_bone_rest(bone).origin+mirror_parent[bone]*(source.origin-rig.get_bone_rest(other).origin)
+		rig.set_bone_pose(bone,Transform3D(rotation*Basis.from_scale(source_poses[bone].basis.get_scale()),position))
+
 func sample_receiver(c: Dictionary,f: float,active := true,motion_legs := -2) -> void:
-	pose_receiver(c,f,active,motion_legs)
+	if mirror_motion and active:
+		var anchor:Node3D=pose_origin if pose_origin else player.get_parent_node_3d()
+		var plane:=Plane(anchor.global_basis.x.normalized(),anchor.global_position)
+		var target:=set_intercept
+		var goal:=pass_goal
+		set_intercept=2.*plane.project(target)-target
+		pass_goal=2.*plane.project(goal)-goal
+		pose_receiver(c,f,active,motion_legs)
+		set_intercept=target
+		pass_goal=goal
+		pose_position=Vector3(-pose_position.x,pose_position.y,pose_position.z)
+		pose_yaw=-pose_yaw
+		mirror_receiver_pose(player.skeleton)
+	else:
+		pose_receiver(c,f,active,motion_legs)
 	var weight := smoothstep(shift_frame-30.,shift_frame,f)*(1.-smoothstep(shift_frame+4.,shift_frame+32.,f))
 	player.global_position+=intercept_shift*weight
 	var rig: Skeleton3D=player.skeleton
@@ -737,7 +786,7 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 	posed_lead_foot=lead_foot(best.cell,best.part)
 	var basis:=Basis(Vector3.UP,atan2(source.x-home.x,source.z-home.z))
 	var flipped: bool=StorySession.game_options.get_value("studio_mirror",key,default_mirror(best.cell,best.part,recipe))
-	if flipped: basis.x=-basis.x
+	mirror_motion=flipped
 	root.global_transform=Transform3D(basis,home)
 	if flipped and posed_lead_foot!="Auto": posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
 	var before := actor.global_position
@@ -762,7 +811,7 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 	intercept_shift=Vector3.ZERO
 	shift_frame=recipe.contact
 	sample_receiver(recipe,recipe.contact,true,legs)
-	var center: Vector3=HandPass.contact_center(player) if recipe.kind=="overhead" else player.skeleton.to_global(player.skeleton.get_bone_global_pose(player.skeleton.find_bone("hand_l")).origin)
+	var center: Vector3=HandPass.contact_center(player) if recipe.kind=="overhead" else player.skeleton.to_global(player.skeleton.get_bone_global_pose(player.skeleton.find_bone("hand_r" if flipped else "hand_l")).origin)
 	var offset := set_intercept-center
 	intercept_shift=offset.slide(Vector3.UP).limit_length(.75)
 	if reach_assist>0.: intercept_shift+=(offset-intercept_shift).limit_length(reach_assist)

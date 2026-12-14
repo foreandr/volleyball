@@ -40,7 +40,7 @@ func run():
 		g.blocks.clear()
 		g.possession_team=1
 		g.touches=1
-		var point=Vector3(0.,1.2,6.)
+		var point=Vector3(0.,1.2,5.0)
 		var time=.65
 		var v=(Vector3(0.,h,4.)-point)/time+Vector3.UP*4.905*time
 		g.launch(point,v,"free",g.first_on(1))
