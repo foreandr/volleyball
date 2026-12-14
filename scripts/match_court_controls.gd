@@ -325,7 +325,15 @@ func axis(which:int) -> float:
 	var pads:=Input.get_connected_joypads()
 	return Input.get_joy_axis(pads[0],which) if pads.size() else 0.
 
+func saving_overpass() -> bool:
+	if g.flight_kind!="free" or g.overpass_flight!=g.flight_number or g.last_player<=0 or g.team(g.last_player)!=0 or g.touches!=1 or not playbook_enabled(): return false
+	return is_finite(set_met) or ((set_jump or width_held()) and g.ball.global_position.z<=g.Net.NET_Z and g.velocity.z>.01)
+
+func rescue_time() -> float:
+	return maxf(0.,(g.Net.NET_Z-.14-g.origin.z)/maxf(.01,g.velocity.z))
+
 func overpass_block_window() -> bool:
+	if saving_overpass(): return false
 	if g.phase!=g.Phase.LIVE or not g.six_on_six() or not g.is_human(0): return false
 	if g.human.position.z<2.25 or g.Formation.zone(g.lineup_role(0),g.setter_zones[0]) not in [2,3,4]: return false
 	if g.overpass_plan_flight==g.flight_number and g.overpass_action in ["spike","block"]: return true
@@ -340,6 +348,7 @@ func context() -> String:
 		return ""
 	if g.phase==g.Phase.READY: return "serve" if g.is_human(g.server_index()) else "receive"
 	if g.phase!=g.Phase.LIVE: return ""
+	if saving_overpass(): return "set"
 	if overpass_block_window(): return "block"
 	if g.six_on_six() and g.flight_kind=="free" and g.overpass_flight==g.flight_number: return "receive"
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
@@ -451,6 +460,9 @@ func handle(event:InputEvent) -> bool:
 		modifiers.erase(button)
 		if button==JOY_BUTTON_RIGHT_SHOULDER and not down and switch_spike_to_set(): return true
 		if down: modifiers.append(button)
+		if down and button==JOY_BUTTON_LEFT_SHOULDER and saving_overpass():
+			claim_held_target()
+			mode="set"
 		if mode=="set":
 			if down and button==JOY_BUTTON_RIGHT_SHOULDER and not playbook_enabled(): high=not high
 			if down and button==JOY_BUTTON_RIGHT_SHOULDER and playbook_enabled() and not free_ball:
@@ -588,6 +600,7 @@ func draw_set_arc() -> void:
 
 func set_offset() -> float:
 	if is_finite(set_met): return g.elapsed-set_met-.055+Setting.RELEASE_ADVANCE
+	if saving_overpass(): return g.elapsed-rescue_time()+Setting.RELEASE_ADVANCE
 	if bump_set: return g.elapsed-g.arrival(g.human.height_cm*.0055)
 	return g.elapsed-g.arrival(2.4 if set_jump else g.human.height_cm*.0108)+Setting.RELEASE_ADVANCE
 
@@ -740,7 +753,7 @@ func claim_held_target() -> void:
 		var previous_mode: String=owners[key]
 		# X/Y/B have no blocking action. Keep a shot held during coverage
 		# available as the rally transitions back to our attack.
-		if previous_mode not in ["receive","attack"] and not (mode=="attack" and previous_mode in ["block","set",""]): continue
+		if previous_mode not in ["receive","attack"] and not (previous_mode=="block" and saving_overpass()) and not (mode=="attack" and previous_mode in ["block","set",""]): continue
 		owners[key]=mode
 		if mode=="set":
 			lane=index
@@ -789,12 +802,13 @@ static func jump_set_assist_radius(skill: float) -> float:
 # The jumping pocket reaches the descending pass above the release meter's
 # reference height. Lead along the actual path, including lateral drift.
 func jumping_pocket_time(at:float) -> float:
+	if saving_overpass(): return rescue_time()
 	return clampf(g.arrival(2.68),at-.10,at)
 
 # Feed the existing acceleration and footwork controller, in camera space.
 func jump_set_steps(stick:Vector2,controls:RefCounted) -> Vector2:
 	if not set_jump or bump_set or is_finite(set_met) or (lane<0 and not dump_call): return stick
-	var at:float=g.arrival(2.4)
+	var at:float=rescue_time() if saving_overpass() else g.arrival(2.4)
 	var left:float=at-g.elapsed
 	if left<.39 or left>1.05: return stick
 	var target:Vector3=g.frames[0].to_local(g.path_point(jumping_pocket_time(at)))
@@ -813,9 +827,16 @@ func start_manual_set_jump() -> void:
 	if dump_call and not set_jump: return
 	if bump_set or is_finite(set_met) or g.jump_set_started[0] or g.set_jumps[0].active: return
 	if not set_jump and not playbook_enabled(): return
-	var hand_ball: float=g.arrival(2.4)
+	var rescue:=saving_overpass()
+	var hand_ball: float=rescue_time() if rescue else g.arrival(2.4)
+	var height:=.52
+	var lead:=.406
+	if rescue:
+		var maximum:float=g.jump_inches(0,g.attack_vertical)*.0254
+		height=clampf((g.path_point(hand_ball).y-g.human.height_cm*.0108)/g.set_jumps[0].COURT_VERTICAL_SCALE,.16,maximum)
+		lead=.07+g.set_jumps[0].flight_duration(height,true)*.46
 	var remaining: float=hand_ball-g.elapsed
-	if remaining>.406: return
+	if remaining>lead: return
 	var actor: Node3D=g.human
 	var frame: Node3D=g.frames[0]
 	var guide_at:=jumping_pocket_time(hand_ball) if set_jump else hand_ball
@@ -835,8 +856,8 @@ func start_manual_set_jump() -> void:
 		set_jump=true
 	g.jump_set_started[0]=true
 	var jump = g.set_jumps[0]
-	jump.front_limit=maxf(actor.position.z,g.Net.NET_Z-.60)
-	jump.begin_set_jump(actor,.07,.52)
+	jump.front_limit=maxf(actor.position.z,g.Net.NET_Z-(.35 if rescue else .60))
+	jump.begin_set_jump(actor,.07,height)
 	if guide and offset.length()>.08:
 		var move := offset.move_toward(Vector3.ZERO,.045).limit_length(.93)
 		move.z=minf(move.z,jump.front_limit-actor.position.z)
@@ -901,7 +922,9 @@ func manual_set(previous:float) -> bool:
 			var previous_ball: Vector3=g.path_point(previous)
 			var closest:=Geometry3D.get_closest_point_to_segment(hands,previous_ball,point)
 			var tight:=Hands.tight_set_pocket(g.frames[0].to_local(closest))
-			if hands.distance_to(closest)<=(.68 if tight else .29):
+			var rescue:=saving_overpass()
+			if rescue and (actor.position.y<=g.PLAYER_GROUND_Y+.05 or closest.z>g.Net.NET_Z): return false
+			if hands.distance_to(closest)<=(.36 if rescue else (.68 if tight else .29)):
 				set_met=g.elapsed
 				set_point=closest
 			elif Perks.active(actor.attributes,"Hand setting") and absf(offset)<.15:

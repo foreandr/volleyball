@@ -1471,6 +1471,7 @@ func leave_match() -> void:
 
 func refresh_prompts() -> void:
 	var reviewing:bool=game.replay.active and not cinematic_replay
+	game.held_input.visible=reviewing or show_match_debug_controls()
 	footer.visible=reviewing
 	footer.get_parent().get_parent().visible=reviewing
 	if not reviewing: return

@@ -20,10 +20,21 @@ func run():
 		spin.begin_serve_curve()
 		var boosted:Vector3=spin.serve_curve_offset(.5,1.)
 		assert(is_equal_approx(boosted.x,4.*normal.x))
-		assert(is_equal_approx(boosted.y,2.*normal.y))
+		assert(is_equal_approx(boosted.y,1.12*normal.y))
 		assert(is_equal_approx(spin.reception_spin_rps(),spin.reception_spin_vector().length()))
 		assert(spin.serve_curve_offset(1.,1.).is_zero_approx())
 		assert(absf(boosted.x)>1. if mode!=0 else is_equal_approx(spin.reception_spin_rps(),16.))
+	spin.compact_toss=true
+	spin.use_spin_clearance=true
+	spin.apply_spin_rating(100.)
+	for mode in [0,1,2]:
+		var high:=Vector3(0,4.05,-6.)
+		Camp.configure_serve_curve(spin,high,135.,0,mode,.12,0.,true)
+		Camp.strike_serve(spin,high,Vector3(0,.145,12.),0.,false,true,100.)
+		var peak:=0.
+		for i in 101: peak=maxf(peak,spin.flight_point(spin.planned_duration*i/100.).y)
+		print("PASS serve mode ",mode," peak ",peak," speed ",spin.velocity.length()*3.6)
+		assert(peak<=high.y+.12 and spin.net_hit.is_empty())
 	var serve_origin:=Vector3(0,3.3,-7.8)
 	var speeds:Array[float]=[]
 	for rating in [40.,92.]:

@@ -20,7 +20,7 @@ var spin_enabled:=true
 var use_spin_clearance:=false
 
 func apply_spin_rating(rating:float) -> void:
-	topspin_rise=.90*smoothstep(45.,100.,rating)
+	topspin_rise=.72*smoothstep(45.,100.,rating)
 
 func minimum_aim_duration(start:Vector3) -> float:
 	var duration:=super.minimum_aim_duration(start)
@@ -121,8 +121,10 @@ func spin_offset(progress: float, launch: Vector3, curve: float, duration: float
 	if not spin_enabled: return Vector3.ZERO
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
+	# Keep extra rotation on the ball without doubling the flight arc.
 	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise
-	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope*ball_spin_response
+	bend *= lerpf(1.,spin_scale,.12)
+	return (-side*curve*1.15+Vector3.UP*bend)*envelope*ball_spin_response
 
 
 func reception_spin_rps() -> float:

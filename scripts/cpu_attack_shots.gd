@@ -135,6 +135,12 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if open_line and line_shot and not near_block and depth>=7.35 and pace>=.78:
 					score+=5.*smoothstep(.85,2.1,gap)
 					type="Open line"
+				# Only reward full swings that already cleared the tape and hand checks.
+				if not misread and not near_block and not formed_block and pace>=.95 and depth<=7.35 and steepness>=.28 and contact.y>=Net.NET_TOP+.55:
+					score+=4.5+2.5*steepness+open_floor
+					if line_shot or sharp_cross:
+						score+=1.7
+						type="Sharp crosscourt" if sharp_cross else "Hard line"
 				if score > best_score:
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
