@@ -1,5 +1,7 @@
 # Volleyball feature record
 
+Future multiplayer features include local split-screen play and online matches. Both are planned.
+
 The following describes the intended full game. A menu route, stored rating or prototype does not establish that a feature is finished.
 
 In matches, a jump serve launches when the swinging hand meets the moving toss. A missed toss ends in a service fault. A middle who jumps before the setter releases carries the same arm motion into the attack through contact.

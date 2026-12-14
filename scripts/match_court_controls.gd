@@ -243,7 +243,7 @@ func handle_play_input(event: InputEvent) -> bool:
 				var step:=1 if button==JOY_BUTTON_DPAD_RIGHT else -1
 				if width_held(): edit_width(step)
 				else:
-					var next_slot:=clampi(tempo_slot+step,0,Playbook.Routes.size()-1)
+					var next_slot:=Playbook.adjacent_slot(tempo_slot,step)
 					if next_slot==tempo_slot: return true
 					tempo_slot=next_slot
 			else:

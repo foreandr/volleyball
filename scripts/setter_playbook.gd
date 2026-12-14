@@ -5,6 +5,12 @@ const Names := ["Base","Inside 4","61","Fast"]
 const Signs := [0,2,4,1]
 const Buttons := [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN]
 const Routes := ["left","middle","right","pipe"]
+# Visual order only. Keep route IDs stable for saved plays and face buttons.
+const DisplayOrder := [0,1,3,2]
+
+static func adjacent_slot(slot:int, step:int) -> int:
+	return DisplayOrder[clampi(DisplayOrder.find(slot)+step,0,DisplayOrder.size()-1)]
+
 const DefaultOrigin := Vector3(-1.4,2.65,3.0)
 
 const SYSTEM_DEPTH:=3.+Net.CourtDimensions.LINE_MARGIN+.000001

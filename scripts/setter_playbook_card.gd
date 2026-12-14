@@ -46,7 +46,8 @@ func _ready() -> void:
 	column.add_child(middle)
 	var row := HBoxContainer.new()
 	column.add_child(row)
-	for i in Plays.Routes.size():
+	cards.resize(Plays.Routes.size())
+	for i in Plays.DisplayOrder:
 		var button := Button.new()
 		button.clip_text=true
 		button.text=Positions[i]
@@ -59,7 +60,7 @@ func _ready() -> void:
 		button.add_theme_font_size_override("font_size",13)
 		button.pressed.connect(select.bind(i))
 		row.add_child(button)
-		cards.append(button)
+		cards[i]=button
 	editor.add_theme_font_size_override("font_size",18)
 	column.add_child(editor)
 	angles.add_theme_font_size_override("font_size",14)
