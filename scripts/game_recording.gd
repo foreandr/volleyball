@@ -7,6 +7,7 @@ const CAPTURE_INTERVAL_MS := 1000/FPS
 const MENU_CAPTURE_INTERVAL_MS := 150
 const PRESSURE_CAPTURE_INTERVAL_MS := 100
 const CAPTURE_RECOVERY_MS := 1500
+const CAPTURE_RAMP_MS := 8000
 const CAPTURE_GAP_MS := 750
 const SCENE_CAPTURE_DELAY_MS := 750
 const SIZE := Vector2i(960,540)
@@ -292,6 +293,7 @@ func allow_video_readback(now: int, fps: int, minimum:=55) -> bool:
 	if fps<60 and capture_resume_at>0:
 		capture_resume_at=now+CAPTURE_RECOVERY_MS
 	if capture_resume_at>now: return false
+	if capture_resume_at>0: capture_pressure_until=now+CAPTURE_RAMP_MS
 	capture_resume_at=0
 	return true
 
@@ -342,13 +344,13 @@ func _process(_dt: float) -> void:
 	# Keep video readbacks off the court's frame budget until rendering recovers.
 	# Editable match replays are recorded independently.
 	var fps := InteractionTrace.display_fps
-	if fps<55:
+	if fps<55 or not get_window().has_focus():
 		capture_resume_at=now+CAPTURE_RECOVERY_MS
-		capture_pressure_until=capture_resume_at
 	if not allow_video_readback(now,fps):
 		if live_write<0 and now-last_capture_at>CAPTURE_GAP_MS: queue_live_segment()
 		return
-	if now<next_request or jobs.size()>=4: return
+	# Never queue several full-window GPU copies while an encoder is behind.
+	if now<next_request or not jobs.is_empty(): return
 	if live_write>=0 and (live_frames.size()>=SEGMENT*FPS or now-last_capture_at>CAPTURE_GAP_MS): return
 	var frame:=Capture.new()
 	frame.timestamp=now

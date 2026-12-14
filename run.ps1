@@ -1,4 +1,4 @@
-param([switch]$Cinematic, [string]$Scene, [switch]$Dev, [int]$Screen = -1)
+param([switch]$ProfileMachine, [switch]$Cinematic, [string]$Scene, [switch]$Dev, [int]$Screen = -1)
 $ErrorActionPreference = 'Stop'
 $enginePath = Join-Path $PSScriptRoot '..\game\tools\Godot_v4.6-stable_win64.exe'
 if (!(Test-Path -LiteralPath $enginePath)) { throw 'Godot 4.6 is missing from the shared game tools.' }
@@ -17,5 +17,7 @@ if (!(Test-Path -LiteralPath $runtime) -or (Get-FileHash -LiteralPath $runtime).
 }
 $gameProcess = Start-Process -PassThru -FilePath $runtime -ArgumentList $gameArgs -WorkingDirectory $PSScriptRoot
 
+# In-game frame telemetry always runs. System-wide counters are diagnostic only.
+if (!$ProfileMachine) { return }
 $profiler = Join-Path $PSScriptRoot 'tools/profile_machine.ps1'
 Start-Process pwsh.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-File',('"'+$profiler+'"'),'-GameProcessId',$gameProcess.Id)

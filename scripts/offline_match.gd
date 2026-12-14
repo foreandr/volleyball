@@ -27,6 +27,7 @@ func sample_montage_camera() -> void:
 	if game.replay.active or game.phase not in [game.Phase.LIVE,game.Phase.DEAD] or not game.is_human(0): return
 	var now:=Time.get_ticks_msec()
 	if now<montage_next_sample or montage_read_pending or not GameRecording.allow_video_readback(now,InteractionTrace.display_fps,70): return
+	if now<GameRecording.capture_pressure_until or not GameRecording.jobs.is_empty() or not get_window().has_focus(): return
 	if game.phase==game.Phase.DEAD and game.dead_age>1.: return
 	if not montage_view:
 		montage_view=SubViewport.new()

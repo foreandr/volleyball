@@ -1,7 +1,8 @@
 extends "res://scripts/preview_court.gd"
 
 const CLUB_SEATS := 96
-const NEAR_SPECTATORS := 10
+# Full matches use the seated mesh and applause shader for every fan.
+const NEAR_SPECTATORS := 0
 const OUTDOOR_SKY_ENERGY := 1.35
 const NAMES := ["Falcons Gym", "Grass Park", "City Stadium", "Beach Court", "Indoor Sand Hall"]
 const Gym = preload("res://scripts/tryout_gym.gd")
