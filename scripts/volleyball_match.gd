@@ -1577,13 +1577,14 @@ func scrimmage_route_tempo(hitter:int) -> int:
 		"left", "right": return 2
 	return -1
 # Each entry pairs the lateral slot and intended tempo for left, middle and right.
+# Pin hitters stay at their antennas. Only the middle changes lanes here.
 const CPU_PATTERNS:=[
-	[Vector2i(1,1),Vector2i(2,0),Vector2i(2,1)],
-	[Vector2i(2,1),Vector2i(3,1),Vector2i(3,2)],
-	[Vector2i(0,2),Vector2i(0,1),Vector2i(0,1)],
-	[Vector2i(3,1),Vector2i(2,0),Vector2i(1,2)],
-	[Vector2i(0,0),Vector2i(1,1),Vector2i(2,0)],
-	[Vector2i(1,3),Vector2i(1,0),Vector2i(3,3)]
+	[Vector2i(0,1),Vector2i(2,0),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(3,1),Vector2i(3,2)],
+	[Vector2i(0,2),Vector2i(0,1),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(2,0),Vector2i(3,2)],
+	[Vector2i(0,0),Vector2i(1,1),Vector2i(3,0)],
+	[Vector2i(0,3),Vector2i(1,0),Vector2i(3,3)]
 ]
 const HitterLocations=preload("res://scripts/hitter_set_locations.gd")
 var opponent_pattern: Array=[]
@@ -1596,8 +1597,8 @@ func choose_opponent_pattern() -> void:
 	rng.seed=hash([side_names[1],setter_zones[1],rallies,sets_won])
 	opponent_pattern=CPU_PATTERNS[rng.randi_range(0,CPU_PATTERNS.size()-1)]
 	for route in 3:
-		# The same set can begin inside or outside. Hold the choice through the rally.
-		var direction:=1. if rng.randf()<.5 else -1.
+		var direction:=1. if route==0 else -1.
+		if route==1: direction=1. if rng.randf()<.5 else -1.
 		opponent_entry_angles[route]=direction*deg_to_rad(rng.randf_range(15.,34.))
 
 func opponent_route_slot(route:String) -> int:
@@ -4363,7 +4364,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if cpu_sixes and not external_point_reset and not c_outlet and not is_human(hitter):
 			if absf(pin.x)>2.5 and Formation.zone(lineup_role(hitter),setter_zones[side]) in [2,3,4]:
 				# Keep a wide ball within front-pin approach and hitting-shoulder reach.
-				var pin_limit:=CourtDimensions.HALF_WIDTH-.95
+				var pin_limit:=CourtDimensions.HALF_WIDTH-.55
 				pin.x=clampf(pin.x,-pin_limit,pin_limit)
 		apex = maxf(maxf(2.74,point.y+0.18),apex+set_height_error(error.y))
 		if c_outlet:
@@ -6547,7 +6548,8 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float, middle_approac
 	if retreating:
 		# Keep the first steps backward. Widen toward the sideline as depth opens up.
 		var depth := actor.position.z-staging.z
-		staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
+		if absf(staging.x)<CourtDimensions.HALF_WIDTH or attack_route_for(index) not in ["left","right"]:
+			staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
 	var sight := Vector3.BACK if retreating or (middle_approach and (staging-actor.position).slide(Vector3.UP).length()>.25) else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
 	staging=route_around_passer(index,staging)
 	if not middle_approach and shuffle_to_attack(index,staging,delta,4.1,retreating): return
@@ -6648,6 +6650,10 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		stage.x=-CourtDimensions.HALF_WIDTH
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)
+	# Keep the waiting position outside, even after a randomized entry angle.
+	# The approach can still shorten toward the plant as release approaches.
+	if front and not is_human(index) and absf(lane.x)>3.5 and attack_route_for(index) in ["left","right"]:
+		stage.x=signf(lane.x)*clampf(absf(stage.x),CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH+1.15)
 	return stage
 
 func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
@@ -6993,7 +6999,7 @@ func position_attack(delta: float) -> void:
 		return
 	var fast_pin := lane.is_finite() and absf(lane.x)>2.5 and prepare_fast_pin(hitter)
 	var staging := pin_staging(hitter,lane,fast_pin)
-	if team(hitter)==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter):
+	if team(hitter)==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter) and absf(lane.x)<=3.5:
 		var runner:=players[hitter].position
 		var seconds:=maxf(0.,receive_at-elapsed-.16)
 		# If the pass is already arriving, spend the remaining steps toward the set.
