@@ -517,3 +517,5 @@ Six-player first-touch overpasses outside warmup retain 22% of projected crossin
 Attack regression checks separate an actual swept hand contact from an unplanted or missed swing, a lost second ball and a redirected set. The fixed feed grid tests both hands at T0 through T3 for left, middle, pipe, right and back-row C. The full pass grid allows the live setter to adjust tempo.
 
 Full swings and roll shots use the same swept drive pad on every lane for either team. A wipe candidate must have an in-bounds path if it misses the block. The attack grid counts a shot as successful only with actual contact, a net-clear flight and an in-court projected landing before defense. The 20:24 pin regression isolates transfer using the recorded hand and ball geometry with a fixed crosscourt aim.
+
+For off-net pin feeds, reserve depth behind the descending ball when a diagonal approach places the hitting shoulder toward the sideline. This preserves room to turn from crosscourt to line in the air. Replay collision capsules share a mesh. Only the cylinder stretches between recorded endpoints, leaving cap radii unchanged.

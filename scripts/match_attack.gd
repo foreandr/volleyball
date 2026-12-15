@@ -450,7 +450,13 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		forward_space*=.83
 		side_space*=.88
 	var target := ball_target-shot*forward_space-hitting_side*side_space
-	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
+	if front_pin or cpu_long_left_outlet():
+		# Keep space for a late line swing when the initial crosscourt read
+		# puts the hitting shoulder behind the torso along the net axis.
+		var reserve := .10
+		if front_pin and hitting_side.z<0. and feed_origin.z<1.45:
+			reserve+=.13*smoothstep(.15,.65,-hitting_side.z)*(1.-smoothstep(2.55,3.1,ball_target.z))
+		target.z=minf(target.z,ball_target.z-reserve)
 	# Approach an outward pin set from outside, including a near-vertical set at the antenna.
 	if front_pin and absf(ball_target.x)>2.5 and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
 		var outward:=signf(ball_target.x)

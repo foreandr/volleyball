@@ -21,6 +21,7 @@ var pose_modifiers := {}
 var show_hands:=false
 var hand_overlay:Node3D
 var hand_material:ShaderMaterial
+var hand_capsule:CapsuleMesh
 
 func toggle_hands(match_:Node3D) -> void:
 	if not active: return
@@ -28,17 +29,28 @@ func toggle_hands(match_:Node3D) -> void:
 	seek(match_,clock)
 
 func display_hands(match_:Node3D, first:Dictionary, second:Dictionary, blend:float) -> void:
-	if is_instance_valid(hand_overlay): hand_overlay.hide()
-	if not active or not show_hands or not first.has("block_hands"): return
+	if not active or not show_hands or not first.has("block_hands"):
+		if is_instance_valid(hand_overlay): hand_overlay.hide()
+		return
 	if not is_instance_valid(hand_overlay):
 		hand_overlay=Node3D.new()
 		hand_overlay.name="ReplayBlockHands"
 		match_.add_child(hand_overlay)
+		hand_capsule=CapsuleMesh.new()
+		hand_capsule.radius=.5
+		hand_capsule.height=2.
+		hand_capsule.radial_segments=16
+		hand_capsule.rings=4
 		hand_material=ShaderMaterial.new()
 		hand_material.shader=Shader.new()
 		hand_material.shader.code="""
 shader_type spatial;
 render_mode unshaded, shadows_disabled, depth_draw_never;
+// Stretch only the cylinder. Rounded caps retain the recorded radius.
+instance uniform float shaft_ratio = 1.0;
+void vertex() {
+	VERTEX.y += clamp(VERTEX.y,-0.5,0.5)*(shaft_ratio-1.0);
+}
 void fragment() {
 	float rim = 1.0 - smoothstep(0.0, 0.48, abs(dot(NORMAL, VIEW)));
 	ALBEDO = vec3(0.02, 0.92, 1.0);
@@ -59,18 +71,17 @@ void fragment() {
 			var tip:=a[i+1].lerp(b[i+1],blend)
 			if count==hand_overlay.get_child_count():
 				var node:=MeshInstance3D.new()
-				var capsule:=CapsuleMesh.new()
-				node.mesh=capsule
+				node.mesh=hand_capsule
+				node.extra_cull_margin=1.
 				node.material_override=hand_material
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				hand_overlay.add_child(node)
 			var shape:MeshInstance3D=hand_overlay.get_child(count)
-			var mesh:CapsuleMesh=shape.mesh
-			mesh.radius=radii[i/2]
-			mesh.height=2.*mesh.radius+wrist.distance_to(tip)
+			var diameter:=maxf(.001,2.*radii[i/2])
+			shape.set_instance_shader_parameter(&"shaft_ratio",wrist.distance_to(tip)/diameter)
 			var axis:=wrist.direction_to(tip)
 			var rotation:=Quaternion(Vector3.UP,axis) if not axis.is_zero_approx() else Quaternion.IDENTITY
-			shape.global_transform=Transform3D(Basis(rotation),(wrist+tip)*.5)
+			shape.global_transform=Transform3D(Basis(rotation).scaled(Vector3.ONE*diameter),(wrist+tip)*.5)
 			shape.show()
 			count+=1
 	for i in range(count,hand_overlay.get_child_count()): hand_overlay.get_child(i).hide()
