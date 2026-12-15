@@ -63,6 +63,11 @@ const BODY_CONTACT_SEGMENTS := [
 	["thigh_l","calf_l",0.095],["thigh_r","calf_r",0.095],["calf_l","foot_l",0.070],["calf_r","foot_r",0.070],
 	["upperarm_l","lowerarm_l",0.063],["upperarm_r","lowerarm_r",0.063],
 ]
+static var serve_contact_segments := BODY_CONTACT_SEGMENTS + [
+	["lowerarm_l","hand_l",.055],["lowerarm_r","hand_r",.055],
+	["hand_l","middle_03_l",.05],["hand_r","middle_03_r",.05],
+	["foot_l","ball_l",.065],["foot_r","ball_r",.065],["Head","Head",.125],
+]
 enum Phase { READY, LIVE, DEAD, FINISHED }
 
 var phase := Phase.READY
@@ -4526,6 +4531,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var toward_net:Vector3=frame.global_basis.z
 		var scatter:=Vector3(offset.x,0.,offset.y)
 		scatter-=toward_net*maxf(0.,scatter.dot(toward_net))*(.68 if six_on_six() else .45)
+		if six_on_six():
+			# A clean platform still has to absorb the pace. Keep the existing
+			# netward tail and let extra error leak sideways and off the net.
+			var pace:=smoothstep(85.,145.,maxf(incoming_speed,velocity.length()*.92)*3.6)
+			var pressure:=pace*lerpf(1.12,.78,clampf(skill/100.,0.,1.))
+			scatter.x*=1.+.55*pressure
+			scatter-=toward_net*pressure*(1.05+.35*absf(offset.y))
 		world_motion+=scatter/travel_time
 	var crossing := (Net.NET_Z-world_point.z)/world_motion.z if absf(world_motion.z)>0.001 else -1.0
 	var over := crossing > 0.0 and crossing < Flight.landing_time(world_point,world_motion)
@@ -5090,7 +5102,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
-	if chase and ((first_touch and defensive_ball()) or closing_overpass):
+	if chase and ((first_touch and defensive_ball()) or closing_overpass or (side==receiving_team and flight_kind=="serve" and leaving_serve())):
 		acceleration=maxf(acceleration,11. if sprint else 8.)
 	if chase and paced_run and flight_kind=="pass" and side==0 and side==receiving_team and manual_play_routes():
 		var route_slot:int=manual.Playbook.Routes.find(attack_route_for(index))
@@ -5750,7 +5762,8 @@ func tick_receive(delta: float, previous: float) -> void:
 	if is_dig and elapsed<defense_read_time(index): return
 	if not is_human(index) and last_player>=0 and team(last_player)!=team(index):
 		if Flight.reads_out(path_point(flight_end()),line_read_error,players[index].effective_rating("Forearm reception")):
-			players[index].pose_leave_ball(elapsed)
+			if flight_kind=="serve": clear_serve_path(delta)
+			else: players[index].pose_leave_ball(elapsed)
 			return
 	if cpu_second_spike: return
 	if not is_human(index) and not is_finite(platforms[index].pressed_at):
@@ -6172,9 +6185,9 @@ func pose_kick_leg(actor: Node3D, side: String, world_shift: Vector3) -> void:
 		var bone := rig.find_bone(joint)
 		rig.set_bone_pose_rotation(bone,pose[bone].basis.get_rotation_quaternion())
 
-func deflect_defender_body(previous: float) -> void:
-	var serving:=flight_kind=="serve" and last_player>=0
-	if held_ball or (not serving and flight_kind not in ["spike","dump","block"]): return
+func deflect_defender_body(previous: float, receiving_serve:=false) -> void:
+	var serving:=flight_kind=="serve" and last_player>=0 and not receiving_serve
+	if held_ball or (not serving and not receiving_serve and flight_kind not in ["spike","dump","block"]): return
 	var contact_side:=team(last_player) if serving else receiving_team
 	if serving and frames[contact_side].to_local(ball.global_position).z>Net.NET_Z+.15: return
 	var first := path_point(previous)
@@ -6186,12 +6199,14 @@ func deflect_defender_body(previous: float) -> void:
 	var surface := Vector3.ZERO
 	var first_fraction := INF
 	var body_part := ""
+	if receiving_serve and (frames[contact_side].to_local(last).z>Net.NET_Z+.15 or minf(last.y,first.y)>3.75): return
+	var segments:=serve_contact_segments if receiving_serve else BODY_CONTACT_SEGMENTS
 	for index in slots_for(contact_side):
 		if index == last_player or cannot_cover_own_attack(index): continue
 		var actor := players[index]
 		if actor.global_position.slide(Vector3.UP).distance_to(last.slide(Vector3.UP)) > 1.1+travel.length(): continue
 		var rig: Skeleton3D = actor.skeleton
-		for segment in BODY_CONTACT_SEGMENTS:
+		for segment in segments:
 			var a := rig.to_global(rig.get_bone_global_pose(rig.find_bone(segment[0])).origin)
 			var b := rig.to_global(rig.get_bone_global_pose(rig.find_bone(segment[1])).origin)
 			var pair := Geometry3D.get_closest_points_between_segments(first,last,a,b)
@@ -6224,6 +6239,9 @@ func deflect_defender_body(previous: float) -> void:
 		award(1-contact_side,"Serve hit teammate")
 		return
 	if not can_touch(player): return
+	if receiving_serve:
+		serve_coverage[contact_side].covered()
+		scouting.record_serve(scouting_id(last_player),Vector3.ZERO,false)
 	var incoming := travel/maxf(0.001,minf(elapsed,flight_end())-previous)
 	if surface.is_zero_approx(): surface = -incoming.normalized()
 	var rebound := incoming.slide(surface)*0.48-surface*incoming.dot(surface)*0.46
@@ -7011,6 +7029,26 @@ func step_backup_digger(delta: float, previous: float) -> void:
 	var travel := (target-actor.global_position).slide(Vector3.UP)
 	var running := travel.length()>.95 and at-elapsed>.12
 	move_cpu(index,target,delta,FIRST_TOUCH_SPEED_LIMIT,face,running,running,GymPaths.TURN_RATE,true,0.,FIRST_TOUCH_SHUFFLE_SPEED)
+
+func leaving_serve() -> bool:
+	return flight_kind=="serve" and cpu_choice>=0 and not is_human(cpu_choice) and Flight.reads_out(path_point(flight_end()),line_read_error,players[cpu_choice].effective_rating("Forearm reception"))
+
+func clear_serve_path(delta:float) -> void:
+	# Share the descending, body-height part of the path across the receiving team.
+	var frame:=frames[receiving_team]
+	var end:=frame.to_local(path_point(flight_end())).slide(Vector3.UP)
+	var start:=frame.to_local(path_point(maxf(elapsed,arrival(2.35)))).slide(Vector3.UP)
+	var lateral:=(end-start).cross(Vector3.UP).normalized()
+	if lateral.is_zero_approx(): lateral=Vector3.RIGHT
+	for i in slots_for(receiving_team):
+		if is_human(i) or owns_action(i) or elapsed<players[i].reaction_seconds(): continue
+		var here:=players[i].position.slide(Vector3.UP)
+		var gap:=here-Geometry3D.get_closest_point_to_segment(here,start,end)
+		if gap.length_squared()>.85*.85: continue
+		var direction:=lateral if gap.dot(lateral)>=0. else -lateral
+		var target:=here+direction*(.95-absf(gap.dot(lateral)))
+		move_cpu(i,frame.to_global(target),delta,4.35,Vector3.BACK,true)
+		animated[i]=true
 
 func position_receive_support(delta: float) -> void:
 	if last_player < 0 or team(last_player) == receiving_team: return
@@ -8727,7 +8765,8 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 	InteractionTrace.begin_work()
 	read_cpu_set_calls()
 	InteractionTrace.end_work("cpu_set_calls")
-	position_attack(delta)
+	var leaving:=leaving_serve()
+	if not leaving: position_attack(delta)
 	InteractionTrace.end_work("attacking_decisions_and_position")
 	if measure_step_costs: tactics_started=measure_tactics_slice(1,tactics_started)
 	InteractionTrace.begin_work()
@@ -8758,11 +8797,12 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 	if measure_step_costs: measure_started=measure_live_slice(3,measure_started)
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	InteractionTrace.begin_work()
-	position_receive_support(delta)
-	try_foot_save(previous)
+	if not leaving:
+		position_receive_support(delta)
+		try_foot_save(previous)
 	InteractionTrace.end_work("receive_support")
 	if flight_number != current_flight or phase != Phase.LIVE: return
-	if flight_kind!="serve": deflect_defender_body(previous)
+	deflect_defender_body(previous,flight_kind=="serve")
 	if flight_number != current_flight or phase != Phase.LIVE: return
 	InteractionTrace.begin_work()
 	advance_idle_players(delta)
