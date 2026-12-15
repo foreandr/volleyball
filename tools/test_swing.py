@@ -17,6 +17,7 @@ CHECKS = {
     "retreat_pin": "RETREAT contact true",
     "late_wrist": "PIN contact true",
     "career_studio_playback": "PASS drill and career final wrist poses include the equipped offset",
+    "rojas_serve": "ROJAS 30/30",
     "career_serve_contact": "SERVE_CONTACT 12/12",
     "manual_serve_contact": "MANUAL_CONTACT 4/4",
     "career_pin_swings": "PASS career player and CPU used all four phases through contact",

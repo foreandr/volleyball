@@ -256,14 +256,17 @@ func independent_toss_point(age:float) -> Vector3:
 
 func update_toss_contact(previous:float,swing_rate:float,striking:bool) -> bool:
 	if match_hand_contact and not independent_toss:
-		var relative:=swing_time-contact_time()
+		# step() samples the exact strike pose on the crossing frame. Sweep the
+		# toss to that same instant, before advancing the launched ball.
+		var sample_time:=contact_time() if striking else swing_time
+		var relative:=sample_time-contact_time()
 		if relative<-.22:
 			previous_serve_hand.clear()
 			missed_toss=false
 			return false
 		var point:=ball.position
 		if relative>=0.:
-			var portion:float=(swing_time-toss_release_time())/(contact_time()-toss_release_time())
+			var portion:float=(sample_time-toss_release_time())/(contact_time()-toss_release_time())
 			point=toss_origin.lerp(preview_origin,portion)+Vector3.UP*toss_curve_height()*4.*portion*(1.-portion)
 			ball.position=point
 		const Contact=preload("res://scripts/spike_palm_contact.gd")
@@ -271,7 +274,7 @@ func update_toss_contact(previous:float,swing_rate:float,striking:bool) -> bool:
 		if previous_serve_hand.is_empty():
 			previous_serve_hand=current
 			previous_toss_center=point
-		var hit:=Contact.sweep(previous_serve_hand,current,previous_toss_center,point,maxf(.00001,(swing_time-previous)/swing_rate))
+		var hit:=Contact.sweep(previous_serve_hand,current,previous_toss_center,point,maxf(.00001,(sample_time-previous)/swing_rate))
 		previous_serve_hand=current
 		previous_toss_center=point
 		if not hit.is_empty():
