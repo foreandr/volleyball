@@ -95,9 +95,9 @@ func tick_receive(delta:float,previous:float) -> void:
 	if finishing_attack(): return
 	super.tick_receive(delta,previous)
 
-func deflect_defender_body(previous:float) -> void:
+func deflect_defender_body(previous:float, receiving_serve:=false) -> void:
 	if finishing_attack(): return
-	super.deflect_defender_body(previous)
+	super.deflect_defender_body(previous,receiving_serve)
 
 func finishing_attack() -> bool:
 	return flight_kind in ["spike","dump","block","free"]

@@ -8718,8 +8718,8 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 	# The previous tick's two-hand hold ends only when launch assigns new spin.
 	if not held_ball:
 		advance_ball_spin(set_strike_pace.arc_time(elapsed)-set_strike_pace.arc_time(previous))
-	if flight_kind=="pass" and manual and is_human(0) and not cpu_second_spike and manual.wants_second_spike():
-		start_second_ball_spike(0)
+	if flight_kind=="pass" and manual and is_human(0) and not cpu_second_spike:
+		manual.try_second_swing()
 	var player_attacking: bool = attackers[0].enabled and attackers[0].setter == human and (attackers[0].jump.active or cpu_second_spike)
 	var serving_human: bool = (manual.service.plant.active if manual and manual.service.launched and manual.service.airborne else (serve.player == human and not serve.can_run_after_contact()))
 	InteractionTrace.begin_work()

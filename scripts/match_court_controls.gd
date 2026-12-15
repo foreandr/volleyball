@@ -101,6 +101,8 @@ var set_previews:Array[Control]=[]
 var attack_lane:=-1
 var spike_hold:=preload("res://scripts/spike_hold.gd").new()
 var spike_error:=INF
+var queued_swing_lane:=-1
+var queued_swing_time:=0.
 var aim:=Vector3.ZERO
 var set_release:=INF
 var pending_up:=INF
@@ -179,6 +181,7 @@ func clear_input() -> void:
 	pending_up=INF
 	set_stance=Vector3.ZERO
 	pose_aim=Vector3.INF
+	queued_swing_lane=-1
 	owners.clear()
 	modifiers.clear()
 	service.pending=-1
@@ -377,6 +380,13 @@ func handle(event:InputEvent) -> bool:
 	var mode:=context() if down else str(owners.get(button,""))
 	var pipe_button:=button==JOY_BUTTON_A and mode=="set" and playbook_enabled()
 	if down and button==JOY_BUTTON_A and mode!="block" and not pipe_button and can_send_free_ball(): mode="free"
+	# The entire chord can arrive between simulation ticks. Preserve the first
+	# face release before erasing its owner, even if RB is released later.
+	if not down and owners.has(button) and button in [JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B] and queued_swing_lane<0 and not g.cpu_second_spike and wants_second_spike():
+		queued_swing_lane=Setting.BUTTONS.find(button)
+		queued_swing_time=g.elapsed
+		owners.erase(button)
+		return true
 	if down: owners[button]=mode
 	else: owners.erase(button)
 	if down and mode in ["receive","attack"] and g.six_on_six() and g.is_human(0) and not playbook_enabled() and button in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
@@ -468,9 +478,7 @@ func handle(event:InputEvent) -> bool:
 		if down:
 			select_attack_lane(index)
 		elif index==attack_lane:
-			spike_error=attack_offset()
-			g.attackers[0].release_approach_jump()
-			report("Attack release",spike_error,attack_meter(spike_error,true))
+			release_second_swing(g.elapsed)
 		return true
 	if mode=="set" and not free_ball:
 		if down:
@@ -657,6 +665,7 @@ func release_feedback() -> void:
 		report("Dig" if g.defensive_ball() else "Pass",state.offset,state)
 
 func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> void:
+	queued_swing_lane=-1
 	fake_set=false
 	dump_call=false
 	tip_guard={}
@@ -731,7 +740,20 @@ func switch_spike_to_set() -> bool:
 	fake_set=true
 	return true
 
+func release_second_swing(at:float) -> void:
+	spike_error=attack_offset()-(g.elapsed-at)
+	g.attackers[0].release_approach_jump()
+	report("Attack release",spike_error,attack_meter(spike_error,true))
+
+func try_second_swing() -> void:
+	if queued_swing_lane<0 and not wants_second_spike(): return
+	if g.start_second_ball_spike(0) and queued_swing_lane>=0:
+		select_attack_lane(queued_swing_lane)
+		release_second_swing(queued_swing_time)
+	queued_swing_lane=-1
+
 func wants_second_spike() -> bool:
+	if queued_swing_lane>=0: return true
 	if not owners.has(JOY_BUTTON_RIGHT_SHOULDER) or free_ball or is_finite(set_met): return false
 	if not (owners.has(JOY_BUTTON_X) or owners.has(JOY_BUTTON_Y) or owners.has(JOY_BUTTON_B)): return false
 	return playbook_enabled() and context()=="set" and not g.set_jumps[0].active
