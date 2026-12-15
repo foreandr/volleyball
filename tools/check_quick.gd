@@ -15,6 +15,15 @@ func tap(node,id,b):
 	ev.pressed=true
 	node._input(ev)
 
+func press_pad(id,b):
+	var ev=InputEventJoypadButton.new()
+	ev.device=id
+	ev.button_index=b
+	ev.pressed=true
+	root.push_input(ev)
+	ev.pressed=false
+	root.push_input(ev)
+
 func run():
 	if not "qa_pipe" in OS.get_user_data_dir():quit(2);return
 	change_scene_to_file("res://scenes/main.tscn")
@@ -27,6 +36,32 @@ func run():
 		if choice>=0:browser.seats[choice]=9
 		browser.devices=[4,9]
 		browser.configure(false,func():pass,func():pass)
+		await snap("picker"+str(choice))
+		var side=maxi(0,choice)
+		assert(browser.selectors[side].has_focus())
+		press_pad(9,JOY_BUTTON_DPAD_UP)
+		assert(browser.leagues.has_focus() or browser.formats.has_focus())
+		press_pad(9,JOY_BUTTON_DPAD_DOWN)
+		assert(browser.selectors[side].has_focus())
+		var before=browser.club_ids.duplicate()
+		press_pad(9,JOY_BUTTON_DPAD_RIGHT)
+		assert(browser.club_ids[side]!=before[side] and browser.selectors[side].has_focus())
+		press_pad(9,JOY_BUTTON_LEFT_SHOULDER if side else JOY_BUTTON_RIGHT_SHOULDER)
+		press_pad(9,JOY_BUTTON_DPAD_DOWN)
+		assert(root.gui_get_focus_owner().text=="Roster")
+		press_pad(9,JOY_BUTTON_DPAD_UP)
+		assert(browser.selectors[1-side].has_focus())
+		press_pad(9,JOY_BUTTON_DPAD_LEFT)
+		assert(browser.club_ids[1-side]!=before[1-side])
+		var picks=browser.club_ids.duplicate()
+		for team in 2:
+			var roster=browser.body.find_child("Roster"+str(team),true,false)
+			roster.grab_focus()
+			press_pad(9,JOY_BUTTON_A)
+			assert(browser.roster_page.get_child(1).get_child_count()==10)
+			assert(browser.roster_page.get_child(2).get_child_count()==browser.database.teams[picks[team]].roster.size())
+			press_pad(9,JOY_BUTTON_B)
+			assert(roster.has_focus() and browser.club_ids==picks)
 		browser.start.pressed.emit()
 		assert(session.offline_controller==choice)
 		assert(session.offline_roster.size()==session.offline_size*2)

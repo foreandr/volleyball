@@ -47,7 +47,7 @@ func show_initial_match() -> void:
 func open_page(target: String) -> void:
 	match target:
 		"Play": show_play()
-		"Offline","Match setup": show_roster()
+		"Offline","Match setup": show_quick_play()
 		"Quick Play": show_quick_play()
 		"Create / Edit": show_editor_hub()
 		"Leagues","Teams","Coaches","Playbooks","Companies": show_editor_hub()
@@ -146,7 +146,8 @@ func match_tabs(custom:bool) -> void:
 	var clubs:=add_menu_button(row,"ClubTeams","Club teams",show_quick_play)
 	var roster:=add_menu_button(row,"CustomTeams","Custom match",show_roster)
 	clubs.disabled=not custom
-	roster.disabled=custom
+	roster.disabled=true
+	roster.focus_mode=Control.FOCUS_NONE
 	var selected:=roster if custom else clubs
 	selected.focus_mode=Control.FOCUS_NONE
 	var active:=StyleBoxFlat.new()

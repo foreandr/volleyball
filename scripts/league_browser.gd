@@ -21,6 +21,11 @@ const Sides=preload("res://scripts/quick_sides.gd")
 var devices=[]
 var seats=[Sides.EMPTY,Sides.EMPTY]
 var start:Button
+var selectors:Array[Button]=[]
+var formats:OptionButton
+var roster_page:VBoxContainer
+var roster_origin:Button
+const Table=preload("res://scripts/club_roster_table.gd")
 var focus_side:=0
 var held={}
 var confirmed=[false,false]
@@ -42,10 +47,18 @@ func step_club(side:int,step:int):
 		if ids[idx]!=club_ids[1-side]:break
 	club_ids[side]=ids[idx]
 	update_teams()
-	start.grab_focus()
+	choose_side(side)
 
 func _input(event):
-	if managing or leaving or not is_instance_valid(start) or not start.has_focus():return
+	if is_instance_valid(roster_page):
+		if event.is_action_pressed("ui_cancel"):
+			close_roster()
+			get_viewport().set_input_as_handled()
+		return
+	if managing or leaving or not is_instance_valid(start) or selectors.size()!=2:return
+	if event is InputEventJoypadMotion and event.axis==JOY_AXIS_LEFT_X and absf(event.axis_value)<.35:
+		held.erase(event.device)
+	if not start.has_focus() and get_viewport().gui_get_focus_owner() not in selectors:return
 	var step=Sides.direction(event,held)
 	var pad=event is InputEventJoypadButton or event is InputEventJoypadMotion
 	var side:int=seats.find(event.device) if pad and split() else focus_side
@@ -57,21 +70,24 @@ func _input(event):
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 		if split():step_club(side,-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
 		else:choose_side(0 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
-	elif event is InputEventKey and event.pressed and event.keycode==KEY_TAB:
-		choose_side(1-focus_side)
 	elif split() and event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_A:
-		confirmed[side]=true
+		confirmed[side]=not confirmed[side]
 		if confirmed[0] and confirmed[1]:start_club_match(-1)
 		else:
 			update_teams()
-			start.grab_focus()
+			choose_side(1-side if confirmed[side] else side)
 	else:return
 	get_viewport().set_input_as_handled()
 
 func choose_side(side:int):
+	selectors[side].grab_focus()
+
+func mark_side(side:int):
 	focus_side=side
-	update_teams()
-	start.grab_focus()
+	for i in selectors.size():
+		var style=selectors[i].get_parent().get_parent().get_theme_stylebox("panel")
+		style.border_color=Color("77e5ce" if i==side or split() else "284253")
+		style.bg_color=Color("142f40" if i==side or split() else "112333")
 
 func averages(id:String)->Array:
 	if ratings_cache.has(id):return ratings_cache[id]
@@ -122,7 +138,7 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 	focus_side=maxi(0,assigned())
 	var bar:=HBoxContainer.new()
 	add_child(bar)
-	var formats:=OptionButton.new()
+	formats=OptionButton.new()
 	if managing: bar.add_child(formats)
 	else: field_group(bar,"Format").add_child(formats)
 	formats.visible=editor_section!="Playbooks"
@@ -145,7 +161,7 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 	add_child(feedback)
 	update_leagues()
 	if not managing: button(self,"Back",back)
-	if not managing and is_instance_valid(start):start.grab_focus()
+	if not managing and selectors.size()==2:choose_side(focus_side)
 	elif formats.visible: formats.grab_focus()
 	else: leagues.grab_focus()
 
@@ -187,6 +203,7 @@ func update_leagues() -> void:
 	update_teams()
 
 func update_teams() -> void:
+	selectors.clear()
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
@@ -217,10 +234,16 @@ func update_teams() -> void:
 		panel.add_child(column)
 		var pad_id:int=seats[side]
 		var owner="CPU" if pad_id==Sides.EMPTY else ("Keyboard" if pad_id==Sides.KEYBOARD else "P%d"%(devices.find(pad_id)+1))
-		var header=Label.new()
-		header.text=owner+("   ✓" if confirmed[side] else "")
-		header.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		var header=Button.new()
+		header.text="‹    "+owner+("   ✓" if confirmed[side] else "")+"    ›"
+		header.custom_minimum_size.y=35
 		column.add_child(header)
+		selectors.append(header)
+		header.focus_entered.connect(mark_side.bind(side))
+		header.pressed.connect(func():start.grab_focus())
+		var above=leagues if side==1 or split() else formats
+		header.focus_neighbor_top=header.get_path_to(above)
+		above.focus_neighbor_bottom=above.get_path_to(header)
 		var pick=HBoxContainer.new()
 		column.add_child(pick)
 		for direction in [-1,1]:
@@ -251,7 +274,10 @@ func update_teams() -> void:
 			stat.tooltip_text=["Offense","Defense","Athleticism"][j]
 			stat.add_theme_color_override("font_color",Color("85e6d7"))
 			stats.add_child(stat)
-		roster_button(column,database.profiles(club_ids[side]))
+		var roster=button(column,"Roster",open_roster.bind(side))
+		roster.name="Roster"+str(side)
+		roster.focus_neighbor_top=roster.get_path_to(header)
+		header.focus_neighbor_bottom=header.get_path_to(roster)
 	var rules:=HBoxContainer.new()
 	body.add_child(rules)
 	var points:=OptionButton.new()
@@ -267,8 +293,8 @@ func update_teams() -> void:
 	var controls:=HBoxContainer.new()
 	body.add_child(controls)
 	if not split():
-		var swap=button(controls,"Switch team",func():choose_side(1-focus_side))
-		swap.tooltip_text="LB / RB   ·   Tab"
+		var swap=button(controls,"LB / RB   Switch team",func():choose_side(1-focus_side))
+		swap.tooltip_text="LB / RB"
 	start=button(controls,"Start match",func():start_club_match(-1 if split() else assigned()))
 	if split():start.icon=preload("res://scripts/menu_action_icons.gd").texture("split")
 	start.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -288,17 +314,56 @@ func field_group(row:Container,caption:String) -> VBoxContainer:
 	MenuPresentation.section_label(group,caption)
 	return group
 
-func roster_button(parent: Container, players: Array) -> void:
-	var panel := PanelContainer.new()
-	var roster := button(parent,"Roster",func(): panel.visible=not panel.visible)
-	roster.toggle_mode=true
-	parent.add_child(panel)
-	panel.hide()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation",6)
-	panel.add_child(list)
-	for player: Dictionary in players:
-		label(list,"#%s   %s" % [player.jersey_number,player.name])
+func close_roster():
+	remove_child(roster_page)
+	roster_page.queue_free()
+	roster_page=null
+	for child in get_children():child.show()
+	roster_origin.grab_focus()
+
+func open_roster(side:int):
+	roster_origin=body.find_child("Roster"+str(side),true,false)
+	for child in get_children():child.hide()
+	roster_page=VBoxContainer.new()
+	add_child(roster_page)
+	var team:Dictionary=database.teams[club_ids[side]]
+	var title=Label.new()
+	title.text=team.name
+	title.add_theme_font_size_override("font_size",26)
+	roster_page.add_child(title)
+	var heading=HBoxContainer.new()
+	roster_page.add_child(heading)
+	Table.fill_roster_cells(heading,Table.COLUMNS,true)
+	var list=VBoxContainer.new()
+	list.add_theme_constant_override("separation",0)
+	roster_page.add_child(list)
+	for member in team.roster:
+		var player:Dictionary=database.athletes[member]
+		var p=Profile.clean(player.profile)
+		var progression=Table.progression_summary(p)
+		var rules=Profile.build_rules(p)
+		var totals=Vector3.ZERO
+		var counts=Vector3.ZERO
+		for skill in Profile.RATINGS:
+			var group=0 if skill in Profile.ATTRIBUTES else (2 if skill in Profile.DEFENSIVE_SKILLS else 1)
+			totals[group]+=Profile.effective_skill(p,skill,rules)
+			counts[group]+=1
+		var avg=totals/counts
+		var overall=roundi((totals.x+totals.y+totals.z)/Profile.RATINGS.size())
+		var row=PanelContainer.new()
+		list.add_child(row)
+		var stripe=Color("142736" if row.get_index()%2==0 else "1c3544")
+		row.add_theme_stylebox_override("panel",MenuPresentation.box(stripe,stripe,0))
+		row.custom_minimum_size.y=32
+		row.focus_mode=Control.FOCUS_ALL
+		row.focus_entered.connect(func():row.self_modulate=Color("68e7cf");row.get_theme_stylebox("panel").bg_color=Color("336678"))
+		row.focus_exited.connect(func():row.get_theme_stylebox("panel").bg_color=stripe;row.self_modulate=Color.WHITE)
+		var cells=HBoxContainer.new()
+		row.add_child(cells)
+		Table.fill_roster_cells(cells,["#%d  %s"%[p.jersey_number,p.name],p.position,overall,progression.x,progression.y,roundi(p.height_cm),roundi(avg.x),roundi(avg.y),roundi(avg.z),Table.money(player.contract.annual)+" "])
+	var back=button(roster_page,"Back",close_roster)
+	if list.get_child_count():list.get_child(0).grab_focus()
+	else:back.grab_focus()
 
 func club_picker(parent:Container,ids:Array,side:int) -> void:
 	var choices:=OptionButton.new()

@@ -147,7 +147,7 @@ func entry_input(lineup:Control,down:bool) -> void:
 
 func start_and_pause() -> void:
 	var menu=root.get_node("MenuPresentation")
-	if not await activate("Start"):return
+	if not await activate("Start match"):return
 	var deadline:=Time.get_ticks_msec()+45000
 	while Time.get_ticks_msec()<deadline and (not is_instance_valid(menu.match_lineup) or not menu.match_lineup.ready_to_enter):
 		await process_frame
@@ -229,23 +229,22 @@ func run_routes() -> void:
 				check(current_scene.SETTINGS[current_scene.tab_index]==tab,"select "+tab)
 				await audit(tab)
 		if page=="Quick Play":
-			if not await activate("Custom match") or not check(current_scene.route=="Match setup","open custom match"):return
-			for i in 4:
-				if not await activate("Continue"):return
-				if not check(current_scene.setup.section==i+1,"setup advances to "+str(i+1)):return
-				await audit("setup-"+str(i+1))
-			if not check(button("Start")!=null,"Start match enabled"):return
-			if mode=="controller" or mode=="keyboard":
-				check(await focus_button(button("Start")),"Start match reachable")
-			for i in 5:await back()
-			if not check(current_scene.route=="Quick Play","back through five setup pages"):return
+			check(button("Custom match")==null,"custom match disabled")
+			if not await activate("Continue"):return
+			await audit("teams")
+			if not await activate("Roster0"):return
+			await audit("roster")
+			await back()
+			if not check(not is_instance_valid(current_scene.quick_browser.roster_page),"close roster"):return
+			await back()
 		await back()
 		if not check(current_scene.route=="Home","back from "+page):return
 	current_scene.show_quick_play()
 	await settle()
-	if not await activate("Custom match"):return
-	for i in 4:
-		if not await activate("Continue"):return
+	if not await activate("Continue"):return
+	await settle()
+	if mode!="mouse":
+		await tap(JOY_BUTTON_A if mode=="controller" else KEY_ENTER,mode=="controller")
 	await start_and_pause()
 
 func run() -> void:

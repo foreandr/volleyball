@@ -1196,9 +1196,7 @@ func season_vp(host: Container, description: String, amount: String) -> void:
 	MenuPresentation.vp_amount(row,amount,17)
 
 func money(amount: int) -> String:
-	var value := str(amount)
-	for i in range(value.length()-3,0,-3): value=value.insert(i,",")
-	return value
+	return preload("res://scripts/club_roster_table.gd").money(amount)
 
 func league_pane(title: String) -> VBoxContainer:
 	calendar=PanelContainer.new()
@@ -1253,13 +1251,7 @@ func show_leaders(tier:int,stat:String) -> void:
 		add_button("%d.   %s   ·   %s   ·   %d"%[rank,row.player,row.team,row.total],show_season_player.bind(world.players[row.id].team,row.id,false,show_leaders.bind(tier,stat)),"jersey",pane)
 
 func progression_summary(profile:Dictionary) -> Vector2i:
-	var prestige_total:=0
-	var equipped:=0
-	for rank in profile.get("prestige",{}).values(): prestige_total+=int(rank)
-	for slots in profile.get("perk_slots",{}).values():
-		for id in slots:
-			if not str(id).is_empty() and int(profile.owned_perks.get(id,0))>0: equipped+=1
-	return Vector2i(prestige_total,equipped)
+	return preload("res://scripts/club_roster_table.gd").progression_summary(profile)
 
 func player_perk_details(pane:Container,profile:Dictionary,badges:Array) -> void:
 	MenuPresentation.section_label(pane,"OWNED PERKS")
@@ -1313,7 +1305,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	var header := HBoxContainer.new()
 	frame.add_child(header)
 	frame.move_child(scroll,-1)
-	fill_roster_cells(header,["PLAYER","POS","OVR","PRES","PERKS","CM","ATTR","OFF","DEF","SALARY / YR"],true)
+	fill_roster_cells(header,preload("res://scripts/club_roster_table.gd").COLUMNS,true)
 	var captain := CareerSession.Season.club_captain(world,id)
 	var active_row: Array[Button] = []
 	var first: Button
@@ -1360,23 +1352,7 @@ func show_season_club(id: String,from_hub:=false) -> void:
 	else: back.grab_focus()
 
 func fill_roster_cells(row: HBoxContainer, values: Array, heading := false) -> void:
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation",0)
-	for index in values.size():
-		var cell := Label.new()
-		cell.text = ("  " if index == 0 else "") + str(values[index])
-		cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_theme_font_size_override("font_size",14 if heading else 16)
-		if heading: cell.modulate = Color("91ded5")
-		if index == 0:
-			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		else:
-			cell.custom_minimum_size.x = 62 if index == 1 else (100 if index == values.size()-1 else (50 if index in [3,4] else 38))
-			if heading and index in [3,4]: cell.tooltip_text="Total skill prestiges" if index==3 else "Equipped perks"
-			cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(cell)
+	preload("res://scripts/club_roster_table.gd").fill_roster_cells(row,values,heading)
 
 func show_season_player(team: String, id: String,from_hub:=false,return_to:=Callable()) -> void:
 	var world := CareerSession.season_world()
