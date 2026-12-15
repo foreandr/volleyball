@@ -2,6 +2,7 @@ extends SceneTree
 func _initialize():
 	run.call_deferred()
 func run():
+	var existing:=Node.get_orphan_node_ids()
 	seed(1234)
 	change_scene_to_file("res://scenes/setting_from_one.tscn")
 	await scene_changed
@@ -29,7 +30,15 @@ func run():
 			call_play(g,face if j%2 else rb)
 			var queued=false
 			var marker=false
+			var released:=false
 			for i in 150:
+				if queued and not released and pad.attack_offset()>=-.01:
+					var error:float=pad.attack_offset()
+					call_play(g,face,false)
+					released=true
+					if pad.spike_error!=error or not is_finite(g.attackers[0].approach_released_at): fail+=1
+					if j%2: call_play(g,rb,false)
+					if pad.fake_set or pad.spike_error!=error or not g.cpu_second_spike: fail+=1
 				g.step_match(1./60.,page.ground)
 				var driver=g.attackers[0]
 				if g.cpu_second_spike and driver.swing_target.is_visible_in_tree():
@@ -38,7 +47,7 @@ func run():
 				queued=queued or g.cpu_second_spike
 				if g.flight_kind!="pass" or g.phase==g.Phase.DEAD: break
 			print("TWO ",end," ",j," ",queued," ",g.flight_kind," ",g.stroke," ",g.velocity," ",g.attackers[0].nearest_swing_palm)
-			if g.flight_kind!="spike" or g.last_player!=0 or not queued or not marker:fail+=1
+			if g.flight_kind!="spike" or g.last_player!=0 or not queued or not marker or not released:fail+=1
 			if not g.net_hit.is_empty(): fail+=1
 			if j==6:
 				print("PENDING ",g.pending_back_attack)
@@ -49,6 +58,19 @@ func run():
 				if g.phase!=g.Phase.DEAD:fail+=1
 			elif g.pending_back_attack>=0: fail+=1
 	print("FAILURES ",fail)
+	await finish_test(fail,existing)
+
+# The drill builds spare actors and controls outside the scene tree. Only
+# dispose detached nodes created by this isolated test after unloading it.
+func finish_test(fail:int,existing:PackedInt64Array) -> void:
+	unload_current_scene()
+	await process_frame
+	await process_frame
+	for id in Node.get_orphan_node_ids():
+		if id in existing: continue
+		var orphan=instance_from_id(id)
+		if is_instance_valid(orphan) and orphan.get_parent()==null:
+			orphan.free()
 	quit(int(fail!=0))
 func call_play(game,physical: int, down:=true) -> void:
 	var event := InputEventJoypadButton.new()

@@ -461,6 +461,17 @@ func handle(event:InputEvent) -> bool:
 	if mode=="set" and button==JOY_BUTTON_LEFT_STICK and down: show_arc=not show_arc
 	var index:=3 if pipe_button else Setting.BUTTONS.find(button)
 	if index<0: return true
+	# A second-ball attack starts in set context, so the face button still
+	# belongs to "set". Resolve the first release before normal set handling.
+	if index<3 and second_swing_active():
+		if is_finite(spike_error): return true
+		if down:
+			select_attack_lane(index)
+		elif index==attack_lane:
+			spike_error=attack_offset()
+			g.attackers[0].release_approach_jump()
+			report("Attack release",spike_error,attack_meter(spike_error,true))
+		return true
 	if mode=="set" and not free_ball:
 		if down:
 			dump_call=false
@@ -630,6 +641,8 @@ func timing() -> Dictionary:
 		return result
 	if load_block.charging: return window_meter(load_block.seconds/load_block.FULL_LOAD-.65,-.65,.35,.11,false)
 	if free_ball or (context()=="set" and lane>=0): return setting_meter(set_offset(),is_finite(set_release))
+	if second_swing_active() and attack_lane>=0:
+		return attack_meter(spike_error if is_finite(spike_error) else attack_offset(),is_finite(spike_error))
 	if g.expected_hitter==0 and attack_lane>=0:
 		var offset := attack_offset()
 		var state := attack_meter(spike_error if is_finite(spike_error) else offset,is_finite(spike_error))
@@ -676,14 +689,18 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 
 # A player can hold a target while moving into a set or approach.
 # Preserve its release owner when the previous touch changes the rally role.
-func switch_spike_to_set() -> bool:
-	if not g.cpu_second_spike or context()!="set": return false
+func second_swing_active() -> bool:
+	if not g.cpu_second_spike or g.flight_kind!="pass": return false
 	var driver=g.attackers[0]
-	if not driver.enabled or driver.setter!=g.human or driver.stage!=driver.Stage.SET: return false
+	return driver.enabled and driver.setter==g.human and driver.stage==driver.Stage.SET
+
+func switch_spike_to_set() -> bool:
+	if is_finite(spike_error) or not second_swing_active() or context()!="set": return false
+	var driver=g.attackers[0]
 	var selected:=-1
 	for button in owners:
 		var slot:=Setting.BUTTONS.find(button)
-		if slot>=0: selected=slot
+		if slot in [0,1,2]: selected=slot
 	if selected<0: return false
 	# Hand the active jump to the setter so the same arc continues through release.
 	if driver.jump.active:
@@ -752,12 +769,12 @@ func claim_held_target() -> void:
 
 func attack_step(dt:float) -> void:
 	var driver=g.attackers[0]
-	var second:bool=g.cpu_second_spike and g.flight_kind=="pass" and driver.enabled and driver.setter==g.human and driver.stage==driver.Stage.SET
-	if second:
+	var second:=second_swing_active()
+	if second and not is_finite(spike_error):
 		var selected:=-1
 		for button in owners:
 			var slot:=Setting.BUTTONS.find(button)
-			if slot>=0: selected=slot
+			if slot in [0,1,2]: selected=slot
 		if selected>=0 and selected!=attack_lane: select_attack_lane(selected)
 	driver.swing_target.visible=second or (g.expected_hitter==0 and g.flight_kind=="set")
 	if not driver.swing_target.visible: return
@@ -895,7 +912,11 @@ func manual_set(previous:float) -> bool:
 			g.receive_contact(0,touch,Vector3.UP*6.,2)
 			return true
 		var proximity:=Hands.approach(actor,point)
-		if proximity>0. and not is_finite(set_met): Hands.cradle(actor,Hands.high_guard(actor).lerp(point,.55*proximity),1.,false,proximity)
+		if proximity>0. and not is_finite(set_met):
+			# A converted spike carries the shoulder past a normal setting pocket.
+			# Reach for the ball through the existing arm solver on that jump.
+			var reach:=.88 if fake_set else .55
+			Hands.cradle(actor,Hands.high_guard(actor).lerp(point,reach*proximity),1.,false,proximity)
 		hands=Hands.contact_center(actor)
 		if not is_finite(set_met):
 			if (set_jump or dump_call) and offset<-.40: return false

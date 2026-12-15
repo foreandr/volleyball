@@ -1628,14 +1628,47 @@ func measured_match_controller(delta:float) -> void:
 var toss_zoom_progress:=0.
 var toss_zoom_degrees:=0.
 
+# Evaluate the actual toss once during windup. Keep the normal lens whenever
+# the whole ball fits, including on wider screens and custom camera presets.
+func toss_fov_extra(source:Vector3, contact:Vector3, curve:float) -> float:
+	var viewport_size:=camera.get_viewport().get_visible_rect().size
+	var aspect:=viewport_size.x/maxf(viewport_size.y,1.)
+	var keep_height:=camera.keep_aspect==Camera3D.KEEP_HEIGHT
+	var view:=camera.get_camera_transform().affine_inverse()
+	var base:float=camera_settings["Field of view"]
+	var needed:=0.
+	for i in 25:
+		var t:=i/24.
+		var point:=view*(source.lerp(contact,t)+Vector3.UP*curve*4.*t*(1.-t))
+		if point.z>=0.: return 0.
+		var extent:=point.abs()+Vector3.ONE*game.Net.RADIUS
+		var span:=maxf(extent.y,extent.x/aspect) if keep_height else maxf(extent.x,extent.y*aspect)
+		needed=maxf(needed,span/-point.z)
+	var extra:=rad_to_deg(2.*atan(needed))-base
+	return 0. if extra<=0. else minf(extra+.5,4. if game.serve_style==3 else 2.)
+
+func home_toss_extra() -> float:
+	var driver=game.serve
+	var source:Vector3=driver.toss_origin
+	var contact:Vector3=driver.preview_origin
+	var curve:float=driver.toss_curve_height()
+	if game.manual and game.is_human(game.server_index()):
+		var service=game.manual.service
+		source=service.toss_origin if service.airborne else source+service.station-driver.serve_start
+		contact=service.endpoint if service.airborne else service.jump_toss_endpoint(game,service.station,source)
+		var apex:float=service.adjusted_toss_apex(game,source,contact)
+		curve=pow(sqrt(apex-source.y)+sqrt(apex-contact.y),2.)*.25
+	return toss_fov_extra(driver.to_global(source),driver.to_global(contact),curve)
+
 func follow_home_toss(delta:float) -> void:
 	if game.replay.active or bench_camera_blend>0. or warmup or sim_to_sub: return
 	var tossing:bool=game.phase==game.Phase.READY and game.serve_pending and game.service_team==0 and game.serve_style>=2 and is_instance_valid(game.serve)
 	if not tossing and toss_zoom_progress<=0.: return
 	# Start during the windup. A single reversible curve avoids chasing the ball frame by frame.
-	if toss_zoom_progress<=0.: toss_zoom_degrees=4. if game.serve_style==3 else 2.
+	if toss_zoom_progress<=0.: toss_zoom_degrees=home_toss_extra()
 	var t:=move_toward(toss_zoom_progress,1. if tossing else 0.,delta/(1.35 if tossing else 1.20))
 	toss_zoom_progress=t
+	if toss_zoom_degrees==0.: return
 	var eased:=t*t*t*(10.+t*(-15.+6.*t))
 	camera.fov=float(camera_settings["Field of view"])+toss_zoom_degrees*eased
 

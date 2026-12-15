@@ -3482,7 +3482,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		spin_rate=0. if tip else 2./.52
 		motion=(target-point)/flight+Vector3.UP*.5*ball_spike_gravity(spin_rate)*flight
 	var mistimed:=false
-	if manual and is_human(index) and attackers[0].rally_shot=="spike" and not cpu_second_spike:
+	if manual and is_human(index) and attackers[0].rally_shot=="spike":
 		var error:float=manual.spike_error
 		mistimed=Flight.black_timing(error,manual.Attack.EARLY_LIMIT,manual.Attack.LATE_LIMIT)
 		if mistimed:
@@ -3963,8 +3963,12 @@ func cpu_pass_target(index: int) -> Vector3:
 	if six_on_six() and flight_kind in ["spike","dump"] and possession_team!=team(index): return dig_target(index)
 	var setter := setter_for_pass(index)
 	var first_ball := possession_team!=team(index) or touches==0 or last_was_block
-	if six_on_six() and first_ball and flight_kind in ["serve","free"] and lineup_role(setter)==0 and not is_human(setter):
-		return SETTER_BASE
+	if six_on_six() and first_ball and flight_kind in ["serve","free"] and lineup_role(setter)==0:
+		if not is_human(setter): return SETTER_BASE
+		# Lead a setter who is crowding the net back to a playable depth.
+		var target:=players[setter].position
+		target.z=minf(target.z,SETTER_BASE.z)
+		return target
 	return players[setter].position
 
 
@@ -4497,6 +4501,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var skill:float=players[index].effective_rating("Forearm defense" if technique==0 else "Hand defense")
 		var spread:=Bump.Accuracy.dig_spread(incoming_speed,skill)
 		var offset:=Bump.Accuracy.sample_offset(spread)
+		# Give hard digs room off the net without narrowing the lateral spread.
+		if offset.z>0.: offset.z*=.62
 		var outlet:=dig_target(index)
 		var center:=Vector2(outlet.x,outlet.z)
 		var aim:=center+Vector2(offset.x,offset.z)
@@ -4519,7 +4525,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		# Bias first-touch depth scatter off the tape without improving lateral accuracy.
 		var toward_net:Vector3=frame.global_basis.z
 		var scatter:=Vector3(offset.x,0.,offset.y)
-		scatter-=toward_net*maxf(0.,scatter.dot(toward_net))*.45
+		scatter-=toward_net*maxf(0.,scatter.dot(toward_net))*(.68 if six_on_six() else .45)
 		world_motion+=scatter/travel_time
 	var crossing := (Net.NET_Z-world_point.z)/world_motion.z if absf(world_motion.z)>0.001 else -1.0
 	var over := crossing > 0.0 and crossing < Flight.landing_time(world_point,world_motion)

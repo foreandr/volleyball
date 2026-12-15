@@ -1,7 +1,7 @@
-extends SceneTree
-func _initialize():
-	run.call_deferred()
+extends "res://tools/check_second_spike.gd"
+
 func run():
+	var existing:=Node.get_orphan_node_ids()
 	seed(1234)
 	change_scene_to_file("res://scenes/setting_from_one.tscn")
 	await scene_changed
@@ -40,20 +40,4 @@ func run():
 			print("FAKE ",end," ",j," ",at," ",g.flight_kind," ",route," ",g.human.position," ",g.elapsed," ",g.set_decision)
 			if g.flight_kind!="set" or route!=["left","middle","right"][j%3]:fail+=1
 	print("FAILURES ",fail)
-	quit(int(fail!=0))
-func call_play(game,physical: int, down:=true) -> void:
-	var event := InputEventJoypadButton.new()
-	event.button_index=physical
-	var pads:=Input.get_connected_joypads()
-	if not pads.is_empty(): event.device=pads[0]
-	event.pressed=down
-	assert(game.manual.handle(event))
-
-func stage_pass(game, origin: Vector3) -> void:
-	game.phase=game.Phase.LIVE
-	game.possession_team=0
-	game.touches=1
-	game.human.position=Vector3(origin.x,.04,origin.z)
-	var motion:Vector3=Vector3.UP*6.9+Vector3.BACK*(3.5/((6.9+sqrt(6.9*6.9-2.*game.Flight.GRAVITY*1.2))/game.Flight.GRAVITY))
-	game.launch(game.frames[0].to_global(Vector3(origin.x,1.2,origin.z-3.5)),game.frames[0].global_basis*motion,"pass",1)
-	game.rally_setter=0
+	await finish_test(fail,existing)
