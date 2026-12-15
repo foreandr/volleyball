@@ -7534,6 +7534,14 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	if is_finite(driver.approach_expected_hit_at): eta=driver.approach_expected_hit_at-driver.clock+.045
 	if is_finite(driver.swing_drive_started): eta=driver.swing_drive_started+driver.swing_drive_duration*.95-driver.clock+.045
 	var trap:bool=manual and side==0 and manual.block_call in [manual.BlockCall.LEFT,manual.BlockCall.RIGHT]
+	# The middle already closes against the human pin's shoulder. Use that
+	# same seam for both helpers' plant checks once the pin is in position.
+	var help_x:=attack_x
+	if is_human(pin) and (eta<=.55 or blocks.has(pin)):
+		var anchor:=players[pin].position
+		if anchor.z>=2.90 and absf(anchor.x-attack_x)<=1.55 and outward*anchor.x>0.:
+			pin_x=anchor.x
+			help_x=anchor.x
 	var third_x := pin_x-outward*1.36
 	if far>=0 and not is_human(far) and not blocks.has(far):
 		var closing_distance := Vector2(players[far].position.x-third_x,players[far].position.z-3.42).length()
@@ -7547,7 +7555,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var triple:bool=far>=0 and triple_block_flight[side]==flight_number
 	if not is_human(middle) and not blocks.has(middle) and eta<=.38 and not plan.has("tip_cover"):
 		var speed:Vector3=court_velocities.get(middle,Vector3.ZERO) if match_clock-movement_times.get(middle,-INF)<.06 else Vector3.ZERO
-		var useful:=useful_pin_help(players[middle].position,speed,pin_x,attack_x,eta,block_absorption_skill(middle))
+		var useful:=useful_pin_help(players[middle].position,speed,pin_x,help_x,eta,block_absorption_skill(middle))
 		# Give a closing middle time to reach a late plant before peeling off for tips.
 		if not useful and (eta<=.20 or absf(players[middle].position.x-pin_x)>1.75+maxf(0.,eta-.18)*6.8):
 			plan.tip_cover=Vector3(pin_x-outward*1.25,PLAYER_GROUND_Y,Net.NET_Z-2.15)
@@ -7601,7 +7609,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 					third.age=leader.age
 					third.tempo=leader.tempo
 	if blocks.has(middle) or is_human(middle) or plan.has("tip_cover"): return
-	if not useful_pin_help(players[middle].position,Vector3.ZERO,pin_x,attack_x,eta,block_absorption_skill(middle)): return
+	if not useful_pin_help(players[middle].position,Vector3.ZERO,pin_x,help_x,eta,block_absorption_skill(middle)): return
 	var seam:=outward*(players[pin].position.x-players[middle].position.x)
 	if not leader or seam<.32 or seam>1.08 or leader.age>Block.START*.65:
 		# Plant from the ground even after missing the double-block rendezvous.
