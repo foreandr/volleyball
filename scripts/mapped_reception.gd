@@ -620,7 +620,10 @@ func sample_layer(which: int, timeline: Dictionary, f: float) -> void:
 	var stride := Vector2(c.side,c.forward).length()
 	c=c.duplicate()
 	c.lead_foot=posed_lead_foot
-	c.side=direction.x*stride+reach_adjustment.x/.65
+	# The target is actor-local, but the leg solver and spine lean use
+	# skeleton space. A left-handed rig reflects X below the actor root.
+	var lateral:=direction.x*stride+reach_adjustment.x/.65
+	c.side=-lateral if player.mirror_animation else lateral
 	c.forward=direction.z*stride+reach_adjustment.z/.34
 	c.drop=maxf(0.,float(c.drop)-reach_adjustment.y)
 	Regions.legs(player,pose,c,weight)
@@ -799,7 +802,8 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 		flipped=(lateral<0.)!=(recipe.side<0.)
 	mirror_motion=flipped
 	root.global_transform=Transform3D(basis,home)
-	if flipped and posed_lead_foot!="Auto": posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
+	if flipped!=actor.mirror_animation and posed_lead_foot!="Auto":
+		posed_lead_foot="Left" if posed_lead_foot=="Right" else "Right"
 	var before := actor.global_position
 	entry_pose.clear()
 	for bone in actor.skeleton.get_bone_count(): entry_pose.append(actor.skeleton.get_bone_pose(bone))
