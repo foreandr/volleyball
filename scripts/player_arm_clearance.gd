@@ -18,6 +18,7 @@ static func arm_ids(rig:Skeleton3D,side:String) -> Vector4i:
 func _process_modification() -> void:
 	var rig := get_skeleton()
 	if not rig: return
+	if rig.get_meta("support_gait_frame",-1)==Engine.get_process_frames(): return
 	InteractionTrace.begin_work()
 	if bone_version!=rig.get_version():
 		bone_version=rig.get_version()

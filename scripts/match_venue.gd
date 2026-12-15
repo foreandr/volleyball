@@ -223,6 +223,31 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 		var at:=Vector3(side*(11.8+row*.78-.12),.49+row*.39,z)
 		add_seated_fan(court,cards,i,side,at)
 
+# Reuse the stadium applause shader and one draw per seated fan variant.
+static func batch_seated_fans(court:Node3D) -> void:
+	var cards:Array=court.get_meta("crowd_fans",[])
+	if cards.size()<=12 or court.has_meta("bowl_crowd_batches"): return
+	var batches:Array[MultiMeshInstance3D]=[]
+	var variants:=PackedInt32Array()
+	for variant in 12:
+		var seats:=MultiMesh.new()
+		seats.transform_format=MultiMesh.TRANSFORM_3D
+		seats.mesh=cards[variant].mesh
+		seats.instance_count=ceili((cards.size()-variant)/12.)
+		for slot in seats.instance_count:
+			var person:MeshInstance3D=cards[slot*12+variant]
+			seats.set_instance_transform(slot,person.transform)
+			person.queue_free()
+		var batch:=MultiMeshInstance3D.new()
+		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.multimesh=seats
+		court.add_child(batch)
+		batches.append(batch)
+		variants.append(variant)
+	court.set_meta("crowd_fans",[])
+	court.set_meta("bowl_crowd_batches",batches)
+	court.set_meta("bowl_crowd_variants",variants)
+
 static func add_seated_fan(court:Node3D,fans:Array,index:int,side:int,at:Vector3) -> void:
 	var person:=MeshInstance3D.new()
 	person.name="SeatedFan%d"%index

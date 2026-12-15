@@ -292,6 +292,7 @@ func _ready() -> void:
 	var video := StorySession.game_options
 	game.low_spec=force_low or (float(video.get_value("video","render_scale",0.))==.8 and int(video.get_value("video","msaa",-1))==0 and float(video.get_value("video","lod_threshold",1.))>=4.)
 	if game.low_spec:
+		Venue.batch_seated_fans(court)
 		for light in world.find_children("*","Light3D",true,false):
 			light.shadow_enabled=false
 		if force_low:
@@ -452,6 +453,7 @@ func _ready() -> void:
 	if season_match:
 		checkpoint_file=CareerSession.checkpoint_path(CareerSession.season_fixture)
 		restore_checkpoint()
+		InteractionTrace.record("career_match_loaded",{"rallies":game.rallies,"low_spec":game.low_spec,"debug":OS.is_debug_build()})
 		MenuPresentation.populate_match_lineup(game)
 		game.set_completed.connect(write_checkpoint)
 	building_court=false
@@ -1570,6 +1572,9 @@ func finish_greeting() -> void:
 	if game.phase==game.Phase.READY: game.serve.pose(0.)
 	formation_spots.clear()
 	banner.hide()
+
+func prioritize_live_match() -> bool:
+	return game.low_spec and game.phase==game.Phase.LIVE and not game.replay.active
 
 func _process(delta:float) -> void:
 	InteractionTrace.begin_work()

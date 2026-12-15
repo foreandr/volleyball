@@ -344,9 +344,13 @@ func _process(_dt: float) -> void:
 	# Keep video readbacks off the court's frame budget until rendering recovers.
 	# Editable match replays are recorded independently.
 	var fps := InteractionTrace.display_fps
-	if fps<55 or not get_window().has_focus():
+	# Give live play first claim on the frame budget. The editable replay
+	# and input history are separate from this background MJPEG encoder.
+	var active_scene:=get_tree().current_scene
+	var live_budget := 80 if active_scene and active_scene.has_method("prioritize_live_match") and active_scene.prioritize_live_match() else 55
+	if fps<live_budget or not get_window().has_focus():
 		capture_resume_at=now+CAPTURE_RECOVERY_MS
-	if not allow_video_readback(now,fps):
+	if not allow_video_readback(now,fps,live_budget):
 		if live_write<0 and now-last_capture_at>CAPTURE_GAP_MS: queue_live_segment()
 		return
 	# Never queue several full-window GPU copies while an encoder is behind.

@@ -231,6 +231,7 @@ var pocket_x := [0.0,0.0]
 var last_set_apex := 0.0
 var animated := [false,false,false,false]
 var low_spec := false
+var inspiration_sources:Array[int]=[]
 var intermediate_live_step := false
 var deferred_cpu_pose := PackedFloat32Array()
 var elapsed := 0.0
@@ -781,6 +782,44 @@ func manual_release_in() -> float:
 	var touch:float=arrival(2.4 if manual.set_jump else human.height_cm*.0108)
 	return maxf(0.,touch-elapsed+2.*manual.Hands.gather_seconds())
 
+# A pass has one projected release. Each supporting runner can reuse a
+# short-lived estimate, but the release countdown and movement stay at 60 Hz.
+var route_reads := {}
+var release_tick := -1
+# A defender facing a routine pass can reuse the previous shoulder direction.
+# Keep current positions, movement limits and footwork at simulation frequency.
+var defense_look: Array[Vector3]=[]
+var defense_look_ticks:=PackedInt32Array()
+func coverage_facing(index:int) -> Vector3:
+	if not low_spec or flight_kind!="pass" or elapsed+.35>=duration:
+		return toward_incoming(index,players[index].global_position)
+	if defense_look.size()!=players.size():
+		defense_look.resize(players.size())
+		defense_look_ticks.resize(players.size())
+		defense_look_ticks.fill(-1)
+	if defense_look_ticks[index]<0 or (live_step_index+index)%4==0 or live_step_index-defense_look_ticks[index]>=4:
+		defense_look[index]=toward_incoming(index,players[index].global_position)
+		defense_look_ticks[index]=live_step_index
+	return defense_look[index]
+
+var release_meet := Vector3.ZERO
+var release_in := 0.
+var release_called := false
+var release_setter := -1
+
+func read_release(side:int,called:bool) -> void:
+	if sharing_position_reads and release_tick==live_step_index and release_called==called and rally_setter==release_setter: return
+	release_tick=live_step_index if sharing_position_reads else -1
+	release_called=called
+	release_setter=rally_setter
+	if called:
+		release_meet=manual.forecast_set_origin()
+		release_in=manual_release_in()
+	else:
+		var cue:=next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(2))
+		release_meet=frames[side].to_local(path_point(cue))
+		release_in=maxf(0.,cue-elapsed+platforms[rally_setter].hand_release_delay())
+
 # Plan every available route, not just the currently selected receiver. The
 # release solver can still adjust for execution error and late changes.
 func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
@@ -792,29 +831,48 @@ func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
 	if is_human(hitter) or hitter==rally_setter or excluded_from_attack(hitter) or route=="": return false
 	if owns_action(hitter) or recoveries.has(hitter) or interrupted_hitters.has(hitter) or yielding.has(hitter): return true
 	var actor:=players[hitter]
-	var release:float
+	read_release(side,called)
+	var meet:=release_meet
+	var release:=release_in
+	if called:
+		if not manual.Playbook.in_system(meet): return false
+	elif absf(meet.z-Net.NET_Z)>MIDDLE_SET_DEPTH: return false
 	var flight:float
 	var rise:float
 	var tempo:int
-	if called:
-		var meet:Vector3=manual.forecast_set_origin()
-		if not manual.Playbook.in_system(meet): return false
-		var plan:=manual_play_trajectory(hitter,meet,true)
-		release=manual_release_in()
-		flight=plan.time
-		rise=plan.rise
-		tempo=plan.tempo
-		lane=human.reachable_set(meet,plan.pin,manual.set_jump,Vector3.ZERO,flight)
+	var revision:int=manual.play_revision if called else opponent_pattern[opponent_route_slot(route)].y
+	var jump_call:bool=called and manual.set_jump
+	var read:Dictionary=route_reads.get(hitter,{})
+	# Refresh every third tick during early staging. Inputs and changes of
+	# contact point take effect immediately, as does the final 350 ms.
+	var reusable:=low_spec and release>.35 and route!="middle" and sharing_position_reads and hitter!=rally_hitter
+	if (reusable and not read.is_empty() and live_step_index<read.until_tick
+			and read.meet==meet and read.revision==revision and read.jump==jump_call
+			and read.target==lane and read.called==called and read.setter==rally_setter):
+		rise=read.rise
+		flight=read.flight
+		tempo=read.tempo
+		lane=read.lane
 	else:
-		var cue:=next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(2))
-		var meet:=frames[side].to_local(path_point(cue))
-		if absf(meet.z-Net.NET_Z)>MIDDLE_SET_DEPTH: return false
-		release=maxf(0.,cue-elapsed+platforms[rally_setter].hand_release_delay())
-		tempo=opponent_pattern[opponent_route_slot(route)].y
-		var lift:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
-		rise=attackers[side].jump.flight_duration(lift,true)
-		var reach:=Attack.set_contact_band(Player.Profile.attack_standing_reach(actor.attributes)-.14+lift*.91,0.)
-		flight=Attack.set_flight_time(meet.y,six_set_apex(meet.y,reach,tempo),reach)
+		var original_lane:=lane
+		if called:
+			var plan:=manual_play_trajectory(hitter,meet,true)
+			flight=plan.time
+			rise=plan.rise
+			tempo=plan.tempo
+			lane=human.reachable_set(meet,plan.pin,manual.set_jump,Vector3.ZERO,flight)
+		else:
+			tempo=revision
+			var lift:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+			rise=attackers[side].jump.flight_duration(lift,true)
+			var reach:=Attack.set_contact_band(Player.Profile.attack_standing_reach(actor.attributes)-.14+lift*.91,0.)
+			flight=Attack.set_flight_time(meet.y,six_set_apex(meet.y,reach,tempo),reach)
+		if reusable:
+			route_reads[hitter]={
+				"until_tick":live_step_index+3,"meet":meet,"revision":revision,"jump":jump_call,
+				"target":original_lane,"called":called,"setter":rally_setter,
+				"rise":rise,"flight":flight,"tempo":tempo,"lane":lane
+			}
 	var back:=is_back_row_opposite(hitter) or route=="pipe"
 	var stage:=pin_staging(hitter,lane,tempo<=1)
 	if called and route=="middle":
@@ -2889,6 +2947,10 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	# A contact can replace the flight inside a decision callback.
 	sharing_flight_reads=false
 	cached_arc_number=-1
+	overpass_crossing_known=false
+	route_reads.clear()
+	defense_look_ticks.fill(-1)
+	release_tick=-1
 	sharing_position_reads=false
 	if from>=0 and complete_back_attack(from): return
 	pending_back_attack=-1
@@ -4771,11 +4833,18 @@ func support_pose_delta(index: int, actor: Player, delta: float, guard_net: bool
 	# Accumulate off-ball gait time across catch-up ticks. Navigation still runs each tick.
 	var catch_up := intermediate_live_step and deferred+delta<.066
 	var stagger := deferred==0. and (live_step_index+index)%2==0
+	var distance_sq:=actor.global_position.distance_squared_to(ball.global_position)
+	if low_spec and distance_sq>25. and team(index)!=receiving_team:
+		stagger=deferred+delta<.049 and (live_step_index+index)%3!=0
+	# Authored off-ball locomotion doesn't need an additional arm-vs-torso
+	# solve on each draw. Only mark this draw, so a new action restores it.
+	if low_spec and phase==Phase.LIVE and distance_sq>25. and not guard_net and not is_human(index) and index!=expected_hitter and index!=rally_setter and index!=cpu_choice and index!=backup_digger:
+		actor.skeleton.set_meta("support_gait_frame",Engine.get_process_frames())
 	if phase==Phase.LIVE and (stagger or catch_up) and not guard_net and not is_human(index) \
 		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
 		and (not (low_spec or catch_up) or (index!=backup_digger and index!=rally_hitter)) \
 		and (catch_up or low_spec or team(index)!=receiving_team) \
-		and actor.global_position.distance_squared_to(ball.global_position)>(9. if catch_up else 16.):
+		and distance_sq>(9. if catch_up else 16.):
 		InteractionTrace.deferred_support_poses+=1
 		deferred_cpu_pose[index]=deferred+delta
 		return 0.
@@ -6418,9 +6487,10 @@ var productive_pin_angles:Dictionary={}
 func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	var stage:=GroundMovement.attack_staging(lane)
 	if not six_on_six(): return stage
-	if manual_play_routes() and team(index)==0 and not is_back_row_opposite(index) and attack_route_for(index) in ["left","right"] and manual.play_choice==0 and manual.base_tempos[manual.Playbook.Routes.find(attack_route_for(index))]==0 and manual.Playbook.in_system(manual.forecast_set_origin()):
+	var custom:=team(index)==0 and manual_play_routes()
+	if custom and not is_back_row_opposite(index) and attack_route_for(index) in ["left","right"] and manual.play_choice==0 and manual.base_tempos[manual.Playbook.Routes.find(attack_route_for(index))]==0 and manual.Playbook.in_system(manual.forecast_set_origin()):
 		return Vector3(lane.x+signf(lane.x)*.36,PLAYER_GROUND_Y,lane.z-1.04)
-	if manual_play_routes() and inside_pin(index,lane):
+	if custom and inside_pin(index,lane):
 		return Vector3(lane.x+signf(lane.x)*.52,PLAYER_GROUND_Y,lane.z-1.20)
 	var role := lineup_role(index)
 	var front := Formation.zone(role,setter_zones[team(index)]) in [2,3,4]
@@ -6944,19 +7014,26 @@ func tight_overpass_attack(hitter:int,point:Vector3,landing_depth:float) -> bool
 	var height:=lerpf(minf(point.y,reach),Flight.FLOOR,fraction)+.5*ball_spike_gravity(6.)*seconds*seconds*fraction*(1.-fraction)
 	return height>=Net.NET_TOP+Net.RADIUS+.04
 
+var overpass_crossing_known:=false
+var overpass_crossing:=INF
+
 func position_overpass(delta: float) -> bool:
 	if last_player < 0 or (flight_kind not in ["pass","set"] and overpass_flight != flight_number): return false
 	var side := 1-team(last_player)
 	var frame := frames[side]
-	var crossing := INF
-	if net_hit.is_empty():
-		var local_velocity := frame.global_basis.inverse()*velocity
-		if local_velocity.z >= -0.05: return false
-		crossing = (Net.NET_Z-origin.z)/velocity.z+0.085/absf(velocity.z)
-	else:
-		var release: Vector3 = frame.to_local(net_hit.release_point)
-		if release.z >= Net.NET_Z or release.y < Net.NET_TOP: return false
-		crossing = float(net_hit.release_time)
+	# The crossing is fixed by launch. Hitter ETA, manual challenges and
+	# blocker reactions below must still be checked against live movement.
+	if not overpass_crossing_known:
+		overpass_crossing_known=true
+		overpass_crossing=INF
+		if net_hit.is_empty():
+			if (frame.global_basis.inverse()*velocity).z < -.05:
+				overpass_crossing=(Net.NET_Z-origin.z)/velocity.z+.085/absf(velocity.z)
+		else:
+			var release:Vector3=frame.to_local(net_hit.release_point)
+			if release.z<Net.NET_Z and release.y>=Net.NET_TOP: overpass_crossing=float(net_hit.release_time)
+	var crossing:=overpass_crossing
+	if not is_finite(crossing): return false
 	# A set can project across the tape *after* its hitter has already played it.
 	# Keep the block assigned to the attack until a genuine overpass is available.
 	if flight_kind=="set" and expected_hitter>=0:
@@ -7799,13 +7876,20 @@ func position_defense(delta: float) -> void:
 		for i in range(first,first+6):
 			if i==near or is_human(i) or blocks.has(i) or set_jumps[i].active: continue
 			var home:=formation_home(i,true)
+			# The back row never participates in front-row pinch, seam or jump checks.
+			if Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]:
+				if i==deep and tracking_set: home=home.move_toward(Vector3(cover,.04,depth),.9)
+				if not pre_markers.is_empty(): home=pre_markers[i-first].target
+				home=shift_backcourt_cover(i,home,repeated,primary,-1,0.,neighbor)
+				move_cpu(i,frame.to_global(home),delta,5.3,coverage_facing(i))
+				continue
 			if i==release_pin: home.x=wide_base
 			if i==shadow_middle: home.x=shadow_x
 			if i==deep and tracking_set:
 				home=home.move_toward(Vector3(cover,.04,depth),.9)
 			var flank:=0.
 			var shoulder_x:=0.
-			if is_finite(quick_lane) and i!=middle and Formation.zone(lineup_role(i),setter_zones[defense_side]) in [2,3,4]:
+			if is_finite(quick_lane) and i!=middle:
 				# Stay on the outside shoulder as the middle tracks and lands from a quick.
 				flank=signf(formation_home(i,true).x-formation_home(middle,true).x)
 				if is_zero_approx(flank): flank=signf(players[i].position.x-quick_lane)
@@ -7824,10 +7908,8 @@ func position_defense(delta: float) -> void:
 				home.z=3.42
 			elif middle_set and flank!=0.:
 				home.z=minf(home.z,2.10)
-			if not pre_markers.is_empty() and (i==pre_pin or Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]):
+			if not pre_markers.is_empty() and i==pre_pin:
 				home=pre_markers[i-first].target
-			if Formation.zone(lineup_role(i),setter_zones[defense_side]) in [1,5,6]:
-				home=shift_backcourt_cover(i,home,repeated,primary,-1,0.,neighbor)
 			move_cpu(i,frame.to_global(home),delta,5.3,toward_incoming(i,players[i].global_position),false,false,12.5,false,0.,4.7 if flank!=0. else 0.,flank,shoulder_x)
 			var seam_gap:=absf(players[i].position.x-(quick_lane+flank*.68))
 			if pinch and second_ball and middle_heat[hitter_side]>=4 and quick_commit_eta<=.39 and blocks.has(middle) and blocks[middle].committed_to_hitter and seam_gap<.50:
@@ -7925,8 +8007,8 @@ func update_flight_guide() -> void:
 
 func update_player_guide() -> void:
 	update_flight_guide()
-	player_label.global_position = human.global_position+Vector3.UP*2.17
 	player_label.visible = not spectator and not exhibition
+	if player_label.visible: player_label.global_position = human.global_position+Vector3.UP*2.17
 	update_action_labels()
 	trajectory_node.hide()
 	aim_ring.hide()
@@ -8337,18 +8419,22 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 		var mesh := get_parent().get_node_or_null("VolleyballCourt/DynamicNet")
 		if mesh: mesh.sample(net_ripple,match_clock)
 		if match_clock>float(net_ripple.release_time)+1.1: net_ripple.clear()
-	var inspirations: Array[int]=[]
+	inspiration_sources.clear()
 	for index in players.size():
-		if players[index].inspires_teammates: inspirations.append(index)
+		if players[index].inspires_teammates: inspiration_sources.append(index)
 	for index in players.size():
 		var boost := 1.
-		for source in inspirations:
+		for source in inspiration_sources:
 			if index!=source and team(index)==team(source) and players[index].global_position.distance_squared_to(players[source].global_position)<=9.:
 				boost=1.15
 				break
 		players[index].stamina.recover(delta,boost)
 	if not players.is_empty() and roundi(players[0].stamina.value)!=displayed_stamina: update_score()
-	if trace.file != null and match_clock >= trace.next_sample: trace.sample(match_clock,trace_snapshot())
+	if trace.file != null and match_clock >= trace.next_sample:
+		trace.sample(match_clock,trace_snapshot())
+		# Keep every contact/event. Only the supplementary JSON snapshots
+		# of all twelve players need a lower cadence during low-spec play.
+		if low_spec and phase==Phase.LIVE: trace.next_sample=match_clock+.15
 	animated.fill(false)
 	for index in deferred_cpu_pose.size():
 		if deferred_cpu_pose[index]>0. and owns_action(index): deferred_cpu_pose[index]=0.

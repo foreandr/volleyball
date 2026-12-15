@@ -15,6 +15,10 @@ var chooser: FileDialog
 var import_status: Label
 
 func _ready() -> void:
+	if not StorySession.play_launch_consumed and "--resume-career" in OS.get_cmdline_user_args():
+		StorySession.play_launch_consumed=true
+		CareerSession.play_season_match()
+		if not CareerSession.season_fixture.is_empty(): return
 	if not StorySession.play_launch_consumed and "--play-match" in OS.get_cmdline_user_args():
 		StorySession.play_launch_consumed = true
 		show_initial_match.call_deferred()
