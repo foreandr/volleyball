@@ -136,7 +136,9 @@ func measured_joint_constraints() -> void:
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
-		var q := original.normalized()
+		# Godot animation tracks normally return unit quaternions. Avoid
+		# rewriting a whole descendant chain for normalization roundoff.
+		var q := original if absf(original.length_squared()-1.)<.000001 else original.normalized()
 		var carrying:bool=push_arm[j] and (toss_hand==1 or toss_hand==(0 if right_arm[j] else 2))
 		if carrying or (cradling and push_arm[j]) or (driven_arm and right_arm[j]):
 			previous[j]=q

@@ -4761,10 +4761,12 @@ func guarding_net(index: int, target_depth: float) -> bool:
 
 func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
 	var deferred := float(deferred_cpu_pose[index])
-	var stagger := phase==Phase.LIVE and Engine.get_frames_per_second()<60 and deferred==0. and (Engine.get_process_frames()+index)%2==0
-	if (intermediate_match_step or stagger) and not guard_net and not is_human(index) and team(index)!=receiving_team \
-		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
-		and actor.global_position.distance_squared_to(ball.global_position)>16.:
+	# Keep contact participants and nearby players at full rate. Under load,
+	# advance only distant support gait at 30 Hz, preserving elapsed animation time.
+	var stagger := phase==Phase.LIVE and Engine.get_frames_per_second()<76 and (Engine.get_process_frames()+index)%2==0
+	if deferred==0. and (intermediate_match_step or stagger) and not guard_net and not is_human(index) \
+		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice and index!=backup_digger and index!=rally_hitter \
+		and not owns_action(index) and actor.global_position.distance_squared_to(ball.global_position)>16.:
 		InteractionTrace.deferred_support_poses+=1
 		deferred_cpu_pose[index]=deferred+delta
 		return 0.
@@ -4941,7 +4943,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		yaw=defensive_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
-	var previous_body_pose := {}
+	var previous_body_pose: Array[Transform3D]=[]
+	var run_bones:PackedInt32Array
 	if paced_run and advance_pose:
 		var rig: Skeleton3D = actor.skeleton
 		if rig.get_meta("run_bones_version",-1)!=rig.get_version():
@@ -4951,8 +4954,9 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				if bone>=0: bones.append(bone)
 			rig.set_meta("run_bones",bones)
 			rig.set_meta("run_bones_version",rig.get_version())
-		for bone in rig.get_meta("run_bones"):
-			previous_body_pose[bone]=rig.get_bone_pose(bone)
+		run_bones=rig.get_meta("run_bones")
+		for bone in run_bones:
+			previous_body_pose.append(rig.get_bone_pose(bone))
 	var first_touch := (index==cpu_choice or index==backup_digger) and side==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
 	var pace := shuffle_pace if shuffle_pace>0. else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
 	if backpedal and is_back_row_opposite(index): pace=maxf(pace,3.55)
@@ -5051,10 +5055,14 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if pose_delta>0. and not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
 		var weight := 1.0-exp(-pose_delta/0.066)
-		for bone in previous_body_pose:
-			var pose: Transform3D = previous_body_pose[bone].interpolate_with(rig.get_bone_pose(bone),weight)
+		for k in run_bones.size():
+			var bone:=run_bones[k]
+			var prior:=previous_body_pose[k]
+			var next:=rig.get_bone_pose(bone)
+			if prior==next: continue
+			var pose:=prior.interpolate_with(next,weight)
 			rig.set_bone_pose_rotation(bone,pose.basis.get_rotation_quaternion())
-			rig.set_bone_pose_position(bone,pose.origin)
+			if prior.origin!=next.origin: rig.set_bone_pose_position(bone,pose.origin)
 	if is_server and not serve_run_rotations.is_empty():
 		var blend := smoothstep(0.0,SERVE_RUN_BLEND,match_clock-serve_run_started)
 		if blend >= 1.0: serve_run_rotations.clear()
