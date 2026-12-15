@@ -79,9 +79,11 @@ func run():
 		if choice>=0:
 			var position=browser.options_page.find_child("Position"+str(choice),true,false)
 			position.item_selected.emit(6 if choice==1 else 3)
-		browser.options_page.find_child("Arena2",true,false).pressed.emit()
+		for disabled in [1,2,3,4]:
+			assert(browser.options_page.find_child("Arena"+str(disabled),true,false)==null)
+		browser.options_page.find_child("Arena5",true,false).pressed.emit()
 		browser.launch_button.pressed.emit()
-		assert(session.offline_clubs[0].arena.venue==2)
+		assert(session.offline_clubs[0].arena.venue==0 and session.offline_clubs[0].arena.tier==2)
 		if choice>=0:assert(session.offline_roster[6*choice].position==("Libero" if choice==1 else "Opposite"))
 		assert(session.offline_controller==choice)
 		assert(session.offline_roster.size()==session.offline_size*2)
@@ -96,7 +98,10 @@ func run():
 			browser.seats[side]=9
 			browser.devices=[9]
 			browser.configure(false,func():pass,func():pass)
+			browser.arena=2
 			browser.open_options()
+			assert(browser.arena==0)
+			if index%2:browser.options_page.find_child("Arena5",true,false).pressed.emit()
 			var choice=browser.options_page.find_child("Position"+str(side),true,false)
 			choice.item_selected.emit(index)
 			browser.launch_button.pressed.emit()
@@ -106,6 +111,8 @@ func run():
 			await process_frame
 			var game=court.game
 			assert(not game.spectator)
+			assert(court.crowd_court.league_tier==(2 if index%2 else -1))
+			assert(court.crowd_court.has_meta("bowl_attendance")==bool(index%2))
 			var expected=browser.World.ROLES[index]
 			assert(session.offline_roster[side*6].position==expected)
 			assert(game.lineup_role(0)==index if index!=6 else game.human_libero)
@@ -141,12 +148,13 @@ func run():
 	assert(menu.confirmed==[true,false])
 	tap(menu,4,JOY_BUTTON_A)
 	await snap("options")
-	menu.options_page.find_child("Arena2",true,false).pressed.emit()
+	menu.options_page.find_child("Arena5",true,false).pressed.emit()
 	menu.launch_button.pressed.emit()
 	await scene_changed
 	await snap("court")
 	var c=current_scene
 	assert(c.devices==[9,4])
+	assert(c.game.venue_scoreboard.get_meta("bowl_attendance",0)>4000)
 	assert(c.game.side_names[0]==session.offline_clubs[0].name)
 	assert(c.game.side_names[1]==session.offline_clubs[1].name)
 	tap(c,9,JOY_BUTTON_X)

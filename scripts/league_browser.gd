@@ -21,7 +21,13 @@ const Sides=preload("res://scripts/quick_sides.gd")
 var devices=[]
 var seats=[Sides.EMPTY,Sides.EMPTY]
 const Catalogue=preload("res://scripts/quick_clubs.gd")
-const Venue=preload("res://scripts/match_venue.gd")
+# Quick Play IDs 1–4 are retired. Keep them reserved for older preferences.
+const GYM=0
+const PREMIER=5
+const ARENAS={
+	GYM:["Falcons Gym","res://assets/menu/match/venue0.jpg"],
+	PREMIER:["Premier Arena","res://assets/menu/match/premier.res"],
+}
 var arena:=-1
 var positions:=[0,0]
 var options_page:VBoxContainer
@@ -140,7 +146,8 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 		var recent:Dictionary=StorySession.match_preference("club_quick_play",{})
 		format=clampi(recent.get("format",0),0,World.FORMATS.size()-1)
 		league_id=recent.get("league","") if recent.has("arena") else ""
-		arena=clampi(recent.get("arena",-1),-1,Venue.NAMES.size()-1)
+		arena=recent.get("arena",GYM)
+		if not ARENAS.has(arena):arena=GYM
 		points_per_set=int(recent.get("points",11))
 		best_of=int(recent.get("best_of",3))
 		if not points_per_set in CLUB_POINT_TARGETS: points_per_set=11
@@ -352,31 +359,31 @@ func open_options():
 	MenuPresentation.section_label(options_page,"Arena")
 	var venues=HBoxContainer.new()
 	options_page.add_child(venues)
-	if arena<0:arena=database.teams[club_ids[0]].arena.venue
+	if not ARENAS.has(arena):arena=GYM
 	var group=ButtonGroup.new()
-	for i in Venue.NAMES.size():
+	for i in ARENAS:
 		var tile=VBoxContainer.new()
 		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		venues.add_child(tile)
 		var art=TextureRect.new()
-		art.texture=load("res://assets/menu/match/venue%d.jpg"%i)
+		art.texture=load(ARENAS[i][1])
 		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.custom_minimum_size.y=108
+		art.custom_minimum_size.y=184
 		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		var pick=button(tile,Venue.NAMES[i],func():arena=i)
+		var pick=button(tile,ARENAS[i][0],func():arena=i)
 		pick.name="Arena"+str(i)
 		pick.toggle_mode=true
 		pick.button_group=group
 		pick.button_pressed=i==arena
 		pick.add_theme_font_size_override("font_size",16)
-		pick.custom_minimum_size.y=148
+		pick.custom_minimum_size.y=226
 		pick.add_child(art)
 		art.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		art.offset_bottom=108
+		art.offset_bottom=184
 		for state in ["normal","hover","pressed","hover_pressed"]:
 			var style=MenuPresentation.box(Color("226559" if "pressed" in state else "152d3e"),Color("7aefd9" if "pressed" in state else "284253"),2)
-			style.content_margin_top=108
+			style.content_margin_top=184
 			pick.add_theme_stylebox_override(state,style)
 	launch_button=button(options_page,"Start match",func():start_club_match(-1 if split() else assigned()))
 	launch_button.custom_minimum_size.y=48
@@ -836,7 +843,14 @@ func start_club_match(controller:int) -> void:
 		team["id"]=club_ids[side]
 		var roster:Array[Dictionary]=database.profiles(club_ids[side])
 		for i in roster.size():roster[i]=Profile.clean(roster[i])
-		if side==0 and arena>=0:team.arena.venue=arena
+		if side==0 and ARENAS.has(arena):
+			# Both indoor buildings use gym physics. Override only this match copy.
+			team.arena.venue=0
+			team.arena.tier=2 if arena==PREMIER else -1
+			team.arena.name=ARENAS[arena][0]
+			if arena==PREMIER:
+				team.arena.capacity=5200
+				team.arena.attendance=4600
 		var starters=roster.slice(0,size_)
 		if size_==6:team["libero"]=roster[6]
 		team["reserves"]=roster.slice(size_+int(size_==6))

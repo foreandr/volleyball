@@ -207,7 +207,7 @@ func _ready() -> void:
 		var home:Dictionary=StorySession.offline_clubs[0]
 		home_arena=home.arena.duplicate()
 		home_arena["club"]=home.name
-		home_arena["tier"]=home.get("tier",-1)
+		home_arena["tier"]=home_arena.get("tier",home.get("tier",-1))
 		home_arena["color"]=home.kit
 		home_arena["mark"]=home.get("mark",home.name)
 		where=home.arena.venue
@@ -217,7 +217,7 @@ func _ready() -> void:
 		var supporters:int=home.fans
 		if home.has("roster_fans"):
 			supporters=int(home.roster_fans)+int(StorySession.offline_clubs[1].roster_fans)
-		var attendance:=clampi(supporters,0,capacity)
+		var attendance:=clampi(home_arena.get("attendance",supporters),0,capacity)
 		home_arena["attendance"]=attendance
 		crowd=roundi(float(attendance)/capacity*visible_seats)
 		club_attendance=attendance if home.has("roster_fans") else crowd
