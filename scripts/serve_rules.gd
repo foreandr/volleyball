@@ -7,7 +7,8 @@ const ServeProfile = preload("res://scripts/player_profile.gd")
 const TOSS_POWER_STEP := 0.75
 const LABELS := ["Spin toss","Jump float toss","Standing toss","Underhand toss"]
 const SPIN_LABELS := ["Topspin","Left spin","Right spin","Float"]
-const SPIN_TOSS_APEX := 6.4
+const SPIN_TOSS_APEX := 5.85
+const MAX_TOSS_APEX := TECHNIQUES[0].MAX_TOSS_APEX
 const SERVE_EARLY := -.26
 const SERVE_LATE := .075
 const SERVE_PERFECT := .055
@@ -100,5 +101,4 @@ static func strike_serve(shot,origin:Vector3,destination:Vector3,error:float,spi
 static func jump_toss_apex(style:int,source:Vector3,endpoint:Vector3,boosted := false) -> float:
 	var highest := maxf(source.y,endpoint.y)
 	if style!=0: return highest+TECHNIQUES[1].TOSS_CLEARANCE
-	var rise := maxf(SPIN_TOSS_APEX+.35,highest+.40)-source.y
-	return source.y+rise*(2. if boosted else 1.)
+	return maxf(SPIN_TOSS_APEX+(.25 if boosted else 0.),highest+.40)

@@ -119,7 +119,7 @@ func jump_toss_endpoint(g,from:Vector3,release:Vector3) -> Vector3:
 func adjusted_toss_apex(g,release:Vector3,contact:Vector3) -> float:
 	var boost:=spin!=3 and ServeRules.ServeProfile.Perks.active(g.human.attributes,"Spin serve")
 	var apex:=ServeRules.jump_toss_apex(3-g.serve_style,release,contact,boost)
-	return maxf(maxf(release.y,contact.y)+.05,apex+toss_height)
+	return maxf(maxf(release.y,contact.y)+.05,minf(ServeRules.MAX_TOSS_APEX,apex+toss_height))
 
 func preview_toss_apex(g) -> float:
 	if g.serve_style<2: return g.serve.apex

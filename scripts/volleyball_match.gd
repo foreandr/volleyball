@@ -3918,10 +3918,15 @@ func pass_support_receiver(index: int) -> int:
 	var target := Vector3(players[index].position.x*0.5,PLAYER_GROUND_Y,2.0)
 	return nearest_on_team(side,frames[side].to_global(target),index)
 
+func dig_target(index:int) -> Vector3:
+	if six_on_six() and lineup_role(index)==0:
+		return DIG_POT-Vector3(0.,0.,.45)
+	return DIG_TARGET
+
 func cpu_pass_target(index: int) -> Vector3:
 	if warmup_set_target.is_finite(): return warmup_set_target
 	if drill_pass_target.is_finite(): return frames[team(index)].to_local(drill_pass_target)
-	if six_on_six() and flight_kind in ["spike","dump"] and possession_team!=team(index): return DIG_TARGET
+	if six_on_six() and flight_kind in ["spike","dump"] and possession_team!=team(index): return dig_target(index)
 	var setter := setter_for_pass(index)
 	var first_ball := possession_team!=team(index) or touches==0 or last_was_block
 	if six_on_six() and first_ball and flight_kind in ["serve","free"] and lineup_role(setter)==0 and not is_human(setter):
@@ -4452,7 +4457,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var skill:float=players[index].effective_rating("Forearm defense" if technique==0 else "Hand defense")
 		var spread:=Bump.Accuracy.dig_spread(incoming_speed,skill)
 		var offset:=Bump.Accuracy.sample_offset(spread)
-		var center:=Vector2(DIG_TARGET.x,DIG_TARGET.z)
+		var outlet:=dig_target(index)
+		var center:=Vector2(outlet.x,outlet.z)
 		var aim:=center+Vector2(offset.x,offset.z)
 		var apex:=maxf(point.y+.18,4.6+offset.y)
 		var motion:=Flight.target_velocity(point,{"position":aim,"fit":"height","height":apex,"end_y":minf(2.15,apex-.15)},0.)
@@ -7398,7 +7404,10 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var third_x := pin_x-outward*1.36
 	if far>=0 and not is_human(far) and not blocks.has(far):
 		var closing_distance := Vector2(players[far].position.x-third_x,players[far].position.z-3.42).length()
-		if closing_distance<=.48+maxf(0.,eta-.28)*4.4:
+		# Once closing, allow the plant to finish rather than switching to coverage mid-step.
+		var committed:bool=triple_block_flight[side]==flight_number
+		var window:=maxf(0.,eta-(.21 if committed else .28))
+		if closing_distance<=(.58 if committed else .42)+window*4.4:
 			triple_block_flight[side]=flight_number
 		else:
 			triple_block_flight[side]=-1
@@ -7424,7 +7433,7 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 			if i==middle:
 				var inside:=minf(outward*pin_x,outward*players[pin].position.x)-.68
 				target.x=clampf(outward*inside,-CourtDimensions.HALF_WIDTH+.35,CourtDimensions.HALF_WIDTH-.35)
-			var rush:bool=i==middle and absf(players[i].position.x-target.x)>.95 and eta>.24
+			var rush:bool=(i==middle and absf(players[i].position.x-target.x)>.95 or i==far and absf(players[i].position.x-target.x)>.45) and eta>.24
 			move_cpu(i,frame.to_global(target),delta,7.6,sight,rush,rush,9.,rush,0.,0. if rush else 4.7)
 			# Keep closing early. At the last plant a square block can still cover part of the lane.
 			var block_width:=.68 if eta<=.24 else .38
@@ -7450,12 +7459,12 @@ func defend_pin_set(side:int,attack_x:float,driver:Node3D,delta:float) -> void:
 	var leader:RefCounted=blocks.get(pin)
 	if triple and not blocks.has(far) and not is_human(far) and eta>=-.03 and eta<=.37:
 		var gap := outward*(players[middle].position.x-players[far].position.x)
-		if absf(players[far].position.x-third_x)<.49 and gap>=.40 and gap<=1.10 and players[far].position.z>=3.0:
+		if absf(players[far].position.x-third_x)<.56 and gap>=.40 and gap<=1.22 and players[far].position.z>=3.0:
 			start_block(far,eta+.025)
 			if blocks.has(far):
 				var third:RefCounted=blocks[far]
 				third.square_block=true
-				if leader and leader.age<=Block.START:
+				if leader and leader.age<=Block.START and leader.drive_elapsed>=leader.drive_duration:
 					third.age=leader.age
 					third.tempo=leader.tempo
 	if blocks.has(middle) or is_human(middle) or plan.has("tip_cover"): return

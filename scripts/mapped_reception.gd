@@ -795,7 +795,7 @@ func begin_mapped_motion(root:Node3D,actor:Node3D,home:Vector3,source:Vector3,be
 	var flipped: bool=StorySession.game_options.get_value("studio_mirror",key,default_mirror(best.cell,best.part,recipe))
 	# Pick the reaching side once, before sampling contact and computing the root shift.
 	var lateral:float=(set_intercept-home).dot(basis.x)
-	if recipe.kind in ["dive","wide_dive","pancake"] and absf(lateral)>.08 and absf(recipe.side)>.001:
+	if (recipe.kind in ["dive","wide_dive","pancake"] or (defensive_contact and recipe.kind!="overhead")) and absf(lateral)>.08 and absf(recipe.side)>.001:
 		flipped=(lateral<0.)!=(recipe.side<0.)
 	mirror_motion=flipped
 	root.global_transform=Transform3D(basis,home)

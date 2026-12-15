@@ -30,15 +30,25 @@ func run():
 	print("PASS stalled point and timeout at 7-9, rotation retained, capture disabled")
 	page.apply_match_camera()
 	var normal:float=page.camera.fov
-	g.serve_pending=true
-	g.serve.ball.global_position=Vector3(0,10,-8)
-	page.follow_home_toss(1./60.)
-	assert(page.camera.fov>normal)
-	assert(page.camera.is_position_in_frustum(g.serve.ball.global_position))
-	g.serve_pending=false
-	for i in 90: page.follow_home_toss(1./60.)
-	assert(is_equal_approx(page.camera.fov,normal))
-	print("PASS toss framing and return")
+	g.serve_style=3
+	for rate in [30,60,120]:
+		for widening in [true,false]:
+			g.serve_pending=widening
+			var last:float=page.camera.fov
+			for i in range(rate*2):
+				page.follow_home_toss(1./rate)
+				var change:float=page.camera.fov-last
+				assert(absf(change)*rate<6.4 and change*(1 if widening else -1)>=-.0001)
+				last=page.camera.fov
+			assert(is_equal_approx(last,normal+(4. if widening else 0.)))
+	print("PASS smooth toss zoom and return")
+	for side in [0,1]:
+		for idx in g.slots_for(side):
+			if g.lineup_role(idx)!=0: continue
+			assert(g.dig_target(idx).is_equal_approx(Vector3(0,g.PLAYER_GROUND_Y,.55)))
+			for teammate in g.slots_for(side):
+				if g.active_identities.get(teammate,-1)==6: assert(g.choose_setter(side,idx)==teammate)
+	print("PASS setter dig outlet")
 	g.phase=g.Phase.LIVE
 	g.ball.show()
 	var start:float=g.match_clock

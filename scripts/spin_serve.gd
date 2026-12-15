@@ -7,6 +7,7 @@ func prepare_spike_driver() -> void:
 	swing.serve_power_motion=swing.power_serve_motion(kmh)
 	swing.configure_serve_finish(swing.serve_power_motion)
 
+const MAX_TOSS_APEX := 6.5
 const MAX_SERVE_SPEED := 1.55
 const MAX_SPIN_ARC := .16
 const TOSS_TOPSPIN_RPS := 6.0
@@ -53,13 +54,18 @@ func reset() -> void:
 	toss_wait=0.
 	boosted_spin=preload("res://scripts/career_perks.gd").active(player.attributes,"Spin serve")
 	super.reset()
-	if boosted_spin:
-		var seconds := super.contact_time()-toss_release_time()
-		var release_speed := (preview_origin.y-toss_origin.y)/seconds+.5*Flight.GRAVITY*seconds
-		var doubled_rise := release_speed*release_speed/Flight.GRAVITY
-		var descent := maxf(0.,toss_origin.y+doubled_rise-preview_origin.y)
-		toss_wait=sqrt(2.*doubled_rise/Flight.GRAVITY)+sqrt(2.*descent/Flight.GRAVITY)-seconds
+	if cpu_match_serve:
+		# Fit the flight to the contact point by retiming the approach before takeoff.
+		var peak:=maxf(maxf(toss_origin.y,preview_origin.y)+.05,minf(MAX_TOSS_APEX,5.85+(.25 if boosted_spin else 0.)+toss_height_bonus))
+		var duration:=sqrt(2.*(peak-toss_origin.y)/Flight.GRAVITY)+sqrt(2.*(peak-preview_origin.y)/Flight.GRAVITY)
+		toss_wait=maxf(duration-(contact_time()-toss_release_time()),toss_release_time()-approach_start_time())
 		super.reset()
+
+func toss_curve_height() -> float:
+	if cpu_match_serve:
+		var duration:=contact_time()-toss_release_time()
+		return Flight.GRAVITY*duration*duration/8.
+	return super.toss_curve_height()
 
 func contact_time() -> float:
 	if cpu_match_serve: return takeoff_time()+approach.flight_duration(active_jump_height,true)*.48

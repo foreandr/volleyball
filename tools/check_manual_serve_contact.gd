@@ -15,6 +15,7 @@ func run() -> void:
 			g.prepare_serve(style,Vector3(0,.04,-9.))
 			var manual=g.manual.service
 			manual.reset(g)
+			manual.toss_height=1.8 if style==3 else 0.
 			manual.station=Vector3(0,.04,-9.)
 			manual.button(g,style,true)
 			var initial_score:int=g.score[1]
@@ -24,7 +25,9 @@ func run() -> void:
 					manual.button(g,style,false)
 					released=true
 				g.tick_match_step(1./60.,page.ground,false)
-				if g.phase==g.Phase.READY:continue
+				if g.phase==g.Phase.READY:
+					assert(g.serve.ball.global_position.y<=6.52)
+					continue
 				var passed:bool=not release and g.score[1]==initial_score+1 and g.last_point.get("reason")=="Service fault"
 				if g.phase==g.Phase.LIVE and release and g.flight_kind=="serve" and manual.launched:
 					var gap:=hand_distance(g.human.skeleton,g.origin)-BALL_RADIUS

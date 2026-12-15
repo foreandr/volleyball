@@ -23,6 +23,7 @@ func run() -> void:
 				for tick in rate*8:
 					g.tick_match_step(1./rate,page.ground,false)
 					if g.phase==g.Phase.READY:
+						assert(g.serve.ball.global_position.y<=6.52)
 						var left:float=g.serve.contact_time()-g.serve.swing_time
 						if left>=0. and left<.22:
 							var distance:=hand_distance(rig,g.serve.ball.global_position)

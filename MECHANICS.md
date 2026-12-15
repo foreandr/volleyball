@@ -522,7 +522,8 @@ For controlled timing comparisons, run the five headless rates documented in too
 
 ### Match play and recovery
 - A custom inside pin route keeps the hitter outside and behind the attack point until the approach. The set uses the hitter’s achievable jump ceiling. The swing pose limits excessive elbow twist while keeping the wrist target.
-- Hold A to pursue a deflection, reach overhead or dive for a low ball. CPU defenders use the same recovery poses. A backup may close into another defender’s space.
+- Hold A to pursue a deflection, reach overhead or dive for a low ball. CPU defenders use the same recovery poses. A backup may close into another defender’s space. For a descending drive below chest height at platform reach, use a forearm response. The setter digs toward middle court 45 cm behind the attack line for the libero.
+- A third blocker who has begun closing gets time to finish the plant. They still need a reachable seam before takeoff.
 - A CPU overpass kill needs a reachable contact and a clear steep path to the first three metres. Otherwise the team can control the ball.
-- Fast spin serves favor pace with less lateral bend and dip. The home camera widens as needed during a toss and returns during play.
+- Fast spin serves favor pace with less lateral bend and dip. Home jump serves ease out over 1.35 seconds and back over 1.20 seconds, adding 4 degrees for spin or 2 for float. Match jump tosses top out at 6.5 m.
 - A timeout rebuilds the next point with the existing score and rotation. A stalled dead ball has a recovery timer. Automatic replay follows one timeline with a change of angle when time allows. In-match video capture is disabled.

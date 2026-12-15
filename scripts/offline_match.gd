@@ -1624,25 +1624,19 @@ func measured_match_controller(delta:float) -> void:
 		update_bench_view(delta)
 		follow_home_toss(delta)
 
-var toss_fov_extra:=0.
+var toss_zoom_progress:=0.
+var toss_zoom_degrees:=0.
 
 func follow_home_toss(delta:float) -> void:
 	if game.replay.active or bench_camera_blend>0. or warmup or sim_to_sub: return
-	var normal:float=camera_settings["Field of view"]
-	var tossing:bool=game.phase==game.Phase.READY and game.serve_pending and game.service_team==0 and is_instance_valid(game.serve)
-	if tossing:
-		var local:=camera.to_local(game.serve.ball.global_position)
-		if local.z<-.05:
-			var aspect:=get_viewport_rect().size.aspect()
-			var extent:=maxf(absf(local.y),absf(local.x)/aspect)+.17
-			# Hold the widest framing through the descent so the camera never pumps.
-			var required:=rad_to_deg(2.*atan2(extent,-local.z*.84))
-			toss_fov_extra=maxf(toss_fov_extra,clampf(required-normal,0.,maxf(0.,105.-normal)))
-	if toss_fov_extra<=0.: return
-	if not tossing:
-		toss_fov_extra*=exp(-7.*delta)
-		if toss_fov_extra<.03: toss_fov_extra=0.
-	camera.fov=normal+toss_fov_extra
+	var tossing:bool=game.phase==game.Phase.READY and game.serve_pending and game.service_team==0 and game.serve_style>=2 and is_instance_valid(game.serve)
+	if not tossing and toss_zoom_progress<=0.: return
+	# Start during the windup. A single reversible curve avoids chasing the ball frame by frame.
+	if toss_zoom_progress<=0.: toss_zoom_degrees=4. if game.serve_style==3 else 2.
+	var t:=move_toward(toss_zoom_progress,1. if tossing else 0.,delta/(1.35 if tossing else 1.20))
+	toss_zoom_progress=t
+	var eased:=t*t*t*(10.+t*(-15.+6.*t))
+	camera.fov=float(camera_settings["Field of view"])+toss_zoom_degrees*eased
 
 var break_prompt_card:PanelContainer
 const BreakPrompt=preload("res://scripts/drill_entry_prompt.gd")

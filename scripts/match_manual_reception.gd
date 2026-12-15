@@ -99,6 +99,14 @@ func plan(g,previous:float,index:=0) -> void:
 		# Map digs in the runner's current stance, including a chase away from the net.
 		source=home+actor.global_basis.z.slide(Vector3.UP).normalized()
 	var yaw:=atan2(source.x-home.x,source.z-home.z)
+	# A steep drive can enter the high front cell well before reaching the defender.
+	# Choose the arm platform if it will be below the chest at normal reach.
+	var low_drive:=false
+	if g.defensive_ball():
+		var chest_time:float=g.arrival(1.38)
+		if chest_time>previous and chest_time<g.flight_end():
+			var crossing:Vector3=(g.path_point(chest_time)-home).rotated(Vector3.UP,-yaw)
+			low_drive=crossing.z>.58 and absf(crossing.x)<1.65
 	var finish:=minf(g.flight_end(),previous+.40)
 	var p:Vector3=g.path_point(previous)
 	var t:=previous
@@ -113,6 +121,7 @@ func plan(g,previous:float,index:=0) -> void:
 			for box in boxes:
 				var span:=mapper.zone_interval(a,b,box.bounds)
 				if span.y>span.x and span.x<first:
+					if low_drive and mapper.clips[int(box.id)-1].kind=="overhead": continue
 					first=span.x
 					best=box
 			if not best.is_empty():
@@ -128,8 +137,8 @@ func plan(g,previous:float,index:=0) -> void:
 				mapper.feed_kmh=velocity.length()*3.6
 				mapper.pass_goal=g.frames[g.team(index)].to_global(g.SETTER_BASE)
 				if g.six_on_six():
-					if g.flight_kind in ["spike","dump"]:
-						mapper.pass_goal=g.frames[g.team(index)].to_global(g.DIG_TARGET)
+					if g.flight_kind in ["spike","dump"] or (g.defensive_ball() and g.lineup_role(index)==0):
+						mapper.pass_goal=g.frames[g.team(index)].to_global(g.dig_target(index))
 					else:
 						mapper.pass_goal=g.players[g.choose_setter(g.team(index),index)].global_position
 				mapper.pass_rise=3.4 if g.defensive_ball() else 3.05
@@ -145,7 +154,7 @@ func plan(g,previous:float,index:=0) -> void:
 					mapper.entry_frame=clampf(motion.contact-mapper.incoming_lead_seconds*60.,minf(6.,motion.contact),motion.contact)
 				mapper.entry_duration=clampf(motion.contact-mapper.entry_frame,3.,12.)
 				if g.defensive_ball() and motion.kind not in ["dive","wide_dive","pancake"]:
-					mapper.intercept_shift=mapper.intercept_shift.limit_length(.16)
+					mapper.intercept_shift=mapper.intercept_shift.limit_length(.55 if motion.kind!="overhead" else .16)
 				mapped_shift=mapper.intercept_shift
 				steering=Vector3.ZERO
 				return
@@ -186,7 +195,7 @@ func chase_low_drive(g,index:int,previous:float) -> bool:
 	mapper.set_intercept=target
 	mapper.incoming_lead_seconds=left
 	mapper.feed_kmh=target.distance_to(g.path_point(at-.02))/.02*3.6
-	mapper.pass_goal=g.frames[g.team(index)].to_global(g.DIG_TARGET)
+	mapper.pass_goal=g.frames[g.team(index)].to_global(g.dig_target(index))
 	mapper.pass_rise=3.4
 	landing_actor=null
 	var box:={"cell":Vector3i(1,0,2),"part":0,"id":11}
@@ -216,6 +225,10 @@ func fit_defensive_reach(g,actor:Node3D,before:Vector3,dt:float,offset:float,inc
 		if dive_goal.is_finite() and motion.kind=="dive":
 			var t:=clampf(inverse_lerp(cpu_dive_started,contact_at,g.elapsed),0.,1.)
 			stride=(dive_start.lerp(dive_goal,t)-before).slide(Vector3.UP)
+	elif motion.kind!="overhead" and offset<=.055:
+		var correction:Vector3=(mapper.set_intercept-mapper.platform_center(motion)).slide(Vector3.UP)
+		stride+=correction*smoothstep(-.22,-.035,offset)
+		limit=g.FIRST_TOUCH_SPEED_LIMIT
 	elif motion.kind=="overhead" and offset<=.09:
 		stride+=(g.path_point(maxf(contact_at,g.elapsed))-mapper.platform_center(motion)).slide(Vector3.UP)
 		limit=g.FIRST_TOUCH_SPEED_LIMIT
