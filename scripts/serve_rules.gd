@@ -64,7 +64,7 @@ static func serve_timing_power(error: float) -> float:
 
 static func serve_target_at_pace(target:Vector3,spinning:bool,speed_mps:float) -> Vector3:
 	if spinning:
-		var minimum_depth:=lerpf(2.5,5.5,smoothstep(65.,120.,speed_mps*3.6))
+		var minimum_depth:=lerpf(2.5,5.5,smoothstep(65.,120.,speed_mps*3.6))+2.75*smoothstep(100.,130.,speed_mps*3.6)
 		target.z=maxf(target.z,BallNet.NET_Z+minimum_depth)
 	return target
 

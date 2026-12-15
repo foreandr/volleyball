@@ -341,13 +341,13 @@ func _process(_dt: float) -> void:
 	if now>=cleanup_at:
 		prune()
 		cleanup_at=now+30000
-	# Keep video readbacks off the court's frame budget until rendering recovers.
-	# Editable match replays are recorded independently.
+	if in_match():
+		if live_write<0: queue_live_segment()
+		recent_frames.clear()
+		next_recent_frame=0
+		return
 	var fps := InteractionTrace.display_fps
-	# Give live play first claim on the frame budget. The editable replay
-	# and input history are separate from this background MJPEG encoder.
-	var active_scene:=get_tree().current_scene
-	var live_budget := 80 if active_scene and active_scene.has_method("prioritize_live_match") and active_scene.prioritize_live_match() else 55
+	var live_budget := 55
 	if fps<live_budget or not get_window().has_focus():
 		capture_resume_at=now+CAPTURE_RECOVERY_MS
 	if not allow_video_readback(now,fps,live_budget):
@@ -418,44 +418,12 @@ func show_incident_alert(jersey:Variant,reason:String) -> void:
 	net_alert_fade.tween_property(net_alert_label,"modulate:a",0.,.65)
 	net_alert_fade.tween_callback(net_alert_label.hide)
 
-func capture_personal_highlight(id:String,scene:Node,action:String) -> void:
-	if id.is_empty() or not capture_available: return
-	if not scene or not scene.has_method("sample_montage_camera"): return
-	var rally:int=scene.montage_rally
-	var frames:Array[Image]=scene.montage_frames.duplicate()
-	var last:Image=frames.back() if not frames.is_empty() else null
-	await get_tree().create_timer(.65).timeout
-	if is_instance_valid(scene) and get_tree().current_scene==scene and scene.montage_rally==rally:
-		var tail:Array[Image]=scene.montage_frames
-		var at:=tail.find(last) if last else -1
-		if at>=0 or not last: frames.append_array(tail.slice(at+1))
-	if frames.size()<5: return
-	var tool:=MenuPresentation.highlights.converter()
-	if tool.is_empty(): return
-	var folder:=MenuPresentation.highlights.athlete_folder(id)
-	if DirAccess.make_dir_recursive_absolute(folder)!=OK: return
-	var path:=folder.path_join("cinematic-%d-%d-%s"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id(),action])
-	alert_jobs.append(WorkerThreadPool.add_task(encode_courtside.bind(get_script(),ProjectSettings.globalize_path(path),frames,tool)))
-
-static func encode_courtside(writer:Script,path:String,frames:Array[Image],tool:String) -> void:
-	var encoded:Array[PackedByteArray]=[]
-	for frame in frames:
-		var scaled:=Image.create_from_data(frame.get_width(),frame.get_height(),false,frame.get_format(),frame.get_data())
-		scaled.resize(SIZE.x,SIZE.y,Image.INTERPOLATE_BILINEAR)
-		var jpeg:=scaled.save_jpg_to_buffer(.82)
-		encoded.append(jpeg)
-		encoded.append(jpeg)
-	encode_personal(writer,path,encoded,tool)
-
-static func encode_personal(writer:Script,path:String,frames:Array[PackedByteArray],tool:String) -> void:
-	if not write_avi(writer,path+".avi",frames): return
-	var temp:=path+".part"
-	var status:=OS.execute(tool,["-v","error","-y","-i",path+".avi","-an","-threads","1","-c:v","libtheora","-q:v","7","-f","ogg",temp])
-	if status==0: DirAccess.rename_absolute(temp,path+".ogv")
-	if FileAccess.file_exists(temp): DirAccess.remove_absolute(temp)
-	DirAccess.remove_absolute(path+".avi")
+func in_match() -> bool:
+	var scene:=get_tree().current_scene
+	return is_instance_valid(scene) and scene.has_method("allows_video_capture") and not scene.allows_video_capture()
 
 func save_incident_clip(details:Dictionary) -> String:
+	if in_match(): return ""
 	if recent_frames.size()<2 or Time.get_ticks_msec()-last_capture_at>CAPTURE_GAP_MS: return ""
 	if DirAccess.make_dir_recursive_absolute(NET_ALERT_FOLDER)!=OK: return ""
 	var id:="%d-%d"%[int(Time.get_unix_time_from_system()*1000000),OS.get_process_id()]

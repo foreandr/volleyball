@@ -7,67 +7,6 @@ const CourtDimensions = preload("res://scripts/court_dimensions.gd")
 const ReplayControls=preload("res://scripts/replay_controls.gd")
 var live_camera:=Transform3D.IDENTITY
 var live_fov:=55.
-var montage_view:SubViewport
-var montage_camera:Camera3D
-var montage_frames:Array[Image]=[]
-var montage_rally:=-1
-var montage_next_sample:=0
-var montage_read_pending:=false
-var montage_compat_read:=false
-
-class MontageRead extends "res://scripts/game_recording.gd".Capture:
-	var done:Callable
-	func start(image:Image) -> void:
-		if done.is_valid(): done.call(image)
-	func fallback() -> void:
-		if done.is_valid(): done.call(null)
-
-func sample_montage_camera() -> void:
-	if DisplayServer.get_name()=="headless" or not season_match or warmup or not GameRecording.capture_available: return
-	if game.replay.active or game.phase not in [game.Phase.LIVE,game.Phase.DEAD] or not game.is_human(0): return
-	var now:=Time.get_ticks_msec()
-	if now<montage_next_sample or montage_read_pending or not GameRecording.allow_video_readback(now,InteractionTrace.display_fps,70): return
-	if now<GameRecording.capture_pressure_until or not GameRecording.jobs.is_empty() or not get_window().has_focus(): return
-	if game.phase==game.Phase.DEAD and game.dead_age>1.: return
-	if not montage_view:
-		montage_view=SubViewport.new()
-		montage_view.size=Vector2i(640,360)
-		montage_view.world_3d=camera.get_world_3d()
-		montage_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
-		add_child(montage_view)
-		montage_camera=Camera3D.new()
-		montage_view.add_child(montage_camera)
-		montage_camera.fov=49.
-	if game.phase==game.Phase.LIVE and montage_rally!=game.rallies:
-		montage_rally=game.rallies
-		montage_frames.clear()
-	var athlete:Vector3=game.human.global_position+Vector3.UP*1.45
-	var ball_at:Vector3=game.ball.global_position
-	var focus:=Vector3(0.,1.8,CourtDimensions.NET_Z).lerp(athlete.lerp(ball_at,.5),.42)
-	var eye:=Vector3(8.2,5.8,CourtDimensions.NET_Z-4.)
-	var subjects: Array[Vector3]=[athlete+Vector3.UP,athlete-Vector3.UP*1.45,ball_at]
-	frame_replay_subjects(montage_camera,eye,focus,subjects,16./9.)
-	montage_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	montage_next_sample=now+(350 if montage_compat_read or not RenderingServer.get_rendering_device() else 150)
-	montage_read_pending=true
-	var job:=MontageRead.new()
-	job.done=finish_montage_read.bind(montage_rally)
-	await RenderingServer.frame_post_draw
-	if not is_inside_tree(): return
-	if montage_compat_read or not RenderingServer.get_rendering_device():
-		InteractionTrace.begin_work()
-		job.start(montage_view.get_texture().get_image())
-		InteractionTrace.end_work("montage_compat_readback")
-	else:
-		RenderingServer.call_on_render_thread(job.read_gpu.bind(montage_view.get_texture().get_rid()))
-
-func finish_montage_read(frame:Image,rally:int) -> void:
-	if not frame: montage_compat_read=true
-	if rally==montage_rally and frame and not frame.is_empty():
-		montage_frames.append(frame)
-		if montage_frames.size()>40: montage_frames.pop_front()
-	montage_read_pending=false
-
 var camera_changed_in_replay:=false
 var timeline:=HSlider.new()
 const Xbox = preload("res://scripts/xbox_controls.gd")
@@ -571,6 +510,7 @@ func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 func build_hud() -> void:
 	if show_match_debug_controls(): build_match_debug_controls()
 	var plate:=PanelContainer.new()
+	plate.name="MatchScoreCorner"
 	plate.position=Vector2(6,44)
 	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override("panel",MenuPresentation.box(Color("091522f7"),Color("54cbb8"),3))
@@ -1292,7 +1232,7 @@ var last_timeout_rally := -100
 var timeout_side := 0
 
 func can_take_timeout(side:=0) -> bool:
-	return timeout_formation.is_empty() and not game.between_sets and authorized and game.match_report.current.timeouts[side]<2 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
+	return timeout_formation.is_empty() and not game.between_sets and (authorized or game.phase==game.Phase.DEAD) and game.match_report.current.timeouts[side]<2 and game.phase in [game.Phase.READY,game.Phase.DEAD] and not game.replay.active
 
 var timeout_formation:Array[Transform3D]=[]
 
@@ -1304,7 +1244,24 @@ func take_timeout(side:=0) -> void:
 	for athlete in game.players:
 		athlete.stamina.recover(30.)
 		if team_benches: timeout_formation.append(athlete.transform)
+	if not team_benches: reset_after_timeout()
 	write_checkpoint()
+
+func reset_after_timeout() -> void:
+	timeout_formation.clear()
+	if game.manual: game.manual.clear_input()
+	game.hold_deciding_point=false
+	game.begin_point()
+	point_end_spots.clear()
+	formation_spots.clear()
+	skipped_greeting_rally=game.rallies
+	greeting_rally=game.rallies
+	replay_event_point=game.rallies
+	point_signal=""
+	signaled_rally=-1
+	club_call_rally=-1
+	authorized=false
+	banner.hide()
 
 func update_on_court_routes() -> void:
 	var display:bool=game.frames.size()==2 and game.manual!=null and club_call_rally==game.rallies and game.phase==game.Phase.READY and game.service_team==1 and not game.replay.active and not game.spectator and not game.career_waiting_for_sub and not game.between_sets and not cinematic_replay
@@ -1573,8 +1530,8 @@ func finish_greeting() -> void:
 	formation_spots.clear()
 	banner.hide()
 
-func prioritize_live_match() -> bool:
-	return game.low_spec and game.phase==game.Phase.LIVE and not game.replay.active
+func allows_video_capture() -> bool:
+	return false
 
 func _process(delta:float) -> void:
 	InteractionTrace.begin_work()
@@ -1608,7 +1565,6 @@ func measured_match_controller(delta:float) -> void:
 	if not timeout_formation.is_empty():
 		run_set_break(delta)
 		return
-	sample_montage_camera()
 	InteractionTrace.begin_work()
 	if not game.replay.active: update_spectators(delta)
 	InteractionTrace.end_work("crowd_animation")
@@ -1664,7 +1620,29 @@ func measured_match_controller(delta:float) -> void:
 		if game.phase==game.Phase.FINISHED: step_match_view(delta)
 	else:
 		step_match_view(delta)
-	if break_age==0.: update_bench_view(delta)
+	if break_age==0.:
+		update_bench_view(delta)
+		follow_home_toss(delta)
+
+var toss_fov_extra:=0.
+
+func follow_home_toss(delta:float) -> void:
+	if game.replay.active or bench_camera_blend>0. or warmup or sim_to_sub: return
+	var normal:float=camera_settings["Field of view"]
+	var tossing:bool=game.phase==game.Phase.READY and game.serve_pending and game.service_team==0 and is_instance_valid(game.serve)
+	if tossing:
+		var local:=camera.to_local(game.serve.ball.global_position)
+		if local.z<-.05:
+			var aspect:=get_viewport_rect().size.aspect()
+			var extent:=maxf(absf(local.y),absf(local.x)/aspect)+.17
+			# Hold the widest framing through the descent so the camera never pumps.
+			var required:=rad_to_deg(2.*atan2(extent,-local.z*.84))
+			toss_fov_extra=maxf(toss_fov_extra,clampf(required-normal,0.,maxf(0.,105.-normal)))
+	if toss_fov_extra<=0.: return
+	if not tossing:
+		toss_fov_extra*=exp(-7.*delta)
+		if toss_fov_extra<.03: toss_fov_extra=0.
+	camera.fov=normal+toss_fov_extra
 
 var break_prompt_card:PanelContainer
 const BreakPrompt=preload("res://scripts/drill_entry_prompt.gd")
@@ -1753,11 +1731,7 @@ func run_set_break(delta:float) -> bool:
 	if team_benches: team_benches.dismiss_huddle()
 	baseline_reached=false
 	if timeout:
-		for i in game.players.size():
-			game.players[i].transform=timeout_formation[i]
-			game.players[i].reset_ready_idle()
-		timeout_formation.clear()
-		banner.hide()
+		reset_after_timeout()
 	else:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
@@ -1905,7 +1879,7 @@ func step_match_view(delta: float) -> void:
 	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
 		if game.manual: game.manual_ready_movement(delta,ground,false)
 		elif game.six_on_six(): game.pose_serve_receive_wait(delta)
-	if authorized or game.replay.active:
+	if authorized or game.replay.active or game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		if not game.spectator and not game.replay.active and game.manual.context()=="receive": aim_stick(delta)
 		if game.replay.active:
 			var pads:=Input.get_connected_joypads()
@@ -2340,8 +2314,21 @@ func start_cinematic(clip: Array[Dictionary], title: String, point_time: float, 
 	cinematic_point=point_time-float(clip.front().time)
 	cinematic_ace=title in ["Spin serve ace","Float serve ace"]
 	cinematic_actor=actor
-	collect_replay_subjects(clip)
-	cinematic_angle=2 if summary_replay or single_angle else 0
+	# Play once in chronological order. Cut from the approach to the finish.
+	var impact:=cinematic_point-.45
+	var nearest:=INF
+	for sample in clip:
+		var t:=float(sample.time)-float(clip.front().time)
+		if t>cinematic_point or cinematic_actor<0 or cinematic_actor>=mini(game.players.size(),sample.actors.size()): continue
+		var root_at:Vector3=game.players[cinematic_actor].get_parent_node_3d().to_global(sample.actors[cinematic_actor].root.origin)
+		var gap:=Vector3(sample.ball.origin).distance_squared_to(root_at+Vector3.UP*2.25)
+		if gap<nearest:
+			nearest=gap
+			impact=t
+	cinematic_cut=clampf(impact+.09,.1,maxf(.1,cinematic_point-.1))
+	cinematic_angle=2 if summary_replay or single_angle or cinematic_point<.65 else 0
+	game.replay.seek(game,maxf(0.,impact-(1.55 if cinematic_ace else .95)))
+	game.replay.playing=true
 	frame_cinematic_angle()
 	banner.hide()
 	cinematic_caption.text="Replay  ·  "+title
@@ -2395,38 +2382,72 @@ func clear_court_angle(eye:Vector3) -> bool:
 func frame_replay_subjects(view:Camera3D,eye:Vector3,focus:Vector3,subjects:Array[Vector3],aspect:float,locked_low:=false) -> float:
 	return ReplayControls.frame_replay_subjects(view,eye,focus,subjects,aspect,locked_low)
 
+var cinematic_cut:=0.
+var first_eye:=Vector3.ZERO
+
 func frame_cinematic_angle() -> void:
+	var review=game.replay
+	var segment:Array[Dictionary]=[]
+	var end_time:=cinematic_cut if cinematic_angle==0 else cinematic_point+.4
+	for sample in review.frames:
+		var time:=float(sample.time)-float(review.frames[0].time)
+		if time>=review.clock-.025 and time<=end_time+.025: segment.append(sample)
+	if segment.is_empty(): segment.append(review.frames[review.index])
+	var actor:=cinematic_actor
+	# Follow the ball on the receiving side instead of framing the distant hitter.
+	if cinematic_angle==1: cinematic_actor=-1
+	collect_replay_subjects(segment)
 	var net:=CourtDimensions.NET_Z
-	var flank:=1. if cinematic_focus.x<0. else -1.
 	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
-	var eyes:Array[Vector3]=[Vector3(flank*8.2,5.8,net-3.8),Vector3(flank*7.2,4.9,net+4.8),Vector3(flank*8.5,6.3,net+2.2)]
-	var framed:=false
-	if cinematic_angle==1:
-		for depth:float in [-7.5,7.5]:
-			var low:=Vector3(flank*3.7,2.2,net+depth)
-			if clear_court_angle(low) and frame_replay_subjects(camera,low,cinematic_focus,cinematic_subjects,aspect,true)<=ReplayControls.MAX_FOV:
-				framed=true
-				break
-	if not framed:
-		frame_replay_subjects(camera,eyes[cinematic_angle],cinematic_focus,cinematic_subjects,aspect)
-	var lead:float=([2.8,1.6,99.] if cinematic_ace else [2.1,1.4,99.])[cinematic_angle]
-	game.replay.seek(game,maxf(0.,cinematic_point-lead))
-	game.replay.playing=true
+	var side:=1. if cinematic_focus.z>=net else -1.
+	var flank:=1. if game.rallies%2==0 else -1.
+	var center:=clampf(cinematic_focus.x,-3.,3.)
+	var eyes:Array[Vector3]=[]
+	for sign_x:float in [flank,-flank]:
+		var rear:=clampf(cinematic_focus.z+side*4.8,net-11.,net+11.)
+		var wing:=net+side*clampf(absf(cinematic_focus.z-net)+1.25,2.,8.)
+		# Stay inside the sideline furniture and away from the referee towers.
+		var shoulder:=Vector3(clampf(center+sign_x*1.55,-4.4,4.4),2.25,rear)
+		var sideline:=Vector3(sign_x*6.4,3.25,wing)
+		eyes.append(shoulder if cinematic_angle==0 else sideline)
+		eyes.append(Vector3(sign_x*4.4,4.25,net+side*8.3))
+		eyes.append(Vector3(sign_x*7.,5.2,wing))
+		eyes.append(Vector3(sign_x*7.5,6.8,net+side*6.))
+	var best:=INF
+	var chosen:=Vector3.INF
+	for eye in eyes:
+		if not clear_court_angle(eye): continue
+		var fov:=frame_replay_subjects(camera,eye,cinematic_focus,cinematic_subjects,aspect,true)
+		if fov>ReplayControls.MAX_FOV: continue
+		var cost:=eye.distance_to(cinematic_focus)+eye.y*.55
+		if cinematic_angle==1:
+			var previous:=cinematic_focus.direction_to(first_eye)
+			cost+=12.*smoothstep(.55,.95,previous.dot(cinematic_focus.direction_to(eye)))
+		if cinematic_angle==0: cost+=absf(eye.x-center)*.75
+		if cinematic_angle==1: cost+=absf(eye.z-cinematic_focus.z)*.75
+		if cost<best:
+			best=cost
+			chosen=eye
+	if chosen.is_finite():
+		frame_replay_subjects(camera,chosen,cinematic_focus,cinematic_subjects,aspect,true)
+	else:
+		# An obstructed courtside view needs a high angle on the relevant half.
+		frame_replay_subjects(camera,Vector3(flank*7.,6.8,net+side*6.),cinematic_focus,cinematic_subjects,aspect)
+	if cinematic_angle==0: first_eye=camera.global_position
+	cinematic_actor=actor
 
 func step_cinematic_replay(delta:float) -> void:
 	var review=game.replay
 	if not review.active:
 		finish_cinematic_replay()
 		return
-	var age:float=review.clock
-	var span:float=review.duration()
-	review.speed=.60 if cinematic_angle<2 else (.48 if age<span*.22 else .31)
+	review.speed=.38 if absf(review.clock-cinematic_cut)<.26 else .68
 	game.tick_match(delta,ground)
-	if cinematic_angle<2 and (review.clock>=cinematic_point+.35 or not review.playing):
-		cinematic_angle+=1
-		frame_cinematic_angle()
-	elif not review.playing:
+	if not review.playing or review.clock>=cinematic_point+.40:
 		finish_cinematic_replay()
+	elif cinematic_angle==0 and review.clock>=cinematic_cut:
+		cinematic_angle=1
+		frame_cinematic_angle()
 
 func finish_cinematic_replay() -> void:
 	cinematic_replay=false

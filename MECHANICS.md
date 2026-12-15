@@ -519,3 +519,10 @@ Six-on-six live play advances in 1/60 s steps before game speed and reflex effec
 For committed match spikes, accepted finger and palm contacts deliver the selected shot with the same power rule. Shot selection, skill, stamina and trajectory can still change the speed. The recorded contact surface stays available for diagnostics. Intentional rolls, tips and emergency outlets keep their own behavior.
 
 For controlled timing comparisons, run the five headless rates documented in tools/compare_rally_fps.py. Read display time separately from simulation time. The jump and peak speed columns are sampled at display intervals, so those observations can differ even when impact is identical.
+
+### Match play and recovery
+- A custom inside pin route keeps the hitter outside and behind the attack point until the approach. The set uses the hitter’s achievable jump ceiling. The swing pose limits excessive elbow twist while keeping the wrist target.
+- Hold A to pursue a deflection, reach overhead or dive for a low ball. CPU defenders use the same recovery poses. A backup may close into another defender’s space.
+- A CPU overpass kill needs a reachable contact and a clear steep path to the first three metres. Otherwise the team can control the ball.
+- Fast spin serves favor pace with less lateral bend and dip. The home camera widens as needed during a toss and returns during play.
+- A timeout rebuilds the next point with the existing score and rotation. A stalled dead ball has a recovery timer. Automatic replay follows one timeline with a change of angle when time allows. In-match video capture is disabled.

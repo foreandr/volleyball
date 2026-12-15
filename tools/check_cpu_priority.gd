@@ -63,5 +63,9 @@ func run():
 		var expected="block" if h<3. else ("spike" if h<4. else "pass")
 		assert(g.overpass_action==expected and jumped==(expected!="pass"))
 		assert(g.flight_kind==expected)
+		if expected=="spike":
+			var landing:Vector3=g.frames[0].to_local(g.path_point(g.flight_end()))
+			assert(g.net_hit.is_empty() and landing.z>g.Net.NET_Z and landing.z<g.Net.NET_Z+3.)
+			print("PASS overpass bounce depth ",landing.z-g.Net.NET_Z)
 	print("PASS priority and overpasses")
 	quit()

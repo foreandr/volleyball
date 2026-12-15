@@ -594,3 +594,6 @@ The animation editor groups named motions by category. Attacking has one officia
 ### Shared serve and spike arm swing
 
 CPU and player athletes use the same arm motion for a given technique. The Raised elbow bend control sets the pullback for everyone in drills and career. Ratings and ball placement can affect timing and reach.
+
+### Inside pin approaches
+A front-row outside or opposite on a custom inside set approaches diagonally from their own wing, even if the target crosses center. Changing width moves the destination while preserving lateral and forward travel. A fast shoot shortens the runway. A player already committed to a jump or late in transition uses the space still available.

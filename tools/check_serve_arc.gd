@@ -19,11 +19,30 @@ func run():
 		Camp.configure_serve_curve(spin,contact,80.,0,mode,.2,0.,true)
 		spin.begin_serve_curve()
 		var boosted:Vector3=spin.serve_curve_offset(.5,1.)
-		assert(is_equal_approx(boosted.x,4.*normal.x))
-		assert(is_equal_approx(boosted.y,2.*normal.y))
+		assert(absf(boosted.x)>=absf(normal.x) and absf(boosted.x)<.25)
+		assert(boosted.y>normal.y and boosted.y<.20)
 		assert(is_equal_approx(spin.reception_spin_rps(),spin.reception_spin_vector().length()))
 		assert(spin.serve_curve_offset(1.,1.).is_zero_approx())
-		assert(absf(boosted.x)>1. if mode!=0 else is_equal_approx(spin.reception_spin_rps(),16.))
+		assert(absf(boosted.x)>0. if mode!=0 else spin.reception_spin_rps()>8.)
+	spin.apply_spin_rating(133.)
+	for boosted in [false,true]:
+		var last_bend:=INF
+		for kmh in [80.,105.,120.,135.,145.]:
+			var start:=Vector3(0.,3.8,-6.)
+			Camp.configure_serve_curve(spin,start,kmh,0,1,.2,0.,boosted)
+			spin.sidespin=.85
+			Camp.strike_serve(spin,start,Vector3(0.,.105,12.5),0.,true,true,133.,true)
+			var bend:Vector3=spin.serve_curve_offset(spin.planned_duration*.5,spin.planned_duration)
+			var peak:=start.y
+			for frame in 61: peak=maxf(peak,spin.flight_point(spin.planned_duration*frame/60.).y)
+			print("PACE ",kmh," perk ",boosted," actual ",spin.velocity.length()*3.6," peak ",peak," bend ",bend)
+			assert(spin.net_hit.is_empty())
+			assert(bend.length()<=last_bend+.005)
+			last_bend=bend.length()
+			if kmh>=120.:
+				assert(spin.velocity.length()*3.6>=kmh*.95)
+				assert(peak<=start.y+.05 and absf(bend.x)<.25 and bend.y<.85)
+			assert(spin.serve_curve_offset(spin.planned_duration,spin.planned_duration).is_zero_approx())
 	var serve_origin:=Vector3(0,3.3,-7.8)
 	var speeds:Array[float]=[]
 	for rating in [40.,92.]:

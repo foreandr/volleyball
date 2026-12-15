@@ -341,6 +341,7 @@ func context() -> String:
 	if g.phase==g.Phase.READY: return "serve" if g.is_human(g.server_index()) else "receive"
 	if g.phase!=g.Phase.LIVE: return ""
 	if overpass_block_window(): return "block"
+	if g.flight_kind=="block" and g.receiving_team==0 and not g.blocks.has(0): return "receive"
 	if g.six_on_six() and g.flight_kind=="free" and g.overpass_flight==g.flight_number: return "receive"
 	if g.flight_kind=="pass" and g.human_can_set() and g.touches==1: return "set"
 	if g.expected_hitter==0 or (not g.back_row_setter(0) and g.flight_kind=="pass" and g.possession_team==0 and g.touches==1): return "attack"

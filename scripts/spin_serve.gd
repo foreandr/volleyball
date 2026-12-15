@@ -10,23 +10,34 @@ func prepare_spike_driver() -> void:
 const MAX_SERVE_SPEED := 1.55
 const MAX_SPIN_ARC := .16
 const TOSS_TOPSPIN_RPS := 6.0
-const PERK_SIDE_SCALE := 4.0
-const PERK_TOP_SCALE := 2.0
+const PERK_SIDE_SCALE := 1.20
+const PERK_TOP_SCALE := 1.08
 var boosted_spin := false
 var released_spin_scale := 1.0
 var topspin_rise := 0.0
 var ball_spin_response := 1.0
 var spin_enabled:=true
-var use_spin_clearance:=false
 
 func apply_spin_rating(rating:float) -> void:
-	topspin_rise=.90*smoothstep(45.,100.,rating)
+	topspin_rise=.78*smoothstep(45.,100.,rating)
+
+# Fast serves have less time to bend. Fit clearance with the same curve
+# that the preview and the live ball add to the ballistic flight.
+func pace_weight(speed:float) -> float:
+	return smoothstep(70.,140.,speed*3.6)
+
+func spin_lift(duration:float,weight:float,scale_factor:float) -> float:
+	return (minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise*lerpf(1.,.78,weight))*scale_factor*ball_spin_response
 
 func minimum_aim_duration(start:Vector3) -> float:
 	var duration:=super.minimum_aim_duration(start)
 	if not spin_enabled: return duration
 	# The topspin arc already lifts the path by 4*h*f*(1-f) at the tape.
-	return sqrt(maxf(0.,duration*duration-8.*topspin_rise*ball_spin_response/Flight.GRAVITY))
+	var weight:=pace_weight(test_speed_mps) if test_speed_mps>0. else 1.
+	var lift:=spin_lift(0.,weight,PERK_TOP_SCALE if boosted_spin else 1.)
+	# Drive hard serves closer to the tape without overriding a high aim.
+	lift+=weight*minf(.12,maxf(0.,tape_clearance-.08))
+	return sqrt(maxf(0.,duration*duration-8.*lift/Flight.GRAVITY))
 
 var toss_wait := 0.0
 var serve_speed := MAX_SERVE_SPEED
@@ -95,7 +106,7 @@ func clear_net_launch(start: Vector3,launch: Vector3) -> Vector3:
 
 func aimed_velocity(start: Vector3,pace := 1.) -> Vector3:
 	var launch := super.aimed_velocity(start,pace)
-	return launch if test_speed_mps>0. and (not compact_toss or use_spin_clearance) else clear_net_launch(start,launch)
+	return launch if test_speed_mps>0. else clear_net_launch(start,launch)
 
 func launch_velocity(start: Vector3, duration: float) -> Vector3:
 	return clear_net_launch(start,(target-start)/duration+Vector3.UP*(0.5*Flight.GRAVITY*duration))
@@ -121,8 +132,9 @@ func spin_offset(progress: float, launch: Vector3, curve: float, duration: float
 	if not spin_enabled: return Vector3.ZERO
 	var side := Vector3.UP.cross(launch.slide(Vector3.UP).normalized())
 	var envelope := 4.0*progress*(1.0-progress)
-	var bend := minf(MAX_SPIN_ARC,.15*duration*duration)+topspin_rise
-	return (-side*curve*1.15+Vector3.UP*bend*spin_scale)*envelope*ball_spin_response
+	var weight:=pace_weight(launch.length())
+	var lateral:=curve*lerpf(.55,.12,weight)*ball_spin_response
+	return (-side*lateral+Vector3.UP*spin_lift(duration,weight,spin_scale))*envelope
 
 
 func reception_spin_rps() -> float:

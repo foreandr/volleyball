@@ -41,7 +41,7 @@ func start_block(index:int, remaining:=INF, reads_second:=false, overpass_swing:
 	if index in wall:
 		super.start_block(index,remaining,reads_second,false,partner_push)
 
-func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false, plant_at_side := false) -> void:
+func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false) -> void:
 	if team(index)==1 and not wall.is_empty():
 		if index not in wall: return
 		var mark:=frames[1].to_local(target)
@@ -49,7 +49,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		var tip:bool=read.get("flight",-1)==flight_number and read.has("tip_cover") and index==read.roles.y
 		mark.z=maxf(mark.z,1.85 if tip else 3.10)
 		target=frames[1].to_global(mark)
-	super.move_cpu(index,target,delta,speed,receive_facing,chase,turn_to_travel,turn_rate,paced_run,run_cadence,shuffle_pace,outside_direction,shoulder_x,backpedal,plant_at_side)
+	super.move_cpu(index,target,delta,speed,receive_facing,chase,turn_to_travel,turn_rate,paced_run,run_cadence,shuffle_pace,outside_direction,shoulder_x,backpedal)
 
 func present_wall_score(_points:Vector2i) -> void:
 	pass
@@ -66,8 +66,6 @@ func prepare_serve(style:int,station:=Vector3.INF) -> void:
 	super.prepare_serve(style,Vector3(-2.45,.04,-8.95) if not station.is_finite() else station)
 	serve.tape_clearance=.12
 	if style==TOPSPIN_SERVE:
-		# The topspin curve already accounts for net clearance.
-		serve.use_spin_clearance=true
 		# Use the manual jump-spin power curve even when the drill forces the serve type.
 		var index:=server_index()
 		serve.test_speed_mps=preload("res://scripts/swing_speed.gd").jump_spin_launch_kmh(players[index])*poise_multiplier(index)/3.6

@@ -81,7 +81,7 @@ func button(down:bool,g) -> void:
 
 func eligible(g) -> bool:
 	var warmup_toss: bool=g.warmup_control and g.warmup_receiver==0 and g.flight_kind=="free"
-	return g.phase==g.Phase.LIVE and not g.setter_skips_serve_receive(0) and g.receiving_team==0 and g.last_player!=0 and (warmup_toss or g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
+	return g.phase==g.Phase.LIVE and not g.setter_skips_serve_receive(0) and g.receiving_team==0 and (g.last_player!=0 or g.last_was_block) and (warmup_toss or g.flight_kind=="serve" or g.defensive_ball()) and not g.blocks.has(0)
 
 func meter(g,point:Vector3) -> Dictionary:
 	if not grade.is_empty(): return grade
@@ -95,8 +95,8 @@ func plan(g,previous:float,index:=0) -> void:
 	var source:Vector3=g.players[g.last_player].global_position
 	if g.warmup_control and g.flight_kind=="free": source=g.origin
 	if g.last_player==index: source=g.path_point(previous)
-	if not g.is_human(index):
-		# The CPU has already turned during its read. Pick the clip in that stance.
+	if not g.is_human(index) or g.defensive_ball():
+		# Map digs in the runner's current stance, including a chase away from the net.
 		source=home+actor.global_basis.z.slide(Vector3.UP).normalized()
 	var yaw:=atan2(source.x-home.x,source.z-home.z)
 	var finish:=minf(g.flight_end(),previous+.40)
@@ -168,12 +168,14 @@ func chase_low_drive(g,index:int,previous:float) -> bool:
 	var delta:Vector3=(target-actor.global_position).slide(Vector3.UP)
 	var gap:=delta.length()
 	var heading:=delta.normalized()
-	if gap<1.45 or heading.dot(actor.global_basis.z)<-.1: return false
+	if gap<1.25 or heading.dot(actor.global_basis.z)<.20: return false
+	if g.is_human(index) and (gap>1.65+g.FIRST_TOUCH_SPEED_LIMIT*left or heading.dot(actor.global_basis.z)<.52): return false
 	var upright:Vector3=g.path_point(g.arrival(.94))
 	if (upright-actor.global_position).slide(Vector3.UP).length()<1.13: return false
 	# Keep running on short reads. Long reaches need time to carry momentum into the fall.
 	var windup:=lerpf(CPU_DIVE_WINDUP,.37,smoothstep(1.85,3.12,gap))
 	if left>windup or gap>3.7:
+		if g.is_human(index): return false
 		var facing:Vector3=g.frames[g.team(index)].global_basis.inverse()*heading
 		g.move_cpu(index,target,g.elapsed-previous,g.FIRST_TOUCH_SPEED_LIMIT,facing,true,true,g.GymPaths.TURN_RATE,true)
 		return true
@@ -189,6 +191,9 @@ func chase_low_drive(g,index:int,previous:float) -> bool:
 	landing_actor=null
 	var box:={"cell":Vector3i(1,0,2),"part":0,"id":11}
 	motion=mapper.begin_mapped_motion(anchor,actor,home,home+heading,box,.0)
+	var incoming:Vector3=target-g.path_point(maxf(0.,at-.02))
+	axis=incoming.slide(Vector3.UP).normalized()
+	speed=maxf(.1,incoming.slide(Vector3.UP).length()/.02)
 	cpu_dive_started=previous
 	# Solve the root endpoint once against the authored platform. The ball can
 	# still miss, since normal movement caps and swept contact checks apply.
@@ -201,6 +206,26 @@ func chase_low_drive(g,index:int,previous:float) -> bool:
 	mapped_shift=mapper.intercept_shift
 	steering=Vector3.ZERO
 	return true
+
+# Both control paths fit the same authored reach, then sweep the actual limbs.
+func fit_defensive_reach(g,actor:Node3D,before:Vector3,dt:float,offset:float,incoming:Vector3) -> void:
+	var stride:=(actor.global_position-before).slide(Vector3.UP)
+	var limit:=2.4
+	if motion.kind in ["dive","wide_dive","pancake"]:
+		limit=g.FIRST_TOUCH_SPEED_LIMIT*(Map.Dive.LUNGE_RATE if offset<0. else 1.)
+		if dive_goal.is_finite() and motion.kind=="dive":
+			var t:=clampf(inverse_lerp(cpu_dive_started,contact_at,g.elapsed),0.,1.)
+			stride=(dive_start.lerp(dive_goal,t)-before).slide(Vector3.UP)
+	elif motion.kind=="overhead" and offset<=.09:
+		stride+=(g.path_point(maxf(contact_at,g.elapsed))-mapper.platform_center(motion)).slide(Vector3.UP)
+		limit=g.FIRST_TOUCH_SPEED_LIMIT
+	var height:=actor.global_position.y
+	actor.global_position=before+stride.limit_length(limit*dt)
+	actor.global_position.y=height
+	mapper.lean_into_dig(motion,mapper.set_intercept if offset<0. else g.ball.global_position,offset)
+	if motion.kind=="overhead" and absf(offset)<.10:
+		var next:Vector3=g.path_point(minf(g.flight_end(),g.elapsed+.018))
+		mapper.guide_overhead_hands(incoming,next,1.-smoothstep(.035,.10,absf(offset)))
 
 func cpu_dig(g,index:int,previous:float) -> bool:
 	mapper.defensive_contact=true
@@ -236,36 +261,16 @@ func cpu_dig(g,index:int,previous:float) -> bool:
 	var target_yaw := atan2(facing.x,facing.z)
 	var forward:Vector3=g.frames[g.team(index)].global_basis.z
 	var net_yaw:=atan2(forward.x,forward.z)
-	var yaw_limit:float=1.65 if dive_goal.is_finite() else g.cpu_dig_turn_limit(index)
+	var yaw_limit:float=g.cpu_dig_turn_limit(index) if not dive_goal.is_finite() else PI
 	var guide_yaw:=net_yaw+clampf(angle_difference(net_yaw,target_yaw),-yaw_limit,yaw_limit)
 	var yaw := rotate_toward(before_yaw,guide_yaw,g.GymPaths.TURN_RATE*step)
 	var pose := actor.global_transform
 	pose.basis=Basis(Vector3.UP,angle_difference(target_yaw,yaw))*pose.basis
-	var travel := pose.origin-before
-	var max_speed:float=g.FIRST_TOUCH_SPEED_LIMIT*Map.Dive.LUNGE_RATE if motion.kind in ["dive","wide_dive","pancake"] and offset<0. else g.FIRST_TOUCH_SPEED_LIMIT if motion.kind in ["dive","wide_dive","pancake"] else 2.4
-	if motion.kind=="overhead" and offset<=.09:
-		# Carry the hands to the read point within the first-touch movement limit.
-		actor.global_transform=pose
-		var hands:=mapper.platform_center(motion)
-		var target:Vector3=pose.origin+g.path_point(maxf(contact_at,g.elapsed))-hands
-		var stride:Vector3=(target-before).slide(Vector3.UP)
-		travel=Vector3(stride.x,travel.y,stride.z)
-		max_speed=g.FIRST_TOUCH_SPEED_LIMIT
-	if dive_goal.is_finite() and is_finite(cpu_dive_started) and motion.kind=="dive":
-		var t:=clampf(inverse_lerp(cpu_dive_started,contact_at,g.elapsed),0.,1.)
-		var aim:=dive_start.lerp(dive_goal,t)
-		travel=(aim-before).slide(Vector3.UP)+Vector3.UP*travel.y
-	var horizontal := travel.slide(Vector3.UP).limit_length(max_speed*step)
-	pose.origin=before+horizontal+Vector3.UP*travel.y
 	actor.global_transform=pose
 	g.animated[index]=true
-	mapper.lean_into_dig(motion,mapper.set_intercept if offset<0. else g.ball.global_position,offset)
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
-	if motion.kind=="overhead" and absf(offset)<.10:
-		var guide := 1.-smoothstep(.035,.10,absf(offset))
-		var next: Vector3=g.path_point(minf(g.flight_end(),g.elapsed+.018))
-		mapper.guide_overhead_hands(a,next,guide)
+	fit_defensive_reach(g,actor,before,step,offset,a)
 	if mapper.segment_touch(motion,a,b):
 		for refinement in 7:
 			var mid:=a.lerp(b,.5)
@@ -301,11 +306,12 @@ func step(g,previous:float,delta:float,controls) -> bool:
 			closest_receive_gap=minf(closest_receive_gap,mapper.segment_gap(g.human,{},g.path_point(previous),g.ball.global_position))
 		if not held or g.elapsed<next_check: return false
 		next_check=g.elapsed+.035
-		plan(g,previous)
+		if not chase_low_drive(g,0,previous): plan(g,previous)
 		if motion.is_empty(): return false
 	else:
 		controls.read_pace_input()
 		var stick:Vector2=controls.movement_input()
+		if dive_goal.is_finite(): stick=Vector2.ZERO
 		var shift:Vector3=controls.match_move_direction(stick)*delta*preload("res://scripts/player_ground_controls.gd").speed(controls.focus_requested,controls.sprint_requested)
 		anchor.position+=shift
 		steering+=shift
@@ -315,16 +321,13 @@ func step(g,previous:float,delta:float,controls) -> bool:
 	var offset:float=g.elapsed-contact_at
 	var frame:=float(motion.contact)+offset*60.
 	if offset<0.: frame=motion.contact+minf(0.,(mapper.incoming_lead_seconds+offset)*rate-mapper.incoming_lead_seconds)*60.
+	if dive_goal.is_finite(): frame=cpu_dig_frame(motion.contact,g.elapsed,contact_at,cpu_dive_started)
 	mapper.sample_receiver(motion,clampf(frame,0.,motion.frames),true,mapper.legs)
-	if g.defensive_ball():
-		var travel:Vector3=g.human.global_position-before
-		var speed_limit:float=g.FIRST_TOUCH_SPEED_LIMIT*(Map.Dive.LUNGE_RATE if offset<0. else 1.) if motion.kind in ["dive","wide_dive","pancake"] else 2.4
-		g.human.global_position=before+travel.slide(Vector3.UP).limit_length(speed_limit*delta)+Vector3.UP*travel.y
 	g.animated[0]=true
 	var a:Vector3=g.path_point(previous)
 	var b:Vector3=g.ball.global_position
-	if mapper.defensive_contact: mapper.lean_into_dig(motion,mapper.set_intercept if offset<0. else g.ball.global_position,offset)
-	var cutoff:=Contact.joint(g.human,"Head").dot(axis)-.09+.20
+	if mapper.defensive_contact: fit_defensive_reach(g,g.human,before,delta,offset,a)
+	var cutoff:=INF if mapper.defensive_contact else Contact.joint(g.human,"Head").dot(axis)-.09+.20
 	if a.dot(axis)>cutoff or g.elapsed>contact_at+.25:
 		g.finish_mapped_receive_pose(self)
 		next_check=g.flight_end()

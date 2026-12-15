@@ -363,6 +363,7 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 		var pad:=wrist_at.lerp(knuckle,.64)
 		var pole:Vector3=author.point(pose,"lowerarm_r")-author.point(pose,"upperarm_r")
 		var shoulder_r:Vector3=author.point(pose,"upperarm_r")
+		var authored_upper:=pole
 		var outside := (shoulder_r-Vector3(author.point(pose,"upperarm_l"))).normalized()
 		# Use the same bend plane when handing the chamber over to contact IK.
 		pole=(outside+Vector3.UP*.18) if quick_stroke else pole.normalized().lerp((outside+Vector3.UP*.30).normalized(),smoothstep(.10,.54,reach))
@@ -407,6 +408,15 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 					downward_travel+=drop*smoothstep(.080,.120,swing_time*speed_factor)
 				fitted_wrist.y=maxf(fitted_wrist.y,shoulder_r.y+previous_drive_wrist_height-downward_travel)
 			author.limb(pose,"upperarm_r","lowerarm_r","hand_r",fitted_wrist,pole,weight,minf(178.,elbow_cap),true)
+			if not serve_arm_motion and not (tip_shot or roll_shot or shovel):
+				# Swivel only around the shoulder-wrist axis. This preserves the
+				# fitted wrist, reach and elbow flexion on either handed rig.
+				var axis:=shoulder_r.direction_to(author.point(pose,"hand_r"))
+				var original:=authored_upper.slide(shoulder_r.direction_to(wrist_at))
+				var fitted_upper:Vector3=author.point(pose,"lowerarm_r")-shoulder_r
+				var correction:=elbow_swivel(axis,original,fitted_upper)
+				if not is_zero_approx(correction):
+					author.rotate_world(pose,"upperarm_r",axis,correction)
 			author.set_world_basis(pose,"hand_r",hand_basis)
 			# Keep extended fingertips behind the pad until the ball clears the hand.
 			for digit in ["index","middle","ring","pinky"]:
@@ -539,6 +549,16 @@ static func limit_shoulder_twist(previous: Quaternion, target: Quaternion, axis:
 static func limit_shoulder_step(previous: Quaternion, target: Quaternion, budget: float) -> Quaternion:
 	var gap := previous.angle_to(target)
 	return previous.slerp(target,budget/gap) if gap>budget else target
+
+static func elbow_swivel(axis:Vector3,reference:Vector3,fitted:Vector3) -> float:
+	var goal:=reference.slide(axis)
+	var current:=fitted.slide(axis)
+	# The bend plane becomes undefined as the arm straightens.
+	var confidence:=smoothstep(.025,.075,minf(goal.length(),current.length()))
+	if confidence<=0.: return 0.
+	var error:=current.signed_angle_to(goal,axis)
+	var limit:=deg_to_rad(35.)
+	return (error-clampf(error,-limit,limit))*confidence
 
 func protect_hitting_arm(hitter: Node3D) -> void:
 	var rig: Skeleton3D=hitter.skeleton
