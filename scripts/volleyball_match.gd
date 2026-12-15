@@ -791,7 +791,7 @@ var release_tick := -1
 var defense_look: Array[Vector3]=[]
 var defense_look_ticks:=PackedInt32Array()
 func coverage_facing(index:int) -> Vector3:
-	if not low_spec or flight_kind!="pass" or elapsed+.35>=duration:
+	if flight_kind!="pass" or elapsed+.35>=duration:
 		return toward_incoming(index,players[index].global_position)
 	if defense_look.size()!=players.size():
 		defense_look.resize(players.size())
@@ -845,7 +845,7 @@ func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
 	var read:Dictionary=route_reads.get(hitter,{})
 	# Refresh every third tick during early staging. Inputs and changes of
 	# contact point take effect immediately, as does the final 350 ms.
-	var reusable:=low_spec and release>.35 and route!="middle" and sharing_position_reads and hitter!=rally_hitter
+	var reusable:=release>.35 and route!="middle" and sharing_position_reads and hitter!=rally_hitter
 	if (reusable and not read.is_empty() and live_step_index<read.until_tick
 			and read.meet==meet and read.revision==revision and read.jump==jump_call
 			and read.target==lane and read.called==called and read.setter==rally_setter):
@@ -8434,7 +8434,7 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 		trace.sample(match_clock,trace_snapshot())
 		# Keep every contact/event. Only the supplementary JSON snapshots
 		# of all twelve players need a lower cadence during low-spec play.
-		if low_spec and phase==Phase.LIVE: trace.next_sample=match_clock+.15
+		if six_on_six() and phase==Phase.LIVE: trace.next_sample=match_clock+.15
 	animated.fill(false)
 	for index in deferred_cpu_pose.size():
 		if deferred_cpu_pose[index]>0. and owns_action(index): deferred_cpu_pose[index]=0.

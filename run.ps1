@@ -5,7 +5,7 @@ if ($Scene -and $ResumeCareer) { throw "Choose either Scene or ResumeCareer." }
 # Official release templates require project.godot beside the executable.
 # Explicit development scenes still need the editor runtime's path overrides.
 $template = Join-Path $env:APPDATA 'Godot\export_templates\4.6.stable\windows_release_x86_64.exe'
-$fast = $LowSpec -and !$Scene -and !$Dev -and (Test-Path -LiteralPath $template)
+$fast = !$Scene -and !$Dev -and (Test-Path -LiteralPath $template)
 if ($fast) {
     $enginePath = $template
     $gameArgs = @('--maximized')
