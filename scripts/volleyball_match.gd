@@ -231,7 +231,6 @@ var pocket_x := [0.0,0.0]
 var last_set_apex := 0.0
 var animated := [false,false,false,false]
 var deferred_cpu_pose := PackedFloat32Array()
-var intermediate_match_step := false
 var elapsed := 0.0
 var origin := Vector3.ZERO
 var velocity := Vector3.ZERO
@@ -1849,6 +1848,8 @@ func begin_point() -> void:
 	service_signal_side=-1
 	called_block_tactic=0
 	live_step_debt=0.
+	live_step_index=0
+	deferred_cpu_pose.fill(0.)
 	scouting_coverage={}
 	attack_block_stamina.clear()
 	completed_action_timing.clear()
@@ -3388,7 +3389,8 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var original_plan:String=drive.shot_plan
 		var part: int=drive.strike_sample.get("part",0)
 		var drive_threshold := .44 if high_pin_attack(team(index),start) else .78
-		var clean:bool=drive.strike_sample.is_empty() or (part==0 and drive.release_transfer>=drive_threshold)
+		var drive_hand:bool=part==0 or drive.strike_sample.get("solid_player_drive",false)
+		var clean:bool=drive.strike_sample.is_empty() or (drive_hand and drive.release_transfer>=drive_threshold)
 		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean and not drive.controlled_outlet else {}
 		var reaimed := false
 		var needs_alternative: bool = tactic.get("type","")=="Roll shot" and not tactic.get("change_of_pace",false)
@@ -3399,7 +3401,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 					if team(blocker)!=team(index) and not blocks[blocker].overpass_swing and blocks[blocker].age>Block.START:
 						blockers+=1
 			needs_alternative=not clean or blockers>=2 or not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate))
-		var can_reaim:bool=part==0 and not drive.strike_sample.is_empty() and not drive.off_net_shovel and not drive.controlled_outlet and drive.rally_shot!="tip"
+		var can_reaim:bool=drive_hand and not drive.strike_sample.is_empty() and not drive.off_net_shovel and not drive.controlled_outlet and drive.rally_shot!="tip"
 		if needs_alternative and can_reaim:
 			var stamina:float=actor.stamina.effectiveness()
 			var intended_speed:float=drive.intended_release_speed
@@ -3422,7 +3424,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var controlled_palm: bool = drive.controlled_outlet and part==0 and drive.release_transfer>=.16
 		# A fingertip drive that is still moving forward can clear a marginal tape hit
 		# by pitching up at the same speed along the original shot direction.
-		var tip_drive:bool=part==1 and not drive.cpu_middle_attack and drive.shot_plan not in ["Tip","Wipe block"]
+		var tip_drive:bool=part==1 and not drive_hand and not drive.cpu_middle_attack and drive.shot_plan not in ["Tip","Wipe block"]
 		if tip_drive or clean or glancing_pin_palm or controlled_palm or (part==0 and drive.release_transfer>=.48):
 			local_motion=CpuShots.lift_over_tape(start,local_motion,ball_spike_gravity(spin_rate),30 if tip_drive else 15)
 		if not drive_only and six_on_six() and part==0 and drive.shot_plan not in ["Wipe block","Tip","Roll shot"] and not CpuShots.playable_drive(start,local_motion,ball_spike_gravity(spin_rate)):
@@ -3442,7 +3444,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(spin_rate))
 			if not controlled.is_zero_approx(): local_motion=controlled
 		attack_plan_at_contact = original_plan
-		if drive.cpu_middle_attack and part!=0:
+		if drive.cpu_middle_attack and not drive_hand:
 			var settled:=CpuShots.settle_middle_glance(start,local_motion,ball_spike_gravity(spin_rate))
 			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
 			drive.shot_plan=stroke
@@ -3502,7 +3504,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		meter=ActionTiming.attack_meter(attacker.ball_contact_offset,true)
 	var action := ActionTiming.attack_label(attacker)
 	if not attacker.strike_sample.is_empty() and attacker.rally_shot=="spike":
-		if attacker.strike_sample.part!=0 or stroke=="Palm graze":
+		if (attacker.strike_sample.part!=0 and not attacker.strike_sample.get("solid_player_drive",false)) or stroke=="Palm graze":
 			action="Glancing hit"
 	record_action_timing(index,action,meter)
 	observe_opponent_shot(1-team(index),point,motion,spin_rate,index,acceleration)
@@ -4727,7 +4729,7 @@ func guarding_net(index: int, target_depth: float) -> bool:
 
 func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
 	var deferred := float(deferred_cpu_pose[index])
-	if intermediate_match_step and not guard_net and not is_human(index) and team(index)!=receiving_team \
+	if phase==Phase.LIVE and deferred==0. and (live_step_index+index)%2==0 and not guard_net and not is_human(index) and team(index)!=receiving_team \
 		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
 		and actor.global_position.distance_squared_to(ball.global_position)>16.:
 		InteractionTrace.deferred_support_poses+=1
@@ -8073,7 +8075,9 @@ func save_pending_highlight() -> void:
 	pending_highlight={}
 
 const LIVE_STEP := 1./60.
-const MAX_LIVE_STEPS := 2
+const MAX_LIVE_STEPS := 4
+const MAX_LIVE_DEBT := 0.20
+var live_step_index := 0
 var live_step_debt := 0.
 var reflex_flight := -1
 var reflex_until := -INF
@@ -8103,10 +8107,13 @@ func tick_match(delta: float, controls: RefCounted) -> void:
 		tick_match_step(delta*live_speed,controls,true)
 		return
 	# A display stall may slow the rally, but every contact still receives the same simulation steps.
-	live_step_debt=minf(live_step_debt+delta,LIVE_STEP*MAX_LIVE_STEPS)
-	while live_step_debt+0.000001>=LIVE_STEP:
+	# Preserve fractional ticks and recover from brief stalls over several frames.
+	live_step_debt=minf(live_step_debt+delta,MAX_LIVE_DEBT)
+	var steps:=mini(MAX_LIVE_STEPS,floori((live_step_debt+.000001)/LIVE_STEP))
+	for step in steps:
+		live_step_index+=1
 		live_step_debt=maxf(0.,live_step_debt-LIVE_STEP)
-		tick_match_step(LIVE_STEP*live_speed*reflex_pace(),controls,live_step_debt+0.000001<LIVE_STEP)
+		tick_match_step(LIVE_STEP*live_speed*reflex_pace(),controls,step==steps-1)
 		if replay.active or phase!=Phase.LIVE:
 			live_step_debt=0.
 			break
@@ -8132,9 +8139,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var previous_incidents:=incident_count
 	var defense_roots := save_defender_roots()
 	InteractionTrace.begin_work()
-	intermediate_match_step=phase==Phase.LIVE and not record_rendered_frame
 	step_match(delta,controls,record_rendered_frame)
-	intermediate_match_step=false
 	InteractionTrace.end_work("rally_simulation")
 	limit_defender_roots(defense_roots,delta)
 	for actor in players: actor.step_live_turn(delta)

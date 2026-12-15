@@ -511,3 +511,11 @@ In the Animation Editor, From here onward carries each rotation edit through the
 The studio numbers complete motions within each category. Selecting one opens its full timeline at frame zero. Browsing categories keeps the current preview, timeline, and controls available.
 The right inspector stays open while browsing, editing individual parts, and playing a full motion.
 The studio opens complete actions for direct timeline editing. Recorded serves and spikes use the captured ball path and play contact audio. Front and back set previews use the animated fingertips to locate the ball at release.
+
+### Live rally clock and attack contact
+
+Six-on-six live play advances in 1/60 s steps before game speed and reflex effects. A display frame can run up to four steps and retain up to 200 ms of accumulated time. Sustained rates below 15 FPS or longer stalls can still slow play. Distant support animation uses the simulation tick index. Block reads use the current simulated arm pose after net retreat, before display-only joint corrections.
+
+For committed match spikes, accepted finger and palm contacts deliver the selected shot with the same power rule. Shot selection, skill, stamina and trajectory can still change the speed. The recorded contact surface stays available for diagnostics. Intentional rolls, tips and emergency outlets keep their own behavior.
+
+For controlled timing comparisons, run the five headless rates documented in tools/compare_rally_fps.py. Read display time separately from simulation time. The jump and peak speed columns are sampled at display intervals, so those observations can differ even when impact is identical.

@@ -58,7 +58,6 @@ func _ready() -> void:
 	setup_offhand_slider()
 	for athlete:Node3D in [server,setter]+hitters:
 		preload("res://scripts/practice_joint_limits.gd").attach(athlete.skeleton)
-	serve_replay.teammates.assign([passer,setter]+hitters)
 	receiving_side.add_child(spike)
 	spike.configure_for_match(hitters[0],readout)
 	spike.struck.connect(on_attack)

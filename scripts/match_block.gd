@@ -163,7 +163,7 @@ var hands: Array[Vector3] = []
 var wrists: Array[Vector3] = []
 var previous_wrists: Array[Vector3] = []
 
-# Cache the final skinning pose, including the joint-limit modifier.
+# Cache the current simulated pose before render-only skeleton modifiers.
 var displayed_chains := []
 var palm_faces: Array[Vector3]=[]
 
@@ -183,6 +183,9 @@ func capture_displayed_chains() -> void:
 	displayed_chains.append([rig.get_bone_global_pose(rig.find_bone("neck_01")).origin,rig.get_bone_global_pose(rig.find_bone("Head")).origin,rig.get_bone_global_pose(rig.find_bone("spine_02")).origin])
 
 func use_displayed_geometry() -> void:
+	# Sample the current simulated pose, including net retreat. A render callback
+	# would reuse stale hands when multiple simulation ticks share one frame.
+	capture_displayed_chains()
 	var rig: Skeleton3D=actor.skeleton
 	if displayed_chains.size()==3 and hands.size()==2:
 		for i in 2:
@@ -191,8 +194,6 @@ func use_displayed_geometry() -> void:
 			wrists[i]=rig.to_global(displayed_chains[i][2])
 			hands[i]=rig.to_global(displayed_chains[i][3])
 		body_chains=body_geometry(shoulders[0],shoulders[1],rig.to_global(displayed_chains[2][0]),rig.to_global(displayed_chains[2][1]),rig.to_global(displayed_chains[2][2]))
-	if not rig.skeleton_updated.is_connected(capture_displayed_chains):
-		rig.skeleton_updated.connect(capture_displayed_chains,CONNECT_ONE_SHOT)
 
 func first_block_touch(start:Vector3,finish:Vector3,ball_radius:float) -> Dictionary:
 	var best:Dictionary={}

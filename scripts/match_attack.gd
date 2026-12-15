@@ -830,6 +830,10 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		spike_topspin_rps=2.
 	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
+		# Preserve the measured contact and its timing. On a committed swing the
+		# whole hand can deliver the shot, even if the fingers arrive first.
+		if rally_shot=="spike" and not controlled_outlet and not off_net_shovel and shot_plan not in ["Tip","Roll shot"] and strike_sample.part in [StrikePalm.PALM,StrikePalm.FINGERTIP]:
+			strike_sample.solid_player_drive=true
 		var impact_drive := personalized_contact or practice_drive
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,impact_drive)
 		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,impact_drive)
