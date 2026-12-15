@@ -36,7 +36,11 @@ func watch_ball(target: Node3D) -> void:
 		skeleton.add_child(gaze)
 	gaze.target=target
 
+# Dedicated spectators, bench doubles and officials never take a live touch.
+var background_actor := false
+
 func _ready() -> void:
+	if background_actor: set_process(false)
 	set_height_cm(height_cm)
 	add_child(preload("res://scripts/player_direction_arrows.gd").new())
 	model = preload("res://assets/characters/base/Superhero_Male_FullBody.gltf").instantiate()
@@ -54,7 +58,7 @@ func _ready() -> void:
 		if leg.w>=0:
 			var ankle := skeleton.get_bone_global_rest(leg.z).origin
 			neutral_calf_angle[visual_leg_bones.size()-1]=(skeleton.get_bone_global_rest(leg.y).origin-ankle).angle_to(skeleton.get_bone_global_rest(leg.w).origin-ankle)
-	skeleton.add_child(preload("res://scripts/player_arm_clearance.gd").new())
+	if not background_actor: skeleton.add_child(preload("res://scripts/player_arm_clearance.gd").new())
 	for mesh: MeshInstance3D in skeleton.find_children("*","MeshInstance3D",true,false):
 		for surface in mesh.mesh.get_surface_count():
 			var original := mesh.mesh.surface_get_material(surface)
@@ -82,7 +86,7 @@ func _ready() -> void:
 				skin.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 				skin.roughness=.88
 				skin.metallic_specular=.43
-				skin.subsurf_scatter_enabled=true
+				skin.subsurf_scatter_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
 				skin.subsurf_scatter_skin_mode=true
 				skin.subsurf_scatter_strength=.18
 				mesh.mesh = preload("res://assets/characters/volleyball/body.res")

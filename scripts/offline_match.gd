@@ -288,6 +288,20 @@ func _ready() -> void:
 	var full_match := StorySession.offline_size==6 and StorySession.offline_away_size==6
 	var court=Venue.build(world,where,crowd,full_match,home_arena)
 	crowd_court=court
+	var force_low := "--low-spec" in OS.get_cmdline_user_args()
+	var video := StorySession.game_options
+	game.low_spec=force_low or (float(video.get_value("video","render_scale",0.))==.8 and int(video.get_value("video","msaa",-1))==0 and float(video.get_value("video","lod_threshold",1.))>=4.)
+	if game.low_spec:
+		for light in world.find_children("*","Light3D",true,false):
+			light.shadow_enabled=false
+		if force_low:
+			var viewport:=get_viewport()
+			viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.scaling_3d_scale=minf(.65,720./maxf(1.,viewport.get_visible_rect().size.y))
+			viewport.msaa_3d=Viewport.MSAA_DISABLED
+			viewport.mesh_lod_threshold=4.
+			world.tree_exiting.connect(func(): StorySession.apply_render_quality(viewport))
+		print("Low-spec match rendering enabled")
 	game.court_ends_changed.connect(set_court_ends)
 	build_officials(court)
 	MenuPresentation.court_load_stage(60,"Preparing teams")
@@ -541,6 +555,7 @@ func build_officials(court:Node3D) -> void:
 
 func official(pos:Vector3,yaw:float,line_judge:bool,variant:int) -> Node3D:
 	var person:=Player.new()
+	person.background_actor=true
 	crowd_court.add_child(person)
 	person.position=pos
 	person.rotation.y=yaw

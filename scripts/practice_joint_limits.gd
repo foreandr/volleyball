@@ -22,7 +22,12 @@ var joints: Array[int]=[]
 var neutral: Array[Quaternion]=[]
 var excursion: Array[float]=[]
 var previous: Array[Quaternion]=[]
-var max_rate: Array[float]=[]
+const LIMB_RATE := 0
+const HEAD_RATE := 1
+const SPINE_RATE := 2
+const TURN_RATES := [deg_to_rad(540.),deg_to_rad(250.),deg_to_rad(210.)]
+var rate_index: Array[int]=[]
+var step_cos: Array[float]=[0.,0.,0.]
 var right_arm: Array[bool]=[]
 var excursion_cos: Array[float]=[]
 var push_arm: Array[bool]=[]
@@ -109,9 +114,9 @@ func measured_joint_constraints() -> void:
 		for i in rig.get_bone_count():
 			var bone := String(rig.get_bone_name(i))
 			var cone := 0.
-			var rate := 540.
-			if bone.begins_with("spine"): cone=38.; rate=210.
-			elif bone in ["neck_01","Head"]: cone=55.; rate=250.
+			var rate := LIMB_RATE
+			if bone.begins_with("spine"): cone=38.; rate=SPINE_RATE
+			elif bone in ["neck_01","Head"]: cone=55.; rate=HEAD_RATE
 			elif bone.begins_with("upperarm") or bone.begins_with("thigh"): cone=160.
 			elif bone.begins_with("lowerarm") or bone.begins_with("calf"): cone=165.
 			elif bone.begins_with("hand_") or bone.begins_with("foot_"): cone=95.
@@ -123,10 +128,12 @@ func measured_joint_constraints() -> void:
 			neutral.append(rig.get_bone_rest(i).basis.orthonormalized().get_rotation_quaternion())
 			previous.append(rig.get_bone_pose_rotation(i))
 			excursion.append(deg_to_rad(cone))
-			max_rate.append(deg_to_rad(rate))
+			rate_index.append(rate)
 	var dt := clampf(get_process_delta_time(),0.,.05)
 	var fast_step := deg_to_rad(1800.)*dt
 	var fast_cos := cos(fast_step*.5)
+	for rate in TURN_RATES.size():
+		step_cos[rate]=cos(TURN_RATES[rate]*dt*.5)
 	var before_contact: Array[Quaternion] = []
 	if strike_center.is_finite(): before_contact.assign(previous)
 	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
@@ -136,7 +143,8 @@ func measured_joint_constraints() -> void:
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
-		var q := original.normalized()
+		# Avoid dirtying skeleton descendants for floating point roundoff.
+		var q := original if absf(original.length_squared()-1.)<.000001 else original.normalized()
 		var carrying:bool=push_arm[j] and (toss_hand==1 or toss_hand==(0 if right_arm[j] else 2))
 		if carrying or (cradling and push_arm[j]) or (driven_arm and right_arm[j]):
 			previous[j]=q
@@ -144,9 +152,9 @@ func measured_joint_constraints() -> void:
 		if absf(neutral[j].dot(q))<excursion_cos[j]:
 			q=neutral[j].slerp(q,excursion[j]/neutral[j].angle_to(q))
 		var fast := (push_arm[j] and fast_set_push) or (spike_arm and right_arm[j])
-		var step := fast_step if fast else max_rate[j]*dt
-		var cos_step := fast_cos if fast else cos(step*.5)
+		var cos_step := fast_cos if fast else step_cos[rate_index[j]]
 		if absf(previous[j].dot(q)) < cos_step:
+			var step:float=fast_step if fast else TURN_RATES[rate_index[j]]*dt
 			var change := previous[j].angle_to(q)
 			if change > step: q=previous[j].slerp(q,step/change)
 		if q!=original: rig.set_bone_pose_rotation(joints[j],q)

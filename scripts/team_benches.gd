@@ -133,6 +133,7 @@ func switch_ends(venue_pose:Transform3D) -> void:
 
 func actor(kit_color:Color,staff:bool,accent:=Color.TRANSPARENT) -> Node3D:
 	var person:=Player.new()
+	person.background_actor=true
 	person.team_color=kit_color
 	add_child(person)
 	person.animator.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL

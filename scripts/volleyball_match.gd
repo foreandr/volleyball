@@ -230,6 +230,8 @@ var block_line := [true,true]
 var pocket_x := [0.0,0.0]
 var last_set_apex := 0.0
 var animated := [false,false,false,false]
+var low_spec := false
+var intermediate_live_step := false
 var deferred_cpu_pose := PackedFloat32Array()
 var elapsed := 0.0
 var origin := Vector3.ZERO
@@ -603,6 +605,11 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	return Formation.attack_route(lineup_role(index),rotation,switches_setter_one_pins(side))
 
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
+	if not sharing_position_reads or preview_rotation!=0: return resolve_attack_lane(index,preview_rotation)
+	if not position_lanes.has(index): position_lanes[index]=resolve_attack_lane(index,0)
+	return position_lanes[index]
+
+func resolve_attack_lane(index:int, preview_rotation:int) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
 		match warmup_route:
 			"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,.065,3.28)
@@ -2871,6 +2878,9 @@ func complete_back_attack(opponent:=-1) -> bool:
 	return true
 
 func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate := 0.0, hitter := -1, set_pin := Vector3.ZERO, feed_acceleration := Vector3.INF, angular_spin := Vector3.INF, pace_includes_stamina := false, diving_outlet := false, quick_contact_time := -1.) -> void:
+	# A contact can replace the flight inside a decision callback.
+	sharing_flight_reads=false
+	sharing_position_reads=false
 	if from>=0 and complete_back_attack(from): return
 	pending_back_attack=-1
 	if from>=0 and (kind=="spike" or (kind=="serve" and not motion.slide(Vector3.UP).is_zero_approx())): mark_strike(from,point)
@@ -3183,11 +3193,13 @@ func flight_point(time: float) -> Vector3:
 
 # Both teams read the same flight during the positioning phase of one live step.
 var sharing_position_reads := false
+var position_lanes := {}
+var sharing_flight_reads := false
 var position_path_points := {}
 var position_arrivals := {}
 
 func path_point(time: float) -> Vector3:
-	if sharing_position_reads:
+	if sharing_flight_reads:
 		if not position_path_points.has(time):
 			position_path_points[time]=calculate_path_point(time)
 		return position_path_points[time]
@@ -4729,9 +4741,14 @@ func guarding_net(index: int, target_depth: float) -> bool:
 
 func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
 	var deferred := float(deferred_cpu_pose[index])
-	if phase==Phase.LIVE and deferred==0. and (live_step_index+index)%2==0 and not guard_net and not is_human(index) and team(index)!=receiving_team \
+	# Accumulate off-ball gait time across catch-up ticks. Navigation still runs each tick.
+	var catch_up := low_spec and intermediate_live_step and deferred+delta<.066
+	var stagger := deferred==0. and (live_step_index+index)%2==0
+	if phase==Phase.LIVE and (stagger or catch_up) and not guard_net and not is_human(index) \
 		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
-		and actor.global_position.distance_squared_to(ball.global_position)>16.:
+		and (not low_spec or (index!=backup_digger and index!=rally_hitter and not owns_action(index))) \
+		and (low_spec or team(index)!=receiving_team) \
+		and actor.global_position.distance_squared_to(ball.global_position)>(9. if catch_up else 16.):
 		InteractionTrace.deferred_support_poses+=1
 		deferred_cpu_pose[index]=deferred+delta
 		return 0.
@@ -4900,7 +4917,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		yaw=defensive_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
-	var previous_body_pose := {}
+	var previous_body_pose:Array[Transform3D]=[]
+	var run_bones:PackedInt32Array
 	if paced_run and advance_pose:
 		var rig: Skeleton3D = actor.skeleton
 		if rig.get_meta("run_bones_version",-1)!=rig.get_version():
@@ -4910,8 +4928,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				if bone>=0: bones.append(bone)
 			rig.set_meta("run_bones",bones)
 			rig.set_meta("run_bones_version",rig.get_version())
-		for bone in rig.get_meta("run_bones"):
-			previous_body_pose[bone]=rig.get_bone_pose(bone)
+		run_bones=rig.get_meta("run_bones")
+		for bone in run_bones: previous_body_pose.append(rig.get_bone_pose(bone))
 	var first_touch := (index==cpu_choice or index==backup_digger) and side==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
 	var pace := shuffle_pace if shuffle_pace>0. else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
 	if backpedal and is_back_row_opposite(index): pace=maxf(pace,3.55)
@@ -5010,10 +5028,14 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if pose_delta>0. and not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
 		var weight := 1.0-exp(-pose_delta/0.066)
-		for bone in previous_body_pose:
-			var pose: Transform3D = previous_body_pose[bone].interpolate_with(rig.get_bone_pose(bone),weight)
+		for k in run_bones.size():
+			var bone:=run_bones[k]
+			var prior:=previous_body_pose[k]
+			var next_pose:=rig.get_bone_pose(bone)
+			if prior==next_pose: continue
+			var pose:=prior.interpolate_with(next_pose,weight)
 			rig.set_bone_pose_rotation(bone,pose.basis.get_rotation_quaternion())
-			rig.set_bone_pose_position(bone,pose.origin)
+			if prior.origin!=next_pose.origin: rig.set_bone_pose_position(bone,pose.origin)
 	if is_server and not serve_run_rotations.is_empty():
 		var blend := smoothstep(0.0,SERVE_RUN_BLEND,match_clock-serve_run_started)
 		if blend >= 1.0: serve_run_rotations.clear()
@@ -5028,7 +5050,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		movement_costs_us.w += 1
 
 func arrival(height: float) -> float:
-	if sharing_position_reads:
+	if sharing_flight_reads:
 		if not position_arrivals.has(height):
 			position_arrivals[height]=calculate_arrival(height)
 		return position_arrivals[height]
@@ -8113,7 +8135,9 @@ func tick_match(delta: float, controls: RefCounted) -> void:
 	for step in steps:
 		live_step_index+=1
 		live_step_debt=maxf(0.,live_step_debt-LIVE_STEP)
-		tick_match_step(LIVE_STEP*live_speed*reflex_pace(),controls,step==steps-1)
+		intermediate_live_step=step!=steps-1
+		tick_match_step(LIVE_STEP*live_speed*reflex_pace(),controls,not intermediate_live_step)
+		intermediate_live_step=false
 		if replay.active or phase!=Phase.LIVE:
 			live_step_debt=0.
 			break
@@ -8255,6 +8279,11 @@ func manual_ready_movement(delta:float,controls:RefCounted,can_toss:bool) -> voi
 	pose_serve_receive_wait(delta,stick.length()>.01)
 
 func step_match(delta: float, controls: RefCounted, record_rendered_frame := true) -> void:
+	advance_match_step(delta,controls,record_rendered_frame)
+	sharing_flight_reads=false
+	sharing_position_reads=false
+
+func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:bool) -> void:
 	match_clock += delta
 	if not block_impact.is_empty():
 		show_block_impact(block_impact,match_clock)
@@ -8359,6 +8388,10 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 	var previous := elapsed
 	var current_flight := flight_number
 	elapsed += delta
+	# One immutable flight snapshot per live tick, shared through reception and blocks.
+	position_path_points.clear()
+	position_arrivals.clear()
+	sharing_flight_reads=true
 	var previous_ball:=path_point(previous)
 	ball.global_position = path_point(minf(elapsed,flight_end()))
 	if complete_back_attack(): return
@@ -8372,6 +8405,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 				return
 	if not held_ball and check_gym_wall(previous_ball,ball.global_position,minf(delta,flight_end()-previous)): return
 	if not held_ball and not touched_tape and not net_hit.is_empty() and elapsed >= float(net_hit.time):
+		position_arrivals.clear()
 		touched_tape = true
 		if not net_hit.get("rollover",false):
 			report_net_attack("Under the net" if net_hit.kind=="under" else "Into the net")
@@ -8472,8 +8506,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		advance_idle_players(delta)
 		check_floor(previous)
 		return
-	position_path_points.clear()
-	position_arrivals.clear()
+	position_lanes.clear()
 	sharing_position_reads=true
 	var tactics_started := measure_started
 	InteractionTrace.begin_work()

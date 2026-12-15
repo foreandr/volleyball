@@ -196,6 +196,7 @@ static func populate(court: Node3D, venue: int, count: int, posed_limit: int) ->
 				return float(a[1])*4.+float(a[2])*.45<float(b[1])*4.+float(b[2])*.45)
 		var spawn:=func(at:Vector3,color:String) -> Node3D:
 			var actor:=preload("res://scripts/volleyball_player.gd").new()
+			actor.background_actor=true
 			actor.position=at
 			actor.team_color=Color(color)
 			court.get_parent().add_child(actor)
