@@ -22,6 +22,7 @@ func run() -> void:
 	var sheet:=Image.create(720,576,false,Image.FORMAT_RGBA8)
 	sheet.fill(Color("192530"))
 	var seen:={}
+	var mascots:={}
 	var codes:=[]
 	for tier in 3:
 		for i in [18,22,26][tier]: codes.append("C"+str(tier)+str(i))
@@ -31,7 +32,11 @@ func run() -> void:
 		assert(not seen.has(id%128))
 		seen[id%128]=true
 		var badge:=Image.new()
-		badge.load_svg_from_string(Crest.artwork(id,Color("2483af")))
+		var mascot:=preload("res://scripts/club_mascots.gd").path(codes[i])
+		assert(not mascot.is_empty() and not mascots.has(mascot))
+		mascots[mascot]=true
+		var error:=badge.load_svg_from_string(Crest.artwork(id,Color("2483af"),codes[i]))
+		assert(error==OK)
 		sheet.blit_rect(badge,Rect2i(0,0,64,64),Vector2i(i%10*72+4,i/10*72+4))
 	sheet.save_png("res://work/club_sheet.png")
 	seen.clear()

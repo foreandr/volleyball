@@ -483,7 +483,20 @@ func show_athlete() -> void:
 	cheats.disabled=not Cheats.unlocked(career_world)
 	if cheats.disabled:
 		cheats.text="Cheat Codes  ·  Locked"
-		cheats.tooltip_text=Cheats.LOCK
+		var hint:=Label.new()
+		hint.text=Cheats.LOCK
+		hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		hint.add_theme_stylebox_override("normal",MenuPresentation.box(Color("102331"),Color("61e4ce"),2))
+		hint.add_theme_font_size_override("font_size",17)
+		hint.hide()
+		cheats.add_child(hint)
+		hint.z_index=10
+		hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_MINSIZE)
+		hint.position.y=-hint.size.y-4.
+		cheats.mouse_entered.connect(hint.show)
+		cheats.mouse_exited.connect(hint.hide)
+		cheats.focus_entered.connect(hint.show)
+		cheats.focus_exited.connect(hint.hide)
 	animations.disabled=true
 	animations.tooltip_text="Planned: elbow bend and finger spread"
 	var directories:=HBoxContainer.new()
@@ -1076,16 +1089,7 @@ func show_league() -> void:
 
 func show_sim_match_summary() -> void:
 	show_athlete()
-	var tally:=CareerSession.sim_match_summary
-	if tally.is_empty() or not is_instance_valid(day_agenda): return
-	CareerSession.sim_match_summary={}
-	var summary:=VBoxContainer.new()
-	day_agenda.add_child(summary)
-	day_agenda.move_child(summary,0)
-	MenuPresentation.section_label(summary,"SIM TO MATCH")
-	season_text(summary,"%d interviews  |  %d other media  |  %d drills  |  %d rest days"%[tally.interviews,tally.other_media,tally.drills,tally.rest])
-	season_text(summary,"+%d fans  |  %d%% stamina recovered across rest days"%[tally.fans,tally.stamina])
-	season_vp(summary,"Points earned","+%d"%tally.vp)
+	sim_shortcut.show_summary()
 
 func simulate_to(day: int) -> void:
 	var before := CareerSession.fans()

@@ -232,7 +232,9 @@ func add_mvp_card(parent:Control) -> void:
 	face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var portrait:Dictionary=portraits.get(report.mvp(),{})
 	if not portrait.is_empty():
-		face.texture=SchoolHeadshots.request(portrait.profile,0,portrait.kit)
+		var club:Dictionary=portrait.get("club",{})
+		if club.is_empty(): club={"kit":portrait.get("kit",Color("287fda"))}
+		face.texture=SchoolHeadshots.request_club(portrait.profile,club)
 		profile.add_child(face)
 	else: face.free()
 	var info:=VBoxContainer.new()

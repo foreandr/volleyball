@@ -17,7 +17,7 @@ func request_club(profile: Dictionary, club: Dictionary) -> Texture2D:
 
 func request(values: Dictionary, variant := 0, color := Color("e97937"), full_length := false, accent:=Color.TRANSPARENT, mark:="", primary:=Color.TRANSPARENT) -> Texture2D:
 	var profile := Profile.clean(values)
-	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + (mark+primary.to_html() if primary.a>0. else "") + (accent.to_html() if accent.a>0. else "") + ("-lineup-v3" if full_length else "-build-v3") + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
+	var key := (JSON.stringify(profile) + ("" if full_length else str(variant)) + color.to_html() + (mark+primary.to_html() if primary.a>0. else "") + (accent.to_html() if accent.a>0. else "") + ("-lineup-v3" if full_length else ("-club-v4" if not mark.is_empty() else "-build-v3")) + ("-captain" if not full_length and variant==Kit.SCHOOL_CAPTAIN_VARIANT else "")).sha256_text()
 	if textures.has(key): return textures[key]
 	var path := DIRECTORY.path_join(key + ".png")
 	var texture := ImageTexture.new()

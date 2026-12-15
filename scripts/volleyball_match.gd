@@ -525,8 +525,12 @@ func configure(actor: Node3D, board: Label, status: Label, build := "", players_
 		var views: Array[Dictionary]=[]
 		for index in states:
 			var state: Dictionary=states[index]
+			var timing:Dictionary=state.get("timing",{})
+			# Keep the recorded action for replay and scoring. A receiver reads the toss.
+			if not replay.active and not external_point_reset and not is_human(index) and index==server_index() and (phase==Phase.READY or flight_kind=="serve"):
+				timing={}
 			views.append({"actor":players[index],"alpha":state.alpha,"fraction":state.fraction,
-				"surname":state.surname,"persistent":state.get("persistent",false),"timing":state.get("timing",{})})
+				"surname":state.surname,"persistent":state.get("persistent",false),"timing":timing})
 		return views
 	add_child(indicators)
 

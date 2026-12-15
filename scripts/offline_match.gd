@@ -1346,12 +1346,20 @@ func open_match_summary() -> void:
 			var line:Dictionary=game.match_report.sets[i].stats.get("0:career:"+CareerSession.athlete_id,{})
 			achievements.append_array(CareerSession.Season.performance_awards(preview,line,"Set",1.,i+1))
 	var mvp_id:String=game.match_report.mvp()
-	if season_match and not mvp_id.is_empty() and not game.report_portraits.has(mvp_id):
-		var world:=CareerSession.season_world()
-		var id:=CareerSession.match_mvp_id({"mvp":mvp_id})
-		if world.players.has(id):
-			var player:Dictionary=world.players[id]
-			game.report_portraits[mvp_id]={"profile":player.profile,"kit":world.teams[player.team].kit}
+	if not mvp_id.is_empty():
+		var portrait:Dictionary=game.report_portraits.get(mvp_id,{})
+		if season_match:
+			var world:=CareerSession.season_world()
+			var id:=CareerSession.match_mvp_id({"mvp":mvp_id})
+			if world.players.has(id):
+				var player:Dictionary=world.players[id]
+				portrait={"profile":CareerSession.profile() if id=="user" else player.profile,
+					"club":world.teams.get(player.get("team",""),{})}
+		if not portrait.is_empty():
+			if portrait.get("club",{}).is_empty() and StorySession.offline_clubs.size()==2:
+				var side:int=game.match_report.players[mvp_id].side
+				portrait.club=StorySession.offline_clubs[1-side if StorySession.offline_controller==1 else side]
+			game.report_portraits[mvp_id]=portrait
 	match_summary.portraits=game.report_portraits
 	match_summary.build(game.match_report,game.side_names,game.sets_won,achievements)
 	match_summary.continue_button.grab_focus()
@@ -1446,6 +1454,7 @@ func leave_match() -> void:
 
 func refresh_prompts() -> void:
 	var reviewing:bool=game.replay.active and not cinematic_replay
+	game.held_input.visible=reviewing or show_match_debug_controls()
 	footer.visible=reviewing
 	footer.get_parent().get_parent().visible=reviewing
 	if not reviewing: return

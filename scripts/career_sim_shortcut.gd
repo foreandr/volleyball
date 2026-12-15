@@ -55,6 +55,20 @@ func _process(delta:float) -> void:
 		if confirming: confirm_edits.call()
 		elif CareerSession.sim_to_match(): completed.emit()
 
+func show_summary() -> void:
+	var tally:=CareerSession.sim_match_summary
+	if tally.is_empty(): return
+	CareerSession.sim_match_summary={}
+	var dialog:=AcceptDialog.new()
+	dialog.title="Sim to Match"
+	dialog.ok_button_text="Continue"
+	dialog.dialog_text="Interviews  %d     Other media  %d\nDrills  %d     Rest days  %d\n\nFans  +%d     Stamina recovered  %d%%\nPoints earned  +%d"%[tally.interviews,tally.other_media,tally.drills,tally.rest,tally.fans,tally.stamina,tally.vp]
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+	dialog.get_ok_button().grab_focus()
+
 func reset_hold() -> void:
 	pad=-1
 	elapsed=0.

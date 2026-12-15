@@ -38,7 +38,7 @@ static func variant(code:String) -> int:
 		ordinal=86+int(code.substr(1))
 	return posmod(ordinal*3749+173,COUNT)
 
-static func artwork(index:int,color:Color) -> String:
+static func artwork(index:int,color:Color,code:="") -> String:
 	var shape:String=Shapes[(index/128)%10]
 	var style:=index/1280
 	var dark:=color.lerp(Color("08132b"),.57).to_html(false)
@@ -46,14 +46,15 @@ static func artwork(index:int,color:Color) -> String:
 	var accent:=color.lightened(.34).to_html(false)
 	var base:=light if style in [2,5,8] else dark
 	var ink:=dark if base==light else light
-	var symbol:String=Symbols.Art[index%128].replace("@","#"+ink)
+	var path:=preload("res://scripts/club_mascots.gd").path(code)
+	var symbol:String=Symbols.Art[index%128].replace("@","#"+ink) if path.is_empty() else '<path fill="#%s" fill-rule="evenodd" d="%s"/>'%[ink,path]
 	return '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="%s" fill="#%s" stroke="#%s" stroke-width="2"/><path d="%s" fill="#%s" stroke="#%s" stroke-width="1"/><g transform="translate(12.8 12.8) scale(1.6)">%s</g></svg>'%[shape,base,accent,Trim[style],accent,ink,symbol]
 
 static func texture(code:String,color:Color) -> Texture2D:
 	var key:=code+color.to_html()
 	if cache.has(key): return cache[key]
 	var image:=Image.new()
-	if image.load_svg_from_string(artwork(variant(code),color))!=OK: return null
+	if image.load_svg_from_string(artwork(variant(code),color,code))!=OK: return null
 	image.generate_mipmaps()
 	var result:=ImageTexture.create_from_image(image)
 	if cache.size()>=256: cache.erase(cache.keys()[0])

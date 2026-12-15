@@ -40,6 +40,7 @@ func _ready() -> void:
 			shortcut.completed.connect(refresh_development)
 			shortcut.has_edits=func(): return not staged_training.is_empty()
 			shortcut.confirm_edits=commit_training
+		shortcut.completed.connect(shortcut.show_summary)
 	profile = initial_profile()
 	MenuPresentation.backdrop(self,false)
 	var show_skills := not has_ball_controls() and not CareerSession.outfitting
