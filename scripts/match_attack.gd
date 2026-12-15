@@ -322,6 +322,11 @@ func tick_attack(delta: float) -> void:
 	if rally_shot=="spike":
 		var rig:Skeleton3D=setter.skeleton
 		var air_age:float=jump.elapsed-jump.load_duration() if jump.active else 0.
+		if cpu_pipe_attack and jump.active and air_age<=0.:
+			rig.set_meta("pipe_plant_frame",Engine.get_process_frames())
+			rig.set_meta("pipe_plant_weight",smoothstep(-.13,-.045,air_age))
+		elif rig.has_meta("pipe_plant_frame"):
+			rig.remove_meta("pipe_plant_frame")
 		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(rig,air_age if jump.active else 0.,age-pin_arrival,clock-swing_drive_started,stage!=Stage.SET)
 
 func select_studio_swing(relative_time:float) -> void:

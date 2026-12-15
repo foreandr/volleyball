@@ -527,3 +527,5 @@ For controlled timing comparisons, run the five headless rates documented in too
 - A CPU overpass kill needs a reachable contact and a clear steep path to the first three metres. Otherwise the team can control the ball.
 - Fast spin serves favor pace with less lateral bend and dip. Home jump serves ease out over 1.35 seconds and back over 1.20 seconds, adding 4 degrees for spin or 2 for float. Match jump tosses top out at 6.5 m.
 - A timeout rebuilds the next point with the existing score and rotation. A stalled dead ball has a recovery timer. Automatic replay follows one timeline with a change of angle when time allows. In-match video capture is disabled.
+
+- For a pipe, use the same maximum lift when planning set height and sizing the hitter’s jump. The supporting shoe settles on the court in the last part of the plant. The airborne swing keeps its original timing.

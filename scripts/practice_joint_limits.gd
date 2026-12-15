@@ -263,11 +263,15 @@ func enforce_court_floor(rig: Skeleton3D) -> void:
 	if floor_contacts.is_empty(): cache_floor_bones(rig)
 	var lift := 0.0
 	var world := rig.global_transform
+	# Seat the supporting shoe during the final pipe plant only. Leave jump physics alone.
+	var planting:bool=rig.get_meta("pipe_plant_frame",-1)==Engine.get_process_frames()
+	if planting: lift=-.16
 	for i in range(2):
 		var ankle := floor_feet[i]
 		if ankle<0: continue
 		var frame := world*rig.get_bone_global_pose(ankle)
-		lift=maxf(lift,-sole_floor_gap(rig,"l" if i==0 else "r",frame,true))
+		lift=maxf(lift,-sole_floor_gap(rig,"l" if i==0 else "r",frame,not planting))
+	if lift<0.: lift*=float(rig.get_meta("pipe_plant_weight",0.))
 	for contact in floor_contacts:
 		var point := world*rig.get_bone_global_pose(int(contact.x)).origin
 		# The court is the higher of the two surfaces. Skip a bounds check if
@@ -277,7 +281,7 @@ func enforce_court_floor(rig: Skeleton3D) -> void:
 	if lift>.08 and Time.get_ticks_msec()>=int(rig.get_meta("next_floor_report",0)):
 		rig.set_meta("next_floor_report",Time.get_ticks_msec()+10000)
 		push_error("COURT FLOOR PENETRATION: %s requires %.3f m of pose correction" % [rig.get_path(),lift])
-	if lift>0. and floor_pelvis>=0:
+	if not is_zero_approx(lift) and floor_pelvis>=0:
 		var parent := rig.get_bone_parent(floor_pelvis)
 		var basis := world.basis
 		if parent>=0: basis *= rig.get_bone_global_pose(parent).basis

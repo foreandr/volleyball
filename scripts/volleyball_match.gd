@@ -685,7 +685,7 @@ func manual_play_trajectory(hitter: int, point: Vector3, forecasting:=false) -> 
 	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
 	var jump: float = actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
 	# Plan with the same physical ceiling as MatchAttack.approach_jump_height.
-	if route in ["left","right"] and not is_back_row_opposite(hitter):
+	if route=="pipe" or (route in ["left","right"] and not is_back_row_opposite(hitter)):
 		jump=minf(jump,Attack.maximum_attack_lift(actor)/Jump.COURT_VERTICAL_SCALE)
 	var extra := maxf(0.,standing+jump*Jump.COURT_VERTICAL_SCALE-3.78)
 	var reach := Attack.set_contact_band(standing+jump*.91+.40*extra,extra)
@@ -2220,8 +2220,8 @@ func jump_inches(index:int,fallback:float,skill:="") -> float:
 func size_attack_jump(driver:Node3D,hitter:int) -> void:
 	# AttackDrill reserves eight inches in max_height and subtracts them at takeoff.
 	var base := jump_inches(hitter,attack_vertical,"Attack jump")*.0254
-	if six_on_six() and not is_human(hitter) and hitter==front_middle(team(hitter)):
-		# Set height and the middle's takeoff must use the same playable reach.
+	if six_on_six() and not is_human(hitter) and (hitter==front_middle(team(hitter)) or attack_route_for(hitter)=="pipe"):
+		# The set planner and takeoff must use the same playable reach.
 		base=minf(base,Attack.maximum_attack_lift(players[hitter])/Jump.COURT_VERTICAL_SCALE)
 	driver.jump.max_height=base+.2032
 	driver.personalized_contact=six_on_six()
