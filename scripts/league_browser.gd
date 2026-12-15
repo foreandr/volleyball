@@ -20,6 +20,12 @@ var launch_match: Callable
 const Sides=preload("res://scripts/quick_sides.gd")
 var devices=[]
 var seats=[Sides.EMPTY,Sides.EMPTY]
+const Catalogue=preload("res://scripts/quick_clubs.gd")
+const Venue=preload("res://scripts/match_venue.gd")
+var arena:=-1
+var positions:=[0,0]
+var options_page:VBoxContainer
+var launch_button:Button
 var start:Button
 var selectors:Array[Button]=[]
 var formats:OptionButton
@@ -55,6 +61,11 @@ func _input(event):
 			close_roster()
 			get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(options_page):
+		if event.is_action_pressed("ui_cancel"):
+			close_options()
+			get_viewport().set_input_as_handled()
+		return
 	if managing or leaving or not is_instance_valid(start) or selectors.size()!=2:return
 	if event is InputEventJoypadMotion and event.axis==JOY_AXIS_LEFT_X and absf(event.axis_value)<.35:
 		held.erase(event.device)
@@ -69,10 +80,10 @@ func _input(event):
 		step_club(side,step)
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 		if split():step_club(side,-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
-		else:choose_side(0 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
+		else:choose_side(1-focus_side)
 	elif split() and event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_A:
 		confirmed[side]=not confirmed[side]
-		if confirmed[0] and confirmed[1]:start_club_match(-1)
+		if confirmed[0] and confirmed[1]:open_options()
 		else:
 			update_teams()
 			choose_side(1-side if confirmed[side] else side)
@@ -93,7 +104,8 @@ func averages(id:String)->Array:
 	if ratings_cache.has(id):return ratings_cache[id]
 	var sums:=[0.,0.,0.]
 	var counts:=[0,0,0]
-	for p in database.profiles(id):
+	for raw in database.profiles(id):
+		var p=Profile.clean(raw)
 		var rules=Profile.build_rules(p)
 		for skill in Profile.RATINGS:
 			var group=0 if skill in Profile.ATTRIBUTES else (2 if skill in Profile.DEFENSIVE_SKILLS else 1)
@@ -124,9 +136,11 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 	launch_match=launch
 	remember_selection=not managing and source==null
 	if remember_selection:
+		Catalogue.populate(database,CareerSession.data.get_value("seasons",CareerSession.athlete_id,{}))
 		var recent:Dictionary=StorySession.match_preference("club_quick_play",{})
 		format=clampi(recent.get("format",0),0,World.FORMATS.size()-1)
-		league_id=recent.get("league","")
+		league_id=recent.get("league","") if recent.has("arena") else ""
+		arena=clampi(recent.get("arena",-1),-1,Venue.NAMES.size()-1)
 		points_per_set=int(recent.get("points",11))
 		best_of=int(recent.get("best_of",3))
 		if not points_per_set in CLUB_POINT_TARGETS: points_per_set=11
@@ -196,7 +210,7 @@ func update_leagues() -> void:
 	leagues.clear()
 	for id in database.leagues:
 		if database.leagues[id].format!=format: continue
-		leagues.add_item(database.leagues[id].name)
+		leagues.add_item(database.leagues[id].name if managing else "%s  (%d)"%[database.leagues[id].name,database.leagues[id].teams.size()])
 		leagues.set_item_metadata(leagues.item_count-1,id)
 		if id==league_id: leagues.select(leagues.item_count-1)
 	if leagues.selected>=0: league_id=leagues.get_item_metadata(leagues.selected)
@@ -235,12 +249,12 @@ func update_teams() -> void:
 		var pad_id:int=seats[side]
 		var owner="CPU" if pad_id==Sides.EMPTY else ("Keyboard" if pad_id==Sides.KEYBOARD else "P%d"%(devices.find(pad_id)+1))
 		var header=Button.new()
-		header.text="‹    "+owner+("   ✓" if confirmed[side] else "")+"    ›"
+		header.text="‹    %s    %d / %d    ›"%[owner+("   ✓" if confirmed[side] else ""),ids.find(club_ids[side])+1,ids.size()]
 		header.custom_minimum_size.y=35
 		column.add_child(header)
 		selectors.append(header)
 		header.focus_entered.connect(mark_side.bind(side))
-		header.pressed.connect(func():start.grab_focus())
+		header.pressed.connect(open_options)
 		var above=leagues if side==1 or split() else formats
 		header.focus_neighbor_top=header.get_path_to(above)
 		above.focus_neighbor_bottom=above.get_path_to(header)
@@ -278,24 +292,7 @@ func update_teams() -> void:
 		roster.name="Roster"+str(side)
 		roster.focus_neighbor_top=roster.get_path_to(header)
 		header.focus_neighbor_bottom=header.get_path_to(roster)
-	var rules:=HBoxContainer.new()
-	body.add_child(rules)
-	var points:=OptionButton.new()
-	field_group(rules,"Scoring").add_child(points)
-	for target in CLUB_POINT_TARGETS: points.add_item("%d points per set"%target)
-	points.select(CLUB_POINT_TARGETS.find(points_per_set))
-	points.item_selected.connect(func(i:int): points_per_set=CLUB_POINT_TARGETS[i])
-	var series:=OptionButton.new()
-	field_group(rules,"Match length").add_child(series)
-	for count in CLUB_SET_FORMATS: series.add_item("Best of %d"%count)
-	series.select(CLUB_SET_FORMATS.find(best_of))
-	series.item_selected.connect(func(i:int): best_of=CLUB_SET_FORMATS[i])
-	var controls:=HBoxContainer.new()
-	body.add_child(controls)
-	if not split():
-		var swap=button(controls,"LB / RB   Switch team",func():choose_side(1-focus_side))
-		swap.tooltip_text="LB / RB"
-	start=button(controls,"Start match",func():start_club_match(-1 if split() else assigned()))
+	start=button(body,"Next",open_options)
 	if split():start.icon=preload("res://scripts/menu_action_icons.gd").texture("split")
 	start.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	start.custom_minimum_size.y=46
@@ -306,6 +303,86 @@ func update_teams() -> void:
 	start.add_theme_stylebox_override("normal",primary)
 	start.disabled=club_ids[0]==club_ids[1]
 	if start.disabled: label(body,"Pick a different away team.")
+
+func close_options():
+	remove_child(options_page)
+	options_page.queue_free()
+	options_page=null
+	for child in get_children():child.show()
+	confirmed=[false,false]
+	update_teams()
+	choose_side(focus_side)
+
+func open_options():
+	if is_instance_valid(options_page):return
+	for child in get_children():child.hide()
+	options_page=VBoxContainer.new()
+	add_child(options_page)
+	options_page.add_theme_constant_override("separation",14)
+	var roles=HBoxContainer.new()
+	options_page.add_child(roles)
+	var first:OptionButton
+	for side in 2:
+		if seats[side]==Sides.EMPTY:continue
+		var choice=OptionButton.new()
+		choice.name="Position"+str(side)
+		var title="Follow" if split() else "Position"
+		field_group(roles,title+"   ·   "+database.teams[club_ids[side]].name).add_child(choice)
+		var profiles=database.profiles(club_ids[side])
+		var count=7 if format==0 else World.SIZES[format]
+		for i in count:
+			var p=profiles[i]
+			choice.add_item("%s    #%d  %s"%[p.position,p.jersey_number,p.name])
+		positions[side]=clampi(positions[side],0,count-1)
+		choice.select(positions[side])
+		choice.item_selected.connect(func(i:int):positions[side]=i)
+		if first==null:first=choice
+	var rules=HBoxContainer.new()
+	options_page.add_child(rules)
+	var points=OptionButton.new()
+	field_group(rules,"Scoring").add_child(points)
+	for target in CLUB_POINT_TARGETS:points.add_item("%d points per set"%target)
+	points.select(CLUB_POINT_TARGETS.find(points_per_set))
+	points.item_selected.connect(func(i:int):points_per_set=CLUB_POINT_TARGETS[i])
+	var series=OptionButton.new()
+	field_group(rules,"Match length").add_child(series)
+	for count in CLUB_SET_FORMATS:series.add_item("Best of %d"%count)
+	series.select(CLUB_SET_FORMATS.find(best_of))
+	series.item_selected.connect(func(i:int):best_of=CLUB_SET_FORMATS[i])
+	MenuPresentation.section_label(options_page,"Arena")
+	var venues=HBoxContainer.new()
+	options_page.add_child(venues)
+	if arena<0:arena=database.teams[club_ids[0]].arena.venue
+	var group=ButtonGroup.new()
+	for i in Venue.NAMES.size():
+		var tile=VBoxContainer.new()
+		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		venues.add_child(tile)
+		var art=TextureRect.new()
+		art.texture=load("res://assets/menu/match/venue%d.jpg"%i)
+		art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.custom_minimum_size.y=108
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var pick=button(tile,Venue.NAMES[i],func():arena=i)
+		pick.name="Arena"+str(i)
+		pick.toggle_mode=true
+		pick.button_group=group
+		pick.button_pressed=i==arena
+		pick.add_theme_font_size_override("font_size",16)
+		pick.custom_minimum_size.y=148
+		pick.add_child(art)
+		art.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		art.offset_bottom=108
+		for state in ["normal","hover","pressed","hover_pressed"]:
+			var style=MenuPresentation.box(Color("226559" if "pressed" in state else "152d3e"),Color("7aefd9" if "pressed" in state else "284253"),2)
+			style.content_margin_top=108
+			pick.add_theme_stylebox_override(state,style)
+	launch_button=button(options_page,"Start match",func():start_club_match(-1 if split() else assigned()))
+	launch_button.custom_minimum_size.y=48
+	button(options_page,"Back",close_options)
+	if first:first.grab_focus()
+	else:points.grab_focus()
 
 func field_group(row:Container,caption:String) -> VBoxContainer:
 	var group:=VBoxContainer.new()
@@ -745,7 +822,7 @@ func start_club_match(controller:int) -> void:
 	leaving=remember_selection
 	StorySession.quick_devices=seats.filter(func(id):return id>=0)
 	var size_:int=World.SIZES[format]
-	if remember_selection: StorySession.save_match_preference("club_quick_play",{"format":format,"league":league_id,"clubs":club_ids.duplicate(),"points":points_per_set,"best_of":best_of})
+	if remember_selection: StorySession.save_match_preference("club_quick_play",{"arena":arena,"format":format,"league":league_id,"clubs":club_ids.duplicate(),"points":points_per_set,"best_of":best_of})
 	StorySession.career_scrimmage=false
 	StorySession.offline_controller=controller
 	StorySession.club_match_points=points_per_set
@@ -758,8 +835,18 @@ func start_club_match(controller:int) -> void:
 		var team:Dictionary=database.teams[club_ids[side]].duplicate(true)
 		team["id"]=club_ids[side]
 		var roster:Array[Dictionary]=database.profiles(club_ids[side])
-		StorySession.register_match_club(team)
-		for player in roster.slice(0,size_): StorySession.offline_roster.append(player)
-		if size_==6: team["libero"]=roster[6]
+		for i in roster.size():roster[i]=Profile.clean(roster[i])
+		if side==0 and arena>=0:team.arena.venue=arena
+		var starters=roster.slice(0,size_)
+		if size_==6:team["libero"]=roster[6]
 		team["reserves"]=roster.slice(size_+int(size_==6))
+		if split():team["follow_role"]=positions[side]
+		if controller==side:
+			var index:int=positions[side]
+			if index==6:
+				team["reserve_middle"]=starters.pop_back()
+				starters.push_front(roster[6])
+			else:starters.push_front(starters.pop_at(index))
+		StorySession.register_match_club(team)
+		StorySession.offline_roster.append_array(starters)
 	launch_match.call()

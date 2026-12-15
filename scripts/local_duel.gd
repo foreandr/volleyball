@@ -53,6 +53,7 @@ func _ready():
 	preview.hide()
 	preview.add_child(status)
 	ground=preload("res://scripts/preview_player_control.gd").new(self,true)
+	game.gym_wall_contacts=venue==0
 	game.spectator=true
 	game.exhibition=true
 	game.win_score=StorySession.club_match_points if selected_clubs else 11
@@ -129,7 +130,15 @@ func update_views():
 	for side in 2:
 		var frame=game.frames[side]
 		var cam=cameras[side]
-		cam.global_position=frame.to_global(Vector3(0,5.3,-9.8))
+		var shift=0.
+		if selected_clubs:
+			var role=StorySession.offline_clubs[side].follow_role
+			for index in range(side*6,side*6+6):
+				if game.active_identities.get(index,game.lineup_role(index))==role:
+					shift=clampf(game.players[index].position.x*.4,-1.6,1.6)
+					break
+		var target=frame.to_global(Vector3(shift,5.3,-9.8))
+		cam.global_position=target if cam.global_position.is_zero_approx() else cam.global_position.lerp(target,1.-exp(-6.*get_process_delta_time()))
 		cam.look_at(frame.to_global(Vector3(0,1.75,3.7)))
 		var call=game.team_calls[side].to_upper()
 		var pad=side<devices.size()

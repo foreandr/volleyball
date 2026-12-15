@@ -1656,7 +1656,9 @@ func build_six_lineups() -> void:
 			energies[identity]=actor.stamina
 			active_identities[first+j]=identity
 		if exhibition and not external_point_reset and not StorySession.career_scrimmage and StorySession.offline_clubs.size()==2 and StorySession.offline_clubs[roster_side].has("libero"):
-			profiles[6]=StorySession.offline_clubs[roster_side].libero
+			var club=StorySession.offline_clubs[roster_side]
+			if club.has("reserve_middle"):profiles[5]=club.reserve_middle
+			profiles[6]=club.libero
 			energies[6]=preload("res://scripts/player_stamina.gd").new()
 			energies[6].enter_match(profiles[6].get("career_readiness",100))
 		for identity in [2,5,6]:

@@ -143,7 +143,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	build_schedule(world)
 	return world
 
-static func enroll_high_school(world: Dictionary, profile: Dictionary, role: String) -> void:
+static func create_school_clubs(world: Dictionary) -> void:
 	var rng := random_for(world.seed+317)
 	for i in TeamCounts[HIGH_SCHOOL]:
 		var id := club_id(HIGH_SCHOOL,i)
@@ -157,6 +157,9 @@ static func enroll_high_school(world: Dictionary, profile: Dictionary, role: Str
 			"training_gym":name+" Gym","staff":staff,"roster":[],"wins":0,"losses":0}
 		for slot in ROSTER_SIZE: add_player(world,id,slot,rng)
 		ensure_club_standout(world,id)
+
+static func enroll_high_school(world: Dictionary, profile: Dictionary, role: String) -> void:
+	create_school_clubs(world)
 	var team := club_id(HIGH_SCHOOL,0)
 	var user: Dictionary=world.players.user
 	user.profile=profile

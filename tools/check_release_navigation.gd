@@ -243,8 +243,11 @@ func run_routes() -> void:
 	await settle()
 	if not await activate("Continue"):return
 	await settle()
-	if mode!="mouse":
-		await tap(JOY_BUTTON_A if mode=="controller" else KEY_ENTER,mode=="controller")
+	if mode=="mouse":
+		if not await activate("Next"):return
+	else:await tap(JOY_BUTTON_A if mode=="controller" else KEY_ENTER,mode=="controller")
+	await settle()
+	await audit("options")
 	await start_and_pause()
 
 func run() -> void:
