@@ -83,23 +83,31 @@ def endcard(b):
  D.Draw(im).rectangle((208,701,1712,708),fill=red)
  if b>=65:text(im,(960,805),'COMING SOON TO STEAM...',85)
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
-# Beat boundaries, camera, impact sample, impact sound
-shots=[(8,'load',None),(10,'serve','spike'),(12,'recv','pass'),(14,'set','set'),(16,None,None),
-(31,'slam','spike'),(33,'top','block'),(35,'save','pass'),(37,'assist','set'),(39,'outside','spike'),(41,'up','pass'),(43,'fast','block'),(45,None,None),
-(49,'bomb','spike'),(51,'receive','pass'),(53,'set2','set'),(55,'final','spike'),(57,'drop','floor'),(58,'left','spike'),(60,'seal','block'),(62,'close','block'),(63,'floor','floor'),(64,None,None)]
-counts={k:len(list(Path(k).glob('*.jpg'))) for _,k,_ in shots if k}
+# Musical beats. Consecutive angles retain the same feature title.
+shots=[(8,'load'),(10,'serve'),(12,'recv'),(14,'set'),(16,None),
+ (31,'crossA'),(33,'crossB'),(34,'save'),(36,'sand'),(38,'sandhit'),
+ (39,'park'),(40,'bLine'),(42,'bFloor'),(43,'feint'),(45,None),
+ (49,'tool'),(51,'ripA'),(53,'ripB'),(54,'roof'),(56,'down'),
+ (57,'seal'),(59,'bCross'),(61,'close'),(63,'floor'),(64,None)]
+counts={k:len(list(Path(k).glob('*.jpg'))) for _,k in shots if k}
 def action(b):
- for (a,k,s),(end,_,_) in zip(shots,shots[1:]):
+ for (a,k),(end,_) in zip(shots,shots[1:]):
   if a<=b<end:
    u=(b-a)/(end-a)
    f=round((counts[k]-1)*u)
    img=I.open(f'{k}/{f:04d}.jpg')
    z=1.04+.065*u
+   if k in ['sand','park','crossA','bCross','ripA','bLine']:z=1+.035*u
+   if k in ['crossB','ripB','bFloor']:z=1.08+.10*u
    if k in ['seal','final','top','fast','floor']:z+=.16*u
    im=zoom(img,z)
    im=im.point([max(0,min(255,round((x-110)*1.17+110+v))) for v in [3,-2,0] for x in range(256)])
    if k in ['slam','final','seal'] and .49<u<.57:im=I.blend(im,plate(paper),.19)
-   if k=='set2':label(im,'Y   MIDDLE',113,888)
+   if 8<=b<12:label(im,'TOSS WITH 1 OR 2 HANDS',100,915)
+   if 12<=b<16:label(im,'PLAY ANY POSITION',100,915)
+   if 36<=b<39:label(im,'BEACH   /   2V2',100,135)
+   if 39<=b<43:label(im,'GRASS   /   4V4',100,135)
+   if 54<=b<59:label(im,'SPREAD + KONG BLOCKS',98,930)
    return im
 def frame(n):
  b=n/30/beat
@@ -107,7 +115,7 @@ def frame(n):
  elif 16<=b<24:im=wardrobe(b)
  elif 24<=b<31:im=progression(b)
  elif 45<=b<49:
-  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-45)*12.6)),1.03)
+  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-45)*12.6)),1.12,.5,.03)
   label(im,'LOCAL SPLIT SCREEN',102,845)
  elif b>=64:im=endcard(b)
  else:im=action(b)
@@ -117,28 +125,18 @@ def frame(n):
 def sound():
  def decode(p,args=[]):
   return np.frombuffer(sp.check_output([exe,'-loglevel','error',*args,'-i',str(p),'-t','30','-ac','2','-ar','48000','-f','f32le','-']),np.float32).reshape(-1,2)
- music=decode(song,['-ss',str(224*beat)])*.61
- def fx(file,at,level):
-  w=decode(root/'assets/audio'/file)
-  w=w/(np.max(abs(w))+.00001)
-  start=np.argmax(np.max(abs(w),axis=1)>.18)
-  w=w[start:]
-  j=round(48000*at)
-  music[j:j+len(w)]+=w[:len(music)-j]*level
- for (a,k,s),(end,_,_) in zip(shots,shots[1:]):
-  if s:fx(dict(spike='spike_smack.wav',block='hand_gym_01.wav',floor='ball_floor.wav',set='set_touch.wav',dig='forearm_contact.wav')['dig' if s=='pass' else s],beat*(a+end)/2,.50 if s in ['spike','floor'] else .36)
- fx('crowd_ooh.wav',32*beat,.14)
- fx('crowd_big_cheer.mp3',63.5*beat,.24)
+ music=decode(song,['-ss',str(224*beat)])*.86
  music[:2000]*=np.linspace(0,1,2000)[:,None]
  music[-96000:]*=np.linspace(1,0,96000)[:,None]**1.4
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v2.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v2qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
+  if n%90==0:print(n,flush=True)
  proc.stdin.close()
  sys.exit(proc.wait())
