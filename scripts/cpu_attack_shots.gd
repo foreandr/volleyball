@@ -7,12 +7,14 @@ const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false, drive_gravity:=INF) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
-	var gravity := Flight.spike_gravity(spin)
+	var gravity := drive_gravity if is_finite(drive_gravity) else Flight.spike_gravity(spin)
 	var best := {}
 	var best_score := -INF
+	var pressure_drive := {}
+	var pressure_score := -INF
 	var open_single_block_cross := false
 	var formed_block := walls.size()>=2
 	var open_line:=false
@@ -66,6 +68,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				var height_over_block := -INF
 				var near_block := false
 				var blocked := false
+				var margin := INF
 				for wall in walls:
 					var time := (wall.z-contact.z)/motion.z
 					if time <= 0.0 or time >= duration:
@@ -75,8 +78,13 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 						continue
 					near_block = true
 					height_over_block = maxf(height_over_block,at_wall.y-wall.y)
+					margin=minf(margin,maxf(absf(at_wall.x-wall.x)-.83,at_wall.y-wall.y-.23))
 					blocked = blocked or at_wall.y < wall.y+0.23
 				if blocked and not misread:
+					# Keep the least covered legal drive in reserve for a sealed pin.
+					if allow_wipe and absf(contact.x)>2.5 and margin+.2*pace>pressure_score and playable_drive(contact,motion,gravity):
+						pressure_score=margin+.2*pace
+						pressure_drive={"type":"Hard driven","target":target,"motion":motion}
 					continue
 				var gap := 5.0
 				for defender in defenders:
@@ -161,13 +169,15 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if time<.025 or time>.19 or offset.z<=.1: continue
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,time,speed*pace)
 				if reaiming and path(contact,motion,gravity,time).distance_to(edge)>.05: continue
-				if not can_release(committed_motion,motion,palm) or not clears_tape(contact,motion,gravity): continue
+				# The projected edge can move. Keep a legal landing if the hands pull away.
+				if not can_release(committed_motion,motion,palm) or not playable_drive(contact,motion,gravity): continue
 				var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
 				if formed_block: score+=.66
 				score-=wipe_penalty/(1.+.65*wipe_penalty)+(.35 if high_pin_ball else 0.)+(1.-pace)*.25
 				if score>best_score:
 					best_score=score
 					best={"type":"Wipe block","target":edge,"motion":motion}
+	if best.is_empty() and not pressure_drive.is_empty(): return pressure_drive
 	if reaiming or not best.is_empty(): return best
 	# A low pipe can leave no driven lane. Lift a controlled ball into open court.
 	var roll_spin:=2.

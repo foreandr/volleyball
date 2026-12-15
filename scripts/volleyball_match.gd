@@ -3672,7 +3672,7 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 			if not change.is_empty(): return change
 	var right_read:=six_on_six() and not is_human(index) and attack_route_for(index)=="right" and not reads_play_incorrectly(index,false)
 	var plan:=CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false),right_read)
+		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false),right_read,ball_spike_gravity(spin_rate))
 
 	if drive_only and plan.get("type","") in ["Tip","Roll shot"]: return {}
 	return plan
@@ -5070,7 +5070,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var velocity: Vector3 = court_velocities.get(index,Vector3.ZERO)
 	if match_clock-float(movement_times.get(index,match_clock))>delta*2.: velocity=Vector3.ZERO
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
-	if first_touch and chase and defensive_ball():
+	if chase and ((first_touch and defensive_ball()) or closing_overpass):
 		acceleration=maxf(acceleration,11. if sprint else 8.)
 	if chase and paced_run and flight_kind=="pass" and side==0 and side==receiving_team and manual_play_routes():
 		var route_slot:int=manual.Playbook.Routes.find(attack_route_for(index))
@@ -6253,13 +6253,14 @@ func start_block(index: int, remaining := INF, reads_second := false, overpass_s
 	if not overpass_swing: block.net_heading = 0.0
 	block.landing_recovery = 0.43 if reads_second else 0.13
 	block.overpass_swing = overpass_swing
+	if overpass_swing: block.spike_contact = path_point(overpass_at)
 	block.committed_to_hitter = six_on_six() and index == front_middle(team(index)) and flight_kind == "pass" and not reads_second and not overpass_swing
 	if block.committed_to_hitter and not is_human(index): quick_block_flight[index]=flight_number
 	block.aggressive_press = not is_human(index) and not overpass_swing
 	if six_on_six() and not overpass_swing:
 		block.seal_angle=-clampf(actor.position.x/3.6,-1.,1.)*deg_to_rad(31.)
 	block.begin(actor,maxf(0.,manual.block_buffer) if manual and is_human(index) else (1. if partner_push else 0.),base_vertical)
-	if is_finite(remaining): block.tempo = clampf((Block.START+Block.AIR*0.5)/maxf(remaining,0.18),1.13,1.80)
+	if is_finite(remaining): block.tempo = clampf((Block.START+Block.AIR*0.5)/maxf(remaining,0.18),.94 if overpass_swing else 1.13,1.80)
 	blocks[index] = block
 	if six_on_six(): attack_block_stamina[index]=match_clock
 	if not is_human(index): cpu_policy.used(team(index),"block lane")
@@ -6330,7 +6331,7 @@ func tick_blocks(delta: float, previous: float) -> void:
 			var fraction := sample/6.0
 			var point := before.lerp(after,fraction)
 			for hand in block.hands.size():
-				if block.overpass_swing and (overpass_flight != flight_number or hand != 1 or block.age < 0.31 or block.age > 0.79): continue
+				if block.overpass_swing and (overpass_flight != flight_number or hand != 1 or block.age < 0.46 or block.age > 0.64): continue
 				var tip: Vector3 = block.previous_hands[hand].lerp(block.hands[hand],fraction)
 				var wrist: Vector3 = block.previous_wrists[hand].lerp(block.wrists[hand],fraction)
 				var center := Geometry3D.get_closest_point_to_segment(point,wrist,tip)
@@ -6440,6 +6441,8 @@ func hit_overpass(index: int, point: Vector3) -> bool:
 	if not can_touch(index): return false
 	stroke = "Overpass attack"
 	var world_motion := frame.global_basis*motion
+	blocks[index].spike_contact = point
+	blocks[index].spike_motion = world_motion
 	trace.write("overpass_attack",match_clock,{"player":index,"point":point,"target":shot,"blocker":defender},true)
 	play_touch(world_motion.length()>=preload("res://scripts/gym_physics.gd").HARD_SPIKE_SPEED)
 	observe_opponent_shot(1-side,point,world_motion,spin_rate,index)
@@ -7150,7 +7153,7 @@ func position_overpass(delta: float) -> bool:
 	if not is_human(hitter):
 		move_cpu(hitter,world_target,delta,9.2,Vector3.BACK,true,false)
 		var approach_gap := (players[hitter].position-target).slide(Vector3.UP).length()
-		if eta <= 0.46 and approach_gap <= 0.72:
+		if eta <= (.56 if overpass_action=="spike" else .46) and approach_gap <= 0.72:
 			start_block(hitter,eta,false,overpass_action=="spike")
 	if overpass_action=="block":
 		join_overpass_wall(side,hitter,point,delta,false)

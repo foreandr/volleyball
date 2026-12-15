@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Swing = preload("res://scripts/spike_arm_swing.gd")
 const HandPose = preload("res://scripts/hand_setting_pose.gd")
 const Net = preload("res://scripts/net_collision.gd")
 const Jump = preload("res://scripts/setter_jump.gd")
@@ -88,6 +89,8 @@ var upper_body_rate := 1.0
 var jump_height := HEIGHT
 var landing_recovery := 0.13
 var overpass_swing := false
+var spike_contact := Vector3.INF
+var spike_motion := Vector3.ZERO
 var committed_to_hitter := false
 var last_ball_aim := Vector3.INF
 var net_heading := INF
@@ -373,6 +376,25 @@ func follow_ball(point:Vector3,delta:float) -> void:
 			actor.skeleton.add_child(block_gaze)
 	block_gaze.follow_block(actor.skeleton,point,delta)
 
+# Keep the jump clock shared with the wall, but use the attacker's normal arm path.
+func pose_overpass(pose: Array, author: RefCounted, rig: Skeleton3D) -> void:
+	var apex := START+AIR*.5
+	var weight := smoothstep(0.,.19,age)*(1.-smoothstep(.78,START+AIR,age))
+	var draw := smoothstep(.09,.31,age)
+	var extension := smoothstep(.325,apex-.012,age)
+	var follow := smoothstep(apex,.825,age)
+	var twist := (-.48*draw*(1.-extension)+.23*extension)*weight
+	author.rotate_world(pose,"spine_02",Vector3.UP,twist)
+	var target := rig.to_local(spike_contact)
+	var direction := actor.global_basis.z if spike_motion.is_zero_approx() else spike_motion
+	var axis := (rig.global_basis.inverse()*direction).normalized()
+	Swing.apply(pose,author,target,weight,extension,follow,draw,1.,1.,
+		Swing.DEFAULT_ELBOW_CLEARANCE,0.,INF,axis,0.,.10,true,true,false,
+		smoothstep(.01,.25,follow),twist,true)
+	Swing.apply_guide_arm(pose,author,target-author.point(pose,"upperarm_l"),
+		Vector3(.8,.1,-.2),smoothstep(.26,.51,age),weight)
+	rig.set_meta("spike_arm_frame",Engine.get_process_frames())
+
 func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, gaze_point:=Vector3.INF) -> bool:
 	if not gaze_point.is_finite(): gaze_point=world_ball
 	if is_finite(net_heading): actor.rotation.y=rotate_toward(actor.rotation.y,net_heading,delta*9.)
@@ -481,7 +503,10 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 	elbows.clear()
 	shoulders.clear()
 	wrists.clear()
+	if overpass_swing:
+		pose_overpass(pose,author,rig)
 	for side in ["l","r"]:
+		if overpass_swing: break
 		var arm: String = "upperarm_"+side
 		var shoulder: Vector3 = author.point(pose,arm)
 		var outward := 1.0 if side == "l" else -1.0
@@ -555,16 +580,6 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 			raised.x=clampf(rig.to_global(target).x,min_hand_x,max_hand_x)
 			target=target.lerp(rig.to_local(raised),high_hands)
 		var pole := Vector3(outward*0.38,-0.55,0.30)
-		if overpass_swing and side == "r":
-			var draw := smoothstep(0.11,0.30,age)*(1.0-smoothstep(0.30,0.47,age))
-			var strike := smoothstep(0.30,0.51,age)
-			var follow := smoothstep(0.53,0.74,age)
-			var contact := aim+Vector3(0.0,-0.055,-0.07)/scale_
-			target = (target+Vector3(-0.13,-0.23,-0.40)*draw/scale_).lerp(contact,strike)
-			target = target.lerp(shoulder+Vector3(-0.16,-0.35,0.30)/scale_,follow)
-			pole = pole.lerp(Vector3(-0.75,-0.27,-0.42),draw)
-		elif overpass_swing:
-			target = target.lerp(shoulder+Vector3(0.12,0.04,0.30)/scale_,smoothstep(0.30,0.56,age))
 		if swing_load>.01 and not overpass_swing:
 			var sweep := swing_load*(1.-smoothstep(.04,.28,age))
 			target=target.lerp(shoulder+Vector3(outward*.13,-.38,-.32)/scale_,sweep)
@@ -644,6 +659,8 @@ func step(delta: float, world_ball: Vector3, incoming_motion := Vector3.ZERO, ga
 				var index:=rig.find_bone(joint)
 				pose[index]=takeoff_target[index].interpolate_with(pose[index],lift_blend)
 		if air_weight>.001: spread_block_fingers(pose,rig,author,side,weight*air_weight)
+	for side in ["l","r"]:
+		var shoulder: Vector3 = author.point(pose,"upperarm_"+side)
 		var hand: Vector3 = author.point(pose,"hand_"+side)
 		var tip: Vector3 = author.point(pose,"middle_03_"+side)
 		shoulders.append(rig.to_global(shoulder))

@@ -36,6 +36,8 @@ func run():
 			var jumped:=false
 			var hitter_jumped:=false
 			var attacked:=false
+			var drew_back:=false
+			var finished:=false
 			for tick in 85:
 				var prev=g.elapsed
 				g.elapsed+=1./60.
@@ -48,8 +50,27 @@ func run():
 				var actor=g.players[defender]
 				if actor.animator.current_animation==actor.animation_slots["run"]: ran=true
 				g.tick_blocks(1./60.,prev)
-				if g.flight_kind=="spike": attacked=true
+				if g.blocks.has(hitter) and g.blocks[hitter].overpass_swing:
+					var swing=g.blocks[hitter]
+					if swing.age>.26 and swing.age<.33 and swing.wrists[1].y>swing.elbows[1].y:
+						drew_back=true
+					if g.flight_kind=="spike" and not attacked:
+						attacked=true
+						if not drew_back or absf(swing.age-.53)>.06 or swing.hands[1].y<swing.shoulders[1].y+.45:
+							failures+=1
+					if attacked and swing.age>.75 and swing.hands[1].y<swing.shoulders[1].y:
+						finished=true
 				if g.flight_kind=="block" or g.elapsed>=g.flight_end(): break
+			if mode=="far":
+				# The ball may land before the arm finishes. Continue the same jump.
+				if attacked and g.blocks.has(hitter):
+					var swing=g.blocks[hitter]
+					for k in 20:
+						if not swing.step(1./60.,g.ball.global_position): break
+						if swing.age>.75 and swing.hands[1].y<swing.shoulders[1].y:
+							finished=true
+							break
+				if not attacked or not finished: failures+=1
 			if attacked and g.flight_kind=="block": touches+=1
 			print("WALL ",side," ",mode," hitter ",hitter," defender ",defender," run ",ran," jump ",jumped," spike ",attacked," result ",g.flight_kind)
 			if mode in ["deep","drifting"] and hitter_jumped: failures+=1
