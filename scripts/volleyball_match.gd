@@ -7056,7 +7056,7 @@ func join_overpass_wall(side:int,primary:int,contact:Vector3,delta:float,defendi
 		if gap>.75+maxf(0.,eta-.15)*6.8: continue
 		if i!=primary: lanes.erase(x)
 		var sprint:=gap>.85
-		move_cpu(i,frames[side].to_global(target),delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint,0.,0.,0.,0.,false,true)
+		move_cpu(i,frames[side].to_global(target),delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint)
 		var offset:=players[i].position-target
 		if i!=primary and (absf(players[i].position.x-anchor)<.40 or absf(players[i].position.x-center)>1.28): continue
 		if attack_ready and eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:
