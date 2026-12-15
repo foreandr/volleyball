@@ -102,6 +102,12 @@ func begin_attack_jump(direction: Vector2, plant_time := 0.36, jump_height := 0.
 		contact_air_time*=sqrt(selected/jump_height)
 		plant_time+=maxf(0.,jump.flight_duration(jump_height,true)-jump.flight_duration(selected,true))*.46
 		jump_height=selected
+	# A four-step entry can consume the time reserved for ascent on a fast set.
+	# Keep the plant and accelerate the lead steps to meet the scheduled contact.
+	if fast_pin_set and cpu_pin_attack and not cpu_c_attack and approach_steps>2 and contact_air_time>0.:
+		var lead_budget:=approach_expected_hit_at-clock-contact_air_time-plant_time
+		var cadence:=lead_budget/(jump.LEAD_STEP_TIME*(approach_steps-2))
+		tempo=clampf(cadence,.42,tempo)
 	super.begin_attack_jump(direction,plant_time,jump_height,tempo,contact_air_time)
 	jump.attack_plant_depth=ATTACK_PLANT_DEPTH
 	if run_into_plant and jump.active:

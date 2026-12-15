@@ -529,3 +529,5 @@ For controlled timing comparisons, run the five headless rates documented in too
 - A timeout rebuilds the next point with the existing score and rotation. A stalled dead ball has a recovery timer. Automatic replay follows one timeline with a change of angle when time allows. In-match video capture is disabled.
 
 - For a pipe, use the same maximum lift when planning set height and sizing the hitter’s jump. The supporting shoe settles on the court in the last part of the plant. The airborne swing keeps its original timing.
+
+- CPU attackers use the same physical jump limit for set planning, approach timing and takeoff. On a quick front-pin set, shorten the lead steps when a full approach would consume the jump time. The hitter still approaches diagonally, with room to swing in front.

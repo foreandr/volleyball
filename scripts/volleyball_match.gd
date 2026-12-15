@@ -683,10 +683,7 @@ func manual_play_trajectory(hitter: int, point: Vector3, forecasting:=false) -> 
 	var pin := manual_play_lane(hitter,point)
 	var actor := players[hitter]
 	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
-	var jump: float = actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
-	# Plan with the same physical ceiling as MatchAttack.approach_jump_height.
-	if route=="pipe" or (route in ["left","right"] and not is_back_row_opposite(hitter)):
-		jump=minf(jump,Attack.maximum_attack_lift(actor)/Jump.COURT_VERTICAL_SCALE)
+	var jump: float = actor.stamina.jump_height(playable_attack_jump(hitter))
 	var extra := maxf(0.,standing+jump*Jump.COURT_VERTICAL_SCALE-3.78)
 	var reach := Attack.set_contact_band(standing+jump*.91+.40*extra,extra)
 	var back := is_back_row_opposite(hitter)
@@ -867,7 +864,7 @@ func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
 			lane=human.reachable_set(meet,plan.pin,manual.set_jump,Vector3.ZERO,flight)
 		else:
 			tempo=revision
-			var lift:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+			var lift:float=actor.stamina.jump_height(playable_attack_jump(hitter))
 			rise=attackers[side].jump.flight_duration(lift,true)
 			var reach:=Attack.set_contact_band(Player.Profile.attack_standing_reach(actor.attributes)-.14+lift*.91,0.)
 			flight=Attack.set_flight_time(meet.y,six_set_apex(meet.y,reach,tempo),reach)
@@ -892,6 +889,10 @@ func stage_called_hitter(hitter:int,lane:Vector3,delta:float) -> bool:
 	var spare:=maxf(0.,release+flight-rise*.46-.22)
 	var pace:=CPU_SPRINT_SPEED*lerpf(.76,1.,clampf(actor.effective_rating("Speed")*.01,0.,1.))
 	var room:=.78+spare*pace*.66
+	# Close the last part of a quick route during the pass. Keep the diagonal
+	# and enough runway for a forward takeoff instead of running under the set.
+	if called and tempo==0 and route in ["left","right"] and not back:
+		room=minf(room,1.48+minf(.8,release*pace*.45))
 	stage=plant+runway.limit_length(room)
 	if back: stage.z=minf(stage.z,Net.NET_Z-3.18)
 	var gap:=(stage-actor.position).slide(Vector3.UP)
@@ -1121,7 +1122,7 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 				var apex := maxf(point.y+.18,configured_peak)
 				var actor := players[hitter]
 				var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
-				var jump_height: float = actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+				var jump_height: float = actor.stamina.jump_height(playable_attack_jump(hitter))
 				var extra := maxf(0.,standing+jump_height*Jump.COURT_VERTICAL_SCALE-3.78)
 				var reach := Attack.set_contact_band(standing+jump_height*.91+.40*extra,extra,apex)
 				available_time=Attack.set_flight_time(point.y,apex,reach)
@@ -1142,7 +1143,7 @@ func available_high_pin(setter:int,point:Vector3,airborne:bool,carry:Vector3) ->
 		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
 		var lane := attack_lane_for(hitter)
 		var actor := players[hitter]
-		var height:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+		var height:float=actor.stamina.jump_height(playable_attack_jump(hitter))
 		var rise:float=attackers[side].jump.flight_duration(height,true)
 		var ready := pin_approach_time(hitter,lane,rise)
 		var seconds := maxf(1.55,ready+.12)
@@ -1192,7 +1193,7 @@ func emergency_pin_target(setter: int, preferred: int, point: Vector3, airborne:
 func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dictionary:
 	var actor := players[hitter]
 	var c_ball := is_back_row_opposite(hitter)
-	var jump_height:float=actor.stamina.jump_height(jump_inches(hitter,attack_vertical,"Attack jump")*.0254)
+	var jump_height:float=actor.stamina.jump_height(playable_attack_jump(hitter))
 	var standing := maxf(1.75,Player.Profile.attack_standing_reach(actor.attributes)-.14)
 	var extra := maxf(0.,standing+jump_height*Jump.COURT_VERTICAL_SCALE-3.78)
 	var reach := Attack.set_contact_band(standing+jump_height*.91+.40*extra,extra)
@@ -2217,13 +2218,17 @@ func jump_inches(index:int,fallback:float,skill:="") -> float:
 	if not exhibition or not roster_active: return fallback
 	return Player.Profile.trained_jump_inches(players[index].attributes,skill)
 
+# Share the physical limit before stamina scales the jump. The approach subtracts
+# its eight-inch reserve before takeoff, so keep it out of the set calculation.
+func playable_attack_jump(hitter:int) -> float:
+	var base:=jump_inches(hitter,attack_vertical,"Attack jump")*.0254
+	if not six_on_six() or is_human(hitter): return base
+	return minf(base,Attack.maximum_attack_lift(players[hitter])/Jump.COURT_VERTICAL_SCALE)
+
 func size_attack_jump(driver:Node3D,hitter:int) -> void:
-	# AttackDrill reserves eight inches in max_height and subtracts them at takeoff.
-	var base := jump_inches(hitter,attack_vertical,"Attack jump")*.0254
-	if six_on_six() and not is_human(hitter) and (hitter==front_middle(team(hitter)) or attack_route_for(hitter)=="pipe"):
-		# The set planner and takeoff must use the same playable reach.
-		base=minf(base,Attack.maximum_attack_lift(players[hitter])/Jump.COURT_VERTICAL_SCALE)
-	driver.jump.max_height=base+.2032
+	driver.jump.max_height=playable_attack_jump(hitter)+.2032
+	# Before start_set binds the new hitter, never read the previous C runner's skeleton.
+	driver.c_rig_reach=INF
 	driver.personalized_contact=six_on_six()
 	driver.standing_contact=maxf(1.75,Player.Profile.attack_standing_reach(players[hitter].attributes)-.14) if driver.personalized_contact else clampf(float(players[hitter].attributes.reach_in)*.0254-.14,1.75,2.75)
 	driver.planned_jump_effectiveness=players[hitter].stamina.jump_effectiveness(driver.jump.max_height-.2032)
@@ -4270,7 +4275,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]
 		if exhibition and roster_active: size_attack_jump(driver,hitter)
-		driver.planned_jump_effectiveness = players[hitter].stamina.effectiveness()
+		driver.planned_jump_effectiveness = players[hitter].stamina.jump_effectiveness(driver.jump.max_height-.2032)
 		var minimum := maxf((driver.set_contact_height()+0.22) if is_human(index) else 2.96,point.y+0.18)
 		var tempo := 2 if emergency_pin else (six_set_tempo(hitter,point) if six_on_six() and not is_human(index) else -1)
 		if tempo>=0:
@@ -5046,6 +5051,10 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var acceleration:=GymPaths.WALK_ACCELERATION*block_scale
 	if first_touch and chase and defensive_ball():
 		acceleration=maxf(acceleration,11. if sprint else 8.)
+	if chase and paced_run and flight_kind=="pass" and side==0 and side==receiving_team and manual_play_routes():
+		var route_slot:int=manual.Playbook.Routes.find(attack_route_for(index))
+		if route_slot>=0 and manual.base_tempos[route_slot]<=1:
+			acceleration=maxf(acceleration,9.)
 	var setting_footwork := index==rally_setter and cpu_is_setting(index)
 	var setter_release := not external_point_reset and six_on_six() and chase and turn_to_travel and index!=cpu_choice \
 		and side==receiving_team and lineup_role(index)==0 and flight_kind in ["serve","free"]
