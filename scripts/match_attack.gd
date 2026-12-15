@@ -459,7 +459,15 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		forward_space*=.83
 		side_space*=.88
 	var target := ball_target-shot*forward_space-hitting_side*side_space
-	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
+	if front_pin or cpu_long_left_outlet():
+		var room:=.10
+		if cpu_long_left_outlet() and cpu_pin_attack and committed_swing():
+			# Leave room to turn a crosscourt approach into a line swing
+			# without carrying the hand past a steeply descending set.
+			var arrival:float=set_pace.arc_time(pin_arrival) if set_pace else pin_arrival
+			var fall:=Flight.GRAVITY*arrival-pass_motion.y
+			room=lerpf(.10,.34,smoothstep(4.,6.,fall))
+		target.z=minf(target.z,ball_target.z-room)
 	# Approach an outward pin set from outside, including a near-vertical set at the antenna.
 	if front_pin and absf(ball_target.x)>2.5 and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
 		var outward:=signf(ball_target.x)

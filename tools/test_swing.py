@@ -14,6 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 USER_DIR = Path("Godot/app_userdata/Volleyball")
 CHECKS = {
+    "late_wrist": "PIN contact true",
     "career_studio_playback": "PASS drill and career final wrist poses include the equipped offset",
     "career_serve_contact": "SERVE_CONTACT 12/12",
     "manual_serve_contact": "MANUAL_CONTACT 4/4",
