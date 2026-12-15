@@ -19,6 +19,7 @@ var frame_meter:Dictionary={}
 var speed:=.25
 var reader:=MatchReplay.new()
 var actor:Node3D
+var teammates:Array[Node3D]=[]
 var ball:Node3D
 var camera:Camera3D
 var restore:Dictionary={}
@@ -54,13 +55,22 @@ func next_rep() -> void:
 	capture_clock=0.
 
 func capture(player:Node3D,volleyball:Node3D,meter:Dictionary,rendered:=false) -> Dictionary:
+	var snapshot:=capture_player(player,rendered)
+	snapshot.time=capture_clock
+	snapshot.ball=volleyball.global_transform
+	snapshot.meter=meter
+	snapshot.team=[]
+	for teammate in teammates: snapshot.team.append(capture_player(teammate,rendered))
+	return snapshot
+
+func capture_player(player:Node3D,rendered:bool) -> Dictionary:
 	var bones:=reader.capture_bones(player.skeleton)
 	if rendered:
 		for modifier in player.skeleton.get_children():
 			if modifier is SkeletonModifier3D and modifier.active and "replay_bones" in modifier:
 				modifier.replay_bones=bones
 				break
-	return {"time":capture_clock,"actor":player.transform,"left":player.mirror_animation,"bones":bones,"ball":volleyball.global_transform,"meter":meter}
+	return {"actor":player.transform,"left":player.mirror_animation,"bones":bones,"visible":player.visible}
 
 func record(player:Node3D,volleyball:Node3D,meter:Dictionary,delta:float) -> void:
 	capture_clock+=delta
@@ -82,10 +92,11 @@ func open(player:Node3D,volleyball:Node3D,view:Camera3D) -> void:
 	original_fov=camera.fov
 	restore=capture(actor,ball,{})
 	modifiers.clear()
-	for child in actor.skeleton.get_children():
-		if child is SkeletonModifier3D and child.active:
-			modifiers.append(child)
-			child.active=false
+	for participant in [actor]+teammates:
+		for child in participant.skeleton.get_children():
+			if child is SkeletonModifier3D and child.active:
+				modifiers.append(child)
+				child.active=false
 	active=true
 	playing=true
 	timeline.max_value=float(clip.back().time)-float(clip.front().time)
@@ -120,10 +131,15 @@ func seek(time:float) -> void:
 	caption.text="Serve replay  /  %.2fx  /  Frame %d of %d"%[speed,upper+1,clip.size()]
 
 func apply_pose(first:Dictionary,second:Dictionary,weight:float) -> void:
-	if actor.mirror_animation!=first.left: actor.set_animation_mirror(first.left)
-	actor.transform=MatchReplay.interpolate_actor_root(first.actor,second.actor,weight)
 	ball.global_transform=first.ball.interpolate_with(second.ball,weight)
-	var rig:Skeleton3D=actor.skeleton
+	apply_player(actor,first,second,weight)
+	for i in teammates.size(): apply_player(teammates[i],first.team[i],second.team[i],weight)
+
+func apply_player(player:Node3D,first:Dictionary,second:Dictionary,weight:float) -> void:
+	player.visible=first.visible
+	if player.mirror_animation!=first.left: player.set_animation_mirror(first.left)
+	player.transform=MatchReplay.interpolate_actor_root(first.actor,second.actor,weight)
+	var rig:Skeleton3D=player.skeleton
 	for i in first.bones.size():
 		var pose:Transform3D=first.bones[i]
 		rig.set_bone_pose(i,pose.interpolate_with(second.bones[i],weight))

@@ -3866,13 +3866,13 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 	var upward := sqrt(2.*Flight.GRAVITY*(apex-point.y))
 	var right := runner.basis.x if runner.mirror_animation else -runner.basis.x
 	var forward := Vector3.BACK.lerp(runner.basis.z.slide(Vector3.UP).normalized(),.26)
-	var palm_height: float = runner.height_cm*(.0112 if transition_possession[team(hitter)] else .01045)
+	var palm_height: float = runner.height_cm*.01045
 	var best := INF
 	var plan := {}
 	for sample in 31:
 		var phase := lerpf(.38,.81,float(sample)/30.)
 		var seconds := air_time*phase-age
-		if seconds<.35: continue
+		if seconds<.22: continue
 		var root: Vector3 = runner.position+jump.projected_air_carry(seconds-maxf(0.,-age))
 		var contact := root+right*.20+forward*.22
 		contact.y=point.y+(upward-.5*Flight.GRAVITY*seconds)*seconds
@@ -4276,7 +4276,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var committed_planned_quick := planned_quick and tempo==0 and quick_actor[side]==hitter and quick_flight[side]==flight_number
 		if planned_quick and not is_finite(custom_peak):
 			var minimum_time := (0. if committed_planned_quick else .74) if tempo==0 else .94
-			var peak_floor := 3.46 if committed_planned_quick and transition_possession[side] else 3.10
+			var peak_floor := 3.10
+			if committed_planned_quick and transition_possession[side]:
+				# Use the actual loaded jump for the second touch. A short plant
+				# cannot reach a fixed 3.46 m transition quick.
+				var loaded_jump:=set_jumps[hitter]
+				var top:float=loaded_jump.start.y+loaded_jump.assisted_height*loaded_jump.takeoff_effectiveness*Jump.COURT_VERTICAL_SCALE
+				peak_floor=clampf(top+players[hitter].height_cm*.0106,3.04,3.46)
 			apex=driver.apex_for_set_time(point.y,maxf(point.y+.18,peak_floor),minimum_time)
 		if committed_planned_quick and transition_possession[side] and is_finite(custom_peak) and point.y>custom_peak+.25:
 			# A high hand release already exceeds the selected peak. Use only enough lift to clear the hands.
@@ -6427,7 +6433,7 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		if route>=0:
 			stage=HitterLocations.angled_start(lane,stage,opponent_entry_angles[route])
 	if front and role==3 and not is_human(index) and (rallies+index)%5!=0:
-		stage.x=-CourtDimensions.HALF_WIDTH
+		stage.x=signf(lane.x)*CourtDimensions.HALF_WIDTH
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)
 	return stage
@@ -6475,11 +6481,16 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,C_BALL_CLEARANCE_Z),delta)
 		return
 	if recoveries.has(hitter): return
-	var intercept:Vector3=driver.flight_point(driver.pass_origin,driver.pass_motion,driver.pin_arrival) if driver.cpu_c_attack or absf(pin.x)<=2.5 else pin
+	var intercept:Vector3=driver.flight_point(driver.pass_origin,driver.pass_motion,driver.pin_arrival)
 	var plant:Vector3=driver.spike_body_target(intercept)
 	plant.y=PLAYER_GROUND_Y
 	var entry := (plant-actor.position).slide(Vector3.UP)
 	var heading := entry.normalized()
+	# On a high outlet that drifts behind a front pin, make space while
+	# the ball rises. Keep the last second free for the plant and swing.
+	if time_left>1.02 and entry.z<.90 and absf(entry.x)<1.9 and driver.cpu_pin_attack and not driver.cpu_c_attack:
+		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,plant.z-1.2),delta)
+		return
 	var early:bool=driver.diagonal_entry or driver.cpu_long_left_outlet()
 	if time_left<=(1.08 if early else 1.)+plant_extension and entry.length()<=(2.70 if early else 2.55):
 		var stride:Vector3=court_velocities.get(hitter,Vector3.ZERO)
@@ -6490,7 +6501,9 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 			driver.approach_space_held=true
 			show_key(hitter,"Space")
 			return
-	var run_length := maxf(0.,entry.length()-(.43 if early else .65))
+	# Reserve the landing-side portion of the runway for the jump, even on a slow set.
+	var runway:=clampf(entry.z,.65,1.45)
+	var run_length := maxf(0.,entry.length()-runway)
 	if run_length>.12:
 		var frame:=frames[team(hitter)]
 		var run_target:Vector3=actor.position+heading*run_length
@@ -6645,7 +6658,7 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 	var lane := middle_set_lane(side,meet)
 	var approach_side := signf(lane.x-meet.x)
 	# Arrive with room for the last two strides even if the setter releases a grounded one.
-	var final_stride:=.64 if projected_meet.is_finite() else 1.40
+	var final_stride:=1.12 if projected_meet.is_finite() else 1.40
 	var staging := lane-Vector3(approach_side*.42,0.,final_stride)
 	var remaining := receive_at-elapsed
 	# Don't detour via the generic setter-relative runway for a called zone.

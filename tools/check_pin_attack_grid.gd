@@ -75,13 +75,18 @@ func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:in
 	game.select_receiver()
 	var result := {"pin":4 if route=="left" else 2,"system":system,"phase":phase,"requested":tempo,"rotation":rotation,"from_zone":start+1,
 		"pass":[target.x,target.z,apex],"source_height":source.y,"second":-1,"released":-1,"outcome":"second_ball_lost"}
+	var takeoff_z:=INF
 	var first_flight:int=game.flight_number
 	var set_flight := -1
 	var phases:Array[int]=[]
 	result.swing_phases=phases
 	result.c_ball=game.is_back_row_opposite(hitter)
 	for tick in 375:
+		if game.players[hitter].position.y<=.055: takeoff_z=game.players[hitter].position.z
 		game.tick_match_step(STEP,page.ground,false)
+		if is_finite(takeoff_z):
+			result.carry=game.players[hitter].position.z-takeoff_z
+		result.actual_hand=game.players[hitter].handedness
 		if set_flight<0 and game.quick_actor[1]==hitter and game.set_jumps[hitter].active:
 			result.started_before_set=true
 			var quick_phase:int=game.quick_plant[1].camp_swing.attack_phase
@@ -105,6 +110,8 @@ func run_case(page:Node,route:String,system:bool,tempo:int,rotation:int,start:in
 			result.ready=game.pin_contact_window(game.last_player,hitter,game.frames[1].to_local(game.origin),game.attackers[1].rally_set_target).ready
 		if set_flight>=0:
 			var attack=game.attackers[1]
+			if "trace" in OS.get_cmdline_user_args() and tick%6==0:
+				print("FRAME ",route,rotation," ",snappedf(game.elapsed,.01)," ",game.players[hitter].position," ",frame.to_local(game.ball.global_position)," ",attack.approach_jump_queued," ",attack.jump.active," ",game.players[hitter].rotation.y)
 			result.closest_hand_m=attack.nearest_swing_palm if is_finite(attack.nearest_swing_palm) else -1.
 			if attack.jump.active:
 				var current:int=attack.camp_swing.attack_phase
