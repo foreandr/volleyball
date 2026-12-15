@@ -479,10 +479,10 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func use_solid_drive_pad() -> bool:
-	return rally_shot=="spike" and (timed_human or (cpu_middle_attack and not decoy_swing and not controlled_outlet and not off_net_shovel))
+	return rally_shot=="spike" and (timed_human or ((cpu_middle_attack or cpu_c_attack) and not decoy_swing and not controlled_outlet and not off_net_shovel and shot_plan not in ["Tip","Roll shot"]))
 
 func track_palm_edges() -> bool:
-	return timed_human or cpu_middle_attack
+	return timed_human or cpu_middle_attack or cpu_c_attack
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or contact.get("solid_player_drive",false) or not personalized_contact: return true

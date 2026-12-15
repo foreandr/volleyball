@@ -2641,6 +2641,20 @@ func toggle_match_replay() -> void:
 
 func _input(event:InputEvent) -> void:
 	if is_instance_valid(game) and game.replay.active and not cinematic_replay and not get_tree().paused and not (is_instance_valid(match_summary) and match_summary.visible):
+		# Handle frame controls before focus navigation or rotation selection.
+		var step := 0
+		if event is InputEventJoypadButton:
+			var devices:=Input.get_connected_joypads()
+			if devices.is_empty() or event.device==devices[0]:
+				if event.button_index==JOY_BUTTON_DPAD_LEFT: step=-1
+				elif event.button_index==JOY_BUTTON_DPAD_RIGHT: step=1
+		elif event is InputEventKey:
+			if event.keycode==KEY_LEFT: step=-1
+			elif event.keycode==KEY_RIGHT: step=1
+		if step!=0:
+			if event.is_pressed() and not event.is_echo(): game.replay.step_frame(game,step)
+			get_viewport().set_input_as_handled()
+			return
 		var hands_key:bool=event is InputEventKey and event.physical_keycode==KEY_H
 		var hands_pad:bool=event is InputEventJoypadButton and event.button_index==JOY_BUTTON_DPAD_UP
 		if hands_key or hands_pad:
@@ -2765,14 +2779,12 @@ func _unhandled_input(event:InputEvent) -> void:
 		if event.button_index==JOY_BUTTON_BACK: action="replay"
 		elif game.replay.active and event.button_index==Xbox.physical(JOY_BUTTON_LEFT_STICK): action="save"
 		elif event.button_index==Xbox.physical(JOY_BUTTON_RIGHT_STICK): action="speed"
-		elif event.button_index==JOY_BUTTON_DPAD_LEFT: action="previous"
-		elif event.button_index==JOY_BUTTON_DPAD_RIGHT: action="next"
 		elif event.button_index==Xbox.physical(JOY_BUTTON_A): action="jump"
 		elif event.button_index==Xbox.physical(JOY_BUTTON_X): action="forearm"
 		elif event.button_index==Xbox.physical(JOY_BUTTON_Y): action="hands"
 	elif event is InputEventKey and not event.echo:
 		down=event.pressed
-		action={KEY_SPACE:"jump",KEY_Q:"forearm",KEY_E:"hands",KEY_R:"replay",KEY_F5:"save",KEY_TAB:"speed",KEY_LEFT:"previous",KEY_RIGHT:"next"}.get(event.keycode,"")
+		action={KEY_SPACE:"jump",KEY_Q:"forearm",KEY_E:"hands",KEY_R:"replay",KEY_F5:"save",KEY_TAB:"speed"}.get(event.keycode,"")
 	if action.is_empty(): return
 	if not formation_spots.is_empty() and action!="replay": return
 	if action=="replay" and down: toggle_match_replay()
@@ -2784,6 +2796,5 @@ func _unhandled_input(event:InputEvent) -> void:
 		if down and action=="speed":
 			var speeds:=[.25,.125,.0625,1.,.5]
 			game.replay.speed=speeds[(speeds.find(game.replay.speed)+1)%speeds.size()]
-		if down and action in ["previous","next"]: game.replay.step_frame(game,-1 if action=="previous" else 1)
 	else: return
 	get_viewport().set_input_as_handled()
