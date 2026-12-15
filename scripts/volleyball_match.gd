@@ -1104,6 +1104,13 @@ func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
 	return true
 
+# A deep CPU release cancels inside combinations. Score and deliver the same lane.
+func deep_cpu_pin(setter:int,hitter:int,point:Vector3) -> bool:
+	return point.z<Net.NET_Z-MIDDLE_SET_DEPTH and six_on_six() and not is_human(setter) and attack_route_for(hitter) in ["left","right"]
+
+func delivery_lane(setter:int,hitter:int,point:Vector3) -> Vector3:
+	return stock_attack_lane(hitter) if deep_cpu_pin(setter,hitter,point) else attack_lane_for(hitter)
+
 # Estimate scoring opportunity from who can get to their lane and where the defense can close.
 func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if hitter<0 or hitter==setter or team(hitter)!=team(setter): return false
@@ -1112,7 +1119,7 @@ func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	var side := team(hitter)
 	var tempo := planned_middle_tempo(side)
 	var planned_quick := hitter==front_middle(side) and tempo in [0,1]
-	var lane := middle_set_lane(side,point) if planned_quick else attack_lane_for(hitter)
+	var lane := middle_set_lane(side,point) if planned_quick else delivery_lane(setter,hitter,point)
 	if planned_quick and transition_possession[side] and not is_human(hitter):
 		if point.z>Net.NET_Z or Net.gap_squared(point)<Net.RADIUS*Net.RADIUS: return false
 		if quick_actor[side]!=hitter or quick_flight[side]!=flight_number:
@@ -1141,7 +1148,7 @@ func available_high_pin(setter:int,point:Vector3,airborne:bool,carry:Vector3) ->
 	var best_score := -INF
 	for hitter:int in slots_for(side):
 		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
-		var lane := attack_lane_for(hitter)
+		var lane := delivery_lane(setter,hitter,point)
 		var actor := players[hitter]
 		var height:float=actor.stamina.jump_height(playable_attack_jump(hitter))
 		var rise:float=attackers[side].jump.flight_duration(height,true)
@@ -1162,7 +1169,7 @@ func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) 
 	var shortest := INF
 	for hitter in slots_for(side):
 		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
-		var lane := attack_lane_for(hitter)
+		var lane := delivery_lane(setter,hitter,point)
 		if respect_timing and not is_human(hitter) and pin_contact_window(setter,hitter,point,lane).slack<0.: continue
 		var gap := (lane-players[hitter].position).slide(Vector3.UP).length_squared()
 		if gap<shortest:
@@ -1173,7 +1180,7 @@ func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) 
 func emergency_pin_target(setter: int, preferred: int, point: Vector3, airborne: bool, carry: Vector3) -> int:
 	var actor := players[setter]
 	var side := team(setter)
-	var requested := attack_lane_for(preferred)
+	var requested := delivery_lane(setter,preferred,point)
 	var limited: Vector3=actor.reachable_set(point,requested,airborne,carry,1.35)
 	if (requested-limited).slide(Vector3.UP).length()<=.65: return preferred
 	var best := preferred
@@ -1181,7 +1188,7 @@ func emergency_pin_target(setter: int, preferred: int, point: Vector3, airborne:
 	for hitter in slots_for(side):
 		if hitter==preferred or not can_set_to(setter,hitter,point): continue
 		if attack_route_for(hitter) not in ["left","right"]: continue
-		var lane := attack_lane_for(hitter)
+		var lane := delivery_lane(setter,hitter,point)
 		var reachable: Vector3=actor.reachable_set(point,lane,airborne,carry,1.35)
 		if (lane-reachable).slide(Vector3.UP).length()>.65: continue
 		var cost := (lane-players[hitter].position).slide(Vector3.UP).length()+.25*(lane-point).slide(Vector3.UP).length()
@@ -1206,6 +1213,8 @@ func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dic
 	if announced_service_side==team(hitter) and use_service_play(team(hitter)):
 		tempo=3 if needs_high_pin_outlet(point) else 2
 		quick=false
+	var deep_pin := deep_cpu_pin(setter,hitter,point)
+	if deep_pin: tempo=2
 	var apex := maxf(point.y+.18,six_set_apex(point.y,reach,tempo))
 	var full_rise:float=attackers[team(hitter)].jump.flight_duration(jump_height,true)
 	var ready_time := pin_approach_time(hitter,lane,full_rise)
@@ -1219,6 +1228,7 @@ func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dic
 		flight_budget=maxf(flight_budget,zone_four_flight_time(lane.x-point.x))
 	if tube:
 		flight_budget=tube_pin_flight_budget(point,lane,ready_time)
+		if deep_pin: flight_budget=maxf(flight_budget,ready_time+.06)
 	elif not quick:
 		flight_budget+=.24*smoothstep(3.60,4.07,reach)
 		if diagonal_pin_entry(hitter,lane): flight_budget+=.29*smoothstep(5.1,6.45,absf(actor.position.x))
@@ -1283,7 +1293,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 	var late := {}
 	var candidates := {}
 	for i in slots_for(side):
-		var lane := attack_lane_for(i)
+		var lane := delivery_lane(setter,i,point)
 		if not lane.is_finite(): continue
 		var route := attack_route_for(i)
 		var candidate := {"jersey":players[i].get_meta("school_jersey_number",i)}
@@ -3568,7 +3578,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var actual_transfer: float=drive.release_transfer
 		if reaimed:
 			actual_transfer=CpuShots.Palm.transfer(drive.strike_sample,local_motion)
-		var reason:="palm drive %d%%"%roundi(actual_transfer*100.) if part==0 else "off-center contact"
+		var reason:="drive %d%%"%roundi(actual_transfer*100.) if drive_hand else "off-center contact"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
 		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":actual_transfer,"planned_transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
 		# Contact can re-aim a swing. Drive the visible recovery from the actual release.
@@ -4271,6 +4281,8 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if side==1 and not opponent_pattern.is_empty() and not is_back_row_opposite(hitter):
 			var route_slot:=opponent_route_slot(attack_route_for(hitter))
 			if route_slot>=0: pin.x=HitterLocations.target_x(route_slot,opponent_pattern[route_slot].x,point.x)
+		var deep_pin := deep_cpu_pin(index,hitter,point) and not drill_set_pin.is_finite()
+		if deep_pin: pin=stock_attack_lane(hitter)
 		last_called_set_x[side] = pin.x
 		var incoming := velocity+Vector3.DOWN*Flight.GRAVITY*elapsed
 		var driver := attackers[side]
@@ -4288,6 +4300,9 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 				set_decision="high pin outlet · quick window closed"
 			elif emergency_pin: set_decision="diving outlet" if diving_set else "middle takes second ball"
 			if cpu_sixes and hitter==front_middle(side): tempo=0 if not quick_feed.is_empty() else mini(tempo,1)
+			if deep_pin:
+				tempo=2
+				set_decision="Full pin from behind attack line"
 			actual_tempo=tempo
 			if hitter==front_middle(side) and not is_human(hitter) and (not middle_showing_quick(side) or planned_middle_tempo(side)>=0) and (tempo<=1 or point.z<2.55):
 				pin=middle_set_lane(side,point)
@@ -4338,7 +4353,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var flight_budget := fast_pin_flight_budget(gap,rise,tempo)
 			apex=driver.apex_for_set_time(point.y,apex,flight_budget)
 		var loose_emergency_pin := false
-		if tempo>=2 and six_on_six() and absf(pin.x)>2.5:
+		if tempo>=2 and six_on_six() and (deep_pin or absf(pin.x)>2.5):
 			var tube := tempo==2 and not emergency_setter and not c_outlet and not is_human(index)
 			tube=tube and attack_route_for(hitter) in ["left","right"]
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
@@ -4370,6 +4385,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 					minimum_flight=maxf(minimum_flight,clampf(.99+chase/4.3,1.45,2.25))
 			if tube:
 				minimum_flight=tube_pin_flight_budget(point,pin,ready_time+.06)
+				if deep_pin: minimum_flight=maxf(minimum_flight,ready_time+.06)
 			else:
 				minimum_flight+=.24*smoothstep(3.60,4.07,driver.set_contact_height())
 				if diagonal_pin_entry(hitter,pin):
@@ -4379,7 +4395,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if cpu_sixes and is_human(hitter) and attack_route_for(hitter)=="pipe" and not is_finite(custom_peak):
 			custom_peak=six_set_apex(point.y,driver.set_contact_height(),manual.requested_tempo)
 		if quick_feed.is_empty() and is_finite(custom_peak):
-			apex=maxf(point.y+.18,custom_peak)
+			apex=maxf(apex if deep_pin else point.y+.18,custom_peak)
 		if is_finite(drill_set_apex): apex = maxf(point.y+0.18,drill_set_apex)
 		var planned_quick := six_on_six() and hitter==front_middle(side) and tempo in [0,1] and planned_middle_tempo(side)==tempo
 		var committed_planned_quick := planned_quick and tempo==0 and quick_actor[side]==hitter and quick_flight[side]==flight_number
@@ -4452,7 +4468,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			recoveries[index]["bump_set"]={"outgoing":release,"incoming":frame.global_basis*incoming,"effort":ForearmDrive.swing_effort(point,motion),"back":back}
 			recoveries[index]["rise"]=maxf(Bump.FOREARM_RECOVERY_TIME/Bump.BUMP_SET_FOLLOW_RATE,recoveries[index].get("rise",0.))
 		if six_on_six() and not is_human(index):
-			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"route":attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
+			trace.write("cpu_set_release",match_clock,{"setter":index,"hitter":hitter,"role":lineup_role(hitter),"tempo":tempo,"airborne_quick":airborne_quick,"release":point,"route":stock_attack_lane(hitter) if deep_pin else attack_lane_for(hitter),"runner":players[hitter].position,"target":pin,"apex":apex,"contact_height":contact_height,"arrival_seconds":duration,"hitter_stamina":players[hitter].stamina.fraction(),"set_speed_horizontal":motion.slide(Vector3.UP).length()})
 		if cpu_sixes: record_set_choice(index,hitter,called_hitter,timed_read,emergency_setter,called_set)
 		var contact_pin := Vector3(pin.x,contact_height,pin.z) if planned_quick or falling_pin else pin
 		launch(world_point,frame.global_basis*motion,"set",index,1.0,hitter,frame.to_global(contact_pin),Vector3.INF,Vector3.INF,false,controlled_outlet,duration if airborne_quick or planned_quick or falling_pin else -1.)

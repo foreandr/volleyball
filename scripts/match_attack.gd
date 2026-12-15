@@ -811,6 +811,10 @@ func sample_striking_hand() -> Dictionary:
 	for id:int in before:rig.set_bone_pose(id,before[id])
 	return hand
 
+func drives_through_contact(part:int) -> bool:
+	return rally_shot=="spike" and not controlled_outlet and not off_net_shovel \
+		and shot_plan not in ["Tip","Roll shot"] and part in [StrikePalm.PALM,StrikePalm.FINGERTIP,StrikePalm.WRIST]
+
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
 	contact_phase=live_swing_phase
@@ -842,9 +846,8 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
 		# Preserve the measured contact and its timing. On a committed swing the
-		# whole hand can deliver the shot, even if the fingers arrive first.
-		if rally_shot=="spike" and not controlled_outlet and not off_net_shovel and shot_plan not in ["Tip","Roll shot"] and strike_sample.part in [StrikePalm.PALM,StrikePalm.FINGERTIP]:
-			strike_sample.solid_player_drive=true
+		# whole hand can deliver the shot, even if the wrist or fingers arrive first.
+		if drives_through_contact(strike_sample.part): strike_sample.solid_player_drive=true
 		var impact_drive := personalized_contact or practice_drive
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,impact_drive)
 		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,impact_drive)
