@@ -594,5 +594,3 @@ The animation editor groups named motions by category. Attacking has one officia
 ### Shared serve and spike arm swing
 
 CPU and player athletes use the same arm motion for a given technique. The Raised elbow bend control sets the pullback for everyone in drills and career. Ratings and ball placement can affect timing and reach.
-
-An open net rewards full-power line and sharp crosscourt finishes. Off-ball back-row defenders sprint to base in transition. A setter can attempt an LB jump save before a first pass crosses. Manual match replay shows the recorded controller buttons.

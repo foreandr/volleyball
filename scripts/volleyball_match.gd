@@ -268,8 +268,6 @@ var replay := Replay.new()
 const SIXES_REPLAY_HZ := 30.0
 var next_replay_sample := 0.0
 var overpass_flight := -1
-var overpass_set := Vector2i(-1,-1)
-var overpasses_this_set := 0
 var overpass_plan_flight := -1
 var overpass_player := -1
 var overpass_action := ""
@@ -1682,7 +1680,6 @@ func reset_match() -> void:
 	last_ordinary_dump.fill(0)
 	score = [0,0]
 	sets_won=Vector2i.ZERO
-	overpasses_this_set=0
 	between_sets=false
 	service_team = opening_service_team
 	server_slot = [0,0]
@@ -2049,7 +2046,6 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		serve.toss_distance_override=(reach if style==TOPSPIN_SERVE else .72)*(1.10 if choice.long_toss else .90)
 	if style==TOPSPIN_SERVE:
 		serve.compact_toss=not is_human(index)
-		serve.use_spin_clearance=true
 		serve.ball_spin_response=ball_spin_response
 	InteractionTrace.begin_work()
 	serve.configure(players[index],station if station.is_finite() else Vector3(x,0.04,SERVICE_START[style]))
@@ -4378,16 +4374,6 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var crossing_point := world_point+world_motion*crossing+Vector3.DOWN*0.5*Flight.GRAVITY*crossing*crossing
 		# A teammate can still play a low pass before it reaches the net.
 		over = crossing_point.y >= Net.NET_TOP+0.02
-		if over and touches==1 and not send_free_ball and six_on_six() and not warmup_control:
-			if overpass_set!=sets_won:
-				overpass_set=sets_won
-				overpasses_this_set=0
-			# Cushion only forward pace. Lateral misses and pass height survive.
-			if randf()>(.22 if overpasses_this_set==0 else .035):
-				var down:float=(world_motion.y+sqrt(maxf(0.,world_motion.y**2+2.*Flight.GRAVITY*(world_point.y-2.2))))/Flight.GRAVITY
-				var gap:=Net.NET_Z-world_point.z
-				world_motion.z=signf(gap)*maxf(0.,absf(gap)-.58)/maxf(.01,down)
-				over=false
 	if touches==1 and flight_kind=="serve":
 		var target_height:=2.2
 		var rise_sq:=world_motion.y*world_motion.y+2.*Flight.GRAVITY*(world_point.y-target_height)
@@ -4410,12 +4396,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		outgoing_spin = Flight.forearm_spin(incoming_motion,world_motion,ball_spin,BallPreview.RADIUS)
 	var overpass:=over and touches==1 and not send_free_ball
 	launch(world_point,world_motion,("dump" if touches == 2 and technique != 0 else "free") if over else "pass",index,outgoing_spin.length(),-1,Vector3.ZERO,Vector3.INF,outgoing_spin)
-	if overpass and flight_kind=="free":
-		overpass_flight=flight_number
-		overpasses_this_set+=1
-		if manual and team(index)==0 and index!=0 and manual.playbook_enabled():
-			rally_setter=0
-			manual.claim_held_target()
+	if overpass and flight_kind=="free": overpass_flight=flight_number
 
 func read_pin_depth(setter:int,hitter:int,pin:Vector3,technique:int) -> float:
 	var actor := players[hitter]
@@ -4878,14 +4859,6 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var side := team(index)
 	var frame := frames[side]
 	var local := frame.to_local(target)
-	# Recover to base before a quick set. Leave the last stride for squaring up.
-	if six_on_six() and side!=receiving_team and flight_kind in ["pass","set","free","serve"] and Formation.zone(lineup_role(index),setter_zones[side]) in [1,5,6] and (local-actor.position).slide(Vector3.UP).length_squared()>1.21:
-		speed=maxf(speed,8.4)
-		chase=true
-		turn_to_travel=true
-		paced_run=true
-		backpedal=false
-		shuffle_pace=0.
 	var switch_target:=block_pin_switch_target(index)
 	if switch_target.is_finite():
 		local=switch_target
@@ -7056,7 +7029,7 @@ func join_overpass_wall(side:int,primary:int,contact:Vector3,delta:float,defendi
 		if gap>.75+maxf(0.,eta-.15)*6.8: continue
 		if i!=primary: lanes.erase(x)
 		var sprint:=gap>.85
-		move_cpu(i,frames[side].to_global(target),delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint)
+		move_cpu(i,frames[side].to_global(target),delta,6.8,Vector3.BACK,true,sprint,GymPaths.TURN_RATE,sprint,0.,0.,0.,0.,false)
 		var offset:=players[i].position-target
 		if i!=primary and (absf(players[i].position.x-anchor)<.40 or absf(players[i].position.x-center)>1.28): continue
 		if attack_ready and eta<=.37 and absf(offset.x)<=.65 and offset.z>=-.45:

@@ -511,5 +511,3 @@ In the Animation Editor, From here onward carries each rotation edit through the
 The studio numbers complete motions within each category. Selecting one opens its full timeline at frame zero. Browsing categories keeps the current preview, timeline, and controls available.
 The right inspector stays open while browsing, editing individual parts, and playing a full motion.
 The studio opens complete actions for direct timeline editing. Recorded serves and spikes use the captured ball path and play contact audio. Front and back set previews use the animated fingertips to locate the ball at release.
-
-Six-player first-touch overpasses outside warmup retain 22% of projected crossings, then 3.5% after the first in a set. Other passes lose forward velocity only. Hold LB and a set target to intercept before the net with jump-dependent reach. Match spin serves count the spin arc once when solving net clearance. Cyclone Toss retains its toss, rotation and lateral break with 12% extra vertical bend.
