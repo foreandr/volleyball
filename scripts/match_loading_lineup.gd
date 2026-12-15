@@ -169,16 +169,9 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 	ratings.text="OFF %d  DEF %d  ATH %d"%[roundi(float(sums[1])/counts[1]),roundi(float(sums[2])/counts[2]),roundi(float(sums[0])/counts[0])]
 	ratings.add_theme_color_override("font_color",Color("8bddd2"))
 	info.add_child(ratings)
-	var strip:=ScrollContainer.new()
-	strip.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	strip.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
-	strip.custom_minimum_size.y=29+strip.get_h_scroll_bar().get_combined_minimum_size().y
-	strip.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	info.add_child(strip)
-	var icons:=HBoxContainer.new()
-	icons.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	icons.alignment=BoxContainer.ALIGNMENT_CENTER
-	strip.add_child(icons)
+	var icons:=HFlowContainer.new()
+	icons.alignment=FlowContainer.ALIGNMENT_CENTER
+	info.add_child(icons)
 	for skill in p.get("perk_slots",{}):
 		for option in Perks.choices(skill):
 			if option.id not in p.perk_slots[skill] or int(p.owned_perks.get(option.id,0))<=0: continue
@@ -189,7 +182,7 @@ func player_card(column: Container, values: Dictionary, club: Dictionary, varian
 			icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.tooltip_text=str(option.name)+"\n"+str(option.detail)
 			icon.accessibility_name=icon.tooltip_text
-			icon.mouse_filter=Control.MOUSE_FILTER_PASS
+			icon.mouse_filter=Control.MOUSE_FILTER_STOP
 			icons.add_child(icon)
 
 func load_portrait(pic:TextureRect, profile:Dictionary, club:Dictionary, variant:int) -> void:

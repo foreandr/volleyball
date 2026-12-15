@@ -1955,8 +1955,7 @@ func update_spectators(delta:float) -> void:
 	crowd_group=(crowd_group+1)%CROWD_UPDATE_GROUPS
 	# Keep cadence across ordinary frame jitter. Never replay missed crowd work
 	# in a burst after a slow frame.
-	var busy := game.phase==game.Phase.LIVE and Engine.get_frames_per_second()<76
-	crowd_next_update=crowd_clock+.065 if busy else maxf(crowd_next_update+CROWD_GROUP_INTERVAL,crowd_clock)
+	crowd_next_update=maxf(crowd_next_update+CROWD_GROUP_INTERVAL,crowd_clock)
 
 func set_warmup_skip_visible(value: bool) -> void:
 	warmup_skip.visible=value

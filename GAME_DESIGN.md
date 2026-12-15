@@ -596,7 +596,3 @@ The animation editor groups named motions by category. Attacking has one officia
 CPU and player athletes use the same arm motion for a given technique. The Raised elbow bend control sets the pullback for everyone in drills and career. Ratings and ball placement can affect timing and reach.
 
 An open net rewards full-power line and sharp crosscourt finishes. Off-ball back-row defenders sprint to base in transition. A setter can attempt an LB jump save before a first pass crosses. Manual match replay shows the recorded controller buttons.
-
-On high sets, attackers with time to retreat leave runway for forward travel before committing to the swing. Both pins stage on their assigned side, including when the opposite receives on the left. The loading lineup shows a single horizontal scrolling row of perks per player.
-
-During slow rallies, stagger distant support animation and reduce crowd tracking frequency while retaining fixed-step contact checks. Score swing tests separately from missed second balls and free balls.

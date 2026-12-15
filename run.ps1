@@ -17,12 +17,6 @@ if (!(Test-Path -LiteralPath $runtime) -or (Get-FileHash -LiteralPath $runtime).
 }
 $gameProcess = Start-Process -PassThru -FilePath $runtime -ArgumentList $gameArgs -WorkingDirectory $PSScriptRoot
 
-# Keep live input and simulation responsive when background jobs are busy.
-if (!$gameProcess.HasExited) {
-    try { $gameProcess.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::AboveNormal }
-    catch { Write-Warning "Could not raise game scheduling priority. Continuing at normal priority." }
-}
-
 # In-game frame telemetry always runs. System-wide counters are diagnostic only.
 if (!$ProfileMachine) { return }
 $profiler = Join-Path $PSScriptRoot 'tools/profile_machine.ps1'

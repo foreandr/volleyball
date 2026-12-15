@@ -17,29 +17,6 @@ def load(name):
     return None
 
 
-def live_report(samples):
-    active = [s for s in samples if s.get("live_ticks", 0) > 30 and s["frames"]]
-    if not active:
-        return
-    frames = sum(s["frames"] for s in active)
-    ticks = sum(s["live_ticks"] for s in active)
-    ms = sum(s["elapsed_ms"] for s in active)
-    costs = Counter()
-    for s in active:
-        costs.update(s["exclusive_script_us"])
-    print(f"Active rally intervals (>30 live ticks each), {ms/1000:.1f} s, {frames} frames")
-    print(f"{1000*frames/ms:.1f} FPS, {ms/frames:.2f} ms/frame (80 FPS budget 12.50 ms), {ticks/frames:.2f} ticks/frame")
-    if all("over_80fps_budget" in s for s in active):
-        missed = sum(s["over_80fps_budget"] for s in active)
-        print(f"{missed}/{frames} frames over budget")
-    if all("gpu_ms_sum" in s for s in active):
-        gpu = sum(s["gpu_ms_sum"] for s in active)
-        print(f"GPU estimate {gpu/frames:.2f} ms/frame (may overlap CPU)")
-    print("Exclusive script time in ms/frame")
-    for name, us in costs.most_common(16):
-        print(f"  {name:36} {us/frames/1000:6.2f}")
-
-
 def summarize():
     game = load("performance_last_5_minutes.json") or {}
     machine = load("machine_last_5_minutes.json") or []
@@ -48,7 +25,6 @@ def summarize():
         print("Waiting for timestamped samples from the updated game.")
         return
     print("Last game sample:", time.ctime(samples[-1]["unix_ms"] / 1000))
-    live_report(samples)
     for scene in sorted({s["scene"] for s in samples}):
         subset = [s for s in samples if s["scene"] == scene]
         slow = [s for s in subset if s["elapsed_ms"] / s["frames"] > 1000 / 55]

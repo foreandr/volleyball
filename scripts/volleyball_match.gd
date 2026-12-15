@@ -605,16 +605,7 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
 	return Formation.attack_route(lineup_role(index),rotation,switches_setter_one_pins(side))
 
-var position_lanes := {}
-
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
-	if not sharing_position_reads or preview_rotation!=0:
-		return resolve_attack_lane(index,preview_rotation)
-	if not position_lanes.has(index):
-		position_lanes[index]=resolve_attack_lane(index,0)
-	return position_lanes[index]
-
-func resolve_attack_lane(index:int,preview_rotation:int) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
 		match warmup_route:
 			"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,.065,3.28)
@@ -3875,13 +3866,13 @@ func planned_quick_contact(hitter:int,point:Vector3,apex:float) -> Dictionary:
 	var upward := sqrt(2.*Flight.GRAVITY*(apex-point.y))
 	var right := runner.basis.x if runner.mirror_animation else -runner.basis.x
 	var forward := Vector3.BACK.lerp(runner.basis.z.slide(Vector3.UP).normalized(),.26)
-	var palm_height: float = runner.height_cm*.01045
+	var palm_height: float = runner.height_cm*(.0112 if transition_possession[team(hitter)] else .01045)
 	var best := INF
 	var plan := {}
 	for sample in 31:
 		var phase := lerpf(.38,.81,float(sample)/30.)
 		var seconds := air_time*phase-age
-		if seconds<.22: continue
+		if seconds<.35: continue
 		var root: Vector3 = runner.position+jump.projected_air_carry(seconds-maxf(0.,-age))
 		var contact := root+right*.20+forward*.22
 		contact.y=point.y+(upward-.5*Flight.GRAVITY*seconds)*seconds
@@ -4285,13 +4276,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var committed_planned_quick := planned_quick and tempo==0 and quick_actor[side]==hitter and quick_flight[side]==flight_number
 		if planned_quick and not is_finite(custom_peak):
 			var minimum_time := (0. if committed_planned_quick else .74) if tempo==0 else .94
-			var peak_floor := 3.10
-			if committed_planned_quick and transition_possession[side]:
-				# Use the actual loaded jump for the second touch. A short plant
-				# cannot reach a fixed 3.46 m transition quick.
-				var loaded_jump:=set_jumps[hitter]
-				var top:float=loaded_jump.start.y+loaded_jump.assisted_height*loaded_jump.takeoff_effectiveness*Jump.COURT_VERTICAL_SCALE
-				peak_floor=clampf(top+players[hitter].height_cm*.0106,3.04,3.46)
+			var peak_floor := 3.46 if committed_planned_quick and transition_possession[side] else 3.10
 			apex=driver.apex_for_set_time(point.y,maxf(point.y+.18,peak_floor),minimum_time)
 		if committed_planned_quick and transition_possession[side] and is_finite(custom_peak) and point.y>custom_peak+.25:
 			# A high hand release already exceeds the selected peak. Use only enough lift to clear the hands.
@@ -4761,12 +4746,9 @@ func guarding_net(index: int, target_depth: float) -> bool:
 
 func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
 	var deferred := float(deferred_cpu_pose[index])
-	# Keep contact participants and nearby players at full rate. Under load,
-	# advance only distant support gait at 30 Hz, preserving elapsed animation time.
-	var stagger := phase==Phase.LIVE and Engine.get_frames_per_second()<76 and (Engine.get_process_frames()+index)%2==0
-	if deferred==0. and (intermediate_match_step or stagger) and not guard_net and not is_human(index) \
-		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice and index!=backup_digger and index!=rally_hitter \
-		and not owns_action(index) and actor.global_position.distance_squared_to(ball.global_position)>16.:
+	if intermediate_match_step and not guard_net and not is_human(index) and team(index)!=receiving_team \
+		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
+		and actor.global_position.distance_squared_to(ball.global_position)>16.:
 		InteractionTrace.deferred_support_poses+=1
 		deferred_cpu_pose[index]=deferred+delta
 		return 0.
@@ -4943,8 +4925,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		yaw=defensive_ready_yaw(receive_facing if receive_facing.is_finite() else Vector3.BACK,actor.rotation.y)
 	actor.rotation.y = rotate_toward(actor.rotation.y,yaw,delta*minf(turn_rate,GymPaths.TURN_RATE))
 	var sprint: bool = may_run and actor.stamina.can_sprint() and heading.dot(actor.basis.z.normalized()) >= run_alignment
-	var previous_body_pose: Array[Transform3D]=[]
-	var run_bones:PackedInt32Array
+	var previous_body_pose := {}
 	if paced_run and advance_pose:
 		var rig: Skeleton3D = actor.skeleton
 		if rig.get_meta("run_bones_version",-1)!=rig.get_version():
@@ -4954,9 +4935,8 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 				if bone>=0: bones.append(bone)
 			rig.set_meta("run_bones",bones)
 			rig.set_meta("run_bones_version",rig.get_version())
-		run_bones=rig.get_meta("run_bones")
-		for bone in run_bones:
-			previous_body_pose.append(rig.get_bone_pose(bone))
+		for bone in rig.get_meta("run_bones"):
+			previous_body_pose[bone]=rig.get_bone_pose(bone)
 	var first_touch := (index==cpu_choice or index==backup_digger) and side==receiving_team and not is_human(index) and not cpu_is_setting(index) and (flight_kind=="serve" or defensive_ball())
 	var pace := shuffle_pace if shuffle_pace>0. else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
 	if backpedal and is_back_row_opposite(index): pace=maxf(pace,3.55)
@@ -5055,14 +5035,10 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	if pose_delta>0. and not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
 		var weight := 1.0-exp(-pose_delta/0.066)
-		for k in run_bones.size():
-			var bone:=run_bones[k]
-			var prior:=previous_body_pose[k]
-			var next:=rig.get_bone_pose(bone)
-			if prior==next: continue
-			var pose:=prior.interpolate_with(next,weight)
+		for bone in previous_body_pose:
+			var pose: Transform3D = previous_body_pose[bone].interpolate_with(rig.get_bone_pose(bone),weight)
 			rig.set_bone_pose_rotation(bone,pose.basis.get_rotation_quaternion())
-			if prior.origin!=next.origin: rig.set_bone_pose_position(bone,pose.origin)
+			rig.set_bone_pose_position(bone,pose.origin)
 	if is_server and not serve_run_rotations.is_empty():
 		var blend := smoothstep(0.0,SERVE_RUN_BLEND,match_clock-serve_run_started)
 		if blend >= 1.0: serve_run_rotations.clear()
@@ -6451,7 +6427,7 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		if route>=0:
 			stage=HitterLocations.angled_start(lane,stage,opponent_entry_angles[route])
 	if front and role==3 and not is_human(index) and (rallies+index)%5!=0:
-		stage.x=signf(lane.x)*CourtDimensions.HALF_WIDTH
+		stage.x=-CourtDimensions.HALF_WIDTH
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)
 	return stage
@@ -6499,16 +6475,11 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,C_BALL_CLEARANCE_Z),delta)
 		return
 	if recoveries.has(hitter): return
-	var intercept:Vector3=driver.flight_point(driver.pass_origin,driver.pass_motion,driver.pin_arrival)
+	var intercept:Vector3=driver.flight_point(driver.pass_origin,driver.pass_motion,driver.pin_arrival) if driver.cpu_c_attack or absf(pin.x)<=2.5 else pin
 	var plant:Vector3=driver.spike_body_target(intercept)
 	plant.y=PLAYER_GROUND_Y
 	var entry := (plant-actor.position).slide(Vector3.UP)
 	var heading := entry.normalized()
-	# On a high outlet that drifts behind a front pin, make space while
-	# the ball rises. Keep the last second free for the plant and swing.
-	if time_left>1.02 and entry.z<.20 and absf(entry.x)<1.9 and driver.cpu_pin_attack and not driver.cpu_c_attack:
-		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,plant.z-1.2),delta)
-		return
 	var early:bool=driver.diagonal_entry or driver.cpu_long_left_outlet()
 	if time_left<=(1.08 if early else 1.)+plant_extension and entry.length()<=(2.70 if early else 2.55):
 		var stride:Vector3=court_velocities.get(hitter,Vector3.ZERO)
@@ -6519,9 +6490,7 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 			driver.approach_space_held=true
 			show_key(hitter,"Space")
 			return
-	# Reserve the landing-side portion of the runway for the jump, even on a slow set.
-	var runway:=clampf(entry.z,.65,1.45)
-	var run_length := maxf(0.,entry.length()-runway)
+	var run_length := maxf(0.,entry.length()-(.43 if early else .65))
 	if run_length>.12:
 		var frame:=frames[team(hitter)]
 		var run_target:Vector3=actor.position+heading*run_length
@@ -6676,7 +6645,7 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 	var lane := middle_set_lane(side,meet)
 	var approach_side := signf(lane.x-meet.x)
 	# Arrive with room for the last two strides even if the setter releases a grounded one.
-	var final_stride:=1.12 if projected_meet.is_finite() else 1.40
+	var final_stride:=.64 if projected_meet.is_finite() else 1.40
 	var staging := lane-Vector3(approach_side*.42,0.,final_stride)
 	var remaining := receive_at-elapsed
 	# Don't detour via the generic setter-relative runway for a called zone.
@@ -8527,7 +8496,6 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		return
 	position_path_points.clear()
 	position_arrivals.clear()
-	position_lanes.clear()
 	sharing_position_reads=true
 	var tactics_started := measure_started
 	InteractionTrace.begin_work()

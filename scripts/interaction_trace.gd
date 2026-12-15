@@ -30,8 +30,9 @@ func _process(_delta: float) -> void:
 		var fields := {"fps":display_fps,"worst_frame_ms":worst_us/1000.,
 			"time":Time.get_time_string_from_system(),"focused":get_window().has_focus(),
 			"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}
-		fields["render_gpu_ms"]=gpu_sample
-		fields["render_cpu_ms"]=render_sample
+		var viewport := get_viewport().get_viewport_rid()
+		fields["render_gpu_ms"]=RenderingServer.viewport_get_measured_render_time_gpu(viewport)
+		fields["render_cpu_ms"]=RenderingServer.viewport_get_measured_render_time_cpu(viewport)
 		fields["physics_ms"]=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.
 		fields["process_ms"]=Performance.get_monitor(Performance.TIME_PROCESS)*1000.
 		var recorder := get_node_or_null("/root/GameRecording")
@@ -129,9 +130,6 @@ var benchmark_work := {}
 var buckets: Array[Dictionary]=[]
 var bucket_start := 0
 var bucket_frames := 0
-var gpu_sample := 0.
-var render_sample := 0.
-var next_render_sample := 0
 var gpu_sum := 0.
 var render_sum := 0.
 var last_write := 0
@@ -170,14 +168,12 @@ func begin_work() -> void:
 func end_work(label: String) -> void:
 	var used := Time.get_ticks_usec()-int(starts.pop_back())
 	var exclusive:=used-int(children_us.pop_back())
+	work_us[label]=int(work_us.get(label,0))+exclusive
 	if benchmark_active: benchmark_work[label]=int(benchmark_work.get(label,0))+exclusive
 	frame_work[label]=int(frame_work.get(label,0))+exclusive
 	if not starts.is_empty(): children_us[-1]+=used
 
 func profile_frame(now: int,elapsed:int) -> void:
-	# Aggregate once per category per frame, outside the timed player loops.
-	for label in frame_work:
-		work_us[label]=int(work_us.get(label,0))+int(frame_work[label])
 	if process_mark>0 and process_mark<=draw_start and draw_start<=draw_end and draw_end<=now:
 		if process_mark<=process_tail.marked_us and process_tail.marked_us<=draw_start:
 			node_pass_us+=process_tail.marked_us-process_mark
@@ -200,15 +196,9 @@ func profile_frame(now: int,elapsed:int) -> void:
 	frame_work={}
 	if bucket_start==0: bucket_start=now-elapsed
 	bucket_frames+=1
-	# Reading render timings can fence the rendering thread. Sample at 4 Hz
-	# and hold each reading for the frame-weighted diagnostic estimate.
-	if now>=next_render_sample:
-		next_render_sample=now+250000
-		var rid:=get_viewport().get_viewport_rid()
-		gpu_sample=RenderingServer.viewport_get_measured_render_time_gpu(rid)
-		render_sample=RenderingServer.viewport_get_measured_render_time_cpu(rid)
-	gpu_sum+=gpu_sample
-	render_sum+=render_sample
+	var rid:=get_viewport().get_viewport_rid()
+	gpu_sum+=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	render_sum+=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	if now-bucket_start<1000000: return
 	var scene:=get_tree().current_scene
 	frame_times.sort()
@@ -219,7 +209,7 @@ func profile_frame(now: int,elapsed:int) -> void:
 		"worst_frame_exclusive_us":worst_frame_work,"p95_frame_ms":frame_times[ceili(frame_times.size()*.95)-1],"p99_frame_ms":frame_times[ceili(frame_times.size()*.99)-1],"max_frame_ms":frame_times[-1],
 		"over_80fps_budget":frame_times.size()-frame_times.bsearch(12.5,false),"over_60fps_budget":frame_times.size()-frame_times.bsearch(1000./60.,false),"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"primitives":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),"focused":get_window().has_focus(),"t":now,"scene":scene.scene_file_path if scene else "", "frames":bucket_frames,
-		"elapsed_ms":(now-bucket_start)*.001,"exclusive_script_us":work_us,"render_sample_interval_ms":250,"gpu_ms_sum":gpu_sum,"render_cpu_ms_sum":render_sum,
+		"elapsed_ms":(now-bucket_start)*.001,"exclusive_script_us":work_us,"gpu_ms_sum":gpu_sum,"render_cpu_ms_sum":render_sum,
 		"engine_static_bytes":OS.get_static_memory_usage(),"video_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED),
 		"texture_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
 		"buffer_bytes":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)}

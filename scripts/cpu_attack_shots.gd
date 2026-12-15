@@ -61,7 +61,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,duration,speed*pace)
 				if motion.normalized().z<forward_share: continue
 				if not can_release(committed_motion,motion,palm): continue
-				if path(contact,motion,gravity,duration).distance_to(target)>.05 or not playable_drive(contact,motion,gravity):
+				if path(contact,motion,gravity,duration).distance_to(target)>.05 or not clears_tape(contact,motion,gravity):
 					continue
 				var height_over_block := -INF
 				var near_block := false
@@ -167,7 +167,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if time<.025 or time>.19 or offset.z<=.1: continue
 				var motion := Flight.strike_velocity(offset,Vector3.DOWN*gravity,time,speed*pace)
 				if reaiming and path(contact,motion,gravity,time).distance_to(edge)>.05: continue
-				if not can_release(committed_motion,motion,palm) or not playable_drive(contact,motion,gravity): continue
+				if not can_release(committed_motion,motion,palm) or not clears_tape(contact,motion,gravity): continue
 				var score := (.12 if committed else .30)+smoothstep(3.25,4.1,absf(wall.x))*(.38 if committed else .58)
 				if formed_block: score+=.66
 				score-=wipe_penalty/(1.+.65*wipe_penalty)+(.35 if high_pin_ball else 0.)+(1.-pace)*.25

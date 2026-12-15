@@ -259,8 +259,7 @@ func extra_spike_reach() -> float:
 func approach_reach_height() -> float:
 	if cpu_c_attack and is_finite(c_rig_reach):
 		var jump_rise:float=approach_jump_height()*planned_jump_effectiveness*jump.COURT_VERTICAL_SCALE
-		# Leave room for the arm to swing through a descending C ball.
-		return approach_hand_height()+jump_rise*.98-.12
+		return approach_hand_height()+jump_rise*.98-.06
 	return approach_hand_height()+(jump.max_height-0.2032)*planned_jump_effectiveness*0.91+.40*extra_spike_reach()
 
 func set_contact_height(apex := INF) -> float:
@@ -383,7 +382,7 @@ func approach_plant_extension() -> float:
 	return CPU_PIN_PLANT_EXTENSION if not timed_human and not cpu_middle_attack and absf(rally_set_target.x)>2.5 else 0.
 
 func approach_contact_time(ball_target: Vector3, jump_height: float) -> float:
-	if human_pipe_attack or cpu_pipe_attack or human_middle_attack or cpu_middle_attack or (cpu_pin_attack and fast_pin_set) or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
+	if human_pipe_attack or human_middle_attack or cpu_middle_attack or (cpu_pin_attack and fast_pin_set) or (not timed_human and absf(rally_set_target.x)>2.5): return pin_arrival
 	return super.approach_contact_time(ball_target,jump_height)
 
 static func maximum_attack_lift(actor: Node3D) -> float:
@@ -436,8 +435,7 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 	var side_space := .26 if timed_human else .32
 	if cpu_pipe_attack and not timed_human:
 		# On a fast lateral set, plant nearer the contact line as the ball crosses the shoulder.
-		var crossing_side := .40 if pass_motion.x*(1. if setter.mirror_animation else -1.)<0. else .16
-		side_space=lerpf(side_space,crossing_side,smoothstep(2.85,4.40,absf(pass_motion.x)))
+		side_space=lerpf(side_space,.16,smoothstep(2.85,4.40,absf(pass_motion.x)))
 	if cpu_c_attack and personalized_contact:
 		var reach := float(setter.attributes.wingspan_in)*.0254
 		side_space=clampf(reach*.10,.17,.28)
@@ -450,19 +448,11 @@ func spike_body_target(ball_target: Vector3) -> Vector3:
 		forward_space*=.83
 		side_space*=.88
 	var target := ball_target-shot*forward_space-hitting_side*side_space
-	if front_pin or cpu_long_left_outlet():
-		# Keep space for a late line swing when the initial crosscourt read
-		# puts the hitting shoulder behind the torso along the net axis.
-		var reserve := .10
-		if front_pin and hitting_side.z<0. and feed_origin.z<1.45:
-			reserve+=.13*smoothstep(.15,.65,-hitting_side.z)*(1.-smoothstep(2.55,3.1,ball_target.z))
-		target.z=minf(target.z,ball_target.z-reserve)
+	if front_pin or cpu_long_left_outlet(): target.z=minf(target.z,ball_target.z-.10)
 	# Approach an outward pin set from outside, including a near-vertical set at the antenna.
 	if front_pin and absf(ball_target.x)>2.5 and (pass_motion.x*ball_target.x>0. or absf(pass_motion.x)<.65):
 		var outward:=signf(ball_target.x)
-		# Leave an outside approach without dragging the far shoulder past the ball.
-		var margin:=.22 if outward*hitting_side.x<0. else .07
-		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+margin)
+		target.x=outward*maxf(outward*target.x,absf(ball_target.x)+.22)
 	target.z = minf(target.z,jump.front_limit)
 	return target
 
@@ -478,11 +468,10 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func use_solid_drive_pad() -> bool:
-	# Every full spike uses the same swept drive pad regardless of role or controller.
-	return rally_shot in ["spike","roll"] and not decoy_swing
+	return rally_shot=="spike" and (timed_human or (cpu_middle_attack and not decoy_swing and not controlled_outlet and not off_net_shovel))
 
 func track_palm_edges() -> bool:
-	return true
+	return timed_human or cpu_middle_attack
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or contact.get("solid_player_drive",false) or not personalized_contact: return true
@@ -682,9 +671,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		# letting the descending ball fall onto an arm that already reached.
 		drive_at+=.022
 	if cpu_pipe_attack:
-		# A feed on the hitting side needs no early reach across the torso.
-		var on_hand:=pass_motion.x*(1. if setter.mirror_animation else -1.)<0.
-		drive_at-=(-.012 if on_hand else .023)*smoothstep(2.85,4.40,absf(pass_motion.x))
+		drive_at-=.023*smoothstep(2.85,4.40,absf(pass_motion.x))
 	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor
 	if not hit:
 		var nominal_start := drive_at-(.13-FIRST_AIR_PHASE)/factor
