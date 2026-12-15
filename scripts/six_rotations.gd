@@ -7,8 +7,22 @@ const BLOCKER_SPACING := .62
 const ROLES := ["Setter","P1","M1","Opposite","P2","M2"]
 const SHORT := ["S","OH1","M1","RS","OH2","M2"]
 
-# The back-row opposite uses the right-side lane from behind the attack line.
+# Rotation, serving side and role are the only inputs. Build the 72 answers
+# once for the playbook, CPU movement and blocking reads across all rallies.
+static var routes: Array[String]=[]
+
+static func _static_init() -> void:
+	for serving in [false,true]:
+		for rotation in range(1,7):
+			for role in 6:
+				routes.append(resolve_route(role,rotation,serving))
+
 static func attack_route(role:int, rotation:int, serving_team:=false) -> String:
+	if role<0 or role>=6 or rotation<1 or rotation>6: return resolve_route(role,rotation,serving_team)
+	return routes[(36 if serving_team else 0)+(rotation-1)*6+role]
+
+# The back-row opposite uses the right-side lane from behind the attack line.
+static func resolve_route(role:int, rotation:int, serving_team:bool) -> String:
 	var front:=zone(role,rotation) in [2,3,4]
 	if role in [1,4]:
 		if not front: return "pipe"

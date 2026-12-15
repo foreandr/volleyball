@@ -66,16 +66,21 @@ static func resolve_arm(rig:Skeleton3D,ids:Vector4i,shoulder:Vector3,opposite:Ve
 		var start:=shoulder.lerp(elbow,.55)
 		var lo:=start.min(elbow).min(wrist).min(tip)
 		var hi:=start.max(elbow).max(wrist).max(tip)
-		var chain := [start,elbow,wrist,tip]
 		var depth := 0.
 		var axis := Vector3.ZERO
 		var turn := 0.
 		for j in centers.size():
 			var radius:float=width*ARM_RADII[j]
-			if centers[j].distance_squared_to(centers[j].clamp(lo,hi))>=radius*radius: continue
-			for i in range(chain.size()-1):
-				var near := Geometry3D.get_closest_point_to_segment(centers[j],chain[i],chain[i+1])
-				var offset: Vector3=near-centers[j]
+			var center:=centers[j]
+			if center.distance_squared_to(center.clamp(lo,hi))>=radius*radius: continue
+			# Walk the three segments in order without allocating a new array
+			# on each solver pass, including the common clear-arm case.
+			var from_point:=start
+			for i in 3:
+				var to_point:=elbow if i==0 else (wrist if i==1 else tip)
+				var near := Geometry3D.get_closest_point_to_segment(center,from_point,to_point)
+				from_point=to_point
+				var offset:=near-center
 				var overlap: float=radius-offset.length()
 				if overlap<=depth: continue
 				var lever := near-shoulder

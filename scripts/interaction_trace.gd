@@ -168,12 +168,14 @@ func begin_work() -> void:
 func end_work(label: String) -> void:
 	var used := Time.get_ticks_usec()-int(starts.pop_back())
 	var exclusive:=used-int(children_us.pop_back())
-	work_us[label]=int(work_us.get(label,0))+exclusive
 	if benchmark_active: benchmark_work[label]=int(benchmark_work.get(label,0))+exclusive
 	frame_work[label]=int(frame_work.get(label,0))+exclusive
 	if not starts.is_empty(): children_us[-1]+=used
 
 func profile_frame(now: int,elapsed:int) -> void:
+	# Aggregate once per distinct timer per draw, not at every nested player step.
+	for label in frame_work:
+		work_us[label]=int(work_us.get(label,0))+int(frame_work[label])
 	if process_mark>0 and process_mark<=draw_start and draw_start<=draw_end and draw_end<=now:
 		if process_mark<=process_tail.marked_us and process_tail.marked_us<=draw_start:
 			node_pass_us+=process_tail.marked_us-process_mark

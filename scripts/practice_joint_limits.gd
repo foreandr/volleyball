@@ -136,22 +136,27 @@ func measured_joint_constraints() -> void:
 		step_cos[rate]=cos(TURN_RATES[rate]*dt*.5)
 	var before_contact: Array[Quaternion] = []
 	if strike_center.is_finite(): before_contact.assign(previous)
-	var spike_arm:bool=Engine.get_process_frames()-int(rig.get_meta("spike_arm_frame",-100))<=1
-	var driven_arm := int(rig.get_meta("driven_arm_frame",-1))==Engine.get_process_frames()
-	var toss_hand:=int(rig.get_meta("toss_pose_hand",-1)) if int(rig.get_meta("toss_pose_frame",-1))==Engine.get_process_frames() else -1
-	var cradling:=int(rig.get_meta("cradle_frame",-1))==Engine.get_process_frames()
+	var frame_id := Engine.get_process_frames()
+	var spike_arm:bool=frame_id-int(rig.get_meta("spike_arm_frame",-100))<=1
+	var driven_arm := int(rig.get_meta("driven_arm_frame",-1))==frame_id
+	var toss_hand:=int(rig.get_meta("toss_pose_hand",-1)) if int(rig.get_meta("toss_pose_frame",-1))==frame_id else -1
+	var cradling:=int(rig.get_meta("cradle_frame",-1))==frame_id
 	var fast_set_push:bool=rig.get_meta("fast_set_push",false)
+	# Most players are moving off the ball. Resolve the arm exceptions once per rig.
+	var free_right := driven_arm or cradling or toss_hand==1 or toss_hand==0
+	var free_left := cradling or toss_hand==1 or toss_hand==2
+	var free_arm := free_right or free_left
+	var accelerating := fast_set_push or spike_arm
 	for j in joints.size():
 		var original := rig.get_bone_pose_rotation(joints[j])
 		# Avoid dirtying skeleton descendants for floating point roundoff.
 		var q := original if absf(original.length_squared()-1.)<.000001 else original.normalized()
-		var carrying:bool=push_arm[j] and (toss_hand==1 or toss_hand==(0 if right_arm[j] else 2))
-		if carrying or (cradling and push_arm[j]) or (driven_arm and right_arm[j]):
+		if free_arm and push_arm[j] and (free_right if right_arm[j] else free_left):
 			previous[j]=q
 			continue
 		if absf(neutral[j].dot(q))<excursion_cos[j]:
 			q=neutral[j].slerp(q,excursion[j]/neutral[j].angle_to(q))
-		var fast := (push_arm[j] and fast_set_push) or (spike_arm and right_arm[j])
+		var fast := accelerating and push_arm[j] and (fast_set_push or right_arm[j])
 		var cos_step := fast_cos if fast else step_cos[rate_index[j]]
 		if absf(previous[j].dot(q)) < cos_step:
 			var step:float=fast_step if fast else TURN_RATES[rate_index[j]]*dt
@@ -160,34 +165,35 @@ func measured_joint_constraints() -> void:
 		if q!=original: rig.set_bone_pose_rotation(joints[j],q)
 		previous[j]=q
 
-	if rig.get_meta("fixed_setting_hands",false):
+	if not cradling and rig.get_meta("fixed_setting_hands",false):
 		var grip := preload("res://scripts/hand_setting_pose.gd").setting_grip(rig)
 		var follow: float=rig.get_meta("wrist_follow",0.)
+		var openness:float=rig.get_meta("grip_open",1.)
 		for joint in grip:
-			if cradling: continue
 			var target: Quaternion=grip[joint][0].slerp(grip[joint][1],follow)
-			rig.set_bone_pose_rotation(joint,rig.get_bone_pose_rotation(joint).slerp(target,rig.get_meta("grip_open",1.)))
+			rig.set_bone_pose_rotation(joint,rig.get_bone_pose_rotation(joint).slerp(target,openness))
 		var back_grip: float=rig.get_meta("back_grip",0.)
-		if back_grip>0. and not cradling:
+		if back_grip>0.:
 			for side in ["l","r"]:
 				orient_back_palm(rig,side,back_grip,rig.get_meta("back_extension",0.))
 	enforce_court_floor(rig)
 	if cradling:
 		# Spine smoothing and floor corrections move the shoulders after animation.
 		preload("res://scripts/hand_setting_pose.gd").cradle(rig.get_meta("cradle_actor"),rig.get_meta("cradle_center"),1.,true)
-	if rig.get_meta("platform_frame",-1)==Engine.get_process_frames():
+	if rig.get_meta("platform_frame",-1)==frame_id:
 		preload("res://scripts/reception_pass_drive.gd").solve_platform(rig,rig.get_meta("platform_author"),1.,rig.get_meta("platform_extension"),rig.get_meta("platform_point"))
-	if spike_arm or rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
+	var swing_locked:bool=rig.get_meta("swing_lock_frame",-1)==frame_id
+	if spike_arm or swing_locked:
 		stabilize_swing_joints(rig)
-		if rig.get_meta("swing_lock_frame",-1)==Engine.get_process_frames():
+		if swing_locked:
 			pose_guide_pull(rig,rig.get_meta("off_elbow_pull",0.))
 	# Solve the hand against the ball after wrist stabilization.
 	if strike_center.is_finite(): finish_contact_pose(rig,before_contact,dt)
 	# The displayed hand must still touch the ball after shoulder smoothing.
-	if rig.get_meta("dump_frame",-1)==Engine.get_process_frames():
+	if rig.get_meta("dump_frame",-1)==frame_id:
 		var hands=preload("res://scripts/hand_setting_pose.gd")
 		var actor:Node3D=rig.get_meta("dump_actor")
-		if rig.get_meta("dump_guard_frame",-1)==Engine.get_process_frames():
+		if rig.get_meta("dump_guard_frame",-1)==frame_id:
 			hands.keep_dump_guard(actor,rig.get_meta("dump_guard"),rig.get_meta("dump_guard_weight"))
 		hands.left_dump_tip(actor,rig.get_meta("dump_point"),rig.get_meta("dump_push"),rig.get_meta("dump_weight"),true)
 		for j in joints.size():
@@ -264,6 +270,9 @@ func enforce_court_floor(rig: Skeleton3D) -> void:
 		lift=maxf(lift,-sole_floor_gap(rig,"l" if i==0 else "r",frame,true))
 	for contact in floor_contacts:
 		var point := world*rig.get_bone_global_pose(int(contact.x)).origin
+		# The court is the higher of the two surfaces. Skip a bounds check if
+		# even the court could not increase the correction already required.
+		if COURT_FLOOR+contact.y-point.y<=lift: continue
 		lift=maxf(lift,floor_height(point)+contact.y-point.y)
 	if lift>.08 and Time.get_ticks_msec()>=int(rig.get_meta("next_floor_report",0)):
 		rig.set_meta("next_floor_report",Time.get_ticks_msec()+10000)
