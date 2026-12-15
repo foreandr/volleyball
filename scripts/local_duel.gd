@@ -15,26 +15,39 @@ var labels:Array[Label]=[]
 var cameras:Array[Camera3D]=[]
 var ready_sides=[false,false]
 var paused=false
-var old={}
+var devices:Array=[]
+var selected_clubs:=false
 var hints:Array[Label]=[]
 var score=Label.new()
 var status=Label.new()
 
 func _ready():
-	old={"roster":StorySession.offline_roster,"clubs":StorySession.offline_clubs,"side":StorySession.offline_controller,"size":StorySession.offline_size,"away":StorySession.offline_away_size}
-	StorySession.offline_roster=[]
-	StorySession.offline_clubs=[]
-	StorySession.offline_controller=-1
-	StorySession.offline_size=6
-	StorySession.offline_away_size=6
-	for i in 12:
-		var p=Profile.generate()
-		p.position=game.Formation.ROLES[i%6]
-		p.jersey_number=i+1
-		StorySession.offline_roster.append(Boost.boost(p,true,false))
+	selected_clubs=StorySession.quick_devices.size()==2 and StorySession.offline_clubs.size()==2 and StorySession.offline_roster.size()==12
+	if selected_clubs:
+		devices=StorySession.quick_devices.duplicate()
+		ready_sides=[true,true]
+	else:
+		devices=Array(Input.get_connected_joypads()).slice(0,2)
+		StorySession.offline_roster=[]
+		StorySession.offline_clubs=[]
+		StorySession.offline_controller=-1
+		StorySession.offline_size=6
+		StorySession.offline_away_size=6
+		for i in 12:
+			var p=Profile.generate()
+			p.position=game.Formation.ROLES[i%6]
+			p.jersey_number=i+1
+			StorySession.offline_roster.append(Boost.boost(p,true,false))
 	var world=Node3D.new()
 	add_child(world)
-	var court=preload("res://scripts/match_venue.gd").build(world,0,48,true)
+	var arena:Dictionary={}
+	var venue=0
+	if selected_clubs:
+		var home=StorySession.offline_clubs[0]
+		arena=home.arena.duplicate()
+		venue=arena.venue
+		arena.merge({"club":home.name,"mark":home.get("mark",home.name),"color":home.kit},true)
+	var court=preload("res://scripts/match_venue.gd").build(world,venue,48,true,arena)
 	world.add_child(preview_player)
 	add_child(preview)
 	preview.hide()
@@ -42,8 +55,10 @@ func _ready():
 	ground=preload("res://scripts/preview_player_control.gd").new(self,true)
 	game.spectator=true
 	game.exhibition=true
-	game.win_score=11
-	game.side_names=["P1","P2"]
+	game.win_score=StorySession.club_match_points if selected_clubs else 11
+	game.sets_to_win=(StorySession.club_best_of+1)/2 if selected_clubs else 1
+	if selected_clubs:game.side_names=[StorySession.offline_clubs[0].name,StorySession.offline_clubs[1].name]
+	else:game.side_names=["P1","P2"]
 	game.team_calls=["",""]
 	game.team_aim=[0.,0.]
 	world.add_child(game)
@@ -86,12 +101,7 @@ func _ready():
 	update_views()
 
 func _exit_tree():
-	if old.is_empty():return
-	StorySession.offline_roster=old.roster
-	StorySession.offline_clubs=old.clubs
-	StorySession.offline_controller=old.side
-	StorySession.offline_size=old.size
-	StorySession.offline_away_size=old.away
+	StorySession.quick_devices.clear()
 
 func _input(event):
 	if (event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_BACK):
@@ -108,7 +118,7 @@ func _input(event):
 	for side in 2:
 		var choice=-1
 		if event is InputEventKey:choice=KEYS[side].find(event.keycode)
-		if event is InputEventJoypadButton and Input.get_connected_joypads().find(event.device)==side:choice=event.button_index
+		if event is InputEventJoypadButton and devices.find(event.device)==side:choice=event.button_index
 		if choice<0 or choice>=4:continue
 		game.team_calls[side]=ROUTES[choice]
 		ready_sides[side]=true
@@ -122,7 +132,7 @@ func update_views():
 		cam.global_position=frame.to_global(Vector3(0,5.3,-9.8))
 		cam.look_at(frame.to_global(Vector3(0,1.75,3.7)))
 		var call=game.team_calls[side].to_upper()
-		var pad=side<Input.get_connected_joypads().size()
+		var pad=side<devices.size()
 		var help="X Left   Y Middle   A Pipe   B Right   ·   LS Aim" if pad else ("A Left   W Middle   S Pipe   D Right   ·   Q/E Aim" if side==0 else "← Left   ↑ Middle   ↓ Pipe   → Right   ·   ,/. Aim")
 		if not ready_sides[side]:call="Choose a hitter to join"
 		elif paused:call="Paused"
@@ -133,10 +143,11 @@ func update_views():
 			var keyboard="Enter Rematch" if game.phase==game.Phase.FINISHED else "Space Pause"
 			help+="\n"+(action+"   ·   View Exit" if pad else keyboard+"   ·   Esc Exit")
 		hints[side].text=help
-		labels[side].text="P%d     %d – %d     %s"%[side+1,game.score[side],game.score[1-side],call]
+		labels[side].text="%s    %d – %d    %s"%[game.side_names[side],game.score[side],game.score[1-side],call]
+		if selected_clubs:labels[side].text+="\nSets    %d – %d"%[game.sets_won[side],game.sets_won[1-side]]
 
 func _process(delta):
-	var pads=Input.get_connected_joypads()
+	var pads=devices
 	for side in 2:
 		var axis=Input.get_joy_axis(pads[side],JOY_AXIS_LEFT_X) if side<pads.size() else 0.
 		if absf(axis)<.2:axis=float(Input.is_key_pressed(AIM[side][1]))-float(Input.is_key_pressed(AIM[side][0]))

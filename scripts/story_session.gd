@@ -125,6 +125,14 @@ var lab_replay_path := ""
 var open_home_simulation := false
 var career_scrimmage := false
 var career_lesson:=""
+# Side-ordered device IDs for split play, or one selected pad for solo.
+var quick_devices:Array=[]
+func match_pads()->Array[int]:
+	var connected:=Input.get_connected_joypads()
+	if quick_devices.size()==1 and quick_devices[0]>=0:
+		connected.assign([quick_devices[0]] if quick_devices[0] in connected else [])
+	return connected
+
 var offline_size := 2
 var offline_away_size := 2
 var offline_controller := 0 # -1 watches, 0 controls home, 1 controls away.

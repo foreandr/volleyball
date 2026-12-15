@@ -194,7 +194,8 @@ func run_routes() -> void:
 	for id in ["Animations","MyGym"]:
 		var home_button:=current_scene.find_child(id,true,false) as Button
 		check(is_instance_valid(home_button) and home_button.icon!=null,"home icon for "+id)
-	for id in ["Play","Drills","Animations"]:
+	check(button("Play")!=null and button("SplitScreen")==null,"Quick Play replaces separate split mode")
+	for id in ["Drills","Animations"]:
 		var locked:=current_scene.find_child(id,true,false) as Button
 		check(locked.disabled and locked.focus_mode==Control.FOCUS_NONE,"Home "+id+" unavailable")
 		if mode=="mouse":
@@ -214,11 +215,7 @@ func run_routes() -> void:
 	await back()
 	if not await loaded("main.tscn"):return
 	for page in ["Settings","Create / Edit","Quick Play"]:
-		if page=="Quick Play":
-			# Exercise match setup independently of the disabled home entry.
-			current_scene.show_quick_play()
-			await settle()
-		elif not await activate(page):return
+		if not await activate(page):return
 		if not check(current_scene.route==page,"open "+page):return
 		await audit(page.replace(" / ","-"))
 		if page=="Create / Edit":

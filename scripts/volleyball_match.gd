@@ -1664,7 +1664,7 @@ func build_six_lineups() -> void:
 			var reserve:=preload("res://scripts/player_profile.gd").generate()
 			reserve.position="Libero" if identity==6 else Formation.ROLES[identity]
 			reserve.jersey_number=90+identity
-			if not team_calls.is_empty(): reserve=preload("res://scripts/career_cheats.gd").boost(reserve,true,false)
+			if not team_calls.is_empty() and StorySession.offline_clubs.is_empty(): reserve=preload("res://scripts/career_cheats.gd").boost(reserve,true,false)
 			profiles[identity]=reserve
 			energies[identity]=preload("res://scripts/player_stamina.gd").new()
 		middle_profiles.append(profiles)
@@ -4219,7 +4219,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			finish_pin_depth(.10)
 	var side := team(index)
 	if is_human(index) and velocity.length() > 18.0:
-		var pads := Input.get_connected_joypads()
+		var pads := StorySession.match_pads()
 		if not pads.is_empty():
 			var strength := clampf((velocity.length()-14.0)/20.0,0.1,1.0)
 			Input.start_joy_vibration(pads[0],strength*0.5,strength,0.13)

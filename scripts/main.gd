@@ -29,9 +29,14 @@ func _ready() -> void:
 		StorySession.open_home_simulation=true
 		MenuPresentation.load_scene.call_deferred("res://scenes/story_animations.tscn")
 		return
+	StorySession.quick_devices.clear()
 	MenuPresentation.mount_menu(self,column)
 	MenuPresentation.set_music(true)
 	MenuPresentation.highlights.import_finished.connect(report_import)
+	if not StorySession.play_launch_consumed and "--quick-play" in OS.get_cmdline_user_args():
+		StorySession.play_launch_consumed=true
+		show_quick_play()
+		return
 	open_page(MenuPresentation.return_page)
 
 func show_initial_match() -> void:
@@ -77,8 +82,8 @@ func show_home() -> void:
 	manager.disabled=true
 	manager.focus_mode=Control.FOCUS_NONE
 	manager.tooltip_text="Future mode · Manage a team through its career."
-	add_menu_button(column,"SplitScreen","Split Screen   ·   Team Duel",go.bind("local_duel"))
-	for item in [["Play","Quick Play"],["Drills","Drills"],["Animations","Animations"]]:
+	add_menu_button(column,"Play","Quick Play",show_quick_play)
+	for item in [["Drills","Drills"],["Animations","Animations"]]:
 		var button:=add_menu_button(column,item[0],item[1],Callable())
 		button.disabled=true
 		button.focus_mode=Control.FOCUS_NONE
@@ -106,13 +111,26 @@ func show_play() -> void:
 	add_menu_button(column,"Online","Online",Callable()).disabled=true
 	add_menu_button(column,"Back","Back",show_home)
 
+var quick_browser:LeagueBrowser
 func show_quick_play() -> void:
 	page("Quick Play","Quick Play")
+	quick_browser=null
+	StorySession.quick_devices.clear()
 	match_tabs(false)
-	var browser:=LeagueBrowser.new()
-	column.add_child(browser)
-	browser.configure(false,go.bind("offline_match"),show_home)
-	section_prompts(false)
+	var sides=preload("res://scripts/quick_sides.gd").new()
+	column.add_child(sides)
+	sides.configure(choose_clubs,show_home)
+
+func choose_clubs(seats:Array,devices:Array) -> void:
+	page("Quick Play","Quick Play")
+	quick_browser=LeagueBrowser.new()
+	column.add_child(quick_browser)
+	quick_browser.seats=seats
+	quick_browser.devices=devices
+	quick_browser.configure(false,launch_clubs,show_quick_play)
+
+func launch_clubs():
+	go("local_duel" if StorySession.quick_devices.size()==2 else "offline_match")
 
 func show_roster() -> void:
 	page("Quick Play","Match setup")
@@ -355,6 +373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if route=="Match setup": setup.go_back()
-		elif route=="Quick Play": show_home()
+		elif route=="Quick Play":
+			if is_instance_valid(quick_browser):show_quick_play()
+			else:show_home()
 		else: open_page(MenuPresentation.PARENTS.get(route,"Home"))
 		get_viewport().set_input_as_handled()

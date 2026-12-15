@@ -16,7 +16,7 @@ func _ready() -> void:
 	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 func read_buttons() -> int:
-	var pads := Input.get_connected_joypads()
+	var pads := StorySession.match_pads()
 	var pad: int=get_parent().pad() if get_parent().has_method("pad") else (-1 if pads.is_empty() else pads[0])
 	if pad<0: return 0
 	var mask := 0

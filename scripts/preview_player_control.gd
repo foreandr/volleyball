@@ -210,7 +210,7 @@ func update_stamina_ring() -> void:
 	if stamina_ring.visible: stamina_ring.set_fraction(stamina.fraction())
 
 func read_pace_input() -> void:
-	var pads := Input.get_connected_joypads()
+	var pads := StorySession.match_pads()
 	var axis := func(which): return Input.get_joy_axis(pads[0],which) if not pads.is_empty() else 0.
 	focus_requested=GroundControls.focus(axis)
 	sprint_requested=GroundControls.sprint(axis)
@@ -220,7 +220,7 @@ func movement_input() -> Vector2:
 	var focus := page.get_viewport().gui_get_focus_owner()
 	if not (focus is LineEdit or focus is TextEdit):
 		direction = Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S)))
-		var pads := Input.get_connected_joypads()
+		var pads := StorySession.match_pads()
 		if not pads.is_empty():
 			var stick := Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_LEFT_X),-Input.get_joy_axis(pads[0],JOY_AXIS_LEFT_Y))
 			if stick.length()>0.15: direction += stick*((stick.length()-0.15)/0.85)/stick.length()

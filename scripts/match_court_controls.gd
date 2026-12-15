@@ -18,7 +18,7 @@ var route_steps:Array[int]=[0,0,0,0]
 const WIDTH_STEP:=.25
 
 func width_held() -> bool:
-	var pads:=Input.get_connected_joypads()
+	var pads:=StorySession.match_pads()
 	return JOY_BUTTON_LEFT_SHOULDER in modifiers or Input.is_physical_key_pressed(KEY_Z) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_LEFT_SHOULDER)))
 
 func shifted_lane(slot:int,x:float) -> float:
@@ -229,7 +229,7 @@ func handle_play_input(event: InputEvent) -> bool:
 	if event.is_echo() or not (can_call_play() or (playbook_enabled() and g.phase==g.Phase.DEAD)): return false
 	var button := -1
 	if event is InputEventJoypadButton:
-		var pads := Input.get_connected_joypads()
+		var pads := StorySession.match_pads()
 		if not pads.is_empty() and event.device!=pads[0]: return false
 		button=event.button_index
 	elif event is InputEventKey:
@@ -325,7 +325,7 @@ func advance_audible_gesture() -> void:
 		play_gesture_visible=false
 
 func axis(which:int) -> float:
-	var pads:=Input.get_connected_joypads()
+	var pads:=StorySession.match_pads()
 	return Input.get_joy_axis(pads[0],which) if pads.size() else 0.
 
 func overpass_block_window() -> bool:
@@ -363,7 +363,7 @@ func handle(event:InputEvent) -> bool:
 	if g.spectator: return false
 	var button:=-1
 	if event is InputEventJoypadButton:
-		var pads:=Input.get_connected_joypads()
+		var pads:=StorySession.match_pads()
 		if pads.size() and event.device!=pads[0]: return false
 		for logical in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER,JOY_BUTTON_LEFT_STICK,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_DOWN]:
 			if event.button_index==Xbox.physical(logical): button=logical

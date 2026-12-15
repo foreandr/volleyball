@@ -39,6 +39,7 @@ static func texture(symbol: String) -> Texture2D:
 static func make_icon(symbol: String) -> Texture2D:
 	var drawing: String
 	match symbol:
+		"split": drawing='<rect x="2" y="4" width="20" height="15" rx="2"/><path d="M12 4v15M5 12h4m-2-2v4m8-1h.2m2.8-3h.2"/>'
 		"play": drawing = '<path fill="#9de5d7" stroke="none" d="M9 5l11 7-11 7z"/>'
 		"pause": drawing = '<path d="M9 6v12m6-12v12"/>'
 		"replay": drawing = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>'

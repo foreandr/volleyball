@@ -128,7 +128,7 @@ func preview_toss_apex(g) -> float:
 	return adjusted_toss_apex(g,release,contact)
 
 func aim(g,dt:float) -> void:
-	var device:=Input.get_connected_joypads()
+	var device:=StorySession.match_pads()
 	if not device.is_empty():
 		var id:=device[0]
 		var stick:=Vector2(Input.get_joy_axis(id,JOY_AXIS_LEFT_X if g.serve_pending else JOY_AXIS_RIGHT_X),Input.get_joy_axis(id,JOY_AXIS_LEFT_Y if g.serve_pending else JOY_AXIS_RIGHT_Y))

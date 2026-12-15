@@ -1492,7 +1492,7 @@ func greet_between_points(delta:float) -> bool:
 	if formation_spots.is_empty(): return false
 	if game.phase==game.Phase.READY and game.is_human(0) and ground.movement_input().length_squared()>.01:
 		skipped_greeting_rally=game.rallies
-	var pads:=Input.get_connected_joypads()
+	var pads:=StorySession.match_pads()
 	if not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)):
 		skipped_greeting_rally=game.rallies
 	if skipped_greeting_rally==game.rallies:
@@ -1713,7 +1713,7 @@ func run_set_break(delta:float) -> bool:
 	break_age+=delta
 	whistle.step_whistle(ref,delta)
 	if not timeout and break_age>1.3: whistle.cross_arms(ref,smoothstep(1.3,1.8,break_age)*(1.-smoothstep(3.,3.5,break_age)))
-	var pads:=Input.get_connected_joypads()
+	var pads:=StorySession.match_pads()
 	var held:=Input.is_physical_key_pressed(KEY_ENTER) or (not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A)))
 	break_hold=break_hold+delta if held else 0.
 	var final_point:=game.phase==game.Phase.FINISHED
@@ -1919,7 +1919,7 @@ func step_match_view(delta: float) -> void:
 	if authorized or game.replay.active or game.phase in [game.Phase.DEAD,game.Phase.FINISHED]:
 		if not game.spectator and not game.replay.active and game.manual.context()=="receive": aim_stick(delta)
 		if game.replay.active:
-			var pads:=Input.get_connected_joypads()
+			var pads:=StorySession.match_pads()
 			var pad:int=pads[0] if not pads.is_empty() else -1
 			ReplayControls.move_camera(camera,pad,delta)
 			var scrub:=ReplayControls.scrub(pad)
@@ -1995,7 +1995,7 @@ func can_skip_warmup() -> bool:
 
 func warmup_pass_held() -> bool:
 	if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_Q): return true
-	var pads := Input.get_connected_joypads()
+	var pads := StorySession.match_pads()
 	return not pads.is_empty() and Input.is_joy_button_pressed(pads[0],Xbox.physical(JOY_BUTTON_A))
 
 func can_sim_to_end() -> bool:
@@ -2226,7 +2226,7 @@ func show_fan_gain(amount: int) -> void:
 	fan_notice_until=Time.get_ticks_msec()+3200
 
 func join_button_held() -> bool:
-	for pad in Input.get_connected_joypads():
+	for pad in StorySession.match_pads():
 		if Input.is_joy_button_pressed(pad,Xbox.physical(JOY_BUTTON_A)): return true
 	return Input.is_action_pressed("ui_accept")
 
@@ -2516,7 +2516,7 @@ func next_summary_clip() -> void:
 	match_summary.continue_button.grab_focus()
 
 func aim_stick(delta:float) -> void:
-	var pads:=Input.get_connected_joypads()
+	var pads:=StorySession.match_pads()
 	if pads.is_empty(): return
 	var dir:=Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_X),-Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_Y))
 	if dir.length()<.18: return
@@ -2687,7 +2687,7 @@ func _input(event:InputEvent) -> void:
 		# Handle frame controls before focus navigation or rotation selection.
 		var step := 0
 		if event is InputEventJoypadButton:
-			var devices:=Input.get_connected_joypads()
+			var devices:=StorySession.match_pads()
 			if devices.is_empty() or event.device==devices[0]:
 				if event.button_index==JOY_BUTTON_DPAD_LEFT: step=-1
 				elif event.button_index==JOY_BUTTON_DPAD_RIGHT: step=1
@@ -2705,7 +2705,7 @@ func _input(event:InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if is_instance_valid(game) and game.replay.active and not get_tree().paused and event is InputEventJoypadButton and event.pressed and event.button_index==Xbox.physical(JOY_BUTTON_Y):
-		var pads := Input.get_connected_joypads()
+		var pads := StorySession.match_pads()
 		if pads.is_empty() or event.device==pads[0]:
 			save_current_replay()
 			get_viewport().set_input_as_handled()
@@ -2816,7 +2816,7 @@ func _unhandled_input(event:InputEvent) -> void:
 	var down:bool
 	var action:String
 	if event is InputEventJoypadButton:
-		var devices:=Input.get_connected_joypads()
+		var devices:=StorySession.match_pads()
 		if devices.size() and event.device!=devices[0]: return
 		down=event.pressed
 		if event.button_index==JOY_BUTTON_BACK: action="replay"

@@ -17,10 +17,85 @@ const CLUB_SET_FORMATS := [3,5]
 var points_per_set := 11
 var best_of := 3
 var launch_match: Callable
+const Sides=preload("res://scripts/quick_sides.gd")
+var devices=[]
+var seats=[Sides.EMPTY,Sides.EMPTY]
+var start:Button
+var focus_side:=0
+var held={}
+var confirmed=[false,false]
+var ratings_cache={}
+var leaving:=false
+
+func split()->bool:
+	return not Sides.EMPTY in seats
+
+func assigned()->int:
+	return 0 if seats[0]!=Sides.EMPTY else (1 if seats[1]!=Sides.EMPTY else -1)
+
+func step_club(side:int,step:int):
+	var ids:Array=database.leagues[league_id].teams
+	if ids.size()<2 or confirmed[side]:return
+	var idx=ids.find(club_ids[side])
+	for attempt in ids.size():
+		idx=posmod(idx+step,ids.size())
+		if ids[idx]!=club_ids[1-side]:break
+	club_ids[side]=ids[idx]
+	update_teams()
+	start.grab_focus()
+
+func _input(event):
+	if managing or leaving or not is_instance_valid(start) or not start.has_focus():return
+	var step=Sides.direction(event,held)
+	var pad=event is InputEventJoypadButton or event is InputEventJoypadMotion
+	var side:int=seats.find(event.device) if pad and split() else focus_side
+	if pad and ((assigned()>=0 and event.device not in seats) or side<0):
+		get_viewport().set_input_as_handled()
+		return
+	if step:
+		step_club(side,step)
+	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		if split():step_club(side,-1 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
+		else:choose_side(0 if event.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)
+	elif event is InputEventKey and event.pressed and event.keycode==KEY_TAB:
+		choose_side(1-focus_side)
+	elif split() and event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_A:
+		confirmed[side]=true
+		if confirmed[0] and confirmed[1]:start_club_match(-1)
+		else:
+			update_teams()
+			start.grab_focus()
+	else:return
+	get_viewport().set_input_as_handled()
+
+func choose_side(side:int):
+	focus_side=side
+	update_teams()
+	start.grab_focus()
+
+func averages(id:String)->Array:
+	if ratings_cache.has(id):return ratings_cache[id]
+	var sums:=[0.,0.,0.]
+	var counts:=[0,0,0]
+	for p in database.profiles(id):
+		var rules=Profile.build_rules(p)
+		for skill in Profile.RATINGS:
+			var group=0 if skill in Profile.ATTRIBUTES else (2 if skill in Profile.DEFENSIVE_SKILLS else 1)
+			sums[group]+=Profile.effective_skill(p,skill,rules)
+			counts[group]+=1
+	var values=[]
+	for i in [1,2,0]:values.append(roundi(sums[i]/maxi(1,counts[i])))
+	ratings_cache[id]=values
+	return values
+
 
 func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, section:="") -> void:
 	database=source if source else World.new()
 	managing=admin
+	if not managing:
+		Input.joy_connection_changed.connect(func(id:int,connected:bool):
+			if not connected and id in seats and is_inside_tree() and not leaving:back.call()
+		)
 	editor_section=section
 	if editor_section=="Companies":
 		var top:=HBoxContainer.new()
@@ -43,12 +118,15 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 		var previous:Array=recent.get("clubs",[])
 		if previous.size()==2: club_ids.assign(previous)
 	if editor_section=="Playbooks": format=0
+	if split():format=0
+	focus_side=maxi(0,assigned())
 	var bar:=HBoxContainer.new()
 	add_child(bar)
 	var formats:=OptionButton.new()
 	if managing: bar.add_child(formats)
 	else: field_group(bar,"Format").add_child(formats)
 	formats.visible=editor_section!="Playbooks"
+	formats.disabled=split()
 	for title in World.FORMATS: formats.add_item(title)
 	formats.select(format)
 	formats.item_selected.connect(func(index:int):
@@ -60,13 +138,15 @@ func configure(admin:bool,launch:Callable,back:Callable,source:RefCounted=null, 
 	else: field_group(bar,"League").add_child(leagues)
 	leagues.item_selected.connect(func(index:int):
 		league_id=leagues.get_item_metadata(index)
+		confirmed=[false,false]
 		update_teams())
 	if managing: button(bar,"Back",back)
 	add_child(body)
 	add_child(feedback)
 	update_leagues()
 	if not managing: button(self,"Back",back)
-	if formats.visible: formats.grab_focus()
+	if not managing and is_instance_valid(start):start.grab_focus()
+	elif formats.visible: formats.grab_focus()
 	else: leagues.grab_focus()
 
 var leagues:OptionButton
@@ -96,6 +176,7 @@ func label(parent:Container,value:String) -> Label:
 	return control
 
 func update_leagues() -> void:
+	confirmed=[false,false]
 	leagues.clear()
 	for id in database.leagues:
 		if database.leagues[id].format!=format: continue
@@ -118,30 +199,58 @@ func update_teams() -> void:
 		return
 	for side in 2:
 		if club_ids[side] not in ids: club_ids[side]=ids[side]
+	if club_ids[0]==club_ids[1]:club_ids[1]=ids[1] if club_ids[0]==ids[0] else ids[0]
 	var clubs:=HBoxContainer.new()
 	body.add_child(clubs)
-	clubs.add_theme_constant_override("separation",12)
+	clubs.add_theme_constant_override("separation",16)
 	for side in 2:
 		var team:Dictionary=database.teams[club_ids[side]]
 		var panel:=PanelContainer.new()
 		panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var crest:=Art.logo(team,68.) as Art
-		var style:=StyleBoxFlat.new()
-		style.bg_color=Color("112333")
-		style.border_color=crest.tint
-		style.border_width_top=4
-		for edge in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: style.set_content_margin(edge,12)
+		var crest:=Art.logo(team,104.) as Art
+		var active=split() or side==focus_side
+		var style=MenuPresentation.box(Color("142f40" if active else "112333"),Color("77e5ce" if active else "284253"),2)
+		for edge in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:style.set_content_margin(edge,12)
 		panel.add_theme_stylebox_override("panel",style)
 		clubs.add_child(panel)
 		var column:=VBoxContainer.new()
 		panel.add_child(column)
-		var header:=HBoxContainer.new()
+		var pad_id:int=seats[side]
+		var owner="CPU" if pad_id==Sides.EMPTY else ("Keyboard" if pad_id==Sides.KEYBOARD else "P%d"%(devices.find(pad_id)+1))
+		var header=Label.new()
+		header.text=owner+("   ✓" if confirmed[side] else "")
+		header.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(header)
-		header.add_child(crest)
-		var details:=field_group(header,"Home team" if side==0 else "Away team")
-		club_picker(details,ids,side)
-		label(column,team.arena.name+"  |  "+str(mini(team.arena.capacity,preload("res://scripts/match_venue.gd").CLUB_SEATS))+" seats")
-		label(column,"Coach "+team.staff["Head coach"].name)
+		var pick=HBoxContainer.new()
+		column.add_child(pick)
+		for direction in [-1,1]:
+			var arrow=button(pick,"‹" if direction<0 else "›",step_club.bind(side,direction))
+			arrow.custom_minimum_size=Vector2(48,58)
+			arrow.disabled=confirmed[side]
+			arrow.focus_mode=Control.FOCUS_NONE
+			arrow.add_theme_font_size_override("font_size",32)
+			if direction<0:
+				var center=CenterContainer.new()
+				center.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				pick.add_child(center)
+				center.add_child(crest)
+		var title=Label.new()
+		title.text=team.name
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.add_theme_font_size_override("font_size",22)
+		column.add_child(title)
+		var stats=HBoxContainer.new()
+		column.add_child(stats)
+		var ratings=averages(club_ids[side])
+		for j in 3:
+			var stat=Label.new()
+			stat.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			stat.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			stat.text=["OFF","DEF","ATH"][j]+"  "+str(ratings[j])
+			stat.tooltip_text=["Offense","Defense","Athleticism"][j]
+			stat.add_theme_color_override("font_color",Color("85e6d7"))
+			stats.add_child(stat)
 		roster_button(column,database.profiles(club_ids[side]))
 	var rules:=HBoxContainer.new()
 	body.add_child(rules)
@@ -157,14 +266,17 @@ func update_teams() -> void:
 	series.item_selected.connect(func(i:int): best_of=CLUB_SET_FORMATS[i])
 	var controls:=HBoxContainer.new()
 	body.add_child(controls)
-	var controller:=OptionButton.new()
-	field_group(rules,"Your side").add_child(controller)
-	for title in ["Play home","Watch CPU vs CPU","Play away"]: controller.add_item(title)
-	var start:=button(controls,"Start match",func(): start_club_match([0,-1,1][controller.selected]))
+	if not split():
+		var swap=button(controls,"Switch team",func():choose_side(1-focus_side))
+		swap.tooltip_text="LB / RB   ·   Tab"
+	start=button(controls,"Start match",func():start_club_match(-1 if split() else assigned()))
+	if split():start.icon=preload("res://scripts/menu_action_icons.gd").texture("split")
 	start.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	start.custom_minimum_size.y=46
 	var primary:=StyleBoxFlat.new()
 	primary.bg_color=Color("23665e")
+	primary.content_margin_left=12
+	start.add_theme_constant_override("icon_max_width",24)
 	start.add_theme_stylebox_override("normal",primary)
 	start.disabled=club_ids[0]==club_ids[1]
 	if start.disabled: label(body,"Pick a different away team.")
@@ -564,7 +676,9 @@ func commit_changes() -> void:
 	feedback.text="Saved" if database.save()==OK else "Could not save league changes."
 
 func start_club_match(controller:int) -> void:
-	if club_ids[0]==club_ids[1]: return
+	if leaving or club_ids[0]==club_ids[1]:return
+	leaving=remember_selection
+	StorySession.quick_devices=seats.filter(func(id):return id>=0)
 	var size_:int=World.SIZES[format]
 	if remember_selection: StorySession.save_match_preference("club_quick_play",{"format":format,"league":league_id,"clubs":club_ids.duplicate(),"points":points_per_set,"best_of":best_of})
 	StorySession.career_scrimmage=false
