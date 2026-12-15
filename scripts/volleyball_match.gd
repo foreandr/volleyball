@@ -5022,7 +5022,7 @@ func cpu_dig_turn_limit(index:int) -> float:
 	if defensive_ball() and (rear_chaser==index or backup_digger==index): return PI
 	return .78
 
-func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false) -> void:
+func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_facing := Vector3.INF, chase := false, turn_to_travel := false, turn_rate := 12.5, paced_run := false, run_cadence := 0.0, shuffle_pace := 0., outside_direction := 0., shoulder_x := 0., backpedal := false, approach_shuffle := false) -> void:
 	if recoveries.has(index) or owns_action(index,true): return
 	var movement_started := Time.get_ticks_usec() if measure_step_costs else 0
 	var actor: Player = players[index]
@@ -5045,6 +5045,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 	var local := frame.to_local(target)
 	var switch_target:=block_pin_switch_target(index)
 	if switch_target.is_finite():
+		approach_shuffle=false
 		local=switch_target
 		receive_facing=Vector3.BACK
 		backpedal=actor.position.z>local.z+.12
@@ -5167,7 +5168,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		actor.animator.speed_scale = run_cadence if run_cadence > 0.0 else clampf(pace/3.7,0.22,2.05)
 	if first_touch and sprint: actor.animator.speed_scale=clampf(pace/3.7,.75,1.15)
 	var travel := (actor.position-before)/maxf(delta,.001)
-	var reverse: bool=not block_stance and (first_touch or backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
+	var reverse: bool=not approach_shuffle and not block_stance and (first_touch or backpedal or (not paced_run and shuffle_pace<=0.)) and actor.backpedaling(travel)
 	InteractionTrace.begin_work()
 	if reverse: actor.play_travel_gait(travel)
 	else: actor.play_action("run" if sprint else "idle",0.10)
@@ -5195,7 +5196,7 @@ func move_cpu(index: int, target: Vector3, delta: float, speed := 5.3, receive_f
 		InteractionTrace.begin_work()
 		var movement := actor.basis.inverse()*(actor.position-before).slide(Vector3.UP)
 		if actor.mirror_animation: movement.x = -movement.x
-		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),pose_delta,clampf(pace/2.06,0.65,2.25),true,block_stance,block_stance)
+		steps.step(movement.limit_length(delta*2.1)/maxf(delta*2.1,0.001),pose_delta,clampf(pace/2.06,0.65,2.25),true,block_stance or approach_shuffle,block_stance)
 		InteractionTrace.end_work("cpu_move_footwork")
 	if pose_delta>0. and not previous_body_pose.is_empty():
 		var rig: Skeleton3D = actor.skeleton
@@ -6518,6 +6519,19 @@ func route_around_passer(index:int, target:Vector3) -> Vector3:
 	if absf(bypass.x)>CourtDimensions.HALF_WIDTH or bypass.z>CPU_COURT_FRONT_LIMIT: bypass=center-lateral*1.05
 	return Vector3(bypass.x,target.y,bypass.z)
 
+# Match the focused shuffle while opening out for a set. Keep a running
+# approach for long forward chases, and never insert a wait before takeoff.
+func shuffle_to_attack(index:int, target:Vector3, delta:float, speed:float, retreating:=false) -> bool:
+	if not six_on_six() or is_human(index) or attack_route_for(index) not in ["left","right","pipe"]: return false
+	var actor:=players[index]
+	var offset:=(target-actor.position).slide(Vector3.UP)
+	if offset.z>absf(offset.x) and offset.length_squared()>1.: return false
+	var frame:=frames[team(index)]
+	var sight:=GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
+	var pace:=minf(speed,4.7) if not retreating else minf(speed,4.35)*CPU_SHUFFLE_SPEED_SCALE
+	move_cpu(index,frame.to_global(target),delta,speed,sight,false,false,17.,true,0.,pace,0.,0.,retreating,true)
+	return true
+
 func peel_cpu_off_net(index: int, staging: Vector3, delta: float, middle_approach := false) -> void:
 	if recoveries.has(index):
 		var recovery: Dictionary = recoveries[index]
@@ -6531,10 +6545,13 @@ func peel_cpu_off_net(index: int, staging: Vector3, delta: float, middle_approac
 		var depth := actor.position.z-staging.z
 		staging.x=move_toward(actor.position.x,staging.x,maxf(.20,depth*.75))
 	var sight := Vector3.BACK if retreating or (middle_approach and (staging-actor.position).slide(Vector3.UP).length()>.25) else GroundMovement.forward_sight(frame.to_local(ball.global_position)-actor.position)
-	move_cpu(index,frame.to_global(route_around_passer(index,staging)),delta,4.1,sight,false,false,6.0,false,0.,0.,0.,0.,retreating)
+	staging=route_around_passer(index,staging)
+	if not middle_approach and shuffle_to_attack(index,staging,delta,4.1,retreating): return
+	move_cpu(index,frame.to_global(staging),delta,4.1,sight,false,false,6.0,false,0.,0.,0.,0.,retreating)
 
 func move_cpu_to_approach(hitter: int, staging: Vector3, delta: float, speed: float) -> void:
 	staging=route_around_passer(hitter,staging)
+	if shuffle_to_attack(hitter,staging,delta,speed): return
 	if manual_play_routes() and team(hitter)==0 and attack_route_for(hitter) in ["left","right"] and not is_back_row_opposite(hitter) and absf(staging.x)<=4.05 and (staging-players[hitter].position).slide(Vector3.UP).length()>1.4:
 		move_cpu(hitter,frames[0].to_global(staging),delta,5.8,Vector3.INF,true,true,17.,true,0.,4.7)
 		return
@@ -6630,8 +6647,15 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	return stage
 
 func prepare_cpu_approach(hitter: int, driver: Node3D, delta: float) -> void:
-	if driver.approach_jump_queued: return
 	var actor := players[hitter]
+	if driver.approach_jump_queued:
+		# Fill only the existing wait for the plant. A rushed set can start immediately.
+		if not driver.jump.active and not animated[hitter] and not recoveries.has(hitter) and (driver.cpu_pin_attack or driver.cpu_pipe_attack):
+			actor.animator.speed_scale=1.
+			actor.play_action("idle",.09)
+			actor.animator.advance(delta)
+			animated[hitter]=true
+		return
 	var pin: Vector3 = driver.rally_set_target
 	var time_left: float = driver.pin_arrival-(driver.clock-driver.stage_start)
 	var gap := (pin-actor.position).slide(Vector3.UP).length()
@@ -6694,6 +6718,7 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 		# Run toward the takeoff, leaving room for the plant before the attack line.
 		if driver.cpu_c_attack or driver.cpu_pipe_attack:
 			run_target.z=minf(run_target.z,C_BALL_CLEARANCE_Z-.20)
+		if not driver.cpu_middle_attack and run_length<=1. and shuffle_to_attack(hitter,run_target,delta,4.7): return
 		if driver.middle_zero:
 			move_cpu_to_approach(hitter,run_target,delta,6.2)
 		else:
