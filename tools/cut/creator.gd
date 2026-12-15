@@ -1,0 +1,83 @@
+extends SceneTree
+var dir=OS.get_environment("CUT")+"/"
+func _initialize():
+	run.call_deferred()
+func snap(tag):
+	for i in 12:await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg(dir+tag+".jpg",.97)
+	print(tag)
+func run():
+	if OS.get_environment("CUT").is_empty() or not "qa_pipe" in OS.get_user_data_dir():quit(2);return
+	var career=root.get_node("CareerSession")
+	career.athlete_menu=true
+	change_scene_to_file("res://scenes/story.tscn")
+	await scene_changed
+	await snap("career")
+	career.developing=true
+	change_scene_to_file("res://scenes/create.tscn")
+	await scene_changed
+	await snap("ratings")
+	career.developing=false
+	change_scene_to_file("res://scenes/create.tscn")
+	await scene_changed
+	await snap("designer")
+	var c=current_scene
+	c.set_process(false)
+	var actor=c.preview_player
+	var vp=c.preview_camera.get_viewport()
+	c.preview.stretch=false
+	vp.size=Vector2i(1920,1080)
+	vp.msaa_3d=Viewport.MSAA_4X
+	vp.transparent_bg=true
+	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	DirAccess.make_dir_recursive_absolute(dir+"kit")
+	for i in 120:
+		var k=i/30
+		if i%30==0:
+			var p=c.profile.duplicate(true)
+			p.name="ALEX RIVERS"
+			p.jersey_number=7
+			p["Headwear"]=["None","Headband","Cap","Headband"][k]
+			p["Hair"]=["Buzz cut","Dreads","Side part","Slick back"][k]
+			p["Sunglasses"]="Sport" if k==2 else "None"
+			p["Underlayer"]=["None","Long compression shirt","None","T-shirt"][k]
+			actor.apply_profile(p)
+			var color=Color(["176cc4","ef4233","171e30","0c938d"][k])
+			actor.team_color=color
+			preload("res://scripts/practice_kit.gd").match_uniform(actor,color,Color.WHITE)
+		c.orbit_yaw=TAU*i/119.-.25
+		c.orbit_pitch=.02
+		c.view_focus=Vector3(0,1.34,0)
+		c.view_distance=2.25
+		c.update_camera()
+		await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png(dir+"kit/%04d.png"%i)
+	var world=c.preview_camera.get_parent()
+	for light in world.find_children("*","Light3D",true,false):light.visible=false
+	for env in world.find_children("*","WorldEnvironment",true,false):env.environment.ambient_light_energy=.014
+	var key=DirectionalLight3D.new()
+	world.add_child(key)
+	key.rotation_degrees=Vector3(-14,77,0)
+	key.light_energy=1.3
+	key.shadow_enabled=true
+	var rim=DirectionalLight3D.new()
+	world.add_child(rim)
+	rim.rotation_degrees=Vector3(-15,-127,0)
+	rim.light_color=Color("ff0620")
+	rim.light_energy=2.
+	var fs=FileAccess.open(dir+"0.bin",FileAccess.READ).get_var()
+	for k in [0,1,3,5,6,7,9,10]:
+		var p=fs[0].actors[k].profile
+		actor.apply_profile(p)
+		await RenderingServer.frame_post_draw
+		var rig=actor.skeleton
+		for j in 3:
+			var head=rig.to_global(rig.get_bone_global_pose(rig.find_bone("Head")).origin)
+			c.orbit_yaw=[-.17,.50,-.65][j]
+			c.orbit_pitch=0.
+			c.view_focus=head+Vector3.UP*(.084 if j else -.035)
+			c.view_distance=[.72,.31,.43][j]
+			c.update_camera()
+			await RenderingServer.frame_post_draw
+			vp.get_texture().get_image().save_png(dir+"face%d-%d.png"%[k,j])
+	quit()

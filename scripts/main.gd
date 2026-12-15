@@ -77,6 +77,7 @@ func show_home() -> void:
 	manager.disabled=true
 	manager.focus_mode=Control.FOCUS_NONE
 	manager.tooltip_text="Future mode · Manage a team through its career."
+	add_menu_button(column,"SplitScreen","Split Screen   ·   Team Duel",go.bind("local_duel"))
 	for item in [["Play","Quick Play"],["Drills","Drills"],["Animations","Animations"]]:
 		var button:=add_menu_button(column,item[0],item[1],Callable())
 		button.disabled=true

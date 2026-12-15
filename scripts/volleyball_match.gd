@@ -203,6 +203,8 @@ var bounce_end := 0.0
 var bounce_start := 0.0
 var dead_flight_from := INF
 var spectator := false
+var team_calls:Array=[]
+var team_aim:Array=[]
 var squat_rise_duration := 0.20
 var receive_animation_labels := {}
 var animation_labels: Array[Label3D] = []
@@ -1399,6 +1401,8 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 			if choice.hitter==best.hitter or choice.priority<best.priority-.18: continue
 			if alternate.is_empty() or choice.priority>alternate.priority: alternate=choice
 		if not alternate.is_empty(): best=alternate
+	if not team_calls.is_empty() and reads.has(team_calls[side]):
+		best=reads[team_calls[side]].duplicate()
 	best["options"]=scores
 	best["late"]=late
 	best["candidates"]=candidates
@@ -1660,6 +1664,7 @@ func build_six_lineups() -> void:
 			var reserve:=preload("res://scripts/player_profile.gd").generate()
 			reserve.position="Libero" if identity==6 else Formation.ROLES[identity]
 			reserve.jersey_number=90+identity
+			if not team_calls.is_empty(): reserve=preload("res://scripts/career_cheats.gd").boost(reserve,true,false)
 			profiles[identity]=reserve
 			energies[identity]=preload("res://scripts/player_stamina.gd").new()
 		middle_profiles.append(profiles)
@@ -2202,6 +2207,9 @@ func track_jump_serve_ball(target: Node3D) -> void:
 
 func pick_serve_lane(server: int, fallback: Vector3, preferred_lane: int) -> Vector3:
 	var side := team(server)
+	if not team_aim.is_empty() and absf(team_aim[side])>.2:
+		fallback.x=team_aim[side]*3.5
+		return fallback
 	var receiving := 1-side
 	# Rank lanes by the athlete who can actually receive there. A weak passer
 	# several metres away cannot make a libero's lane an attractive target.
@@ -3695,7 +3703,7 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 			if not change.is_empty(): return change
 	var right_read:=six_on_six() and not is_human(index) and attack_route_for(index)=="right" and not reads_play_incorrectly(index,false)
 	var plan:=CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
-		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false),right_read,ball_spike_gravity(spin_rate))
+		high_pin_attack(side,contact),.65*seal_read,forward_share,six_on_six() and absf(contact.x)>2.5,is_back_row_opposite(index),committed,six_on_six() and diagonal_pin_entry(index,contact),float(wide_attack_miss.get(index,0.)),palm,not committed or six_on_six() or attackers[side].shot_plan=="Wipe block",not committed and not is_human(index) and reads_play_incorrectly(index,false),right_read,ball_spike_gravity(spin_rate),0. if team_aim.is_empty() else team_aim[side])
 
 	if drive_only and plan.get("type","") in ["Tip","Roll shot"]: return {}
 	return plan

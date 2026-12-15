@@ -7,7 +7,7 @@ const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
-		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false, drive_gravity:=INF) -> Dictionary:
+		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false, drive_gravity:=INF, lane_input:=0.) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:
 		return {}
 	var gravity := drive_gravity if is_finite(drive_gravity) else Flight.spike_gravity(spin)
@@ -143,6 +143,7 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				if open_line and line_shot and not near_block and depth>=7.35 and pace>=.78:
 					score+=5.*smoothstep(.85,2.1,gap)
 					type="Open line"
+				if absf(lane_input)>.2: score-=3.*absf(x-lane_input*3.75)
 				if score > best_score:
 					best_score = score
 					best = {"type":type,"target":target,"motion":motion}
