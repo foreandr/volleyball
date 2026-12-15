@@ -25,6 +25,7 @@ func run() -> void:
 		for tempo in 2:
 			for hand in ["Right","Left"]:
 				var r=run_case(page,"pipe",true,tempo,3+tempo,3+2*tempo,"transition",equip.bind(hand))
+				grade(g,r)
 				r.route="pipe"
 				r.hand=hand
 				print("TRIAL ",JSON.stringify(r))
@@ -39,16 +40,18 @@ func run() -> void:
 				if route=="C" or route=="right":
 					rotation=([2,3,4] if route=="C" else [1,5,6])[(rep+tempo)%3]
 				for hand in ["Left","Right"]:
+					if "net_cases" in args and str(rep)+route+str(tempo)+hand not in ["0left0Left", "0left0Right", "0pipe0Right", "1C0Left", "1C3Left", "2left3Right", "3left0Left", "3left1Left", "3right1Right", "3C1Left", "3left2Right", "3right3Right", "4right0Right", "4left1Left", "4left2Left", "4left2Right", "4C3Left", "5C3Left"]: continue
 					if "retreat" in args and not (route=="right" and rep==1 and tempo==1): continue
 					if "outlets" in args and (route not in ["left","right"] or rep%2==0): continue
 					if "trace" in args and (hand=="Right" or not ((route=="left" and rotation==1 and rep==0) or (route=="middle" and tempo==0 and rotation==4))): continue
 					if "focus" in args and not ((route=="left" and rotation==1) or (route=="middle" and tempo==0)): continue
 					var r=direct(page,route,tempo,rotation,hand) if "direct" in args else run_case(page,"right" if route=="C" else route,true,tempo,rotation,(rep+2)%6,"receive" if rep%2==0 else "transition",equip.bind(hand))
+					grade(g,r)
 					r.route=route
 					r.part=r.get("hand",-1)
 					r.hand=hand
 					totals[r.outcome]=totals.get(r.outcome,0)+1
-					if hand!=r.actual_hand or r.outcome in ["miss","swing_miss","plant_no_swing","no_plant","no_swing"]:
+					if hand!=r.actual_hand or r.outcome in ["fault","miss","swing_miss","plant_no_swing","no_plant","no_swing"]:
 						failures+=1
 					elif ("direct" in args or "retreat" in args) and (r.outcome!="contact" or r.carry<=.10):
 						failures+=1
@@ -95,3 +98,15 @@ func direct(page,route:String,tempo:int,rotation:int,hand:String) -> Dictionary:
 		if g.flight_kind!="set" or g.phase!=g.Phase.LIVE: break
 	var result:="contact" if g.flight_kind=="spike" and g.last_player==i and not a.strike_sample.is_empty() else "miss"
 	return {"hand":a.strike_sample.get("part",-1),"actual_hand":actor.handedness,"rotation":rotation,"from_zone":0,"requested":tempo,"released":tempo,"outcome":result,"closest_hand_m":a.nearest_swing_palm if is_finite(a.nearest_swing_palm) else -1.,"carry":actor.position.z-takeoff,"apex":peak,"eta":a.pin_arrival}
+
+func grade(g,r:Dictionary) -> void:
+	if r.outcome!="contact": return
+	var frame=g.frames[1]
+	var end:Vector3=frame.to_local(g.flight_point(g.duration))
+	r.landing=str(end)
+	r.net=g.net_hit.get("kind","")
+	r.info=g.attack_decision
+	r.start=str(frame.to_local(g.origin))
+	r.motion=str(frame.global_basis.inverse()*g.velocity)
+	if r.net!="" or absf(end.x)>4.5 or end.z<=4. or end.z>13.:
+		r.outcome="fault"

@@ -605,7 +605,16 @@ func attack_route_for(index:int,preview_rotation:=0) -> String:
 	var rotation:=setter_zones[side] if preview_rotation==0 else preview_rotation
 	return Formation.attack_route(lineup_role(index),rotation,switches_setter_one_pins(side))
 
+var position_lanes := {}
+
 func attack_lane_for(index: int, preview_rotation := 0) -> Vector3:
+	if not sharing_position_reads or preview_rotation!=0:
+		return resolve_attack_lane(index,preview_rotation)
+	if not position_lanes.has(index):
+		position_lanes[index]=resolve_attack_lane(index,0)
+	return position_lanes[index]
+
+func resolve_attack_lane(index:int,preview_rotation:int) -> Vector3:
 	if index==warmup_hitter and not warmup_route.is_empty():
 		match warmup_route:
 			"left": return Vector3(CourtDimensions.HALF_WIDTH-.75,.065,3.28)
@@ -4752,7 +4761,8 @@ func guarding_net(index: int, target_depth: float) -> bool:
 
 func advance_support_pose(index: int, actor: Player, delta: float, guard_net: bool) -> float:
 	var deferred := float(deferred_cpu_pose[index])
-	if intermediate_match_step and not guard_net and not is_human(index) and team(index)!=receiving_team \
+	var stagger := phase==Phase.LIVE and Engine.get_frames_per_second()<60 and deferred==0. and (Engine.get_process_frames()+index)%2==0
+	if (intermediate_match_step or stagger) and not guard_net and not is_human(index) and team(index)!=receiving_team \
 		and index!=expected_hitter and index!=rally_setter and index!=cpu_choice \
 		and actor.global_position.distance_squared_to(ball.global_position)>16.:
 		InteractionTrace.deferred_support_poses+=1
@@ -6488,7 +6498,7 @@ func prepare_pin_approach(hitter:int,driver:Node3D,time_left:float,plant_extensi
 	var heading := entry.normalized()
 	# On a high outlet that drifts behind a front pin, make space while
 	# the ball rises. Keep the last second free for the plant and swing.
-	if time_left>1.02 and entry.z<.90 and absf(entry.x)<1.9 and driver.cpu_pin_attack and not driver.cpu_c_attack:
+	if time_left>1.02 and entry.z<.20 and absf(entry.x)<1.9 and driver.cpu_pin_attack and not driver.cpu_c_attack:
 		peel_cpu_off_net(hitter,Vector3(actor.position.x,PLAYER_GROUND_Y,plant.z-1.2),delta)
 		return
 	var early:bool=driver.diagonal_entry or driver.cpu_long_left_outlet()
@@ -8509,6 +8519,7 @@ func step_match(delta: float, controls: RefCounted, record_rendered_frame := tru
 		return
 	position_path_points.clear()
 	position_arrivals.clear()
+	position_lanes.clear()
 	sharing_position_reads=true
 	var tactics_started := measure_started
 	InteractionTrace.begin_work()
