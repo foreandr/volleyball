@@ -27,16 +27,15 @@ static func boost(source:Dictionary,stats:bool,perks:bool) -> Dictionary:
 	result.merge(p,true)
 	return result
 
-static func apply_match(world:Dictionary,club:String) -> void:
-	if not unlocked(world): return
-	var options:Dictionary=world.get("cheats",{})
-	if options.is_empty(): return
+static func apply_match(world:Dictionary,club:String,max_lobby_stats:=false) -> void:
+	var options:Dictionary=world.get("cheats",{}) if unlocked(world) else {}
+	if options.is_empty() and not max_lobby_stats: return
 	for id in world.teams[club].roster:
 		var player:Dictionary=world.players[id]
 		var arcade:bool=options.get("arcade",false)
-		if not arcade and club!=world.user_team: continue
-		var stats:bool=arcade or options.get("stats" if id=="user" else "team",false)
-		var perks:bool=arcade or options.get("perks" if id=="user" else "team",false)
+		var home_club:bool=club==world.user_team
+		var stats:bool=max_lobby_stats or arcade or (home_club and options.get("stats" if id=="user" else "team",false))
+		var perks:bool=arcade or (home_club and options.get("perks" if id=="user" else "team",false))
 		if not stats and not perks: continue
 		world.players[id]=player.duplicate()
 		world.players[id].profile=boost(player.profile,stats,perks)

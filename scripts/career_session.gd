@@ -637,7 +637,15 @@ func play_season_match() -> void:
 		team["roster_fans"]=supporters
 		var selected := Season.lineup(world,club_id)
 		# Only the local roster copy receives boosts. Preserve the real lineup and season ratings.
-		preload("res://scripts/career_cheats.gd").apply_match(world,club_id)
+		var max_stats := "--max-lobby-stats" in OS.get_cmdline_user_args()
+		preload("res://scripts/career_cheats.gd").apply_match(world,club_id,max_stats)
+		if max_stats:
+			var maxed := 0
+			for id in team.roster:
+				var ratings:Dictionary=world.players[id].profile
+				if ratings.vertical_in==Profile.MAX_VERTICAL and Profile.RATINGS.all(func(key): return ratings[key]==120):
+					maxed+=1
+			InteractionTrace.record("max_lobby_stats",{"club":club_id,"maxed":maxed,"total":team.roster.size()})
 		var libero: String = selected.pop_back()
 		var reserves: Array = team.roster.filter(func(id): return id not in selected and id!=libero)
 		if club_id==world.user_team:

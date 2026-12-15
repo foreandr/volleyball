@@ -16,6 +16,13 @@ func run():
 			assert(w.players[id].profile.Speed==70)
 			assert(match_copy.players[id].profile.Speed==(120 if winner=="a" else 70))
 	w.results.clear()
+	var lobby=w.duplicate(true)
+	for club in ["a","b"]: cheats.apply_match(lobby,club,true)
+	for id in lobby.players:
+		var profile=lobby.players[id].profile
+		for key in c.Profile.RATINGS: assert(profile[key]==120)
+		assert(profile.vertical_in==48 and profile.owned_perks==w.players[id].profile.owned_perks)
+		assert(w.players[id].profile.Speed==70)
 	w.premier_champion=true
 	w.cheats={"stats":true}
 	cheats.apply_match(w,"a")

@@ -2659,6 +2659,7 @@ func report_net_attack(reason:String) -> void:
 	report_incident(kind,reason,last_player,point,"net_attack_alert")
 
 func report_incident(kind:String,reason:String,player:int,point:Vector3,event:String,context:Dictionary={}) -> void:
+	if not lab_incidents: return
 	incident_count+=1
 	var jersey:Variant=players[player].get_meta("school_jersey_number",player)
 	var details:Dictionary={"type":kind,"reason":reason,"ball":Trace.json_value(point),"flight":flight_kind,
@@ -2667,9 +2668,7 @@ func report_incident(kind:String,reason:String,player:int,point:Vector3,event:St
 	details.merge(context)
 	var clip_path:=GameRecording.save_incident_clip(details)
 	details["clip"]=ProjectSettings.globalize_path(clip_path) if not clip_path.is_empty() else ""
-	GameRecording.show_incident_alert(jersey,reason)
 	trace.write(event,match_clock,details,true)
-	push_warning("Replay alert · #%s · %s"%[jersey,reason])
 	incident_detected.emit(details)
 
 func report_missed_set(hitter:int,reason:String) -> void:

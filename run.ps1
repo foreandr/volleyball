@@ -1,4 +1,4 @@
-param([switch]$ProfileMachine, [switch]$Cinematic, [string]$Scene, [switch]$Dev, [int]$Screen = -1, [switch]$LowSpec, [switch]$ResumeCareer)
+param([switch]$ProfileMachine, [switch]$Cinematic, [string]$Scene, [switch]$Dev, [int]$Screen = -1, [switch]$LowSpec, [switch]$ResumeCareer, [switch]$MaxLobbyStats)
 $ErrorActionPreference = 'Stop'
 $enginePath = Join-Path $PSScriptRoot '..\game\tools\Godot_v4.6-stable_win64.exe'
 if ($Scene -and $ResumeCareer) { throw "Choose either Scene or ResumeCareer." }
@@ -19,7 +19,8 @@ if ($Scene) { $gameArgs += $Scene }
 if ($Cinematic) { $gameArgs += @('--rendering-method','forward_plus') }
 if ($LowSpec -and $Cinematic) { throw "Choose either LowSpec or Cinematic." }
 if ($LowSpec) { $gameArgs += @('--rendering-method','mobile') }
-if ($Dev -or $LowSpec -or $ResumeCareer) { $gameArgs += '--' }
+if ($Dev -or $LowSpec -or $ResumeCareer -or $MaxLobbyStats) { $gameArgs += '--' }
+if ($MaxLobbyStats) { $gameArgs += '--max-lobby-stats' }
 if ($ResumeCareer) { $gameArgs += '--resume-career' }
 if ($Dev) { $gameArgs += '--dev' }
 if ($LowSpec) { $gameArgs += '--low-spec' }
