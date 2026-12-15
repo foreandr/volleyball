@@ -2,7 +2,7 @@ param([switch]$ProfileMachine, [switch]$Cinematic, [string]$Scene, [switch]$Dev,
 $ErrorActionPreference = 'Stop'
 $enginePath = Join-Path $PSScriptRoot '..\game\tools\Godot_v4.6-stable_win64.exe'
 if ($Scene -and $ResumeCareer) { throw "Choose either Scene or ResumeCareer." }
-# The release template loads project.godot from the working directory.
+# Official release templates require project.godot beside the executable.
 # Explicit development scenes still need the editor runtime's path overrides.
 $template = Join-Path $env:APPDATA 'Godot\export_templates\4.6.stable\windows_release_x86_64.exe'
 $fast = $LowSpec -and !$Scene -and !$Dev -and (Test-Path -LiteralPath $template)
@@ -27,7 +27,7 @@ if ($LowSpec) { $gameArgs += '--low-spec' }
 $runtimeDir = Join-Path $PSScriptRoot '.godot\runtime'
 $null = New-Item -ItemType Directory -Path $runtimeDir -Force
 $runtime = Join-Path $runtimeDir 'VolleyballPractice.exe'
-if ($fast) { $runtime = Join-Path $runtimeDir 'VolleyballMatch.exe' }
+if ($fast) { $runtime = Join-Path $PSScriptRoot 'VolleyballMatch.exe' }
 if (!(Test-Path -LiteralPath $runtime) -or (Get-FileHash -LiteralPath $runtime).Hash -ne (Get-FileHash -LiteralPath $enginePath).Hash) {
     Copy-Item -LiteralPath $enginePath -Destination $runtime -Force
 }
