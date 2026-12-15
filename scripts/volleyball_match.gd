@@ -88,6 +88,9 @@ var previous_attacker := -1
 var last_strike_kmh := 0.
 var previous_attack_origin := Vector3.INF
 var pin_tool_reads := {}
+# Per-team counts of released indoor attacks (drive, roll, tip). Count forced
+# outlets too so they reduce the need for deliberate changes of pace.
+var indoor_shots: Array[Vector3i] = [Vector3i.ZERO,Vector3i.ZERO]
 var attack_decision := ""
 var attack_plan_at_contact := ""
 var setter_option_read := {}
@@ -1728,6 +1731,7 @@ func reset_match() -> void:
 	scouting.flush()
 	scouted_attack.clear()
 	pin_tool_reads.clear()
+	indoor_shots.fill(Vector3i.ZERO)
 	repeated_shot_landings = [{},{}]
 	wide_attack_miss.clear()
 	pin_depth_reads.reset_players()
@@ -3563,6 +3567,9 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		elif stroke=="Roll shot" and not CpuShots.clears_tape(start,local_motion,ball_spike_gravity(spin_rate)):
 			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(spin_rate))
 			if not controlled.is_zero_approx(): local_motion=controlled
+		if six_on_six() and not drive_only and not cpu_second_spike:
+			var kind:=1 if stroke=="Roll shot" else (2 if stroke=="Tip" else 0)
+			indoor_shots[team(index)][kind]+=1
 		attack_plan_at_contact = original_plan
 		if drive.cpu_middle_attack and not drive_hand and tactic.is_empty():
 			var settled:=CpuShots.settle_middle_glance(start,local_motion,ball_spike_gravity(spin_rate))
@@ -3665,10 +3672,17 @@ func choose_contact_attack(index: int, contact: Vector3, preferred: Vector3, mot
 		# On a fast middle feed, keep the drive in front of the hitting shoulder.
 		var crossing_speed := absf(attackers[side].pass_motion.x)
 		forward_share=maxf(forward_share,.86*smoothstep(4.65,5.28,crossing_speed))
-	if committed and palm.is_empty() and six_on_six() and not is_human(index) and walls.size()>=2:
-		var variation := (flight_number+index*7)%10
-		if not drive_only and variation<2:
-			var change:=CpuShots.change_of_pace(contact,defenders,walls,variation==0)
+	if committed and palm.is_empty() and six_on_six() and not is_human(index) and not drive_only and not cpu_second_spike:
+		# Target 80/10/10 across a match. Prefer changing pace against a formed
+		# block and wait for real space instead of forcing the next soft shot.
+		var counts:=indoor_shots[side]
+		var total:=counts.x+counts.y+counts.z+1
+		var threshold:=4 if walls.size()>=2 else (7 if walls.size()==1 else 10)
+		var tip_first:=counts.z<counts.y or (counts.z==counts.y and (side+counts.y)%2==0)
+		for attempt in 2:
+			var tip:bool=tip_first if attempt==0 else not tip_first
+			if total-10*(counts.z if tip else counts.y)<threshold: continue
+			var change:=CpuShots.change_of_pace(contact,defenders,walls,tip)
 			if not change.is_empty(): return change
 	var right_read:=six_on_six() and not is_human(index) and attack_route_for(index)=="right" and not reads_play_incorrectly(index,false)
 	var plan:=CpuShots.plan(contact,preferred,speed,spin_rate,defenders,walls,motion if committed else Vector3.ZERO,
@@ -6583,7 +6597,9 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 		var route:=opponent_route_slot(attack_route_for(index))
 		if route>=0:
 			stage=HitterLocations.angled_start(lane,stage,opponent_entry_angles[route])
-	if front and role==3 and not is_human(index) and (rallies+index)%5!=0:
+	# A right-side runway preference cannot override the receive rotation
+	# or drag a called inside route back out to the antenna.
+	if front and role==3 and lane.x< -2.5 and attack_route_for(index)=="right" and not is_human(index) and (rallies+index)%5!=0:
 		stage.x=-CourtDimensions.HALF_WIDTH
 	if front and role==3 and (flight_kind=="serve" or (flight_kind=="pass" and next_touch_cue-elapsed>.65)):
 		stage.z=minf(stage.z,Net.NET_Z-2.1)

@@ -353,6 +353,7 @@ func _ready() -> void:
 	if full_match and game.manual:
 		setter_playbook=preload("res://scripts/setter_playbook_card.gd").new()
 		add_child(setter_playbook)
+		if club_calls: club_calls.stack_above(setter_playbook)
 	if StorySession.CAREER_MATCH_WARMUP_ENABLED and season_match and game.six_on_six():
 		warmup=preload("res://scripts/career_match_warmup.gd").new()
 		banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

@@ -7,6 +7,7 @@ const RouteCourt = preload("res://scripts/serve_routes_court.gd")
 const ScoutCourt = preload("res://scripts/match_plan_court.gd")
 const TossDiagram=preload("res://scripts/serve_toss_guide.gd").TossDiagram
 var game:Node3D
+var lower_card:Control
 var remaining := 0.
 var receiving := false
 var scrimmage := false
@@ -45,16 +46,27 @@ func _ready() -> void:
 	column.add_child(prompts)
 	hide()
 
-func open_call(match_game:Node3D) -> void:
-	game=match_game
+func stack_above(card:Control) -> void:
+	lower_card=card
+	card.visibility_changed.connect(layout_call)
+	card.item_rect_changed.connect(layout_call,CONNECT_DEFERRED)
+
+func layout_call() -> void:
+	if not is_instance_valid(game): return
 	var serving:bool=game.service_team==0 and game.is_human(game.server_index())
 	scale=Vector2.ONE*(.72 if serving else 1.)
 	var bottom:=-(TossDiagram.EDGE+TossDiagram.CARD_SIZE.y*TossDiagram.CARD_SCALE+6.) if serving else -HUD_BOTTOM_MARGIN
+	if is_instance_valid(lower_card) and lower_card.visible:
+		bottom=minf(bottom,lower_card.offset_top-8.)
 	offset_right=-TossDiagram.EDGE if serving else -20.
 	offset_left=offset_right-332.
 	offset_bottom=bottom
-	offset_top=bottom-172.
+	offset_top=bottom-maxf(172.,get_combined_minimum_size().y)
 	pivot_offset=size
+
+func open_call(match_game:Node3D) -> void:
+	game=match_game
+	layout_call()
 	manual_call=game.service_team==1 and game.manual!=null and game.manual.playbook_enabled()
 	if manual_call:
 		remaining=5.
