@@ -5611,7 +5611,12 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	# contact band as start_set so that the approach can still be queued.
 	if manual_two and exhibition and roster_active: size_attack_jump(driver,index)
 	var apex:=origin.y+maxf(0.,velocity.y)**2/(2.*Flight.GRAVITY)
-	var at := arrival(driver.set_contact_height(apex if manual_two else INF))
+	var reach:float=driver.set_contact_height(apex if manual_two else INF)
+	if manual_two:
+		# The approach caps elevation at the rig's legal lift even for maxed stats.
+		var lift:=minf(Attack.maximum_attack_lift(players[index]),(driver.jump.max_height-.2032)*driver.planned_jump_effectiveness*Jump.COURT_VERTICAL_SCALE)
+		reach=minf(reach,Attack.c_ball_rig_reach(players[index])+lift-.06)
+	var at := arrival(reach)
 	if not net_hit.is_empty() and (not manual_two or at>=net_hit.time): return false
 	if at-elapsed < (0.38 if manual_two else 0.57) or at >= flight_end()-0.07: return false
 	var frame := frames[side]
@@ -5645,7 +5650,7 @@ func start_second_ball_spike(index: int, require_open_lane := false) -> bool:
 	driver.middle_zero=false
 	driver.off_net_shovel=false
 	driver.deferred_shot_read=false
-	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false)
+	driver.start_set(attacker,frame.to_local(origin),frame.global_basis.inverse()*velocity,contact,choose_shot(index,contact,wall),elapsed,false,manual_two)
 	if not manual_two and not driver.find_approach_intercept(true).is_finite():
 		driver.enabled=false
 		return false

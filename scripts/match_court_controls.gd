@@ -809,6 +809,11 @@ func attack_step(dt:float) -> void:
 		var pace := 1.35 if Perks.active(g.human.attributes,"Spike placement") else 1.
 		aim.x=clampf(aim.x-move.x*3.*dt*pace,lane_x-2.5,lane_x+2.5)
 		aim.z=clampf(aim.z-move.y*10.*dt*pace,4.65,16.)
+	if second:
+		# The approach stick also steers the shot. Keep the marker inside the lines.
+		var edge:float=g.CourtDimensions.HALF_WIDTH-.20
+		aim.x=clampf(aim.x,-edge,edge)
+		aim.z=minf(aim.z,g.Net.NET_Z+g.CourtDimensions.HALF_LENGTH-.20)
 	driver.aim_swing(aim)
 	if second:
 		driver.rally_shot="spike"
