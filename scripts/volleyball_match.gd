@@ -3507,7 +3507,11 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		var drive_threshold := .44 if high_pin_attack(team(index),start) else .78
 		var drive_hand:bool=part==0 or drive.strike_sample.get("solid_player_drive",false)
 		var clean:bool=drive.strike_sample.is_empty() or (drive_hand and drive.release_transfer>=drive_threshold)
-		var tactic := choose_contact_attack(index,start,shot,local_motion,spin_rate,true) if clean and not drive.controlled_outlet else {}
+		var tactic := {}
+		if drive.rally_shot=="roll" and original_plan=="Roll shot" and not drive.controlled_outlet and not drive.strike_sample.is_empty():
+			tactic=CpuShots.planned_roll(start,shot)
+		elif clean and not drive.controlled_outlet:
+			tactic=choose_contact_attack(index,start,shot,local_motion,spin_rate,true)
 		var reaimed := false
 		var needs_alternative: bool = tactic.get("type","")=="Roll shot" and not tactic.get("change_of_pace",false)
 		if tactic.is_empty():
@@ -3560,7 +3564,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 			var controlled := CpuShots.short_palm_return(start,local_motion,ball_spike_gravity(spin_rate))
 			if not controlled.is_zero_approx(): local_motion=controlled
 		attack_plan_at_contact = original_plan
-		if drive.cpu_middle_attack and not drive_hand:
+		if drive.cpu_middle_attack and not drive_hand and tactic.is_empty():
 			var settled:=CpuShots.settle_middle_glance(start,local_motion,ball_spike_gravity(spin_rate))
 			stroke="Glancing touch" if settled.is_equal_approx(local_motion) else "Controlled touch"
 			drive.shot_plan=stroke
@@ -3568,7 +3572,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		if part==0 and not clean and tactic.is_empty() and stroke!="Roll shot":
 			stroke="Palm graze"
 			drive.shot_plan=stroke
-		var surface:String=["Palm","Fingertip","Wrist"][part]
+		var surface:String=["Palm","Fingertip","Wrist"][drive.strike_sample.get("measured_part",part)]
 		var gap_text:="moving away from net"
 		if local_motion.z>.01:
 			var t:float=(Net.NET_Z-start.z)/local_motion.z
@@ -3579,6 +3583,7 @@ func on_spike(actor: Node3D, point: Vector3, motion: Vector3, spin_rate: float) 
 		if reaimed:
 			actual_transfer=CpuShots.Palm.transfer(drive.strike_sample,local_motion)
 		var reason:="drive %d%%"%roundi(actual_transfer*100.) if drive_hand else "off-center contact"
+		if stroke in ["Roll shot","Tip"]: reason="controlled touch"
 		attack_decision="#%s · %s · %s · %.0f km/h\n%s · %s"%[actor.get_meta("school_jersey_number",index),drive.shot_plan,surface,local_motion.length()*3.6,reason,gap_text]
 		trace.write("attack_release",match_clock,{"hitter":index,"shot":drive.shot_plan,"intended_shot":original_plan,"surface":surface,"transfer":actual_transfer,"planned_transfer":drive.release_transfer,"palm":drive.strike_sample,"contact":start,"planned_motion":planned_motion,"intended_speed":drive.intended_release_speed,"reaimed":reaimed,"incoming":drive.strike_sample.get("incoming",Vector3.ZERO),"hand":drive.strike_sample.get("hand_velocity",Vector3.ZERO),"aim":shot,"motion":local_motion,"net":gap_text})
 		# Contact can re-aim a swing. Drive the visible recovery from the actual release.

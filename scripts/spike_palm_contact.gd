@@ -80,7 +80,7 @@ static func sweep(before:Dictionary,after:Dictionary,ball_before:Vector3,ball_af
 	var pads: Array[Vector3] = []
 	for i in PAD_RADII.size():
 		pads.append(Vector3(before.points[i]).lerp(after.points[i],first))
-	return {"solid_player_drive":player_drive,"point":ball,"reach":ball-shoulder,"fraction":first,"part":PALM if player_drive else part,"outward":outward,"normal":normal,"pads":pads,
+	return {"solid_player_drive":player_drive,"measured_part":part,"point":ball,"reach":ball-shoulder,"fraction":first,"part":PALM if player_drive else part,"outward":outward,"normal":normal,"pads":pads,
 		"hand_velocity":(b-a)/delta,"incoming":(ball_after-ball_before)/delta}
 
 static func transfer(contact:Dictionary,aim:Vector3,relative_drive:=false) -> float:

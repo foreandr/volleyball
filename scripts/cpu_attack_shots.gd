@@ -190,6 +190,18 @@ static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float
 				best={"type":"Roll shot","target":target,"motion":motion,"spin":roll_spin}
 	return best
 
+static func planned_roll(contact:Vector3, target:Vector3) -> Dictionary:
+	# Refit the chosen landing spot from the actual hand contact. A roll
+	# needs lift at release even when the set is descending steeply.
+	if contact.z>=Net.NET_Z or target.z<=Net.NET_Z: return {}
+	var spin:=2.
+	var gravity:=Flight.spike_gravity(spin)
+	for duration:float in [.9,1.02,1.15,1.4,1.7,2.]:
+		var motion:=(target-contact)/duration+Vector3.UP*.5*gravity*duration
+		if motion.length()<=14. and playable_drive(contact,motion,gravity):
+			return {"type":"Roll shot","target":target,"motion":motion,"spin":spin,"change_of_pace":true}
+	return {}
+
 # Look for an open patch beyond the hands when a well-formed block takes away the hit.
 static func change_of_pace(contact:Vector3, defenders:Array[Vector3], walls:Array[Vector3], tip:bool) -> Dictionary:
 	if contact.z>=Net.NET_Z-.12 or contact.y<Net.NET_TOP+.18: return {}

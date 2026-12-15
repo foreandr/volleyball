@@ -80,6 +80,8 @@ func run() -> void:
 		var lane:String=["left","middle","right"][rep%3]
 		g.start_attack_plan(3,1,{lane:1 if lane=="middle" else 2},true)
 		for frame in 580:
+			# Render each pose so the joint limiter has the previous arm position.
+			await process_frame
 			var last:int=g.flight_number
 			g.tick_match(1./60.,page.ground)
 			if g.flight_kind=="set" and last!=g.flight_number:
@@ -98,7 +100,7 @@ func run() -> void:
 				var packet:Dictionary=g.replay.current.back()
 				var speed:float=g.velocity.length()*3.6
 				var id:int=g.last_player
-				var part:int=touch.part
+				var part:int=touch.get("measured_part",touch.part)
 				await process_frame
 				await process_frame
 				g.replay.toggle(g,true,[packet,packet] as Array[Dictionary])
@@ -107,7 +109,7 @@ func run() -> void:
 				var gap:=at.distance_to(g.ball.global_position)-Palm.BALL_RADIUS-float(Palm.PAD_RADII[part])
 				print("CONTACT CHECK rally ",rep," ",lane," ",actor.handedness," part ",part," speed ",snappedf(speed,.1)," km/h replay surface gap ",snappedf(gap,.001)," m"," swing velocity ",touch.hand_velocity)
 				if absf(gap)<=.035: captures+=1
-				if part==Palm.PALM and speed>60.: hard+=1
+				if (part==Palm.PALM or touch.get("solid_player_drive",false)) and speed>60.: hard+=1
 				g.replay.toggle(g,false)
 				break
 			if g.phase==g.Phase.DEAD: break

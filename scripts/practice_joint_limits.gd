@@ -63,8 +63,12 @@ static func contact_rotation(previous_pose: Quaternion, target: Quaternion, budg
 func finish_contact_pose(rig: Skeleton3D, prior: Array[Quaternion], delta: float) -> void:
 	var pose: Array[Transform3D]=[]
 	for bone in rig.get_bone_count(): pose.append(rig.get_bone_pose(bone))
-	var target:=rig.to_local(strike_center-strike_outward*(StrikePalm.BALL_RADIUS+float(StrikePalm.PAD_RADII[strike_part])))
-	var rates := {"spine_02":420.,"upperarm_r":1800.,"lowerarm_r":1800.}
+	# The swept contact normal belongs to an earlier instant in the step.
+	# Fit the displayed pad to the nearest point on the ball after joint smoothing.
+	var normal:=rig.to_global(contact_pad(pose)).direction_to(strike_center)
+	if normal.is_zero_approx(): normal=strike_outward
+	var target:=rig.to_local(strike_center-normal*(StrikePalm.BALL_RADIUS+float(StrikePalm.PAD_RADII[strike_part])))
+	var rates := {"spine_02":420.,"upperarm_r":2160.,"lowerarm_r":2160.}
 	for iteration in 5:
 		var pad:=contact_pad(pose)
 		var error:=target-pad

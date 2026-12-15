@@ -479,10 +479,12 @@ func approach_heading_yaw() -> float:
 	return atan2(inward*clampf(jump.heading.x*inward,.20,.65),maxf(.65,jump.heading.z))
 
 func use_solid_drive_pad() -> bool:
-	return rally_shot=="spike" and (timed_human or ((cpu_middle_attack or cpu_c_attack) and not decoy_swing and not controlled_outlet and not off_net_shovel and shot_plan not in ["Tip","Roll shot"]))
+	# Only the active airborne drive uses this swept volume. Front pins and
+	# pipe need the same moving hand coverage as middle and back-right.
+	return (timed_human or personalized_contact or cpu_middle_attack or cpu_c_attack) and not decoy_swing and committed_swing()
 
 func track_palm_edges() -> bool:
-	return timed_human or cpu_middle_attack or cpu_c_attack
+	return personalized_contact or timed_human or cpu_middle_attack or cpu_c_attack
 
 func accepts_swing_contact(contact:Dictionary) -> bool:
 	if contact.is_empty() or contact.get("solid_player_drive",false) or not personalized_contact: return true
@@ -681,6 +683,10 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 		# Keep the drive active when the right-pin feed arrives, rather than
 		# letting the descending ball fall onto an arm that already reached.
 		drive_at+=.022
+	if cpu_c_attack:
+		# On a nearly vertical backset the hand can sweep past the ball
+		# before it descends into reach. Keep the crossing-feed timing.
+		drive_at+=.018*(1.-smoothstep(1.,3.,absf(pass_motion.x)))
 	if cpu_pipe_attack:
 		drive_at-=.023*smoothstep(2.85,4.40,absf(pass_motion.x))
 	var swing_age := contact_phase+(clock-stage_start)*air_pose_rate if hit else clock-stage_start-drive_at+.13/factor
@@ -745,7 +751,7 @@ func pose_bow_draw(delta: float, weight: float, contact: Vector3, extension := 0
 	camp_swing.apply(setter,jump,"spike" if hit else "set",swing_age,contact_phase,intercept,
 		pose_frame.to_global(feed_origin),pose_frame.to_global(rally_set_target),pose_frame.to_global(swing_contact) if hit else (intercept if sampled_serve else ball.global_position),
 		pose_frame.to_global(pose_aim),contact_offset,height,factor,finish_speed if hit else speed,pike_scale,struck_spike_spin if hit else spike_spin_for_contact(),-1.,rally_shot=="roll",rally_shot=="tip",.35,true,off_net_shovel,((absf(rally_set_target.x)>2.5 or precise_landing) and not timed_human) or manual_pin,precise_landing or manual_pin,steep_pin or controlled_outlet or cpu_long_left_outlet() or deep_c_outlet() or cpu_pipe_attack or (cpu_middle_attack and quick_crossing()<.70),deg_to_rad(lerpf(880.,1260.,camp_swing.serve_power_motion) if camp_swing.serve_arm_motion else 560.)*delta if personalized_contact else INF,quick_crossing(),inherited_quick_jump,attack_contact_lean,contact_body,practice_drive,
-		clock-stage_start-pin_arrival if personalized_contact and (cpu_pin_attack and not cpu_c_attack or manual_pin) and not hit and not sampled_serve else INF,drive_at-(clock-stage_start) if not sampled_serve else INF,pose_frame.to_global(contact))
+		clock-stage_start-pin_arrival if personalized_contact and (cpu_pin_attack or manual_pin) and not hit and not sampled_serve else INF,drive_at-(clock-stage_start) if not sampled_serve else INF,pose_frame.to_global(contact))
 
 	# Run the visible arm at spike speed before palm contact correction is needed.
 	if hit or swing_age*factor>.015:
@@ -811,9 +817,12 @@ func sample_striking_hand() -> Dictionary:
 	for id:int in before:rig.set_bone_pose(id,before[id])
 	return hand
 
-func drives_through_contact(part:int) -> bool:
+func committed_swing() -> bool:
 	return rally_shot=="spike" and not controlled_outlet and not off_net_shovel \
-		and shot_plan not in ["Tip","Roll shot"] and part in [StrikePalm.PALM,StrikePalm.FINGERTIP,StrikePalm.WRIST]
+		and shot_plan not in ["Tip","Roll shot"]
+
+func drives_through_contact(part:int) -> bool:
+	return committed_swing() and part in [StrikePalm.PALM,StrikePalm.FINGERTIP,StrikePalm.WRIST]
 
 func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	if timed_human and not manual_release_valid: return
@@ -829,6 +838,10 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	for joint in arm_joints:
 		var bone:=rig.find_bone(joint)
 		contact_arm[bone]=rig.get_bone_pose_rotation(bone)
+	# A swept full-hand strike already passed the contact check. Distance
+	# from the centre of the palm must not reduce its power a second time.
+	var committed := not strike_sample.is_empty() and drives_through_contact(strike_sample.part)
+	if committed: strike_sample.solid_player_drive=true
 	super.hit_spike(charge,point,palm_gap)
 	if rally_shot=="spike" and stage==Stage.HIT: select_studio_swing(clock-stage_start)
 	if decoy_swing: return
@@ -845,15 +858,12 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 		spike_topspin_rps=2.
 	intended_release_speed=pass_motion.length()
 	if not strike_sample.is_empty():
-		# Preserve the measured contact and its timing. On a committed swing the
-		# whole hand can deliver the shot, even if the wrist or fingers arrive first.
-		if drives_through_contact(strike_sample.part): strike_sample.solid_player_drive=true
 		var impact_drive := personalized_contact or practice_drive
 		release_transfer=StrikePalm.transfer(strike_sample,pass_motion,impact_drive)
 		pass_motion=StrikePalm.outgoing(strike_sample,pass_motion,controlled_outlet,impact_drive)
 		for modifier in rig.get_children():
 			if modifier.has_method("mark_spike_contact"):
-				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.part)
+				modifier.mark_spike_contact(setter.get_pose_author(),to_global(point),global_basis*Vector3(strike_sample.outward),strike_sample.get("measured_part",strike_sample.part))
 		spike_topspin_rps*=lerpf(.20,1.,release_transfer)
 	finish_speed=pass_motion.length()
 	struck.emit(setter,to_global(point),global_basis*pass_motion,spike_topspin_rps)

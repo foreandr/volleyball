@@ -1189,7 +1189,7 @@ func hit_spike(charge: float, point: Vector3, palm_gap := 0.0) -> void:
 	var speed := clampf(swing_hand_speed*2.2,1.0,32.0)
 	if uses_assisted_approach():
 		var palm_bonus := lerpf(0.95,1.05,smoothstep(5.0,15.0,swing_hand_speed))
-		var contact_bonus := lerpf(1.12,0.74,smoothstep(BallPreview.RADIUS,BallPreview.RADIUS+ASSISTED_PALM_RADIUS,palm_gap))
+		var contact_bonus := 1.12 if strike_sample.get("solid_player_drive",false) else lerpf(1.12,0.74,smoothstep(BallPreview.RADIUS,BallPreview.RADIUS+ASSISTED_PALM_RADIUS,palm_gap))
 		speed = lerpf(12.0,27.0,charge)*palm_bonus*contact_bonus
 	elif not swing_practice:
 		var completion := smoothstep(0.22,0.93,swing_contact_extension)
