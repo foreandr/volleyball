@@ -52,7 +52,7 @@ def intro(b,n):
  return im
 def wardrobe(b):
  im=plate(red)
- k=min(119,int((b-30)*20))
+ k=min(119,int((b-34)*20))
  a=I.open(f'kit5/{k:04d}.png')
  im.paste(a,(0,0),a)
  text(im,(90,460),'CREATE',187,black,'impact','lm')
@@ -92,16 +92,20 @@ def endcard(b):
   D.Draw(im).rectangle((960,816,962,895),fill='#69686c')
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
 # Each group uses one contact per beat. All times are relative to the music.
-groups=[
- ('crossA','ripA','outside','beast'),
- ('set','setQuick','assist','setWide'),
- ('roof','stuff','seal','close'),
- ('dig','chase','save','up'),
- ('serve3','serve','serve4','bomb'),
-]
-shots=[(10,'sixWide'),(14,'park'),(17,'sand'),(20,'vollace'),(27,'shortcourt'),
-       (30,None),(42,'bLine'),(43,'bFloor')]
-shots.extend((44+i,k) for i,k in enumerate(sum(groups,())))
+groups={
+ 'HITTING':('crossA','ripA','outside','beast'),
+ 'SETTING':('set','setQuick','assist','setWide'),
+ 'BLOCKING':('roof','stuff','seal','close'),
+ 'SERVING':('serve3','serve','serve4','bomb'),
+}
+shots=[(10,'sixWide'),(16,'park'),(20,'sand'),(24,'vollace'),(31,'shortcourt'),
+       (34,None),(46,'bLine'),(47,'bFloor')]
+titles={}
+for title,clips in groups.items():
+ for clip in clips:
+  start=48+len(titles)
+  titles[start]=title
+  shots.append((start,clip))
 shots.append((64,None))
 counts={k:len(list(Path(k).glob('*.jpg'))) for _,k in shots if k}
 
@@ -114,6 +118,7 @@ def action(b):
    z=1. if k in ('shortcourt','vollace','sixWide','park','sand') else 1.02+.047*u
    im=zoom(img,z)
    im=im.point([max(0,min(255,round((x-110)*1.17+110+v))) for v in [3,-2,0] for x in range(256)])
+   if a in titles:label(im,titles[a],96,117)
    if k=='vollace':label(im,'VOLLACE',96,117)
    if k=='shortcourt':label(im,'SHORT COURT',96,117)
    return im
@@ -122,12 +127,12 @@ def frame(n):
  b=n/30/beat
  if b<8:im=intro(b,n)
  elif b<10:im=toss_pair(b)
- elif 30<=b<36:im=wardrobe(b)
- elif 36<=b<39:
-  im=zoom(I.open('navarro.jpg'),1.02+(b-36)*.034,.44,.25)
+ elif 34<=b<40:im=wardrobe(b)
+ elif 40<=b<43:
+  im=zoom(I.open('navarro.jpg'),1.02+(b-40)*.034,.44,.25)
   label(im,'CAREER MODE')
- elif 39<=b<42:
-  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-39)*16)),1.12,.5,.03)
+ elif 43<=b<46:
+  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-43)*16)),1.12,.5,.03)
   label(im,'SPLIT SCREEN OR ONLINE PLAY',102,847)
  elif b>=64:im=endcard(b)
  else:im=action(b)
@@ -144,11 +149,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v5.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v7.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v5qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v7qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
