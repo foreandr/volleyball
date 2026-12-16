@@ -17,6 +17,11 @@ func run():
 	change_scene_to_file("res://scenes/create.tscn")
 	await scene_changed
 	await snap("ratings")
+	if OS.get_environment("PERKS_ONLY")=="1":
+		current_scene.open_perks("Arm swing",0)
+		await snap("perkboard12")
+		quit()
+		return
 	career.developing=false
 	change_scene_to_file("res://scenes/create.tscn")
 	await scene_changed

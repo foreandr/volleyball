@@ -7,8 +7,14 @@ func run():
 	if OS.get_environment("CUT").is_empty() or not "qa_pipe" in OS.get_user_data_dir():quit(2);return
 	var size=int(OS.get_environment("TEAMCOUNT"))
 	if size not in [0,2,4]:quit(2);return
+	var tier=int(OS.get_environment("ARENA_TIER")) if OS.has_environment("ARENA_TIER") else -1
 	if size==0:
 		root.get_node("CareerSession").play_season_match()
+		if tier in [1,2]:
+			var home=root.get_node("StorySession").offline_clubs[0]
+			home.arena=home.arena.duplicate()
+			home.arena.merge({"tier":tier,"venue":0,"capacity":5200,"attendance":5100},true)
+			home.kit=Color("bd2434" if tier==2 else "216fbe")
 	else:
 		var session=root.get_node("StorySession")
 		session.offline_controller=-1
@@ -66,6 +72,13 @@ func run():
 			4:[[405,182,-5.1,1.7,3.6,52,49,"line9",14,0,-3.5,1.9,5.4]],
 			2:[[203,186,10,4,-5,54,50,"sand9",24,0,0,1.8,3.8]]
 		}[size]
+	if tier==2:
+		shots=[[3,165,12,9,-17,58,48,"premier12",32,0,0,3.6,4],
+			[3,183,1.8,3.5,-9,54,46,"swing12",18,0,-1.45,2.3,3.4],
+			[29,167,-9,4,6,40,49,"kill12",18,0,0,1.7,8]]
+	elif tier==1:
+		shots=[[3,62,3.4,1.7,3.6,47,24,"clubServe12",14,-.65],
+			[22,62,-2.3,.9,-3.4,51,24,"clubJump12",15,-.65]]
 	var prev=-1
 	var frames=[]
 	for shot in shots:
@@ -108,6 +121,12 @@ func run():
 					cam.fov=32.
 				elif size==0:cam.fov=43.
 				elif size==4:cam.fov=46.
+			if tier==2:
+				if shot[7]=="premier12":
+					cam.global_position=aim+offset*(.91-.36*t)+Vector3(6*t,0,3*t)
+					follow=.03
+				elif shot[7]=="kill12":follow=.72
+				else:follow=.38
 			cam.look_at(aim.lerp(g.ball.global_position,follow))
 			if rebound and i>=count-17:print(shot[7]," ",i," ",g.ball.global_position," ",cam.unproject_position(g.ball.global_position))
 			await RenderingServer.frame_post_draw
