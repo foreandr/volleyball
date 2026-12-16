@@ -1084,7 +1084,7 @@ func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	if active_identities.get(setter,-1)==6:
 		rally_hitter=libero_outlet(setter)
 		return
-	read_pipe(side)
+	read_pipe(side,true)
 	if rally_hitter>=0 and (team(rally_hitter)!=side or rally_hitter==setter or interrupted_hitters.has(rally_hitter) or excluded_from_attack(rally_hitter)):
 		rally_hitter=-1
 	if side==0 and called_this_pass and rally_hitter==0 and not interrupted_hitters.has(0): return
@@ -1221,8 +1221,7 @@ func pin_contact_window(setter:int,hitter:int,point:Vector3,lane:Vector3) -> Dic
 	var emergency:bool=lineup_role(setter)!=0 or active_identities.get(setter,-1)==6
 	var runway := (lane-actor.position).slide(Vector3.UP).length()
 	# Check the quickest ordinary pin arc the setter may release in this situation.
-	var quick:bool=not emergency and first_ball_source in ["serve","free"] and point.z>=Net.NET_Z-3. and runway<=3.9
-	quick=quick and lane.z-actor.position.z>=.85 and actor.basis.z.dot((lane-actor.position).slide(Vector3.UP).normalized())>=.30
+	var quick:=pin_delay_reason(setter,hitter,point,lane).is_empty() and not needs_high_pin_outlet(point)
 	var tempo := 1 if quick else (3 if needs_high_pin_outlet(point) else 2)
 	if announced_service_side==team(hitter) and use_service_play(team(hitter)):
 		tempo=3 if needs_high_pin_outlet(point) else 2
@@ -1332,6 +1331,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 			continue
 		var actor := players[i]
 		var travel := (lane-actor.position).slide(Vector3.UP).length()
+		if route=="pipe": travel=pipe_run_distance(actor.position,lane)
 		var pace: float = preload("res://scripts/swing_speed.gd").kmh(actor)
 		var readiness := 1.-smoothstep(1.25,3.9,travel) if route!="middle" else 1.
 		var ready_time := 0.
@@ -1412,11 +1412,14 @@ func pipe_runner_ready(index:int) -> bool:
 	if interrupted_hitters.has(index) or yielding.has(index) or recoveries.has(index): return false
 	var lane:=attack_lane_for(index)
 	var runner:=players[index].position
-	var runway:=lane.z-runner.z
-	# A tempo-one pipe gives the outside time to plant and rise, not to cross into a new seam.
-	return absf(runner.x-lane.x)<=.75 and runway>=.35 and runway<=2.1 and runner.z<=Net.NET_Z-3.
+	# The airborne lead is not ground the runner still has to cover.
+	var line:=Net.NET_Z-3.
+	return runner.z<=line and lane.z-runner.z>=.35 and absf(lane.x-runner.x)<=.75 and pipe_run_distance(runner,lane)<=1.30
 
-func read_pipe(side:int) -> void:
+func pipe_run_distance(runner:Vector3,lane:Vector3) -> float:
+	return Vector2(lane.x-runner.x,maxf(0.,Net.NET_Z-3.18-runner.z)).length()
+
+func read_pipe(side:int,at_release:=false) -> void:
 	var middle_x:=0.
 	var pins:Array[float]=[]
 	for i in slots_for(1-side):
@@ -1425,6 +1428,12 @@ func read_pipe(side:int) -> void:
 		var x:=frames[side].to_local(players[i].global_position).x
 		if role in [2,5]: middle_x=x
 		else: pins.append(x)
+	# At release reassess the block over the lane the runner actually prepared.
+	if at_release:
+		var clearance:=absf(pipe_gap[side]-middle_x)
+		for outer in pins: clearance=minf(clearance,absf(pipe_gap[side]-outer))
+		pipe_open[side]=clearance>=1.05
+		return
 	var best:=-1.
 	for pin in pins:
 		var gap:=clampf((middle_x+pin)*.5,-1.8,1.8)
@@ -1584,11 +1593,11 @@ func scrimmage_route_tempo(hitter:int) -> int:
 # Pin hitters stay at their antennas. Only the middle changes lanes here.
 const CPU_PATTERNS:=[
 	[Vector2i(0,1),Vector2i(2,0),Vector2i(3,1)],
-	[Vector2i(0,1),Vector2i(3,1),Vector2i(3,2)],
-	[Vector2i(0,2),Vector2i(0,1),Vector2i(3,1)],
-	[Vector2i(0,1),Vector2i(2,0),Vector2i(3,2)],
-	[Vector2i(0,0),Vector2i(1,1),Vector2i(3,0)],
-	[Vector2i(0,3),Vector2i(1,0),Vector2i(3,3)]
+	[Vector2i(0,1),Vector2i(3,0),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(0,1),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(2,1),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(0,0),Vector2i(3,1)],
+	[Vector2i(0,1),Vector2i(1,0),Vector2i(3,1)]
 ]
 const HitterLocations=preload("res://scripts/hitter_set_locations.gd")
 var opponent_pattern: Array=[]
@@ -4109,6 +4118,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	if role in [2,5]: return 0 if randf()<.90 else 1
 	if role in [1,4] and Formation.zone(role,setter_zones[team(hitter)]) in [1,5,6]: return 1
 	if needs_high_pin_outlet(point): return 3
+	if side==1 and not opponent_pattern.is_empty(): return 1
 	return randi_range(1,2)
 
 # Fast pin sets need a designated setter, a controlled first ball and a hitter with a runway.
@@ -4116,17 +4126,19 @@ func pin_tempo(setter:int,hitter:int,point:Vector3,requested_tempo:int) -> int:
 	var route:=attack_route_for(hitter)
 	if route=="pipe": return manual.requested_tempo if manual and is_human(hitter) else 1
 	if route not in ["left","right"]: return requested_tempo
-	var lane:=attack_lane_for(hitter)
-	var actor:=players[hitter]
-	var runway:=lane.z-actor.position.z
-	var approach:=(lane-actor.position).slide(Vector3.UP)
-	var reason:=""
-	if lineup_role(setter)!=0 or active_identities.get(setter,-1)==6: reason="emergency setter"
-	elif first_ball_source not in ["serve","free"]: reason="transition"
-	elif point.z<Net.NET_Z-(MIDDLE_SET_DEPTH if use_service_play(team(hitter)) else 3.): reason="pass off the net"
-	elif runway<.85 or approach.length()>3.9 or actor.position.y>PLAYER_GROUND_Y+.12 or actor.basis.z.dot(approach.normalized())<.30: reason="hitter needs approach time"
+	var reason:=pin_delay_reason(setter,hitter,point,attack_lane_for(hitter))
 	set_decision=reason if not reason.is_empty() else "hitter ready"
 	return maxi(requested_tempo,2) if not reason.is_empty() else requested_tempo
+
+func pin_delay_reason(setter:int,hitter:int,point:Vector3,lane:Vector3) -> String:
+	if lineup_role(setter)!=0 or active_identities.get(setter,-1)==6: return "emergency setter"
+	if first_ball_source not in ["serve","free","spike"]: return "transition"
+	if point.z<Net.NET_Z-MIDDLE_SET_DEPTH: return "pass off the net"
+	var actor:=players[hitter]
+	var approach:=(lane-actor.position).slide(Vector3.UP)
+	if approach.z<.85 or approach.length()>3.9 or actor.position.y>PLAYER_GROUND_Y+.12 or actor.basis.z.dot(approach.normalized())<.30:
+		return "hitter needs approach time"
+	return ""
 
 func manual_pin_apex(setter:int,point:Vector3,requested_apex:float) -> float:
 	if first_ball_source in ["serve","free"] and lineup_role(setter)==0 and active_identities.get(setter,-1)!=6: return requested_apex
@@ -4384,9 +4396,10 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			var time_to_hit := maxf(0.68,span/6.2)
 			apex = driver.apex_for_set_time(point.y,apex,time_to_hit)
 		if tempo==1 and six_on_six() and attack_route_for(hitter)=="pipe" and not is_human(index):
-			# Allow a deep runner to gather before a fast cross-court pipe.
+			# Leave the CPU runner time to gather and rise from behind the line.
 			var depth:=maxf(0.,Net.NET_Z-3.18-players[hitter].position.z)
-			apex=driver.apex_for_set_time(point.y,apex,minf(.94,.56+depth/6.2))
+			var minimum_time:=.56 if is_human(hitter) else .91
+			apex=driver.apex_for_set_time(point.y,apex,clampf(.56+depth/6.2,minimum_time,.94))
 		if tempo in [0,1] and six_on_six() and absf(pin.x)>2.5:
 			var runner := players[hitter]
 			var jump_height: float = runner.stamina.jump_height(driver.jump.max_height-.2032)
@@ -6622,6 +6635,9 @@ func pin_staging(index:int,lane:Vector3,fast_pin:=false) -> Vector3:
 	if not front:
 		# Leave space for the last two steps even on an inside C.
 		stage.z=BACK_ROW_STAGE_Z
+		# Use the pass to close part of the runway before a tempo-one pipe.
+		if flight_kind=="pass" and rally_setter>=0 and not is_human(rally_setter) and not is_human(index) and attack_route_for(index)=="pipe":
+			stage.z=Net.NET_Z-4.05
 	if absf(lane.x)>2.5 and front:
 		if fast_pin:
 			stage.z=lane.z-2.28
