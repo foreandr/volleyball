@@ -163,21 +163,19 @@ def sound():
  tail=music[start:]
  t=np.arange(len(tail))/48000
  tail*=1-.49*np.clip(t/.35,0,1)[:,None]
- for name,gain in [('crowd_chant.mp3',.72),('point_cheer.ogg',1.38)]:
-  crowd=decode(root/'assets/audio'/name)[:len(tail)]
-  sec=t[:len(crowd)]
-  env=np.clip(sec/.12,0,1)*np.clip((3.2-sec)/1.94,0,1)**1.35
-  tail[:len(crowd)]+=crowd*(gain*env[:,None])
+ crowd=decode(root/'assets/audio/celebration.mp3')[:len(tail)]
+ env=np.clip(t/.12,0,1)*np.clip((3.2-t)/1.94,0,1)**1.35
+ tail+=crowd*(1.22*env[:,None])
  tail[:]=.95*np.tanh(tail/.95)
  music[-96000:]*=np.linspace(1,0,96000)[:,None]**1.4
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v16.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v17.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v16qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v17qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
