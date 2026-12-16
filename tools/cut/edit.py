@@ -52,8 +52,8 @@ def intro(b,n):
  return im
 def wardrobe(n):
  im=plate(red)
- k=min(36,n-math.ceil(7*beat*30))
- a=I.open(f'kit15/{k:04d}.png')
+ k=n-math.ceil(7*beat*30)
+ a=I.open(f'kit16/{k:04d}.png')
  im.paste(a,(0,0),a)
  text(im,(90,460),'CREATE',187,black,'impact','lm')
  text(im,(92,627),'CUSTOM',165,black,'impact','lm')
@@ -173,11 +173,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v15.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v16.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v15qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v16qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()

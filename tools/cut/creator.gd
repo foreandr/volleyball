@@ -35,7 +35,7 @@ func run():
 	vp.msaa_3d=Viewport.MSAA_4X
 	vp.transparent_bg=true
 	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	DirAccess.make_dir_recursive_absolute(dir+"kit15")
+	DirAccess.make_dir_recursive_absolute(dir+"kit16")
 	var original_scale=actor.model.scale
 	# Lock the pose and orbit the torso at an even step per output frame.
 	actor.set_process(false)
@@ -45,8 +45,13 @@ func run():
 	var pose=[]
 	for bone in skeleton.get_bone_count():pose.append(skeleton.get_bone_pose(bone))
 	var previous=-1
-	for i in 37:
-		var k=i*4/37
+	# Three looks, one per beat, using the editor's absolute frame clock.
+	var frames_per_beat=30.*60./145.
+	var first=ceili(7.*frames_per_beat)
+	var count=ceili(10.*frames_per_beat)-first
+	for i in count:
+		var phase=(first+i)/frames_per_beat-7.
+		var k=[2,3,0][floori(phase)]
 		if k!=previous:
 			previous=k
 			actor.model.scale=original_scale
@@ -69,14 +74,16 @@ func run():
 		for bone in pose.size():skeleton.set_bone_pose(bone,pose[bone])
 		var head=skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin)
 		var torso=skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("spine_02")).origin)
-		c.orbit_yaw=TAU*i/37.-.06
+		# Ease through the outfit changes without stopping or reversing.
+		var turn=phase-.48*sin(TAU*phase)/TAU
+		c.orbit_yaw=PI*(turn/3.-.5)
 		c.orbit_pitch=.02
 		c.view_focus=torso.lerp(head,.37)
 		c.view_focus.y=head.y-.38
 		c.view_distance=2.25
 		c.update_camera()
 		await RenderingServer.frame_post_draw
-		vp.get_texture().get_image().save_png(dir+"kit15/%04d.png"%i)
+		vp.get_texture().get_image().save_png(dir+"kit16/%04d.png"%i)
 	if OS.get_environment("KIT_ONLY")=="1":quit();return
 	var world=c.preview_camera.get_parent()
 	for light in world.find_children("*","Light3D",true,false):light.visible=false
