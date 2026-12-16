@@ -74,25 +74,30 @@ func run():
 		short_lines.append(court.box("ShortBaseline",Vector3(9.06,.009,.075),Vector3(0,.048,4+3*side),tape))
 		short_lines.append(court.box("ShortSideline",Vector3(.075,.009,6.06),Vector3(4.5*side,.048,4),tape))
 	for actor in g.replay_extras:actor.hide()
-	for kind in ["shortcourt","vollace"]:
+	var events=JSON.parse_string(FileAccess.get_file_as_string(dir+"203.json"))
+	var xyz=events[-1][3].trim_prefix("(").trim_suffix(")").split_floats(",")
+	var landing=Vector3(xyz[0],xyz[1],xyz[2])
+	for kind in ["shortcourt9","vollace"]:
+		if kind=="vollace" and OS.get_environment("BOUNCE")=="1":break
 		var folder=dir+kind+"/"
 		DirAccess.make_dir_recursive_absolute(folder)
 		if kind=="vollace":
 			for line in short_lines:line.hide()
 			for line in old_lines:line.show()
 			court.get_node("Floorboard0").material_override.set_shader_parameter("court_half_size",Vector2(5,9))
-		var count=54 if kind=="shortcourt" else 96
+		var count=54 if kind=="shortcourt9" else 96
 		for i in count:
 			var u=i/float(count-1)
-			var t=171.+22.*u if kind=="shortcourt" else 78.
-			var a=frames[int(t)]
+			var t=174.+24.*u if kind=="shortcourt9" else 78.
+			var a=frames[mini(int(t),frames.size()-1)]
 			var b=frames[mini(int(t)+1,frames.size()-1)]
 			g.replay.apply(g,a,b,t-floor(t))
 			for child in court.get_children():
 				if child is Node3D and "background_actor" in child:child.hide()
 			for node in g.key_labels+g.replay_extras:node.hide()
 			for actor in g.players:actor.show()
-			if kind=="shortcourt":
+			if kind=="shortcourt9":
+				preload("res://tools/cut/rebound.gd").finish(g,frames,t,landing,.35,.35)
 				for j in 4:
 					var p=g.players[j]
 					if i%12==0:print(i," actor ",j," ",p.global_position)

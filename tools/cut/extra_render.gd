@@ -55,6 +55,17 @@ func run():
 	cam.current=true
 	print("COURT ",page.camera.global_position," ",g.frames[0].global_position," ",g.frames[1].global_position)
 	var shots=JSON.parse_string(FileAccess.get_file_as_string("res://tools/cut/angles"+str(size)+".json"))
+	var rebound=OS.get_environment("BOUNCE")=="1"
+	if rebound:
+		# Sample center, camera offset, lens, count, clip, duration, target.
+		shots={
+			0:[[29,167,-9,4,6,53,49,"drive9",18,0,0,1.7,8],
+			   [17,409,8,4.6,5,54,49,"angle9",18,0,1.85,1.9,.35],
+			   [20,301,-4.8,1.5,3.8,48,49,"roof9",17,0,-3.2,1.9,5.85],
+			   [28,439,2.3,2.35,6,51,49,"seal9",17,0,-1.8,1.68,5.3]],
+			4:[[405,182,-5.1,1.7,3.6,52,49,"line9",14,0,-3.5,1.9,5.4]],
+			2:[[203,186,10,4,-5,54,50,"sand9",24,0,0,1.8,3.8]]
+		}[size]
 	var prev=-1
 	var frames=[]
 	for shot in shots:
@@ -64,6 +75,9 @@ func run():
 			for sample in frames: sample.erase("block_impact")
 			prev=n
 			g.replay.apply(g,frames[0],frames[0],0.)
+		var events=JSON.parse_string(FileAccess.get_file_as_string(dir+str(n)+".json"))
+		var xyz=events[-1][3].trim_prefix("(").trim_suffix(")").split_floats(",")
+		var landing=Vector3(xyz[0],xyz[1],xyz[2])
 		var at=clampi(int(shot[1]),0,frames.size()-1)
 		var hit=frames[at].ball.origin
 		if shot.size()>10: hit=Vector3(shot[10],shot[11],shot[12])
@@ -78,16 +92,24 @@ func run():
 			var a=frames[int(frame)]
 			var b=frames[mini(int(frame)+1,frames.size()-1)]
 			g.replay.apply(g,a,b,frame-floor(frame))
-			# Short post-whistle continuation for replays ending on the exact floor tick.
-			if sample_time>frame and frames[-1].ball.origin.y<.2:
-				var v=(frames[-1].ball.origin-frames[-3].ball.origin)*15.
-				var dt=(sample_time-frame)/30.
-				g.ball.global_position=frames[-1].ball.origin+Vector3(v.x*.74,-v.y*.78-4.9*dt,v.z*.74)*dt
+			preload("res://tools/cut/rebound.gd").finish(g,frames,sample_time,landing,.37 if size==2 else .74,.42 if size==2 else .70)
+			g.indicators.hide()
+			g.aim_ring.hide()
+			for tag in g.key_labels:tag.hide()
 			var aim=hit+Vector3.UP*float(shot[9])
 			var eye=aim+offset+Vector3(offset.z,0,-offset.x)*t*.24
 			cam.global_position=eye
-			cam.look_at(aim.lerp(g.ball.global_position,.18))
+			var follow=.18
 			cam.fov=shot[5]
+			if rebound:
+				follow=.54
+				if n in [29,17]:
+					follow=.72
+					cam.fov=32.
+				elif size==0:cam.fov=43.
+				elif size==4:cam.fov=46.
+			cam.look_at(aim.lerp(g.ball.global_position,follow))
+			if rebound and i>=count-17:print(shot[7]," ",i," ",g.ball.global_position," ",cam.unproject_position(g.ball.global_position))
 			await RenderingServer.frame_post_draw
 			vp.get_texture().get_image().save_jpg(folder+"%04d.jpg"%i,.96)
 		print("SHOT ",shot[7]," ",hit)

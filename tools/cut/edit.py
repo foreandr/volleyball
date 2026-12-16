@@ -93,13 +93,13 @@ def endcard(b):
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
 # Each skill gets four beats, divided evenly across its clips.
 groups={
- 'HITTING':('crossA','beast'),
+ 'HITTING':('drive9','angle9'),
  'SETTING':('set','setQuick'),
- 'BLOCKING':('roof','seal'),
+ 'BLOCKING':('roof9','seal9'),
  'SERVING':('serve3','serve','serve4','bomb'),
 }
-shots=[(10,'sixWide'),(16,'park'),(20,'sand'),(24,'vollace'),(31,'shortcourt'),
-       (34,None),(46,'bLine'),(47,'bFloor')]
+shots=[(10,'sixWide'),(16,'park'),(20,'sand9'),(24,'vollace'),(31,'shortcourt9'),
+       (34,None),(46,'line9')]
 titles={}
 for group,(title,clips) in enumerate(groups.items()):
  for i,clip in enumerate(clips):
@@ -109,18 +109,24 @@ for group,(title,clips) in enumerate(groups.items()):
 shots.append((64,None))
 counts={k:len(list(Path(k).glob('*.jpg'))) for _,k in shots if k}
 
+# Keep the closest rendered floor sample even when downsampling to 30 fps.
+floor_samples={'line9':36,'drive9':35,'angle9':35,'roof9':35,'seal9':36,'sand9':39,'shortcourt9':42}
 def action(b):
  for (a,k),(end,_) in zip(shots,shots[1:]):
   if a<=b<end:
    u=(b-a)/(end-a)
    f=round((counts[k]-1)*u)
+   if k in floor_samples:
+    impact=floor_samples[k]
+    tick=(a+(end-a)*impact/(counts[k]-1))*beat*30
+    if round(b*beat*30)==round(tick):f=impact
    img=I.open(f'{k}/{f:04d}.jpg')
-   z=1. if k in ('shortcourt','vollace','sixWide','park','sand') else 1.02+.047*u
+   z=1. if k in ('shortcourt9','vollace','sixWide','park','sand9') else 1.02+.047*u
    im=zoom(img,z)
    im=im.point([max(0,min(255,round((x-110)*1.17+110+v))) for v in [3,-2,0] for x in range(256)])
    if a in titles:label(im,titles[a],96,117)
    if k=='vollace':label(im,'VOLLACE',96,117)
-   if k=='shortcourt':label(im,'SHORT COURT',96,117)
+   if k=='shortcourt9':label(im,'SHORT COURT',96,117)
    return im
 
 def frame(n):
@@ -149,11 +155,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v8.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v9.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v8qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v9qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
