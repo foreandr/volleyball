@@ -74,14 +74,14 @@ func run():
 		short_lines.append(court.box("ShortBaseline",Vector3(9.06,.009,.075),Vector3(0,.048,4+3*side),tape))
 		short_lines.append(court.box("ShortSideline",Vector3(.075,.009,6.06),Vector3(4.5*side,.048,4),tape))
 	for actor in g.replay_extras:actor.hide()
-	for kind in ["shortcourt","volleys"]:
+	for kind in ["shortcourt","vollace"]:
 		var folder=dir+kind+"/"
 		DirAccess.make_dir_recursive_absolute(folder)
-		if kind=="volleys":
+		if kind=="vollace":
 			for line in short_lines:line.hide()
 			for line in old_lines:line.show()
 			court.get_node("Floorboard0").material_override.set_shader_parameter("court_half_size",Vector2(5,9))
-		var count=54 if kind=="shortcourt" else 72
+		var count=54 if kind=="shortcourt" else 96
 		for i in count:
 			var u=i/float(count-1)
 			var t=171.+22.*u if kind=="shortcourt" else 78.
@@ -112,7 +112,8 @@ func run():
 			else:
 				g.players[1].hide()
 				g.players[3].hide()
-				var beat=u*2.48-.24
+				var beat=u*3.38-.19
+				var targets=[-2.65,-2.25,2.65,2.25,-2.65,-2.25]
 				for side in 2:
 					var phase=wrapf(beat-side,-1.,1.)
 					var age=sin(phase*PI*.5)
@@ -120,11 +121,24 @@ func run():
 					var l=frames[int(idx)].actors[0]
 					var h=frames[int(idx)+1].actors[0]
 					var player=g.players[side*2]
+					var chase=beat-side
+					var travel=smoothstep(.27,1.94,chase)
+					var x=lerpf(targets[1+side],targets[3+side],travel)
+					if chase<0.:x=lerpf(-targets[1+side],targets[1+side],smoothstep(-1.45,-.04,chase))
 					player.transform=Transform3D(Basis.IDENTITY,Vector3(0,.04,.04))
+					player.global_position.x=x
 					player.model.transform=l.model.interpolate_with(h.model,idx-floor(idx))
 					var rig=player.skeleton
 					for k in rig.get_bone_count():
 						rig.set_bone_pose(k,l.bones[k].interpolate_with(h.bones[k],idx-floor(idx)))
+					# Use approach footwork between platforms, blending out at each reception.
+					var stride=138.+fposmod((beat+side)*30.,14.)
+					var weight=smoothstep(.13,.57,absf(phase))
+					for k in rig.get_bone_count():
+						var limb=rig.get_bone_name(k).to_lower()
+						if limb.begins_with("thigh") or limb.begins_with("calf") or limb.begins_with("foot"):
+							var step_pose=frames[int(stride)].actors[0].bones[k].interpolate_with(frames[int(stride)+1].actors[0].bones[k],stride-floor(stride))
+							rig.set_bone_pose(k,rig.get_bone_pose(k).interpolate_with(step_pose,weight))
 					if abs(phase)<.021:
 						var wrists=Vector3.ZERO
 						for suffix in ["_r","_l"]:
@@ -135,11 +149,11 @@ func run():
 				var f=beat-floor(beat)
 				var z=lerpf(.54,7.46,f)
 				if int(floor(beat))%2!=0:z=8.-z
-				g.ball.global_position=Vector3(0,1.2+9.35*f*(1.-f),z)
+				g.ball.global_position=Vector3(lerpf(targets[1+int(floor(beat))],targets[2+int(floor(beat))],f),1.18+9.35*f*(1.-f),z)
 				g.ball.global_rotation.x=beat*5.
-				cam.global_position=Vector3(10.35,4.55,1.95+u*.6)
-				cam.look_at(Vector3(0,1.77,4))
-				cam.fov=34.
+				cam.global_position=Vector3(10.9,9.35,-.65+u*1.8)
+				cam.look_at(Vector3(0,1.18,4))
+				cam.fov=40.
 			g.ball.show()
 			await RenderingServer.frame_post_draw
 			vp.get_texture().get_image().save_jpg(folder+"%04d.jpg"%i,.97)

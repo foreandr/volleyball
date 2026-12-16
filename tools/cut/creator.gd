@@ -30,28 +30,36 @@ func run():
 	vp.msaa_3d=Viewport.MSAA_4X
 	vp.transparent_bg=true
 	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	DirAccess.make_dir_recursive_absolute(dir+"kit")
+	DirAccess.make_dir_recursive_absolute(dir+"kit5")
+	var original_scale=actor.model.scale
 	for i in 120:
 		var k=i/30
 		if i%30==0:
+			actor.model.scale=original_scale
 			var p=c.profile.duplicate(true)
-			p.name="ALEX RIVERS"
+			p.name="MAYA RIVERS" if k in [1,3] else "ALEX RIVERS"
+			p["Beard"]="None"
+			p["Moustache"]="None"
+			p["Facial hair"]="Clean-shaven"
 			p.jersey_number=7
-			p["Headwear"]=["None","Headband","Cap","Headband"][k]
-			p["Hair"]=["Buzz cut","Dreads","Side part","Slick back"][k]
+			p["Headwear"]=["None","None","Cap","None"][k]
+			p["Hair"]=["Buzz cut","Long ponytail","Side part","Buns"][k]
 			p["Sunglasses"]="Sport" if k==2 else "None"
-			p["Underlayer"]=["None","Long compression shirt","None","T-shirt"][k]
+			p["Underlayer"]="None"
 			actor.apply_profile(p)
 			var color=Color(["176cc4","ef4233","171e30","0c938d"][k])
 			actor.team_color=color
 			preload("res://scripts/practice_kit.gd").match_uniform(actor,color,Color.WHITE)
-		c.orbit_yaw=TAU*i/119.-.25
+			if k in [1,3]:
+				actor.model.scale=original_scale*Vector3(.87,.965,.91)
+		c.orbit_yaw=TAU*i/119.-.06
 		c.orbit_pitch=.02
 		c.view_focus=Vector3(0,1.34,0)
 		c.view_distance=2.25
 		c.update_camera()
 		await RenderingServer.frame_post_draw
-		vp.get_texture().get_image().save_png(dir+"kit/%04d.png"%i)
+		vp.get_texture().get_image().save_png(dir+"kit5/%04d.png"%i)
+	if OS.get_environment("KIT_ONLY")=="1":quit();return
 	var world=c.preview_camera.get_parent()
 	for light in world.find_children("*","Light3D",true,false):light.visible=false
 	for env in world.find_children("*","WorldEnvironment",true,false):env.environment.ambient_light_energy=.014
