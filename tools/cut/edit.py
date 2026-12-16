@@ -52,7 +52,7 @@ def intro(b,n):
  return im
 def wardrobe(b):
  im=plate(red)
- k=min(119,int((b-34)*20))
+ k=min(119,int((b-34)*40))
  a=I.open(f'kit5/{k:04d}.png')
  im.paste(a,(0,0),a)
  text(im,(90,460),'CREATE',187,black,'impact','lm')
@@ -133,9 +133,9 @@ def frame(n):
  b=n/30/beat
  if b<8:im=intro(b,n)
  elif b<10:im=toss_pair(b)
- elif 34<=b<40:im=wardrobe(b)
- elif 40<=b<43:
-  im=zoom(I.open('navarro.jpg'),1.02+(b-40)*.034,.44,.25)
+ elif 34<=b<37:im=wardrobe(b)
+ elif 37<=b<43:
+  im=zoom(I.open('navarro.jpg'),1.02+(b-37)*.017,.44,.25)
   label(im,'CAREER MODE')
  elif 43<=b<46:
   im=zoom(I.open('duel/%04d.jpg'%round(151+(b-43)*16)),1.12,.5,.03)
@@ -155,11 +155,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v9.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v10.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v9qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v10qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
