@@ -90,24 +90,19 @@ def endcard(b):
    text(im,(x+128,855),name.upper(),67,paper,'arialbd','lm')
   D.Draw(im).rectangle((960,816,962,895),fill='#69686c')
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
-# Each skill gets four beats, divided evenly across its clips.
-groups={
- 'HITTING':('drive9','angle9'),
- 'SETTING':('set','setQuick'),
- 'BLOCKING':('roof9','seal9'),
- 'SERVING':('clubServe12','serve','clubJump12','bomb'),
-}
-shots=[(12,'premier12'),(15,'sixWide'),(18,'park'),(22,'sand9'),(26,'vollace'),(33,'shortcourt9'),
-       (36,None),(42,'line9')]
-titles={}
-for group,(title,clips) in enumerate(groups.items()):
- for i,clip in enumerate(clips):
-  start=44+4*group+4*i/len(clips)
-  titles[start]=title
-  shots.append((start,clip))
-shots.extend([(60,'sand9'),(62,'kill12'),(64,'stands15'),(67,None)])
-# Caption only the first appearance of each venue or mode.
-titles.update({12:'STADIUM',15:'GYM',18:'GRASS',22:'BEACH',26:'VOLLACE',33:'SHORT COURT'})
+# Start beat, shot, optional title. The fake and its finish share rally 29.
+timeline=[
+ (12,'premier12','STADIUM'),(14,'sixWide','GYM'),(16,'park','GRASS'),
+ (18,'sand9','BEACH'),(20,'vollace','VOLLACE'),(23,'shortcourt9','SHORT COURT'),
+ (26,None,None),(32,'tool',None),(34,'feint',None),
+ (36,'line9','HITTING'),(38,'angle9','HITTING'),
+ (40,'set','SETTING'),(42,'setQuick','SETTING'),(44,'fakeSet18','SETTING'),
+ (50,'drive9',None),(52,'roof9','BLOCKING'),(54,'seal9','BLOCKING'),
+ (56,'clubServe12','SERVING'),(57,'serve','SERVING'),
+ (58,'clubJump12','SERVING'),(59,'bomb','SERVING'),
+ (60,'sand9',None),(62,'kill12',None),(64,'stands15',None),(67,None,None)]
+titles={a:title for a,k,title in timeline if title}
+shots=[(a,k) for a,k,title in timeline]
 counts={k:len(list(Path(k).glob('*.jpg'))) for _,k in shots if k}
 
 # Keep the closest rendered floor sample even when downsampling to 30 fps.
@@ -116,6 +111,7 @@ def action(b):
  for (a,k),(end,_) in zip(shots,shots[1:]):
   if a<=b<end:
    u=(b-a)/(end-a)
+   if k=='vollace':u=.25+.46*u
    if k=='sixWide':u=.31+.69*u
    f=round((counts[k]-1)*u)
    if k in floor_samples:
@@ -124,7 +120,7 @@ def action(b):
     if round(b*beat*30)==round(tick):f=impact
    img=I.open(f'{k}/{f:04d}.jpg')
    z=1. if k in ('shortcourt9','vollace','sixWide','park','sand9') else 1.02+.047*u
-   if k=='premier12':z=1.
+   if k in ('premier12','fakeSet18'):z=1.
    if a==60:z=1.12+.10*u
    if a==62:z=1.06+.05*u
    if a==64:z=1.
@@ -138,14 +134,14 @@ def frame(n):
  if b<7:im=intro(b,n)
  elif b<10:im=wardrobe(n)
  elif b<12:im=toss_pair(b)
- elif 36<=b<39:
+ elif 26<=b<29:
   t=b-int(b)
-  if b<37:im=zoom(I.open('navarro.jpg'),1.02+t*.045,.44,.25)
-  elif b<38:im=zoom(I.open('ratings.jpg'),1.26+t*.045,.97,.52)
+  if b<27:im=zoom(I.open('navarro.jpg'),1.02+t*.045,.44,.25)
+  elif b<28:im=zoom(I.open('ratings.jpg'),1.26+t*.045,.97,.52)
   else:im=zoom(I.open('perkboard12.jpg'),1.83+t*.07,.5,.355)
   label(im,'CAREER MODE')
- elif 39<=b<42:
-  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-39)*16)),1.12,.5,.03)
+ elif 29<=b<32:
+  im=zoom(I.open('duel/%04d.jpg'%round(151+(b-29)*16)),1.12,.5,.03)
   label(im,'SPLIT SCREEN OR ONLINE PLAY',102,847)
  elif b>=67:im=endcard(b-3)
  else:im=action(b)
@@ -171,11 +167,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v17.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v18.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v17qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v18qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()

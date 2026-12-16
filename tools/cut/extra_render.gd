@@ -90,6 +90,9 @@ func run():
 		for j in batches.size():
 			batches[j].multimesh.mesh=preload("res://scripts/seated_fan_mesh.gd").for_seat(3 if variants[j]==2 else variants[j],false)
 			batches[j].material_override=crowd_mat
+	var fake=OS.get_environment("FAKE")=="1"
+	if fake:
+		shots=[[29,128,0,0,1,47,75,"fakeSet18",0,0]]
 	var prev=-1
 	var frames=[]
 	for shot in shots:
@@ -112,6 +115,10 @@ func run():
 		for i in count:
 			var t=float(i)/max(1,count-1)-.5
 			var sample_time=at+t*float(shot[8])
+			if fake:
+				# Hold the load long enough to read the fake, then follow the real set to the pin.
+				var u=t+.5
+				sample_time=lerpf(112.,128.,u/.5) if u<.5 else lerpf(128.,158.,(u-.5)*2.)
 			var frame=clampf(sample_time,0,frames.size()-1)
 			var a=frames[int(frame)]
 			var b=frames[mini(int(frame)+1,frames.size()-1)]
@@ -154,6 +161,25 @@ func run():
 				cam.global_position=Vector3(21.45-t*.72,7.19+t*.34,8.5+t*2.4)
 				cam.look_at(Vector3(9.,3.05,4.+t*2.))
 				cam.fov=60.
+			if fake:
+				var u=t+.5
+				var setter=g.players[0]
+				var rig=setter.skeleton
+				var load_frame=lerpf(149.,160.,minf(u/.37,1.))
+				var mix_amount=1.-smoothstep(.29,.48,u)
+				for j in rig.get_bone_count():
+					var bone=String(rig.get_bone_name(j)).to_lower()
+					if not (bone.contains("arm") or bone.contains("hand") or bone.contains("clavicle") or bone.contains("spine") or bone.contains("shoulder")):continue
+					var source=frames[int(load_frame)].actors[3].bones[j].interpolate_with(frames[int(load_frame)+1].actors[3].bones[j],load_frame-floor(load_frame))
+					var strength=.45 if bone.contains("spine") else 1.
+					rig.set_bone_pose(j,rig.get_bone_pose(j).interpolate_with(source,strength*mix_amount))
+				var pull=smoothstep(.39,.92,u)
+				var target=setter.global_position+Vector3.UP*1.65
+				target=target.lerp(Vector3(-3.4,3.14,2.8),pull)
+				target=target.lerp(g.ball.global_position,.20+.17*pull)
+				cam.global_position=Vector3(.55-2.35*pull,3.8+pull,-1.95-2.1*pull)
+				cam.look_at(target)
+				cam.fov=39.+7.*pull
 			if rebound and i>=count-17:print(shot[7]," ",i," ",g.ball.global_position," ",cam.unproject_position(g.ball.global_position))
 			await RenderingServer.frame_post_draw
 			vp.get_texture().get_image().save_jpg(folder+"%04d.jpg"%i,.96)
