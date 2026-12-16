@@ -79,6 +79,17 @@ func run():
 	elif tier==1:
 		shots=[[3,62,3.4,1.7,3.6,47,24,"clubServe12",14,-.65],
 			[22,62,-2.3,.9,-3.4,51,24,"clubJump12",15,-.65]]
+	var cheer=OS.get_environment("CHEER")=="1"
+	var crowd_mat=ShaderMaterial.new()
+	if cheer:
+		shots=[[29,171,0,0,1,53,37,"stands15",0,0]]
+		crowd_mat.shader=preload("res://tools/cut/stand.gdshader")
+		var bowl=page.crowd_court
+		var batches=bowl.get_meta("bowl_crowd_batches")
+		var variants=bowl.get_meta("bowl_crowd_variants")
+		for j in batches.size():
+			batches[j].multimesh.mesh=preload("res://scripts/seated_fan_mesh.gd").for_seat(3 if variants[j]==2 else variants[j],false)
+			batches[j].material_override=crowd_mat
 	var prev=-1
 	var frames=[]
 	for shot in shots:
@@ -128,6 +139,21 @@ func run():
 				elif shot[7]=="kill12":follow=.72
 				else:follow=.38
 			cam.look_at(aim.lerp(g.ball.global_position,follow))
+			if cheer:
+				# Follow the landing into the reaction, with the ball leaving the court.
+				var elapsed=t+.5
+				var travel=elapsed+.14
+				g.ball.global_position=landing+Vector3(16.,10.-4.9*travel,24.)*travel
+				for j in g.players.size():
+					var player=g.players[j]
+					var origin:Vector3=frames[-1].actors[j].root.origin
+					var speed:Vector3=(origin-frames[-2].actors[j].root.origin)*30.
+					player.position=origin+speed.limit_length(5.)*minf(travel,.25)
+					player.position.y=maxf(.04,origin.y+speed.y*travel-4.9*travel*travel)
+				crowd_mat.set_shader_parameter("progress",elapsed)
+				cam.global_position=Vector3(21.45-t*.72,7.19+t*.34,8.5+t*2.4)
+				cam.look_at(Vector3(9.,3.05,4.+t*2.))
+				cam.fov=60.
 			if rebound and i>=count-17:print(shot[7]," ",i," ",g.ball.global_position," ",cam.unproject_position(g.ball.global_position))
 			await RenderingServer.frame_post_draw
 			vp.get_texture().get_image().save_jpg(folder+"%04d.jpg"%i,.96)

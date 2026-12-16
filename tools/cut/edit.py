@@ -50,15 +50,14 @@ def intro(b,n):
    text(im,(960,525),'VOLLEYBALL',245)
  if n%12<2:cut(im,n)
  return im
-def wardrobe(b):
+def wardrobe(n):
  im=plate(red)
- k=min(119,int((b-7)*40))
- a=I.open(f'kit5/{k:04d}.png')
+ k=min(36,n-math.ceil(7*beat*30))
+ a=I.open(f'kit15/{k:04d}.png')
  im.paste(a,(0,0),a)
  text(im,(90,460),'CREATE',187,black,'impact','lm')
  text(im,(92,627),'CUSTOM',165,black,'impact','lm')
  text(im,(1825,535),'CHARACTER',137,black,'impact','rm')
- if k%30<3:cut(im,k)
  return im
 
 def toss_pair(b):
@@ -83,7 +82,7 @@ def endcard(b):
  text(im,(960,223),'A N D R E   F O R E M A N ’ S',52,paper,'arialbd')
  text(im,(960,435),'VOLLEYBALL',318,red)
  D.Draw(im).rectangle((208,626,1712,633),fill=red)
- if b>=65:
+ if b>=64.4:
   text(im,(960,720),'COMING SOON TO',73)
   for name,x in [('steam',528),('xbox',1043)]:
    mark=logo(name)
@@ -106,11 +105,13 @@ for group,(title,clips) in enumerate(groups.items()):
   start=44+4*group+4*i/len(clips)
   titles[start]=title
   shots.append((start,clip))
-shots.extend([(60,'sand9'),(62,'swing12'),(64,None)])
+shots.extend([(60,'sand9'),(62,'kill12'),(64,'stands15'),(67,None)])
+# Caption only the first appearance of each venue or mode.
+titles.update({12:'STADIUM',15:'GYM',18:'GRASS',22:'BEACH',26:'VOLLACE',33:'SHORT COURT'})
 counts={k:len(list(Path(k).glob('*.jpg'))) for _,k in shots if k}
 
 # Keep the closest rendered floor sample even when downsampling to 30 fps.
-floor_samples={'line9':36,'drive9':35,'angle9':35,'roof9':35,'seal9':36,'sand9':39,'shortcourt9':42}
+floor_samples={'line9':36,'drive9':35,'kill12':35,'angle9':35,'roof9':35,'seal9':36,'sand9':39,'shortcourt9':42}
 def action(b):
  for (a,k),(end,_) in zip(shots,shots[1:]):
   if a<=b<end:
@@ -125,18 +126,17 @@ def action(b):
    z=1. if k in ('shortcourt9','vollace','sixWide','park','sand9') else 1.02+.047*u
    if k=='premier12':z=1.
    if a==60:z=1.12+.10*u
-   if a==62:z=1.10+.08*u
+   if a==62:z=1.06+.05*u
+   if a==64:z=1.
    im=zoom(img,z)
    im=im.point([max(0,min(255,round((x-110)*1.17+110+v))) for v in [3,-2,0] for x in range(256)])
    if a in titles:label(im,titles[a],96,117)
-   if k=='vollace':label(im,'VOLLACE',96,117)
-   if k=='shortcourt9':label(im,'SHORT COURT',96,117)
    return im
 
 def frame(n):
  b=n/30/beat
  if b<7:im=intro(b,n)
- elif b<10:im=wardrobe(b)
+ elif b<10:im=wardrobe(n)
  elif b<12:im=toss_pair(b)
  elif 36<=b<39:
   t=b-int(b)
@@ -147,7 +147,7 @@ def frame(n):
  elif 39<=b<42:
   im=zoom(I.open('duel/%04d.jpg'%round(151+(b-39)*16)),1.12,.5,.03)
   label(im,'SPLIT SCREEN OR ONLINE PLAY',102,847)
- elif b>=64:im=endcard(b)
+ elif b>=67:im=endcard(b-3)
  else:im=action(b)
  if n<5:im=I.blend(plate(black),im,n/5)
  if n>=867:im=I.blend(im,plate('#000000'),(n-867)/32)
@@ -158,15 +158,26 @@ def sound():
   return np.frombuffer(sp.check_output([exe,'-loglevel','error',*args,'-i',str(p),'-t','30','-ac','2','-ar','48000','-f','f32le','-']),np.float32).reshape(-1,2)
  music=decode(song,['-ss',str(224*beat)])*.86
  music[:2000]*=np.linspace(0,1,2000)[:,None]
+ # Bring up the arena on the final kill, then let the tail decay under the title.
+ start=round(63.52*beat*48000)
+ tail=music[start:]
+ t=np.arange(len(tail))/48000
+ tail*=1-.49*np.clip(t/.35,0,1)[:,None]
+ for name,gain in [('crowd_chant.mp3',.72),('point_cheer.ogg',1.38)]:
+  crowd=decode(root/'assets/audio'/name)[:len(tail)]
+  sec=t[:len(crowd)]
+  env=np.clip(sec/.12,0,1)*np.clip((3.2-sec)/1.94,0,1)**1.35
+  tail[:len(crowd)]+=crowd*(gain*env[:,None])
+ tail[:]=.95*np.tanh(tail/.95)
  music[-96000:]*=np.linspace(1,0,96000)[:,None]**1.4
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v12.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v15.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v12qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v15qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()

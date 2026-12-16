@@ -35,11 +35,20 @@ func run():
 	vp.msaa_3d=Viewport.MSAA_4X
 	vp.transparent_bg=true
 	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	DirAccess.make_dir_recursive_absolute(dir+"kit5")
+	DirAccess.make_dir_recursive_absolute(dir+"kit15")
 	var original_scale=actor.model.scale
-	for i in 120:
-		var k=i/30
-		if i%30==0:
+	# Lock the pose and orbit the torso at an even step per output frame.
+	actor.set_process(false)
+	actor.animator.active=false
+	for mod in actor.find_children("*","SkeletonModifier3D",true,false):mod.active=false
+	var skeleton=actor.skeleton
+	var pose=[]
+	for bone in skeleton.get_bone_count():pose.append(skeleton.get_bone_pose(bone))
+	var previous=-1
+	for i in 37:
+		var k=i*4/37
+		if k!=previous:
+			previous=k
 			actor.model.scale=original_scale
 			var p=c.profile.duplicate(true)
 			p.name="MAYA RIVERS" if k in [1,3] else "ALEX RIVERS"
@@ -57,13 +66,17 @@ func run():
 			preload("res://scripts/practice_kit.gd").match_uniform(actor,color,Color.WHITE)
 			if k in [1,3]:
 				actor.model.scale=original_scale*Vector3(.87,.965,.91)
-		c.orbit_yaw=TAU*i/119.-.06
+		for bone in pose.size():skeleton.set_bone_pose(bone,pose[bone])
+		var head=skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin)
+		var torso=skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("spine_02")).origin)
+		c.orbit_yaw=TAU*i/37.-.06
 		c.orbit_pitch=.02
-		c.view_focus=Vector3(0,1.34,0)
+		c.view_focus=torso.lerp(head,.37)
+		c.view_focus.y=head.y-.38
 		c.view_distance=2.25
 		c.update_camera()
 		await RenderingServer.frame_post_draw
-		vp.get_texture().get_image().save_png(dir+"kit5/%04d.png"%i)
+		vp.get_texture().get_image().save_png(dir+"kit15/%04d.png"%i)
 	if OS.get_environment("KIT_ONLY")=="1":quit();return
 	var world=c.preview_camera.get_parent()
 	for light in world.find_children("*","Light3D",true,false):light.visible=false
