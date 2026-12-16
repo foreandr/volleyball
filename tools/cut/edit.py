@@ -47,7 +47,7 @@ def intro(b,n):
    im.paste(piece.crop((0,[325,370,282][m],W,[325,370,282][m]+328)),(int((b-5)*40*(-1)**m),36+m*340))
   if b>=6:
    im=I.blend(im,plate(black),.46)
-   text(im,(960,525),'SIX ON SIX',256)
+   text(im,(960,525),'VOLLEYBALL',245)
  if n%12<2:cut(im,n)
  return im
 def wardrobe(b):
@@ -60,18 +60,10 @@ def wardrobe(b):
  if k%30<3:cut(im,k)
  return im
 def progression(b):
- if b<28:
-  return zoom(I.open('navarro.jpg'),1.02+(b-24)*.032,.44,.25)
- t=b-28
- im=zoom(I.open('top/%04d.jpg'%round(t*12)),1.14+t*.04)
- im=ImageOps.colorize(ImageOps.grayscale(im),'#0b080d','#83101a')
- d=D.Draw(im)
- text(im,(960,206),'M O D E   P R E V I E W',43,paper,'arialbd')
- text(im,(960-90*max(0,1-t*4)**2,423),'SHORT COURT',244)
- d.rectangle((321,587,1599,597),fill=red)
- text(im,(960+100*max(0,1-t*3)**2,753),'VOLLEYS',244)
- if t<.12:cut(im,int(t*30))
- return im
+ if b<27:
+  return zoom(I.open('navarro.jpg'),1.02+(b-24)*.034,.44,.25)
+ return I.open('volleys/%04d.jpg'%round((b-27)/4*71)).convert('RGB')
+
 def toss_pair(b):
  t=(b-8)/2
  im=plate(black)
@@ -104,7 +96,7 @@ def endcard(b):
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
 # Musical beats. Consecutive angles retain the same feature title.
 shots=[(10,'serve'),(12,'recv'),(14,'set'),(16,None),
- (31,'crossA'),(33,'crossB'),(34,'save'),(36,'sand'),(38,'sandhit'),
+ (31,'crossA'),(33,'crossB'),(34,'save'),(36,'shortcourt'),
  (39,'park'),(40,'bLine'),(42,'bFloor'),(43,'feint'),(45,None),
  (49,'tool'),(51,'ripA'),(53,'ripB'),(54,'roof'),(56,'down'),
  (57,'seal'),(59,'bCross'),(61,'close'),(63,'floor'),(64,None)]
@@ -115,7 +107,7 @@ def action(b):
    u=(b-a)/(end-a)
    f=round((counts[k]-1)*u)
    img=I.open(f'{k}/{f:04d}.jpg')
-   z=1.04+.065*u
+   z=1. if k=='shortcourt' else 1.04+.065*u
    if k in ['sand','park','crossA','bCross','ripA','bLine']:z=1+.035*u
    if k in ['crossB','ripB','bFloor']:z=1.08+.10*u
    if k in ['seal','final','top','fast','floor']:z+=.16*u
@@ -132,9 +124,6 @@ def frame(n):
  elif 45<=b<49:
   im=zoom(I.open('duel/%04d.jpg'%round(151+(b-45)*12.6)),1.12,.5,.03)
   label(im,'SPLIT SCREEN OR ONLINE PLAY',102,847)
-  d=D.Draw(im)
-  d.rectangle((88,905,607,962),fill=red)
-  text(im,(348,931),'ONLINE COMING SOON',36,paper,'arialbd')
  elif b>=64:im=endcard(b)
  else:im=action(b)
  if n<5:im=I.blend(plate(black),im,n/5)
@@ -149,11 +138,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v3.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v4.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v3qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v4qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
