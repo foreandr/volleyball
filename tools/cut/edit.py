@@ -56,35 +56,54 @@ def wardrobe(b):
  text(im,(960,473),'CREATE',505,black)
  a=I.open('kit/%04d.png'%k)
  im.paste(a,(0,0),a)
- label(im,'MY PLAYER',106,899)
+
  if k%30<3:cut(im,k)
  return im
 def progression(b):
  if b<28:
-  im=zoom(I.open('career.jpg'),1.09+(b-24)*.04,.07,.29)
-  label(im,'MY CAREER',1160,891)
- else:
-  im=zoom(I.open('ratings.jpg'),1.48+(b-28)*.12,.64,.22)
-  label(im,'ATTRIBUTES' if b<30 else 'PERKS',110,886)
-  if b>=30:
-   d=D.Draw(im)
-   for i,word in enumerate(['HEAVY HAND','AIR TIME','QUICKSTEP']):
-    x=751+i*372
-    d.rectangle((x-160,805,x+160,965),fill=black)
-    d.polygon([(x-31,826),(x+31,826),(x+38,857),(x,887),(x-38,857)],fill=red)
-    text(im,(x,853),['III','II','I'][i],36)
-    text(im,(x,924),word,39)
+  return zoom(I.open('navarro.jpg'),1.02+(b-24)*.032,.44,.25)
+ t=b-28
+ im=zoom(I.open('top/%04d.jpg'%round(t*12)),1.14+t*.04)
+ im=ImageOps.colorize(ImageOps.grayscale(im),'#0b080d','#83101a')
+ d=D.Draw(im)
+ text(im,(960,206),'M O D E   P R E V I E W',43,paper,'arialbd')
+ text(im,(960-90*max(0,1-t*4)**2,423),'SHORT COURT',244)
+ d.rectangle((321,587,1599,597),fill=red)
+ text(im,(960+100*max(0,1-t*3)**2,753),'VOLLEYS',244)
+ if t<.12:cut(im,int(t*30))
  return im
+def toss_pair(b):
+ t=(b-8)/2
+ im=plate(black)
+ for j in [0,1]:
+  frame=round((13 if j==0 else 3)+24*t)
+  pic=I.open(f'toss{j}/{frame:04d}.jpg')
+  center=1020 if j==0 else 893
+  width=round(431-26*t)
+  height=round(width*1.13)
+  mid=524-25*t
+  panel=pic.resize((956,1080),I.Resampling.LANCZOS,box=(center-width,mid-height,center+width,mid+height))
+  im.paste(panel,(j*964,0))
+ return im
+@functools.lru_cache(None)
+def logo(name):
+ return I.open(name+'.png').convert('RGBA').resize((104,104),I.Resampling.LANCZOS)
 def endcard(b):
  im=plate(black)
  z=min(1,(b-64)*2)
- text(im,(960,293),'A N D R E   F O R E M A N ’ S',52,paper,'arialbd')
- text(im,(960,502),'VOLLEYBALL',318,red)
- D.Draw(im).rectangle((208,701,1712,708),fill=red)
- if b>=65:text(im,(960,805),'COMING SOON TO STEAM...',85)
+ text(im,(960,223),'A N D R E   F O R E M A N ’ S',52,paper,'arialbd')
+ text(im,(960,435),'VOLLEYBALL',318,red)
+ D.Draw(im).rectangle((208,626,1712,633),fill=red)
+ if b>=65:
+  text(im,(960,720),'COMING SOON TO',73)
+  for name,x in [('steam',528),('xbox',1043)]:
+   mark=logo(name)
+   im.paste(mark,(x,803),mark)
+   text(im,(x+128,855),name.upper(),67,paper,'arialbd','lm')
+  D.Draw(im).rectangle((960,816,962,895),fill='#69686c')
  return zoom(im,1.0+.14*(1-z)**2+.004*(b-64))
 # Musical beats. Consecutive angles retain the same feature title.
-shots=[(8,'load'),(10,'serve'),(12,'recv'),(14,'set'),(16,None),
+shots=[(10,'serve'),(12,'recv'),(14,'set'),(16,None),
  (31,'crossA'),(33,'crossB'),(34,'save'),(36,'sand'),(38,'sandhit'),
  (39,'park'),(40,'bLine'),(42,'bFloor'),(43,'feint'),(45,None),
  (49,'tool'),(51,'ripA'),(53,'ripB'),(54,'roof'),(56,'down'),
@@ -103,20 +122,19 @@ def action(b):
    im=zoom(img,z)
    im=im.point([max(0,min(255,round((x-110)*1.17+110+v))) for v in [3,-2,0] for x in range(256)])
    if k in ['slam','final','seal'] and .49<u<.57:im=I.blend(im,plate(paper),.19)
-   if 8<=b<12:label(im,'TOSS WITH 1 OR 2 HANDS',100,915)
-   if 12<=b<16:label(im,'PLAY ANY POSITION',100,915)
-   if 36<=b<39:label(im,'BEACH   /   2V2',100,135)
-   if 39<=b<43:label(im,'GRASS   /   4V4',100,135)
-   if 54<=b<59:label(im,'SPREAD + KONG BLOCKS',98,930)
    return im
 def frame(n):
  b=n/30/beat
  if b<8:im=intro(b,n)
+ elif b<10:im=toss_pair(b)
  elif 16<=b<24:im=wardrobe(b)
  elif 24<=b<31:im=progression(b)
  elif 45<=b<49:
   im=zoom(I.open('duel/%04d.jpg'%round(151+(b-45)*12.6)),1.12,.5,.03)
-  label(im,'LOCAL SPLIT SCREEN',102,845)
+  label(im,'SPLIT SCREEN OR ONLINE PLAY',102,847)
+  d=D.Draw(im)
+  d.rectangle((88,905,607,962),fill=red)
+  text(im,(348,931),'ONLINE COMING SOON',36,paper,'arialbd')
  elif b>=64:im=endcard(b)
  else:im=action(b)
  if n<5:im=I.blend(plate(black),im,n/5)
@@ -131,11 +149,11 @@ def sound():
  np.clip(music,-.97,.97).astype('f4').tofile('mix.raw')
 if __name__=='__main__':
  sound()
- output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v2.mp4'
+ output=Path.home()/'Videos'/'Andre Foremans Volleyball - Steam Teaser v3.mp4'
  proc=sp.Popen([exe,'-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size','1920x1080','-framerate','30','-i','-','-f','f32le','-ar','48000','-ac','2','-i','mix.raw','-c:v','libx264','-threads','5','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-vf','scale=out_color_matrix=bt709:out_range=tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac','-b:a','320k','-movflags','+faststart',str(output)],stdin=sp.PIPE)
  for n in range(900):
   im=frame(n)
-  if n%15==7:im.resize((480,270)).save(f'v2qc{n:03d}.jpg')
+  if n%15==7:im.resize((480,270)).save(f'v3qc{n:03d}.jpg')
   proc.stdin.write(im.tobytes())
   if n%90==0:print(n,flush=True)
  proc.stdin.close()
