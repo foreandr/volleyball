@@ -531,3 +531,5 @@ For controlled timing comparisons, run the five headless rates documented in too
 - For a pipe, use the same maximum lift when planning set height and sizing the hitter’s jump. The supporting shoe settles on the court in the last part of the plant. The airborne swing keeps its original timing.
 
 - CPU attackers use the same physical jump limit for set planning, approach timing and takeoff. On a quick front-pin set, shorten the lead steps when a full approach would consume the jump time. The hitter still approaches diagonally, with room to swing in front.
+
+Six-on-six dig targets sit 2.75 m off the net at the setter lane, independent of player position. Secondary setters select only pins in front of their zone-four-facing stance. Libero pin outlets remain available in both directions.

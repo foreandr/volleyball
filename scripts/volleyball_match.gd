@@ -1126,8 +1126,15 @@ func delivery_lane(setter:int,hitter:int,point:Vector3) -> Vector3:
 	return stock_attack_lane(hitter) if deep_cpu_pin(setter,hitter,point) else attack_lane_for(hitter)
 
 # Estimate scoring opportunity from who can get to their lane and where the defense can close.
+func secondary_set_route_allowed(setter:int,hitter:int) -> bool:
+	if not six_on_six() or lineup_role(setter)==0 or active_identities.get(setter,-1)==6: return true
+	if attack_route_for(hitter) not in ["left","right"]: return false
+	var forward:=Bump.HandPose.zone_four_facing(players[setter].position,ZONE_FOUR)
+	return (attack_lane_for(hitter)-players[setter].position).slide(Vector3.UP).dot(forward)>=0.
+
 func can_set_to(setter: int, hitter: int, point: Vector3) -> bool:
 	if hitter<0 or hitter==setter or team(hitter)!=team(setter): return false
+	if not secondary_set_route_allowed(setter,hitter): return false
 	if not attack_route_allowed(setter,hitter) or not set_pattern_available(setter,hitter,point): return false
 	if excluded_from_attack(hitter) or interrupted_hitters.has(hitter) or blocks.has(hitter) or recoveries.has(hitter): return false
 	var side := team(hitter)
@@ -3980,9 +3987,7 @@ func pass_support_receiver(index: int) -> int:
 	var target := Vector3(players[index].position.x*0.5,PLAYER_GROUND_Y,2.0)
 	return nearest_on_team(side,frames[side].to_global(target),index)
 
-func dig_target(index:int) -> Vector3:
-	if six_on_six() and lineup_role(index)==0:
-		return DIG_POT-Vector3(0.,0.,.45)
+func dig_target(_index:int) -> Vector3:
 	return DIG_TARGET
 
 func cpu_pass_target(index: int) -> Vector3:
@@ -4295,7 +4300,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var quick_feed := {}
 		var called_hitter := hitter
 		var high_outlet := false
-		if is_human(index) and manual and manual.playbook_enabled() and manual.lane>=0 and technique!=0 and hitter>=0:
+		if is_human(index) and manual and manual.playbook_enabled() and manual.lane>=0 and technique!=0 and hitter>=0 and secondary_set_route_allowed(index,hitter):
 			release_manual_play(hitter,point,world_point,airborne,carry)
 			return
 		var pattern_available := set_pattern_available(index,hitter,point)
@@ -6833,7 +6838,7 @@ func clear_setter_lane(side:int,delta:float) -> void:
 
 const DIG_POT:=Vector3(0.,PLAYER_GROUND_Y,Net.NET_Z-3.)
 const SETTER_BASE := Vector3(-1.4,PLAYER_GROUND_Y,2.8)
-const DIG_TARGET:=(DIG_POT+SETTER_BASE)*.5
+const DIG_TARGET:=Vector3(-1.4,PLAYER_GROUND_Y,Net.NET_Z-2.75)
 
 static var cover_offsets: Array[Vector3] = []
 
