@@ -599,3 +599,5 @@ CPU and player athletes use the same arm motion for a given technique. The Raise
 A front-row outside or opposite on a custom inside set approaches diagonally from their own wing, even if the target crosses center. Changing width moves the destination while preserving lateral and forward travel. A fast shoot shortens the runway. A player already committed to a jump or late in transition uses the space still available.
 
 In sixes, dig outlets aim between 2.5 and 3 metres off the net near the setter lane. Secondary setters use forward pin sets. Liberos can bump set toward either pin.
+
+Against a committed triple block, the crosscourt defender shades the sideline outside the block shadow. The closest available player takes a ball about to drop. Easy digs aim precisely at the setter lane. After a set, off-ball teammates face the ball in coverage.

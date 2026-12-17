@@ -533,3 +533,5 @@ For controlled timing comparisons, run the five headless rates documented in too
 - CPU attackers use the same physical jump limit for set planning, approach timing and takeoff. On a quick front-pin set, shorten the lead steps when a full approach would consume the jump time. The hitter still approaches diagonally, with room to swing in front.
 
 Six-on-six dig targets sit 2.75 m off the net at the setter lane, independent of player position. Secondary setters select only pins in front of their zone-four-facing stance. Libero pin outlets remain available in both directions.
+
+In sixes, urgent falling balls prioritize the nearest available player at the projected landing. Low-speed digs use reduced target scatter. On good passes, CPU pin sets move 12 cm closer to the net within the safe contact limit. Off-ball teammates face the live ball during the set.

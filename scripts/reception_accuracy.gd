@@ -37,7 +37,9 @@ static func serve_receive_radius(speed_mps:float,skill:float) -> float:
 static func dig_spread(speed_mps:float,skill:float) -> Vector2:
 	var gap:=1.-clampf(skill/100.,0.,1.)
 	var pace_steps:=maxf(0.,(speed_mps*3.6-30.)/5.)
-	return Vector2(.34+.205*pace_steps, .25+.15*pace_steps)*(1.+gap*1.4)
+	var control:=smoothstep(12.,30.,speed_mps*3.6)
+	var base:=Vector2(.08,.06).lerp(Vector2(.34,.25),control)
+	return (base+Vector2(.205,.15)*pace_steps)*(1.+gap*1.4)
 
 static func sample_offset(bounds: Vector2) -> Vector3:
 	var horizontal := Vector2.from_angle(randf()*TAU)*bounds.x*sqrt(randf_range(0.0001,1.0))

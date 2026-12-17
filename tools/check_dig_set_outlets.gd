@@ -15,6 +15,9 @@ func run():
     page.set_process(false)
     var g = page.game
     var bad = 0
+    var accuracy = load("res://scripts/reception_accuracy.gd")
+    if accuracy.dig_spread(5.,65.).x >= accuracy.dig_spread(30.,65.).x: bad += 1
+    if accuracy.dig_spread(5.,90.).x >= accuracy.dig_spread(5.,50.).x: bad += 1
     for side in 2:
         var secondary = -1
         var primary = -1
