@@ -325,6 +325,10 @@ var pin_depth_trial := {}
 var highlight_writes: Array[int] = []
 var next_setter_read := 0.
 var recent_routes:Array[Array]=[[],[]]
+var deep_left_run:Array[int]=[0,0]
+
+func preferred_deep_pin(side:int) -> String:
+	return "right" if deep_left_run[side]>=3 else "left"
 var scoring_run:Dictionary={}
 
 func record_outlet(side:int,route:String) -> void:
@@ -1108,14 +1112,19 @@ func attack_route_allowed(setter:int,hitter:int) -> bool:
 		return called_this_pass
 	return true
 
+func middle_running(side:int) -> bool:
+	var middle:=front_middle(side)
+	if middle<0 or interrupted_hitters.has(middle) or recoveries.has(middle) or yielding.has(middle): return false
+	if is_human(middle): return middle_showing_quick(side)
+	return quick_actor[side]==middle and quick_flight[side]==flight_number and set_jumps[middle].active
+
 func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
 	if not six_on_six(): return true
 	if hitter<0: return false
 	var side := team(setter)
 	match attack_route_for(hitter):
 		"middle": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH
-		"pipe": return setter!=front_middle(side) and (middle_showing_quick(side) or (not is_human(setter) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH) or (is_human(hitter) and called_this_pass)) \
-			and (not use_service_play(side) or point.z>=Net.NET_Z-MIDDLE_SET_DEPTH)
+		"pipe": return point.z>=Net.NET_Z-MIDDLE_SET_DEPTH and setter!=front_middle(side) and middle_running(side)
 	return true
 
 # A deep CPU release cancels inside combinations. Score and deliver the same lane.
@@ -1178,6 +1187,7 @@ func available_high_pin(setter:int,point:Vector3,airborne:bool,carry:Vector3) ->
 		if seconds>1.90: continue
 		var reachable:Vector3=players[setter].reachable_set(point,lane,airborne,carry,seconds)
 		if reachable.distance_to(lane)>.65: continue
+		if deep_cpu_pin(setter,hitter,point) and attack_route_for(hitter)==preferred_deep_pin(side): return hitter
 		var age := flight_number-int(last_set_to.get(hitter,flight_number-10))
 		var score := 1.90-ready+.34*smoothstep(1.,10.,float(age))
 		if score>best_score:
@@ -1192,6 +1202,7 @@ func available_pin_outlet(setter: int, point: Vector3, respect_timing := false) 
 		if attack_route_for(hitter) not in ["left","right"] or not can_set_to(setter,hitter,point): continue
 		var lane := delivery_lane(setter,hitter,point)
 		if respect_timing and not is_human(hitter) and pin_contact_window(setter,hitter,point,lane).slack<0.: continue
+		if point.z<Net.NET_Z-MIDDLE_SET_DEPTH and attack_route_for(hitter)==preferred_deep_pin(side): return hitter
 		var gap := (lane-players[hitter].position).slide(Vector3.UP).length_squared()
 		if gap<shortest:
 			best=hitter
@@ -1324,7 +1335,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		if not can_set_to(setter,i,point):
 			candidate.reason="Unavailable"
 			if not set_pattern_available(setter,i,point):
-				candidate.reason="Contact too far off the net" if route=="middle" else "Middle not airborne"
+				candidate.reason="Contact too far off the net" if point.z<Net.NET_Z-MIDDLE_SET_DEPTH else "Middle not running"
 			elif i==setter: candidate.reason="Taking second contact"
 			elif recoveries.has(i): candidate.reason="Recovering from previous play"
 			continue
@@ -1408,7 +1419,9 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 			if choice.hitter==best.hitter or choice.priority<best.priority-.18: continue
 			if alternate.is_empty() or choice.priority>alternate.priority: alternate=choice
 		if not alternate.is_empty(): best=alternate
-	if not team_calls.is_empty() and reads.has(team_calls[side]):
+	if not is_human(setter) and point.z<Net.NET_Z-MIDDLE_SET_DEPTH and reads.has(preferred_deep_pin(side)):
+		best=reads[preferred_deep_pin(side)].duplicate()
+	elif not team_calls.is_empty() and reads.has(team_calls[side]):
 		best=reads[team_calls[side]].duplicate()
 	best["options"]=scores
 	best["late"]=late
@@ -1772,6 +1785,7 @@ func reset_match() -> void:
 	scored_31.assign([0,0])
 	last_set_to.clear()
 	recent_routes=[[],[]]
+	deep_left_run.fill(0)
 	scoring_run.clear()
 	lost_point_runs=Vector2i.ZERO
 	career_stat_lines.clear()
@@ -3134,7 +3148,11 @@ func launch(point: Vector3, motion: Vector3, kind: String, from: int, spin_rate 
 	if six_on_six() and kind=="set" and hitter>=0: last_set_to[hitter]=flight_number
 	if warmup_hitter<0 and six_on_six() and kind=="set" and hitter>=0:
 		var side := team(hitter)
-		if not is_human(from): record_outlet(side,attack_route_for(hitter))
+		if not is_human(from):
+			var route:=attack_route_for(hitter)
+			record_outlet(side,route)
+			if route in ["left","right"] and frames[side].to_local(point).z<Net.NET_Z-MIDDLE_SET_DEPTH:
+				deep_left_run[side]=deep_left_run[side]+1 if route=="left" else 0
 		var rotation := setter_zones[side]
 		var lane := shot_coverage_key(1-side,hitter,frames[1-side].to_local(set_pin).x)
 		var row:=rotation_row(side,rotation)
@@ -4300,9 +4318,13 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		var quick_feed := {}
 		var called_hitter := hitter
 		var high_outlet := false
-		if is_human(index) and manual and manual.playbook_enabled() and manual.lane>=0 and technique!=0 and hitter>=0 and secondary_set_route_allowed(index,hitter):
+		var unavailable_pipe:=six_on_six() and hitter>=0 and attack_route_for(hitter)=="pipe" and not set_pattern_available(index,hitter,point)
+		if not unavailable_pipe and is_human(index) and manual and manual.playbook_enabled() and manual.lane>=0 and technique!=0 and hitter>=0 and secondary_set_route_allowed(index,hitter):
 			release_manual_play(hitter,point,world_point,airborne,carry)
 			return
+		if emergency_setter and point.z<Net.NET_Z-MIDDLE_SET_DEPTH:
+			hitter=available_pin_outlet(index,point,timed_read)
+			rally_hitter=hitter
 		var pattern_available := set_pattern_available(index,hitter,point)
 		if forearm_outlet and hitter>=0:
 			var route := attack_route_for(hitter)

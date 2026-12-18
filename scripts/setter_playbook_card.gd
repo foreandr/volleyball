@@ -20,10 +20,10 @@ var refresh_in := 0.
 var drawn_revision := -1
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	z_index=15
-	offset_left=-429
-	offset_right=-10
+	offset_left=10
+	offset_right=429
 	offset_top=-106
 	offset_bottom=0
 	grow_vertical=Control.GROW_DIRECTION_BEGIN

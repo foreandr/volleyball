@@ -130,6 +130,7 @@ var set_met:=INF
 var set_point:=Vector3.ZERO
 var gather_entry:=Vector3.ZERO
 var set_jump:=false
+var standing_fallback:=false
 var dump_call:=false
 var fake_set:=false
 var tip_guard:Dictionary={}
@@ -194,6 +195,7 @@ func clear_input() -> void:
 	bump_set=false
 	free_ball=false
 	set_jump=false
+	standing_fallback=false
 
 func new_point() -> void:
 	net_block_stance.reset()
@@ -688,6 +690,7 @@ func flight_changed(kind:String,from:int,hitter:int=-1,set_pin:=Vector3.INF) -> 
 	bump_touch=-INF
 	set_release=INF
 	set_jump=false
+	standing_fallback=false
 	lane=-1
 	bump_set=false
 	free_ball=false
@@ -838,7 +841,21 @@ func jumping_pocket_time(at:float) -> float:
 
 # Feed the existing acceleration and footwork controller, in camera space.
 func jump_set_steps(stick:Vector2,controls:RefCounted) -> Vector2:
-	if not set_jump or bump_set or is_finite(set_met) or (lane<0 and not dump_call): return stick
+	if bump_set or is_finite(set_met) or (lane<0 and not dump_call) or g.set_jumps[0].active or fake_set: return stick
+	if not set_jump or (standing_fallback and not dump_call):
+		if dump_call: return stick
+		var height:float=g.human.height_cm*.0108
+		var standing_at:float=g.arrival(height)
+		var seconds:float=standing_at-g.elapsed
+		if seconds<=.025 or seconds>.60: return stick
+		var contact:Vector3=g.frames[0].to_local(g.path_point(standing_at))
+		if contact.y<height-.12 or contact.z>g.Net.NET_Z-g.Net.RADIUS: return stick
+		var step:Vector3=(contact-g.human.position-setup_heading()*.19).slide(Vector3.UP)
+		var distance:=step.length()
+		if distance>1.12 or distance>seconds*4.5+.25: return stick
+		var input:=Vector2(step.dot(controls.match_move_direction(Vector2.RIGHT)),step.dot(controls.match_move_direction(Vector2.DOWN)))
+		if stick.dot(input.normalized())<-.55: return stick
+		return input.normalized()*clampf((distance-.055)/maxf(.28,seconds*2.7),0.,1.)
 	var at:float=g.arrival(2.4)
 	var left:float=at-g.elapsed
 	if left<.39 or left>1.05: return stick
@@ -857,6 +874,9 @@ func jump_set_steps(stick:Vector2,controls:RefCounted) -> Vector2:
 func start_manual_set_jump() -> void:
 	if dump_call and not set_jump: return
 	if bump_set or is_finite(set_met) or g.jump_set_started[0] or g.set_jumps[0].active: return
+	if standing_fallback and not dump_call:
+		set_jump=false
+		return
 	if not set_jump and not playbook_enabled(): return
 	var hand_ball: float=g.arrival(2.4)
 	var remaining: float=hand_ball-g.elapsed
@@ -871,6 +891,15 @@ func start_manual_set_jump() -> void:
 	var offset := (ball-pocket).slide(Vector3.UP)
 	var radius := jump_set_assist_radius(actor.effective_rating("Hand setting"))
 	var guide: bool=remaining>=.19 and ball.y>=2.29 and ball.z<=g.Net.NET_Z-g.Net.RADIUS and offset.length()<=radius
+	if not dump_call and not fake_set:
+		# Check the same load, glide speed and net limit as the jump controller.
+		var glide:=minf(.93,maxf(0.,guide_at-g.elapsed-.07)*3.4)
+		var reachable:=offset.limit_length(glide)
+		reachable.z=minf(reachable.z,maxf(0.,g.Net.NET_Z-.60-actor.position.z))
+		if not guide or offset.distance_to(reachable)>.24:
+			standing_fallback=true
+			set_jump=false
+			return
 	if not set_jump:
 		if not guide or offset.length()<.49: return
 		var standing_at: float=g.arrival(actor.height_cm*.0108)

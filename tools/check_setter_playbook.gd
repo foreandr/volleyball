@@ -35,7 +35,7 @@ func run() -> void:
 	var base: Dictionary=game.manual_play_trajectory(left,origin)
 	assert(base.tempo==1)
 	var initial=game.manual.base_tempos.duplicate()
-	for slot in 4:
+	for slot in game.manual.Playbook.DisplayOrder:
 		var hitter:int=game.manual_play_hitter(game.manual.Playbook.Routes[slot])
 		assert(hitter>=0 and game.manual.tempo_slot==slot)
 		var before:Vector3=game.manual_play_lane(hitter,origin)
@@ -61,8 +61,8 @@ func run() -> void:
 		assert(peaks[3]>peaks[2] and peaks[2]>peaks[1] and peaks[1]>peaks[0])
 		call_play(game,JOY_BUTTON_DPAD_RIGHT)
 	for n in 3: call_play(game,JOY_BUTTON_DPAD_RIGHT)
-	assert(game.manual.tempo_slot==3)
-	for slot in [2,1,0,0,0]:
+	assert(game.manual.tempo_slot==2)
+	for slot in [3,1,0,0,0]:
 		call_play(game,JOY_BUTTON_DPAD_LEFT)
 		assert(game.manual.tempo_slot==slot)
 	for key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
@@ -71,12 +71,12 @@ func run() -> void:
 		event.physical_keycode=key
 		for n in 6: assert(game.manual.handle_play_input(event))
 		if key==KEY_LEFT: assert(game.manual.tempo_slot==0)
-		if key==KEY_RIGHT: assert(game.manual.tempo_slot==3)
-		if key==KEY_UP: assert(game.manual.base_tempos[3]==3)
-		if key==KEY_DOWN: assert(game.manual.base_tempos[3]==0)
+		if key==KEY_RIGHT: assert(game.manual.tempo_slot==2)
+		if key==KEY_UP: assert(game.manual.base_tempos[2]==3)
+		if key==KEY_DOWN: assert(game.manual.base_tempos[2]==0)
 	call_play(game,JOY_BUTTON_DPAD_UP)
 	game.manual.load_routes()
-	assert(game.manual.tempo_slot==3 and game.manual.base_tempos==initial)
+	assert(game.manual.tempo_slot==2 and game.manual.base_tempos==initial)
 	print("PASS controller and keyboard boundaries, reverse steps, width and reload")
 	page.club_calls.open_call(game)
 	page.club_calls.advance(.1)
@@ -88,7 +88,8 @@ func run() -> void:
 	assert(not base_sign.is_equal_approx(rig.get_bone_pose_rotation(knuckle)))
 	assert(game.attack_lane_for(left).x<base.pin.x-1.)
 	page.setter_playbook.update_view(game,.2)
-	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==4 and page.setter_playbook.cards[3].button_pressed)
+	assert(page.setter_playbook.visible and page.setter_playbook.paths.size()==4 and page.setter_playbook.cards[2].button_pressed)
+	assert(page.setter_playbook.anchor_left==0. and page.setter_playbook.anchor_top==1.)
 	print("PASS pre-serve audible changes the hand signal, route arrows, and trajectory card")
 
 	stage_pass(game,origin)
@@ -128,6 +129,7 @@ func run() -> void:
 	assert(game.flight_kind=="set" and game.expected_hitter==middle and game.actual_tempo==2)
 	print("PASS Fast and 61, grounded/airborne middle, and a legal high out-of-system middle option")
 	check_jump_set_assist(game)
+	check_pipe_calls(game)
 	page.queue_free()
 	await process_frame
 	quit()
@@ -182,4 +184,38 @@ func check_jump_set_assist(game) -> void:
 	game.elapsed=game.arrival(2.4)-.32
 	game.manual.start_manual_set_jump()
 	assert(not game.set_jumps[0].active)
+	game.begin_point()
+	stage_pass(game,meet)
+	game.manual.lane=0
+	game.manual.set_jump=true
+	game.human.position.x+=.95
+	game.elapsed=game.arrival(2.4)-.21
+	game.manual.start_manual_set_jump()
+	assert(not game.manual.set_jump and not game.set_jumps[0].active)
+	var controls=game.get_tree().current_scene.ground
+	game.elapsed=game.arrival(game.human.height_cm*.0108)-.40
+	for direction in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+		game.human.position=Vector3(meet.x,.04,meet.z)-direction*.90
+		var input:Vector2=game.manual.jump_set_steps(Vector2.ZERO,controls)
+		assert(controls.match_move_direction(input).dot(direction)>.4)
+	print("PASS late jump falls back and standing steps follow all four directions")
 	print("PASS nearby off-position jump set moves into real hand contact, requires release, and ignores distant balls")
+
+func check_pipe_calls(game) -> void:
+	game.begin_point()
+	var middle:int=game.front_middle(0)
+	var pipe:int=game.manual_play_hitter("pipe")
+	assert(middle>=0 and pipe>=0)
+	game.called_this_pass=true
+	var tight:=Vector3(0,2.4,2.5)
+	var deep:=Vector3(0,2.4,.65)
+	assert(not game.set_pattern_available(0,pipe,tight))
+	game.quick_actor[0]=middle
+	game.quick_flight[0]=game.flight_number
+	game.set_jumps[middle].active=true
+	assert(game.set_pattern_available(0,pipe,tight))
+	assert(not game.set_pattern_available(0,pipe,deep))
+	game.quick_flight[0]-=1
+	assert(not game.set_pattern_available(0,pipe,tight))
+	game.set_jumps[middle].active=false
+	print("PASS pipe requires a current middle approach and an in-system release")
