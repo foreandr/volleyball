@@ -1303,9 +1303,18 @@ func tactical_misread(index: int, kind: int) -> bool:
 
 func poise_multiplier(index: int) -> float:
 	return Player.Profile.poise_pace(players[index].effective_rating("Confidence"),lost_point_runs[team(index)])
+# Use the defensive assignment, including pin switches, rather than the roster label.
+func player_block_matchup(side:int,point:Vector3) -> String:
+	if side!=1 or external_point_reset or warmup_control or not is_human(0): return ""
+	if point.z<Net.NET_Z-MIDDLE_SET_DEPTH or Formation.zone(lineup_role(0),setter_zones[0]) not in [2,3,4]: return ""
+	if front_middle(0)==0: return "middle"
+	# The opponent's left pin faces our negative-X blocker.
+	return "left" if pin_coverage_roles(0,-1.).x==0 else "right"
+
 func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictionary:
 	if not six_on_six(): return {}
 	var side := team(setter)
+	var matchup:=player_block_matchup(side,point)
 	var middle := front_middle(side)
 	var quick := false
 	if not pins_only and setter_can_run_middle[side] and middle_showing_quick(side) and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
@@ -1403,6 +1412,10 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		var quality:=score
 		if not is_human(setter):
 			if route=="pipe" and not pipe_open[side]: score-=.08
+			# Smaller than one recent set, so variety still wins on comparable reads.
+			if route==matchup and not matchup.is_empty():
+				candidate["matchup_bonus"]=.09
+				score+=candidate.matchup_bonus
 			score=outlet_value(side,route,scouting_id(i),score)
 		candidate.merge({"score":score,"runway":runway_score,"pace":pace_score,"floor":floor_score,"block":block_cost,"variety":variety})
 		scores[route] = score
