@@ -5,6 +5,7 @@ const HOLD_SECONDS:=.7
 var enabled:=false
 var inline_prompt:Control
 var floating:=preload("res://scripts/drill_entry_prompt.gd").new()
+var match_button:Button
 var pad:=-1
 var elapsed:=0.
 var has_edits:Callable
@@ -32,11 +33,11 @@ func _input(event:InputEvent) -> void:
 	if pad>=0 or not enabled or is_instance_valid(MenuPresentation.loading_screen): return
 	if not MenuPresentation.visible_dialogs.is_empty(): return
 	confirming=has_edits.is_valid() and has_edits.call()
-	if not confirming:
+	if not confirming and not is_instance_valid(match_button):
 		if not CareerSession.league_started(): return
 		var world:=CareerSession.season_world()
 		if not CareerSession.off_day_available(world): return
-		if CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0: return
+		if CareerSession.Season.next_match_step(world)==0: return
 	floating.caption.text="Confirm changes" if confirming else "Sim to match"
 	pad=event.device
 	floating.visible=not is_instance_valid(inline_prompt)
@@ -53,6 +54,8 @@ func _process(delta:float) -> void:
 	if elapsed>=HOLD_SECONDS:
 		reset_hold()
 		if confirming: confirm_edits.call()
+		elif is_instance_valid(match_button):
+			if not match_button.disabled: match_button.pressed.emit()
 		elif CareerSession.sim_to_match(): completed.emit()
 
 func show_summary() -> void:

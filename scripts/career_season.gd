@@ -662,6 +662,23 @@ static func next_playoff_draw(world: Dictionary) -> int:
 			if event.id==id: return day
 	return 0
 
+# A series winner may be waiting for another best-of-three to finish.
+static func next_match_step(world:Dictionary) -> int:
+	var target:=next_match_day(world)
+	if target!=0 or world.user_team.is_empty(): return target
+	var tier:int=world.teams[world.user_team].tier
+	if not world.playoffs.has(tier): return next_playoff_draw(world)
+	for fixture in world.playoffs[tier].get("stage",[]):
+		if fixture.get("series_winner","")!=world.user_team: continue
+		for day in world.schedule:
+			if day<world.day or (target!=0 and day>=target): continue
+			for event in games_on(world,day):
+				if event.type=="playoff" and event.tier==tier and not world.results.has(event.id):
+					target=day
+					break
+		break
+	return target
+
 const DAILY_RECOVERY := 5
 
 static func readiness(world:Dictionary) -> int:

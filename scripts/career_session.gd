@@ -420,8 +420,7 @@ var sim_match_summary:Dictionary={}
 func sim_to_match() -> bool:
 	var world:=season_world().duplicate(true)
 	if not off_day_available(world): return false
-	var target:=Season.next_match_day(world)
-	if target==0: target=Season.next_playoff_draw(world)
+	var target:=Season.next_match_step(world)
 	if target==0: return false
 	sync_season_profile(world)
 	var reward:=0
@@ -439,7 +438,7 @@ func sim_to_match() -> bool:
 			tally.stamina+=int(activity.rest.gain)
 		else: tally.drills+=1
 		reward+=Season.advance(world,world.day)
-		if world.day>target: target=Season.next_match_day(world)
+		if world.day>target: target=Season.next_match_step(world)
 	tally.fans=int(world.players.user.fame)-fans_before
 	if not save_season(world,reward+tally.vp): return false
 	sim_match_summary=tally

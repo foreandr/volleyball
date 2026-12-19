@@ -63,6 +63,7 @@ func clear_menu(title: String, heading_text:="") -> void:
 		offseason_overlay=null
 	back_action=Callable()
 	sim_shortcut.inline_prompt=null
+	sim_shortcut.match_button=null
 	sim_shortcut.enabled=title not in [ENTRY,LOAD,"LEGACY CAREERS"] and CareerSession.has_athlete()
 	screen = title
 	if is_instance_valid(calendar):
@@ -158,7 +159,7 @@ func show_offseason(world: Dictionary) -> void:
 				face.custom_minimum_size = Vector2(64,64)
 				face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				face.texture = SchoolHeadshots.request(agent.portrait,0,agent.kit,false,agent.kit.lightened(.4))
+				face.texture = SchoolHeadshots.request_agent(agent.portrait)
 				row.add_child(face)
 				var pick := add_button(str(agent.name),func(): offseason_choice("agent",agent.id),"",row)
 				pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -658,10 +659,20 @@ func show_calendar() -> void:
 
 	if CareerSession.league_started():
 		var world:=CareerSession.season_world()
-		var sim:=add_button("Sim to match",func():
-			if CareerSession.sim_to_match(): show_sim_match_summary(),"forward",content)
-		sim.disabled=not CareerSession.off_day_available(world) or (CareerSession.Season.next_match_day(world)==0 and CareerSession.Season.next_playoff_draw(world)==0)
-		sim.tooltip_text="Schedule practice, media and rest until your next match"
+		var fixture:=CareerSession.Season.user_match(world,world.day)
+		var play_today:bool=not fixture.is_empty() and world.offer.is_empty()
+		var label:="Sim to match"
+		var action:=func():
+			if CareerSession.sim_to_match(): show_sim_match_summary()
+		if play_today:
+			label="Resume match" if FileAccess.file_exists(CareerSession.checkpoint_path(fixture)) else "Play today"
+			action=CareerSession.play_season_match
+		var sim:=add_button(label,action,"forward",content)
+		if play_today:
+			sim_shortcut.match_button=sim
+		else:
+			sim.disabled=not CareerSession.off_day_available(world) or CareerSession.Season.next_match_step(world)==0
+			sim.tooltip_text="Schedule practice, media and rest until your next match"
 		var sim_prompt:Control=preload("res://scripts/drill_entry_prompt.gd").new()
 		sim_shortcut.inline_prompt=sim_prompt
 		sim_prompt.glyph_override="Y"
