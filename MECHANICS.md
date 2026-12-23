@@ -250,7 +250,7 @@ Receive CPU Serves lets the player switch between reception and zone-six defense
 
 ## Offline exhibitions and menu controls
 
-LT and RT switch sections in Settings and Offline setup. Y randomizes the current selection. The side selector accepts left and right, with the middle position assigning both squads to the CPU. Play begins at the whistle. Offline Play and My Career scrimmages use the live controls below. View opens the rally replay. Esc or Menu pauses the match. Keyboard prompts and remapped controller glyphs follow the player’s settings.
+LT and RT switch sections in Settings and Offline setup. Y randomizes the current selection. The side selector accepts left and right, with the middle position assigning both squads to the CPU. A single Xbox controller starts assigned to the left team; use the D-pad or left stick horizontally to watch or play on the right, then A to continue. Explicit Watch selection is retained while that selector is open. Play begins at the whistle. Offline Play and My Career scrimmages use the live controls below. View opens the rally replay. Esc or Menu pauses the match. Keyboard prompts and remapped controller glyphs follow the player’s settings.
 
 Sound settings separate navigation and music levels. Ctrl+M and the mic button in the clock and FPS plate both toggle global game audio mute. The mic icon shows the saved mute state. Match and drill ball-sound switches affect their own contacts. The soundtrack plays through drills, training, practice and scrimmages at 60% of the configured music gain with a gym-speaker filter and light reverb. Regular matches pause the soundtrack during live play. Clips accepts Ogg Theora video directly and imports other video formats when FFmpeg is available.
 

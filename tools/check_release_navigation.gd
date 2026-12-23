@@ -161,6 +161,8 @@ func start_and_pause() -> void:
 	entry_input(lineup,true)
 	if not check(not lineup.hold_source.is_empty(),"hold enters lineup"):return
 	if not await loaded("offline_match.tscn"):return
+	if mode=="controller":
+		check(not current_scene.game.spectator,"controller enters as player, not spectator")
 	await tap(JOY_BUTTON_START if mode=="controller" else KEY_ESCAPE, mode=="controller")
 	if not check(current_scene.pause_menu.visible,"open pause menu"):return
 	if mode=="mouse":
@@ -241,6 +243,30 @@ func run_routes() -> void:
 		if not check(current_scene.route=="Home","back from "+page):return
 	current_scene.show_quick_play()
 	await settle()
+	if mode=="controller":
+		var side_picker:Control=button("Continue").get_parent()
+		var pads=Input.get_connected_joypads()
+		# An injected device lets the same route test work without attached hardware.
+		var pad_id:int=pads[0] if pads.size()==1 else 0
+		side_picker.first_pad_seen=false
+		side_picker.seats=[side_picker.EMPTY,side_picker.EMPTY]
+		side_picker.set_devices([pad_id])
+		check(side_picker.slot_for(pad_id)==0,"single controller defaults to play")
+		for expected in [1,2,1,0]:
+			var event:=InputEventJoypadButton.new()
+			event.device=pad_id
+			event.button_index=JOY_BUTTON_DPAD_RIGHT if expected>side_picker.slot_for(pad_id) else JOY_BUTTON_DPAD_LEFT
+			event.pressed=true
+			root.push_input(event,true)
+			await process_frame
+			event=event.duplicate() as InputEventJoypadButton
+			event.pressed=false
+			root.push_input(event,true)
+			await process_frame
+			check(side_picker.slot_for(pad_id)==expected,"controller selects side %d"%expected)
+			if expected==1:
+				side_picker.set_devices([pad_id])
+				check(side_picker.slot_for(pad_id)==1,"refresh preserves Watch selection")
 	if not await activate("Continue"):return
 	await settle()
 	if mode=="mouse":

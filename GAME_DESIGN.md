@@ -525,7 +525,7 @@ Live matches cut through three court-level replay angles after a stuff block, ha
 
 Loading facts cover indoor and beach rules, equipment, tactics and the history of the sport. Use the FIVB indoor and beach rulebooks and histories as references for fact changes.
 
-Quick Play opens the shared pause menu with Escape, Xbox Menu or the on-screen Pause button. The menu includes replay and options. Leaving a club match returns to Quick Play. CPU sets to front-row pins in live sixes keep the target roughly a metre inside the sideline, leaving room for a swing into the court.
+Quick Play assigns a single connected controller to the left team by default, with explicit D-pad/left-stick side selection and A to continue. Watch retains CPU-versus-CPU play; split screen remains opt-in. Quick Play opens the shared pause menu with Escape, Xbox Menu or the on-screen Pause button. The menu includes replay and options. Leaving a club match returns to Quick Play. CPU sets to front-row pins in live sixes keep the target roughly a metre inside the sideline, leaving room for a swing into the court.
 
 Quick Play offers 7, 11, 15, 21 or 25 points per set and best of three or five, with win by two. Defaults are 11 and best of three. Set wins stay on the HUD when points reset for the next set. Club benches seat the assistant coach, trainer and pending middle or libero, with other reserves in the marked warm-up areas. While a middle is serving, the libero sits and both middles are on court. Referees wear black-and-white striped shirts. Line judges wear navy shirts with pale trim and carry red flags. Both use standard builds, and coaches retain their separate warm-up outfit.
 

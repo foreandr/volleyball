@@ -2,12 +2,15 @@ extends VBoxContainer
 
 const Icons=preload("res://scripts/menu_action_icons.gd")
 const PAD=preload("res://assets/menu/controller.svg")
+const Xbox=preload("res://scripts/xbox_controls.gd")
 const KEYBOARD=-1
 const EMPTY=-2
 var seats=[EMPTY,EMPTY]
 var devices=[]
 var rows=[]
 var held={}
+var first_pad_seen=false
+var instruction:Label
 var advance=Button.new()
 var next:Callable
 
@@ -16,7 +19,7 @@ func configure(on_next:Callable,back:Callable):
 	add_theme_constant_override("separation",16)
 	var heads=HBoxContainer.new()
 	add_child(heads)
-	for title in ["Left","Watch","Right"]:
+	for title in ["Play left","Watch CPU vs CPU","Play right"]:
 		var label=Label.new()
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -25,6 +28,19 @@ func configure(on_next:Callable,back:Callable):
 	var host=VBoxContainer.new()
 	host.name="Devices"
 	add_child(host)
+	instruction=Label.new()
+	instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	instruction.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	add_child(instruction)
+	var hints=HBoxContainer.new()
+	hints.alignment=BoxContainer.ALIGNMENT_CENTER
+	add_child(hints)
+	if Xbox.keyboard_prompts():
+		var keys=Label.new()
+		keys.text="Left / Right: choose side     Enter: continue     Esc: back"
+		hints.add_child(keys)
+	else:
+		Xbox.prompts(hints,[["D-pad Left/Right","Choose side"],["A","Continue"],["B","Back"]])
 	add_child(advance)
 	advance.name="Continue"
 	advance.custom_minimum_size.y=48
@@ -46,6 +62,11 @@ func set_devices(ids:Array):
 	devices=ids
 	for side in 2:
 		if not seats[side] in devices:seats[side]=EMPTY
+	# Default a solo controller to play rather than silently spectate.
+	# A deliberate Watch selection stays selected for this screen, including reconnects.
+	if devices.any(func(id):return id>=0) and not first_pad_seen:
+		first_pad_seen=true
+		if devices.size()==1 and seats==[EMPTY,EMPTY]:seats[0]=devices[0]
 	held.clear()
 	rows.clear()
 	var host=get_node("Devices")
@@ -87,6 +108,8 @@ func draw_seats():
 			b.text=("P%d"%(i+1) if devices[i]!=KEYBOARD else "Keyboard") if j==slot else ("‹" if j<slot else "›")
 			b.add_theme_stylebox_override("normal",MenuPresentation.box(Color("225954" if j==slot else "112333"),Color("77e5ce" if j==slot else "284253"),2))
 	var split=not EMPTY in seats
+	var watching=seats==[EMPTY,EMPTY]
+	instruction.text="Both teams are CPU-controlled. Choose left or right to play." if watching else ("Both teams have players." if split else "You control the selected team. Move to Watch for CPU vs CPU.")
 	advance.text="Split screen" if split else "Continue"
 	advance.icon=Icons.texture("split" if split else "play")
 
@@ -109,5 +132,6 @@ func _input(event):
 	var step=direction(event,held)
 	if not step:return
 	var id:int=devices[0] if event is InputEventKey else event.device
+	if not id in devices:return
 	assign(id,slot_for(id)+step)
 	get_viewport().set_input_as_handled()
