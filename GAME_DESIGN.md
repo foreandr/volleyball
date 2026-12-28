@@ -613,3 +613,5 @@ Pause replay follows one rally through its whistle or the current frame. Match p
 Career clubs can renew a contract when payroll permits. During offseason turnover clubs can trade contracted players at the same position for salary relief. The user's club changes remain the user's choice. Set goals repeat every set, including two second-ball kills. Match wins, records and milestones earn VP with a salary multiplier.
 
 My Career offers position selection directly after player creation. Keep tutorial returns to the normal lesson path. Before league enrollment, Skip tutorial opens the same picker from Today. Choosing a role starts the high school season without awarding tutorial or scrimmage credit.
+
+In sixes, the CPU setter can select a reachable human front middle on an in-system pass without a call or a pre-jump. Holding X, Y or B prepares the approach, and steering overrides the assist. A still requests the ball. The setter chooses among eligible attackers.

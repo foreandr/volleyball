@@ -1110,7 +1110,9 @@ func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 func attack_route_allowed(setter:int,hitter:int) -> bool:
 	if warmup_hitter>=0: return hitter==warmup_hitter
 	if six_on_six() and not external_point_reset and is_human(hitter) and not is_human(setter):
-		return called_this_pass
+		# A call asks for priority. A front middle can also be read on the ground,
+		# before the set that starts the human jump.
+		return called_this_pass or hitter==front_middle(team(hitter)) or (manual!=null and manual.attack_lane>=0)
 	return true
 
 func middle_running(side:int) -> bool:
@@ -1324,7 +1326,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		else:
 			quick = not airborne_quick_feed(middle,point,0).is_empty()
 	var grounded_middle:=false
-	if not quick and not pins_only and middle>=0 and setter_can_run_middle[side] and not is_human(middle) and not set_jumps[middle].active and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
+	if not quick and not pins_only and middle>=0 and setter_can_run_middle[side] and not set_jumps[middle].active and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
 		var gap:float=(middle_set_lane(side,point)-players[middle].position).slide(Vector3.UP).length()
 		grounded_middle=gap<=3.2 and can_set_to(setter,middle,point)
 	var best := {}
@@ -4431,7 +4433,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 			set_decision="%s · tempo %d · %s"%[attack_route_for(hitter).capitalize(),tempo,set_decision]
 			attack_decision=""
 		var apex: float = bump.height if is_human(index) and not emergency_pin else cpu_set_apex(index,point,pin,incoming.length(),tempo)
-		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and not set_jumps[hitter].active and tempo==1:
+		if cpu_sixes and hitter==front_middle(side) and not set_jumps[hitter].active and tempo==1:
 			pin=middle_set_lane(side,point)
 		if six_on_six() and is_human(index) and absf(pin.x)>2.5 and not emergency_pin:
 			apex=manual_pin_apex(index,point,apex)
@@ -4529,7 +4531,7 @@ func receive_contact(index: int, world_point: Vector3, world_motion: Vector3, te
 		if committed_planned_quick and transition_possession[side] and is_finite(custom_peak) and point.y>custom_peak+.25:
 			# A high hand release already exceeds the selected peak. Use only enough lift to clear the hands.
 			apex=point.y+.08
-		if cpu_sixes and hitter==front_middle(side) and not is_human(hitter) and tempo==1 and not set_jumps[hitter].active and quick_feed.is_empty():
+		if cpu_sixes and hitter==front_middle(side) and tempo==1 and not set_jumps[hitter].active and quick_feed.is_empty():
 			# A grounded one must still allow the approach after playbook and accuracy adjustments.
 			var runway:float=(players[hitter].position-pin).slide(Vector3.UP).length()
 			var rise:float=driver.jump.flight_duration(driver.approach_jump_height()*driver.approach_jump_effectiveness(),true)*.46
@@ -7025,8 +7027,17 @@ func stage_grounded_middle(hitter: int, delta: float, projected_meet := Vector3.
 func stage_human_attack(delta: float, manual_motion: Vector2) -> bool:
 	if not six_on_six() or not manual or manual_motion.length()>.12: return false
 	if flight_kind!="pass" or possession_team!=0 or touches!=1 or manual.context()!="attack": return false
-	if not called_this_pass or rally_hitter!=0: return false
+	if rally_setter<=0 or active_identities.get(rally_setter,-1)==6 and front_middle(0)==0: return false
 	if manual.attack_lane<0 or excluded_from_attack(0) or interrupted_hitters.has(0): return false
+	if front_middle(0)==0:
+		if not setter_can_run_middle[0] or lineup_role(rally_setter)!=0: return false
+		read_release(0,false)
+		if not release_meet.is_finite() or not set_pattern_available(rally_setter,0,release_meet): return false
+		var target:=middle_set_lane(0,release_meet)
+		if not target.is_finite(): return false
+		var runway:=target-Vector3(.42*signf(target.x-release_meet.x),0.,.75)
+		move_cpu_to_approach(0,runway,delta,5.8)
+		return true
 	var lane:=attack_lane_for(0)
 	if not lane.is_finite(): return false
 	var stage:=pin_staging(0,lane,absf(lane.x)>2.5 and not is_back_row_opposite(0) and prepare_fast_pin(0))

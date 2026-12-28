@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize() -> void:
 	run.call_deferred()
 
-func load_career_match() -> Node:
+func load_career_match(human_role:="P1") -> Node:
 	var story = root.get_node("StorySession")
 	var profile = load("res://scripts/player_profile.gd")
 	var athlete: Dictionary = profile.clean({"name":"Reference hitter","position":"P1","height_cm":193.04,"vertical_in":30.,"wingspan_in":76.,"reach_in":98.,"weight_lb":172.,"Athleticism":64,"Arm swing":40,"Attack jump":40,"Strength":40,"Speed":40,"Stamina":40})
@@ -14,7 +14,11 @@ func load_career_match() -> Node:
 	story.offline_clubs.clear()
 	story.offline_roster.clear()
 	for side in 2:
-		for role in ["P1","Setter","P2","M1","Opposite","M2"]:
+		var roles:=["P1","Setter","P2","M1","Opposite","M2"]
+		if side==0:
+			roles.erase(human_role)
+			roles.push_front(human_role)
+		for role in roles:
 			var player: Dictionary = athlete.duplicate()
 			player.position=role
 			story.offline_roster.append(player)

@@ -545,3 +545,5 @@ In sixes, urgent falling balls prioritize the nearest available player at the pr
 - Run tools/check_match_balance.gd for block pace, whistle selection, serve learning, handedness, contract rewards, trades and line margins.
 
 Career quick start enrolls the selected athlete once in one of seven lineup slots. The profile, opening roster and completion checkpoint save together. Existing league careers and practice lessons cannot re-enroll. Check with tools/check_career_position.gd.
+
+The grounded middle read uses the same 3.2 m approach range for either control type. A held shot starts approach footwork independently of set selection. The human middle stages 75 cm short of the predicted quick lane with a lateral step toward the setter. Grounded tempo-one deliveries allow for runway and rise. Run tools/check_human_middle.gd for M1 and pass -- --m2 for M2.
