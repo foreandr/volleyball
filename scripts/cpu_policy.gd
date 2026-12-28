@@ -126,7 +126,7 @@ func choose_jump_serve(identity: String, athlete: Node) -> Dictionary:
 	var float_skill:float=athlete.effective_rating("Jump float")
 	var power:float=.55*athlete.effective_rating("Arm swing")+.45*athlete.effective_rating("Strength")
 	var reach:=clampf((float(athlete.height_cm)-185.)*.002,-.04,.06)
-	var spin_prior:=.49+(spin-float_skill)*.005+(power-60.)*.002+reach
+	var spin_prior:=.49+.065*smoothstep(60.,95.,minf(spin,power))+(spin-float_skill)*.005+(power-60.)*.002+reach
 	var history:Dictionary=jump_serve_history.get_or_add(identity,{})
 	var hybrid_float:float=athlete.effective_rating("Hybrid spin to float")
 	var hybrid_spin:float=athlete.effective_rating("Hybrid float to spin")

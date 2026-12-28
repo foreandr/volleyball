@@ -65,6 +65,7 @@ func fit_speed_line() -> void:
 	speed_caption.add_theme_font_size_override("font_size",maxi(1,floori(18.*minf(1.,available/maxf(1.,width)))))
 
 func launch_speed(velocity:Vector3, details:String) -> void:
+	if get_tree().current_scene and get_tree().current_scene.scene_file_path=="res://scenes/offline_match.tscn": return
 	if not StorySession.game_options.get_value("presentation","launch_speed",true): return
 	if speed_fade: speed_fade.kill()
 	speed_scene=get_tree().current_scene
@@ -111,6 +112,7 @@ func window(action:String,offset:float,early:float,late:float,green_early:float,
 	scored(action,offset,offset>=green_early and offset<=green_late,offset>=early and offset<=late,estimated)
 
 func display(message:String,tint:Color) -> void:
+	if get_tree().current_scene and get_tree().current_scene.scene_file_path=="res://scenes/offline_match.tscn": return
 	if fade: fade.kill()
 	owner_scene=get_tree().current_scene
 	caption.text=message

@@ -65,8 +65,8 @@ static func preserve_dig_heading(actor:Node3D,yaw:float) -> void:
 
 static func dig_needs_turn(offset: Vector3, lead: float) -> bool:
 	var distance := offset.length()
-	# Backpedal on a straight retreat. A long diagonal gives the feet room to turn.
-	return offset.z<-.95 and absf(offset.x)>=-.65*offset.z and distance>1.95 and lead>=maxf(.50,.22+(distance-1.95)/FIRST_TOUCH_SPEED_LIMIT)
+	# Take small retreats square, but turn and run on a deep ball even when directly overhead.
+	return offset.z<-.95 and distance>1.65 and (distance>2.25 or absf(offset.x)>=-.65*offset.z) and lead>=maxf(.32,.17+(distance-1.65)/FIRST_TOUCH_SPEED_LIMIT)
 
 static func defensive_ready_yaw(sight: Vector3, current_yaw: float) -> float:
 	# Track the ball within a ready stance. Let a committed chase own a full turn.

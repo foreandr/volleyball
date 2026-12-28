@@ -320,6 +320,13 @@ void fragment(){
 	} else if (club_staff) {
 		base=fabric.rgb*(.80+.19*smoothstep(1.05,1.48,y));
 	}
+	if(jacket && club_staff && rest.z>.06){
+		vec2 badge_uv=vec2(.5+(rest.x-.105)/.092,(1.47-y)/.092);
+		if(all(greaterThanEqual(badge_uv,vec2(0.))) && all(lessThanEqual(badge_uv,vec2(1.)))){
+			vec4 badge=texture(team_crest,badge_uv);
+			base=mix(base,badge.rgb,badge.a);
+		}
+	}
 	ALBEDO=base*(1.+.04*weave*fade);
 	float knit=sin(rest.x*1650.+sin(y*1300.))*cos(y*1300.);
 	if(!jacket){

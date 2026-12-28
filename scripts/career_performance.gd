@@ -23,12 +23,17 @@ const Accolades := {
 	"played":"Played matches","simmed":"Simulated matches","starts":"Starts","beach_wins":"Beach wins",
 	"mvp":"MVP awards","all_star":"All-star selections","worlds":"World titles",
 	"practice_targets":"Practice targets","cover":"Block covers",
+	"second_kill":"Second-ball kills","roll_kill":"Roll-shot kills","tip_kill":"Tip kills",
+	"kong_block":"Kong blocks","pass_assists":"Passes to assist","forced_attack_error":"Forced attack errors",
 }
 
 # Personal records unlock once per scope. Thresholds double from the first listed count.
 const PerformanceThresholds := {"kills":2,"aces":2,"blocks":2,"digs":2,"assists":4,"passes":4,
 	"perfect_pass":2,"in_system_pass":4,"block_touch":4,"serves_in":4,"sets":8,"line":2,"cross":2,
-	"perfect_dig":2,"pass_assists":2,"forced_attack_error":2,"cover":2}
+	"perfect_dig":2,"pass_assists":2,"forced_attack_error":2,"cover":2,
+	"second_kill":2,"bounce":2,"wipe":2,"slowdown":2,"spin_ace":2,"float_ace":2,
+	"tip_kill":2,"roll_kill":2,"pipe_kill":2,"left_kill":2,"right_kill":2,"middle_kill":2,
+	"perfect_spin_receive":2,"perfect_hands":2,"perfect_spin":2,"back_right_kill":2}
 const ExtraStatNames := {"pass_assists":"Passes to assist","forced_attack_error":"Forced attack errors"}
 
 static func performance_awards(player:Dictionary,stats:Dictionary,scope:String,scale_:float,set_number:=0) -> Array:
@@ -46,9 +51,20 @@ static func performance_awards(player:Dictionary,stats:Dictionary,scope:String,s
 				"set_number":set_number,"vp":milestone_reward(threshold,scale_)})
 	return awards
 
+# Unlike personal bests, these goals can be earned again each set.
+const SET_GOALS := {"second_kill":2,"digs":3,"aces":2,"blocks":2,"assists":6,"kills":5,"in_system_pass":4,"cover":2}
+
+static func set_goals(stats:Dictionary,number:int,scale_:float) -> Array:
+	var rewards:=[]
+	for key in SET_GOALS:
+		var target:int=SET_GOALS[key]
+		if int(stats.get(key,0))>=target:
+			rewards.append({"scope":"Set goal","set_number":number,"label":Accolades[key],"count":target,"vp":roundi(12.*scale_)})
+	return rewards
+
 static func achievement_title(item:Dictionary) -> String:
 	var scope:=str(item.get("scope","Career"))
-	if scope=="Set": scope+=" %d"%int(item.set_number)
+	if scope in ["Set","Set goal"]: scope+=" %d"%int(item.set_number)
 	return "%s  ·  %d %s"%[scope,int(item.count),str(item.label).to_lower()]
 
 const MATCH_START_GRADE := .50

@@ -64,6 +64,8 @@ func layout_call() -> void:
 	offset_top=bottom-maxf(172.,get_combined_minimum_size().y)
 	pivot_offset=size
 
+var defense_seen:={}
+
 func open_call(match_game:Node3D) -> void:
 	game=match_game
 	layout_call()
@@ -102,6 +104,13 @@ func open_call(match_game:Node3D) -> void:
 		else:
 			title.text="Block defense  ·  %s S%d"%[game.side_names[signal_side],game.setter_zones[signal_side]]
 			diagram.display_front_row(game,signal_side)
+			var rotation:int=game.setter_zones[signal_side]
+			if defense_seen.has(rotation):
+				remaining=0.
+				post_serve_remaining=0.
+				hide()
+				return
+			defense_seen[rotation]=true
 		modulate.a=0.
 		show()
 		return

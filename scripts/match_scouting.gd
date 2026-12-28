@@ -230,7 +230,7 @@ func wipes(player: String, pass_area: int, attack_route: int, rotation := 0) -> 
 	return cached[key]
 
 func record_serve(server: String, point: Vector3, missed: bool) -> void:
-	if not missed and not serves.has(server): return
+	if not missed and point==Vector3.ZERO and not serves.has(server): return
 	var row: Array=serves.get_or_add(server,[Vector2.ZERO,0.,0])
 	if missed:
 		var at:=Vector2(point.x,point.z)
@@ -238,7 +238,14 @@ func record_serve(server: String, point: Vector3, missed: bool) -> void:
 		row[1]=minf(1.,row[1]+.32)
 		row[2]+=1
 	else:
-		row[1]*=.82
+		# Remember ordinary serves too. Repeated targeting builds a weaker read than an ace.
+		if point!=Vector3.ZERO:
+			var at:=Vector2(point.x,point.z)
+			var repeated:bool=row[2]>0 and row[0].distance_to(at)<2.
+			row[0]=row[0].lerp(at,.25) if row[2]>0 else at
+			row[2]+=1
+			row[1]=minf(.85,row[1]*.92+.10) if repeated else row[1]*.72
+		else: row[1]*=.82
 	dirty=true
 	revision+=1
 

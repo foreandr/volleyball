@@ -4,6 +4,16 @@ const Court = preload("res://scripts/court_dimensions.gd")
 const Player = preload("res://scripts/volleyball_player.gd")
 const Kit = preload("res://scripts/practice_kit.gd")
 const Seat = preload("res://scripts/bleacher_seat.gd")
+const Physics=preload("res://scripts/gym_physics.gd")
+
+static func obstacle(node:Node3D,size:Vector3,center:Vector3) -> void:
+	var box:=BoxShape3D.new()
+	box.size=size
+	var anchor:=Node3D.new()
+	node.add_child(anchor)
+	anchor.position=center
+	Physics.solid(anchor,box,Physics.EQUIPMENT)
+
 var game:Node3D
 var teams: Array[Dictionary]=[]
 var exchange: Dictionary = {}
@@ -39,12 +49,14 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 		label.position=Vector3(runout-.14,.025,box_depth)
 		label.rotation=Vector3(-PI*.5,0.,-PI*.5)
 		court.add_child(label)
+		obstacle(self,Vector3(1.32,1.34,4.05),Vector3(runout-.29,.67,depth))
 		var seat_z:=depth+1.10
 		var staff_trainer: Node3D
 		var assistant: Node3D
 		for role in ["Assistant coach","Trainer"]:
 			var staff:=actor(club.kit,true)
 			staff.display_name=club.staff[role].name
+			staff.shirt_fabric.set_shader_parameter("team_crest",preload("res://scripts/club_emblem.gd").texture(str(club.get("mark",club.name)),club.kit))
 			if role=="Assistant coach": assistant=staff
 			else: staff_trainer=staff
 			staff.set_meta("bench_role",role)
@@ -62,6 +74,7 @@ func configure(court:Node3D,match_game:Node3D,clubs:Array[Dictionary]) -> void:
 			var standby:=actor(jersey,false,accent)
 			teams[side].reserves.append(standby)
 			standby.set_meta("bench_role","Warm-up")
+			obstacle(standby,Vector3(.55,1.76,.55),Vector3.UP*.88)
 			if i==0: teams[side]["reserve"]=standby
 			standby.apply_profile(reserves[i])
 			standby.position=Vector3(runout-.42+(i%2)*.86,.045,box_depth-.78+floori(i/2.)*.78)
@@ -244,7 +257,7 @@ func step_exchange(delta: float) -> bool:
 	var ready := walk_exchange(player,exchange.formation,delta)
 	if seated and ready:
 		player.reset_ready_idle()
-		reserve.reset_ready_idle()
+		reserve.play_action("base/Idle",.15)
 		exchange.clear()
 		return true
 	return false

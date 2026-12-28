@@ -29,11 +29,12 @@ func shifted_lane(slot:int,x:float) -> float:
 func edit_width(step:int) -> void:
 	var route:String=Playbook.Routes[tempo_slot]
 	var hitter:int=g.manual_play_hitter(route)
-	if hitter<0: return
-	var base:Vector3=Playbook.lane(route,g.stock_attack_lane(hitter),forecast_set_origin(),0,g.is_back_row_opposite(hitter))
+	if hitter<0 and route!="right": return
+	var base:=Vector3(-g.CourtDimensions.HALF_WIDTH+.75,.065,3.2)
+	if hitter>=0: base=Playbook.lane(route,g.stock_attack_lane(hitter),forecast_set_origin(),0,g.is_back_row_opposite(hitter))
 	var old:=shifted_lane(tempo_slot,base.x)
 	var previous:=route_steps[tempo_slot]
-	route_steps[tempo_slot]+=step
+	route_steps[tempo_slot]=roundi((base.x-old)/WIDTH_STEP)+step
 	if is_equal_approx(old,shifted_lane(tempo_slot,base.x)): route_steps[tempo_slot]=previous
 
 var base_tempos:Array[int]=[1,0,1,1]
@@ -840,22 +841,38 @@ func jumping_pocket_time(at:float) -> float:
 	return clampf(g.arrival(2.68),at-.10,at)
 
 # Feed the existing acceleration and footwork controller, in camera space.
+# The same projected foot position drives both the ring and ground assist.
+func setting_spot() -> Vector3:
+	var height:float=g.human.height_cm*.0108
+	var at:float=g.arrival(height)
+	if not is_finite(at) or at<g.elapsed: return Vector3.INF
+	var point:Vector3=g.frames[0].to_local(g.path_point(at))
+	if point.y<height-.25 or point.z>g.Net.NET_Z-g.Net.RADIUS: return Vector3.INF
+	var heading:Vector3=zone_four_heading() if square_four() else g.human.basis.z.slide(Vector3.UP).normalized()
+	return point.slide(Vector3.UP)-heading*.19
+
+var guiding_set:=false
+
 func jump_set_steps(stick:Vector2,controls:RefCounted) -> Vector2:
-	if bump_set or is_finite(set_met) or (lane<0 and not dump_call) or g.set_jumps[0].active or fake_set: return stick
-	if not set_jump or (standing_fallback and not dump_call):
+	guiding_set=false
+	if bump_set or is_finite(set_met) or g.set_jumps[0].active or fake_set: return stick
+	if not set_jump or (standing_fallback and not dump_call) or lane<0:
 		if dump_call: return stick
-		var height:float=g.human.height_cm*.0108
-		var standing_at:float=g.arrival(height)
-		var seconds:float=standing_at-g.elapsed
-		if seconds<=.025 or seconds>.60: return stick
-		var contact:Vector3=g.frames[0].to_local(g.path_point(standing_at))
-		if contact.y<height-.12 or contact.z>g.Net.NET_Z-g.Net.RADIUS: return stick
-		var step:Vector3=(contact-g.human.position-setup_heading()*.19).slide(Vector3.UP)
+		var spot:=setting_spot()
+		if not spot.is_finite(): return stick
+		var seconds:float=g.arrival(g.human.height_cm*.0108)-g.elapsed
+		if seconds>.88: return stick
+		var step:Vector3=(spot-g.human.position).slide(Vector3.UP)
 		var distance:=step.length()
-		if distance>1.12 or distance>seconds*4.5+.25: return stick
 		var input:=Vector2(step.dot(controls.match_move_direction(Vector2.RIGHT)),step.dot(controls.match_move_direction(Vector2.DOWN)))
-		if stick.dot(input.normalized())<-.55: return stick
-		return input.normalized()*clampf((distance-.055)/maxf(.28,seconds*2.7),0.,1.)
+		var toward:=input.normalized()
+		var alignment:=stick.dot(toward)
+		if alignment<-.45 or (distance>1.12 and alignment<.32) or (lane<0 and stick.length()<.2): return stick
+		if distance>2.8: return stick
+		guiding_set=true
+		var pace:=smoothstep(.04,.58,distance)
+		var blend:=1.-smoothstep(.48,1.95,distance)*.65
+		return stick.normalized().lerp(toward,blend).limit_length(1.)*pace
 	var at:float=g.arrival(2.4)
 	var left:float=at-g.elapsed
 	if left<.39 or left>1.05: return stick

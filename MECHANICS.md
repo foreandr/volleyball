@@ -535,3 +535,11 @@ For controlled timing comparisons, run the five headless rates documented in too
 Six-on-six dig targets sit 2.75 m off the net at the setter lane, independent of player position. Secondary setters select only pins in front of their zone-four-facing stance. Libero pin outlets remain available in both directions.
 
 In sixes, urgent falling balls prioritize the nearest available player at the projected landing. Low-speed digs use reduced target scatter. On good passes, CPU pin sets move 12 cm closer to the net within the safe contact limit. Off-ball teammates face the live ball during the set.
+
+### Sixes tuning and regression checks
+
+- Block exits retain 39% of incoming speed when driven down and 9-17% when deflected up. No minimum rebound distance applies. A returned block counts as a free ball for possession and a deflection for reaction time. Fast defense adds 55 ms and attacking-side cover adds another 115 ms.
+- Standing-set guidance samples the descending ball at hand height and offsets the feet 19 cm behind the contact. Assist runs in the last 880 ms, using the normal movement controller. A committed jump keeps the jump controller.
+- A clean swing projected just beyond a sideline or baseline can retain its original release on 4% of close misses within 22 cm. This is conditional on a near miss, not a target error rate. Court and scoring rules stay unchanged.
+- Career roster left-hand probabilities are 4% at either outside, 5% for middles and liberos, and 50% for opposites and setters. Migration preserves the user. A club near its budget can trade once per offseason with a same-tier club if the swap fits both budgets. Set goals pay 12 base VP and wins pay 20 before salary and simulation scaling.
+- Run tools/check_match_balance.gd for block pace, whistle selection, serve learning, handedness, contract rewards, trades and line margins.

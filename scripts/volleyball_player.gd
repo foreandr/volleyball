@@ -541,7 +541,7 @@ func limit_live_turns(replay_controller: Object) -> void:
 	turn_replay=replay_controller
 	process_priority=49 # after gameplay steering, before replay capture
 
-func step_live_turn(dt: float) -> void:
+func step_live_turn(dt: float, chasing:=false) -> void:
 	if is_instance_valid(turn_replay):
 		if turn_replay.active or not is_visible_in_tree():
 			last_live_yaw=INF
@@ -557,7 +557,7 @@ func step_live_turn(dt: float) -> void:
 				turn_goal=yaw
 			else:
 				if reflected!=last_live_reflected or absf(angle_difference(last_live_yaw,yaw))>.00001: turn_goal=yaw
-				last_live_yaw=rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*minf(dt,1./30.))
+				last_live_yaw=rotate_toward(last_live_yaw,turn_goal,MAX_LIVE_TURN*(1.7 if chasing else 1.)*minf(dt,1./30.))
 				var correction := angle_difference(yaw,last_live_yaw)
 				if absf(correction)>.00001: basis=Basis(Vector3.UP,correction)*pose_basis
 			last_live_reflected=reflected

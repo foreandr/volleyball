@@ -10,6 +10,12 @@ var block_frame:=-1
 # Author the head before joint limits and replay capture. The shoulders and
 # collision chains remain in the block pose even when the ball changes lanes.
 func follow_block(rig:Skeleton3D,point:Vector3,dt:float) -> void:
+	follow_contact(rig,point,dt,false)
+
+func follow_attack(rig:Skeleton3D,point:Vector3,dt:float) -> void:
+	follow_contact(rig,point,dt,true)
+
+func follow_contact(rig:Skeleton3D,point:Vector3,dt:float,attacking:bool) -> void:
 	var head:=rig.find_bone("Head")
 	if head<0: return
 	var neck:=rig.get_bone_parent(head)
@@ -20,6 +26,11 @@ func follow_block(rig:Skeleton3D,point:Vector3,dt:float) -> void:
 	var pitch:=atan2(local.y,Vector2(local.x,local.z).length())
 	# Release the read smoothly once a ball passes behind the blocker.
 	var front:=1.-smoothstep(1.65,2.55,absf(yaw))
+	if attacking:
+		# Near vertical, horizontal noise must not flip the head left to right.
+		var overhead:=smoothstep(.85,1.45,pitch)
+		yaw=lerpf(yaw,angles.x,overhead)
+		front=lerpf(front,1.,overhead)
 	var goal:=Vector2(clampf(yaw,-1.15,1.15),clampf(pitch,-.74,1.14))*front
 	angles=angles.move_toward(goal,dt*8.5)
 	var turn:=Basis(Vector3.UP,angles.x)*Basis(Vector3.RIGHT,-angles.y)

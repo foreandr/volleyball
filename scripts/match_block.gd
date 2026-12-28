@@ -4,7 +4,7 @@ const Swing = preload("res://scripts/spike_arm_swing.gd")
 const HandPose = preload("res://scripts/hand_setting_pose.gd")
 const Net = preload("res://scripts/net_collision.gd")
 const Jump = preload("res://scripts/setter_jump.gd")
-const TOUCH_SPEED_RETENTION := 0.50
+const TOUCH_SPEED_RETENTION := 0.39
 const MAX_CHEST_ABOVE_TAPE := .25
 
 static func spread_block_fingers(pose: Array, rig: Skeleton3D, author: RefCounted, side: String, weight: float) -> void:
@@ -268,16 +268,14 @@ func block_rebound(hit:Dictionary,incoming:Vector3,attack_direction:float,blocki
 		outgoing=reflection*.42
 	return {"stuff":stuff,"velocity":deep_rebound(hit.point,block_exit_velocity(outgoing,incoming,blocking_skill),attack_direction)}
 
-# Preserve lateral deflection and lift while giving a block two metres of court depth.
-static func deep_rebound(point:Vector3,velocity:Vector3,fallback_direction:float) -> Vector3:
+# A block may fall straight down. Never add speed to force a minimum depth.
+static func deep_rebound(point:Vector3,velocity:Vector3,_fallback_direction:float) -> Vector3:
 	const Flight=preload("res://scripts/pass_flight.gd")
 	const Net=preload("res://scripts/net_collision.gd")
-	var direction:=signf(velocity.z) if absf(velocity.z)>.001 else (-1. if fallback_direction<0. else 1.)
+	if absf(velocity.z)<=.001: return velocity
+	var direction:=signf(velocity.z)
 	var offset:=point.z-Net.NET_Z
-	var air_time:=maxf(.001,Flight.landing_time(point,velocity))
-	var travel:=maxf(2.,2.-offset*direction)
-	velocity.z=direction*maxf(absf(velocity.z),travel/air_time)
-	if offset*direction<0.:
+	if offset*direction<0. and -offset/velocity.z<Flight.landing_time(point,velocity):
 		var crossing:=-offset/velocity.z
 		if point.y+velocity.y*crossing-.5*Flight.GRAVITY*crossing*crossing<Net.NET_TOP+Net.RADIUS:
 			# A low touch stays on the near side when its exit would run into the mesh.
@@ -287,7 +285,7 @@ static func deep_rebound(point:Vector3,velocity:Vector3,fallback_direction:float
 static func block_exit_velocity(direction: Vector3,incoming: Vector3,blocking_skill:=50.) -> Vector3:
 	var retention := TOUCH_SPEED_RETENTION
 	if direction.y>0.:
-		retention=lerpf(.20,.10,clampf(blocking_skill/100.,0.,1.))
+		retention=lerpf(.17,.09,clampf(blocking_skill/100.,0.,1.))
 	return direction.normalized()*incoming.length()*retention
 
 static func first_capsule_touch(start: Vector3,finish: Vector3,a: Vector3,b: Vector3,radius: float) -> Dictionary:

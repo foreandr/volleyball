@@ -16,7 +16,7 @@ const ROSTER_VERSION := 1
 const Salaries := [3600,9000,18000]
 const LegacySalaryBases := [24000,78000,230000]
 const SALARY_VERSION := 5
-const LEFT_HAND_RATES := {"Opposite":.48,"P1":.19,"P2":.06,"M1":.02,"M2":.02,"Setter":.05,"Libero":.05}
+const LEFT_HAND_RATES := {"Opposite":.50,"P1":.04,"P2":.04,"M1":.05,"M2":.05,"Setter":.50,"Libero":.05}
 const Roles := ["Setter","P1","M1","Opposite","P2","M2","Libero"]
 const RoleGroups := {"Setter":"Setter","P1":"Outside","P2":"Outside","M1":"Middle","M2":"Middle","Opposite":"Opposite","Libero":"Libero"}
 const Ratings := {
@@ -109,7 +109,7 @@ static func create(seed_: int, profile: Dictionary, first_year: int) -> Dictiona
 	var rng := random_for(seed_)
 	var world := {"seed":seed_,"year":first_year,"first_year":first_year,"day":date(first_year,9),
 		"teams":{},"players":{},"agents":{},"brands":{},"schedule":{},"results":{},"honors":[],
-		"salary_version":SALARY_VERSION,"club_names_version":1,"role_handedness":true,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
+		"salary_version":SALARY_VERSION,"club_names_version":1,"role_handedness":2,"pro_jump_ratings":true,"history":[],"cash":0,"user_team":"","offer":{},"milestones":[],"practice":{},"retired":{},"roster_version":ROSTER_VERSION,"club_standouts":true,"pro_agents_only":true,"unique_numbers":true}
 	world.nations=Nations.duplicate()
 	var nationality := str(profile.get("country","CA"))
 	if not nationality.is_empty() and nationality not in world.nations: world.nations[-1]=nationality
@@ -183,7 +183,7 @@ static func migrate_role_handedness(world:Dictionary) -> void:
 		var player:Dictionary=world.players[id]
 		var rng:=random_for(int(world.seed)+("handedness:"+id).hash())
 		player.profile.handedness=role_handedness(str(player.role),rng.randf())
-	world.role_handedness=true
+	world.role_handedness=2
 
 static func add_player(world: Dictionary, team_id: String, slot: int, rng: RandomNumberGenerator, assigned_role := "") -> void:
 	var team: Dictionary = world.teams[team_id]
@@ -497,7 +497,7 @@ static func interested_clubs(world: Dictionary) -> Array:
 	var appeal := recruiting_score(player,agent)
 	var offers := []
 	for tier in HIGH_SCHOOL:
-		if tier > 0 and appeal < recruiting_cutoff(tier): continue
+		if tier > 0 and appeal < recruiting_cutoff(tier) and tier!=world.teams[world.user_team].tier: continue
 		var candidates := []
 		for team_id: String in world.teams:
 			var club: Dictionary = world.teams[team_id]
@@ -508,11 +508,16 @@ static func interested_clubs(world: Dictionary) -> Array:
 					incumbent = minf(incumbent, selection(world.players[member]))
 			if is_inf(incumbent): incumbent = TIER_RATING[tier] - 12.0
 			var interest := appeal - incumbent + random_for(world.seed + world.year + team_id.hash()).randf_range(-4,4)
+			if team_id==world.user_team:
+				# Include the incumbent in renewal talks, subject to payroll room.
+				interest=maxf(interest,0.)
+			elif tier>0 and appeal<recruiting_cutoff(tier): continue
 			if interest >= -12 or (tier == 0 and world.results["playoffs-%d" % world.teams[world.user_team].tier].champion == world.user_team):
 				candidates.append({"team":team_id,"interest":interest})
 		candidates.sort_custom(func(a,b): return a.interest > b.interest)
 		var issued := 0
 		for candidate: Dictionary in candidates:
+			if issued>=2 and candidate.team!=world.user_team: continue
 			var club: Dictionary = world.teams[candidate.team]
 			var payroll := 0
 			for member: String in club.roster:
@@ -524,7 +529,7 @@ static func interested_clubs(world: Dictionary) -> Array:
 			contract.annual = limit_recruit_salary(world,candidate.team,mini(room,roundi(contract.annual*premium)))
 			offers.append({"team":candidate.team,"contract":contract,"cap_room":room})
 			issued += 1
-			if issued == 2: break
+			if issued>=2 and tier!=world.teams[world.user_team].tier: break
 	return offers
 
 static func sign_offseason_club(world: Dictionary, team_id: String) -> bool:
@@ -746,12 +751,15 @@ static func match_result(world: Dictionary, event: Dictionary, rng: RandomNumber
 			var previous_fame := int(player.fame)
 			var vp := develop(world,id,stats,grade,rng,id=="user" and live.is_empty(),int(live.get("reward",0)) if id=="user" else 0)
 			if id=="user":
-				var scale_:=.5 if live.is_empty() else 1.
+				var scale_:=contract_scale(player)*(.5 if live.is_empty() else 1.)
 				var records:=performance_awards(player,stats,"Match",scale_)
 				var set_no:=0
 				for line:Dictionary in live.get("user_set_stats",[]):
 					set_no+=1
 					records.append_array(performance_awards(player,line,"Set",scale_,set_no))
+					records.append_array(PerformanceRules.set_goals(line,set_no,scale_))
+				if team_id==winner:
+					records.append({"scope":"Match","label":"Win bonus","count":1,"vp":roundi(20.*scale_)})
 				for record:Dictionary in records:
 					record.day=world.day
 					world.milestones.push_front(record)
@@ -903,6 +911,10 @@ static func develop(world: Dictionary, id: String, stats: Dictionary, grade: flo
 	update_sponsor(world,player,rng)
 	return vp
 
+static func contract_scale(player:Dictionary) -> float:
+	# Salary tiers increase the incentive without allowing runaway VP growth.
+	return 1.+log(1.+maxf(0.,float(player.get("contract",{}).get("annual",0)))/maxf(1.,Salaries[0]))*.5
+
 static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scale := 1.) -> int:
 	var player: Dictionary = world.players[id]
 	var reward := 0
@@ -916,7 +928,7 @@ static func credit(world: Dictionary, id: String, stats: Dictionary, reward_scal
 		if not Accolades.has(key): continue
 		for milestone in milestones_crossed(before,before+value):
 			if milestone>before and milestone<=before+value:
-				var vp := milestone_reward(milestone,reward_scale)
+				var vp := milestone_reward(milestone,reward_scale*contract_scale(player) if id=="user" else reward_scale)
 				reward+=vp
 				if id=="user": world.milestones.push_front({"label":Accolades[key],"count":milestone,"vp":vp,"day":world.day})
 	return reward
@@ -1114,6 +1126,45 @@ static func national_lineup(world: Dictionary, pool: Array) -> Array:
 		result.append_array(candidates.slice(0,2 if group in ["Outside","Middle"] else 1))
 	return result
 
+# A club with payroll room can acquire a stronger starter from a club
+# looking to shed salary. Swap like roles and keep both contracts intact.
+static func trade_contracts(world:Dictionary,summary:Dictionary) -> void:
+	summary.trades=[]
+	var payroll:={}
+	var pool:={}
+	for id:String in world.teams:
+		var club:Dictionary=world.teams[id]
+		if club.tier==HIGH_SCHOOL: continue
+		payroll[id]=0
+		for slot in club.roster.size():
+			var key:String=club.roster[slot]
+			var p:Dictionary=world.players[key]
+			payroll[id]+=int(p.contract.get("annual",0))
+			if key=="user" or p.contract.get("years",0)<=0: continue
+			var group:="%s/%s"%[club.tier,p.role]
+			pool.get_or_add(group,[]).append([id,slot,key])
+	var moved:={}
+	for group in pool.values():
+		for a in group:
+			var seller:Dictionary=world.teams[a[0]]
+			if moved.has(a[0]) or payroll[a[0]]<seller.payroll_budget*.95: continue
+			var outgoing:Dictionary=world.players[a[2]]
+			for b in group:
+				if a[0]==b[0] or moved.has(b[0]): continue
+				var buyer:Dictionary=world.teams[b[0]]
+				var incoming:Dictionary=world.players[b[2]]
+				var saving:=int(outgoing.contract.annual)-int(incoming.contract.annual)
+				if saving<=0 or payroll[b[0]]+saving>buyer.payroll_budget or payroll[a[0]]-saving>seller.payroll_budget: continue
+				if selection(outgoing)<=selection(incoming): continue
+				seller.roster[a[1]]=b[2]
+				buyer.roster[b[1]]=a[2]
+				outgoing.team=b[0]
+				incoming.team=a[0]
+				moved[a[0]]=true
+				moved[b[0]]=true
+				summary.trades.append({"from":seller.name,"to":buyer.name,"player":outgoing.profile.name,"return_player":incoming.profile.name})
+				break
+
 static func rollover(world: Dictionary) -> void:
 	var summary := {"year":world.year,"champions":[],"events":[],"retirements":[],"recruits":[],"selections":[]}
 	for tier in LeagueNames.size():
@@ -1153,6 +1204,7 @@ static func rollover(world: Dictionary) -> void:
 				if player.contract.years<=0:
 					free_agents.get_or_add(player.role,[]).append({"id":id,"rank":rank})
 					openings.get_or_add(player.role,[]).append({"team":team_id,"slot":slot,"tier":team.tier})
+	trade_contracts(world,summary)
 	for role in openings:
 		var vacancies: Array=openings[role]
 		var available: Array=free_agents[role]

@@ -294,10 +294,10 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var expected_contact := guide_contact if guide_contact.is_finite() else endpoint
 	var guide_target := rig.to_local(strike_point if phase=="spike" else expected_contact)
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
-	var guide_drop := maxf(smoothstep(.19,.86,reach),follow)
+	var guide_drop := maxf(smoothstep(.19 if serve_arm_motion else .30,.86 if serve_arm_motion else .97,reach),follow)
 	if phase=="spike": guide_drop=1.
 	elif is_finite(contact_offset_seconds):
-		guide_drop=maxf(guide_drop,smoothstep(-.198,-.028,contact_offset_seconds))
+		guide_drop=maxf(guide_drop,smoothstep(-.198 if serve_arm_motion else -.14,-.028 if serve_arm_motion else -.005,contact_offset_seconds))
 	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne)
 	for side in ["l","r"]:
 		Swing.extend_pointing_hand(pose,author,side,airborne*(1.0-guide_drop))

@@ -1552,7 +1552,9 @@ func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
 	if is_in_group("match_soundtrack_off") and not running_sim and not sim_to_sub and not is_instance_valid(match_summary):
 		if game.phase==game.Phase.DEAD and (not is_in_group("point_break_soundtrack") or MenuPresentation.point_music_fading) and not is_in_group("gym_break_soundtrack"):
+			InteractionTrace.begin_work()
 			MenuPresentation.start_point_music(self)
+			InteractionTrace.end_work("point_music")
 		elif game.phase==game.Phase.LIVE and is_in_group("point_break_soundtrack"):
 			MenuPresentation.fade_point_music()
 	if crowd_bed: update_crowd_sound(delta)
@@ -1831,7 +1833,10 @@ func step_match_view(delta: float) -> void:
 		if try_cinematic_replay(): return
 	var finished_live:bool=game.phase==game.Phase.FINISHED and game.track_match_report and game.last_point.get("set_winner",false)
 	if (game.between_sets or finished_live) and not game.replay.active and not sim_to_sub:
-		if game.rallies>crowd_rally: react_to_point()
+		if game.rallies>crowd_rally:
+			InteractionTrace.begin_work()
+			react_to_point()
+			InteractionTrace.end_work("point_crowd")
 		point_signal=""
 		if run_set_break(delta): return
 	if grade_card:
@@ -1869,7 +1874,10 @@ func step_match_view(delta: float) -> void:
 			replay_event_point=-1
 			club_excitement=0
 			merch_settled=false
-		if game.rallies>crowd_rally: react_to_point()
+		if game.rallies>crowd_rally:
+			InteractionTrace.begin_work()
+			react_to_point()
+			InteractionTrace.end_work("point_crowd")
 		if not sim_to_sub and try_cinematic_replay(): return
 	if setter_playbook:
 		var card_was_visible := setter_playbook.visible
@@ -2304,7 +2312,7 @@ static func automatic_replay_qualifies(point:Dictionary,frequency:int) -> bool:
 	match point.get("highlight",""):
 		"Clean kill","Deflected kill": return speed>=[95.,65.,40.][tier]
 		"Bounce": return speed>=[95.,65.,45.][tier] or float(point.get("bounce_rise_speed",0.))>=[6.5,5.,3.8][tier]
-		"Stuff block": return float(point.get("down_speed",0.))>=[8.,4.,0.][tier]
+		"Stuff block": return true
 		"Block out": return speed>=[75.,45.,0.][tier]
 		"Float serve ace": return speed>=[65.,40.,0.][tier]
 		"Spin serve ace": return speed>=[90.,60.,0.][tier]

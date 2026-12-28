@@ -204,6 +204,8 @@ func record(match_: Node3D) -> void:
 	if not pending_ball_sounds.is_empty():
 		sample["ball_sounds"]=pending_ball_sounds
 		pending_ball_sounds=[]
+	if match_.exhibition and match_.phase in [match_.Phase.DEAD,match_.Phase.FINISHED]:
+		sample["point_over"]=true
 	current.append(sample)
 
 func finish_point() -> void:
@@ -271,9 +273,17 @@ func freeze_here(match_:Node3D) -> void:
 	playing=false
 	seek(match_,duration())
 
+static func through_whistle(samples:Array[Dictionary]) -> Array[Dictionary]:
+	var end:=samples.size()
+	while end>1 and samples[end-2].get("point_over",false): end-=1
+	return samples.slice(0,end)
+
 func recent_through_now(match_: Node3D) -> Array[Dictionary]:
-	var recent: Array[Dictionary]=previous.duplicate()
-	recent.append_array(current)
+	# Never splice two rallies together when opening pause replay.
+	if match_.phase==match_.Phase.READY and not match_.serve_pending and not previous.is_empty():
+		return through_whistle(previous)
+	var recent:=through_whistle(current)
+	if not recent.is_empty() and recent.back().get("point_over",false): return recent
 	if recent.is_empty() or recent.back().time<match_.match_clock:
 		var now:=capture(match_)
 		now["trace"]=match_.trace_snapshot()

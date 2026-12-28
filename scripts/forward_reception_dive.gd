@@ -39,7 +39,7 @@ static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D],
 	var rig: Skeleton3D = actor.skeleton
 	var brace_start := maxf(0.41,release_time-WINDUP+CONTACT_POSE_TIME)
 	var since_brace := time-brace_start
-	var slide := 0.95*smoothstep(0.08,0.56,since_brace)
+	var slide := 0.32*smoothstep(0.,0.24,since_brace)+.89*smoothstep(.12,.72,since_brace)
 	var kick := smoothstep(-0.24,-0.08,since_brace)*(1.0-smoothstep(0.19,0.39,since_brace))
 	var travel := 0.23*smoothstep(0.02,0.20,time)+1.35*smoothstep(0.16,0.61,time)+slide
 	var drop := 0.0
@@ -62,8 +62,8 @@ static func sample(actor: Node3D, author: RefCounted, ready: Array[Transform3D],
 		if track_platform:
 			drop -= 0.065*smoothstep(0.14,0.31,time)*(1.0-smoothstep(0.40,0.60,time))
 	if not wide_arm.is_empty():
-		# Carry the lateral lunge farther before contact, then rejoin the normal slide.
-		travel += 0.14*smoothstep(0.12,0.40,time)*(1.0-smoothstep(0.40,0.62,time))
+		# Carry the lateral lunge farther before contact, and retain that distance through recovery.
+		travel += 0.14*smoothstep(0.12,0.40,time)
 	if track_platform and time < CONTACT_POSE_TIME:
 		var contact_travel := unscaled_contact_travel(pancake,not wide_arm.is_empty())
 		var progress := clampf(time/CONTACT_POSE_TIME,0.0,1.0)

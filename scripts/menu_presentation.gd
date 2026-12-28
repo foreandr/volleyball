@@ -319,12 +319,13 @@ func start_point_music(scene:Node) -> void:
 	if not music_enabled or music_user_paused:
 		refresh_music()
 		return
-	var track:=next_music_track(music_track)
-	if track<0:
-		refresh_music()
-		return
+	# The paused deck already holds the next break. Seeking deep into a compressed
+	# track here can stall the first dead-ball frame by hundreds of milliseconds.
 	point_music_fading=false
-	replace_music(track,randf_range(.25,.75)*music_duration(track))
+	if not track_enabled(music_track):
+		replace_music(next_music_track(music_track))
+	else:
+		refresh_music()
 
 func fade_point_music() -> void:
 	if point_music_active and not point_music_fading:

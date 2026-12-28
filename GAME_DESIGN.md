@@ -601,3 +601,13 @@ A front-row outside or opposite on a custom inside set approaches diagonally fro
 In sixes, dig outlets aim between 2.5 and 3 metres off the net near the setter lane. Secondary setters use forward pin sets. Liberos can bump set toward either pin.
 
 Against a committed triple block, the crosscourt defender shades the sideline outside the block shadow. The closest available player takes a ball about to drop. Easy digs aim precisely at the setter lane. After a set, off-ball teammates face the ball in coverage.
+
+### Match movement and career continuity
+
+On a playable pass the setter's marker shows where to plant for a standing set. Moving toward it assists the approach, then eases off near the marker. Pull away to take control. In-system base routes allow independent right-side width changes. Attackers track the set through the approach and swing. C-ball takeoff stays behind the attack line.
+
+Block touches absorb more speed. A clean roof can drop beside the net. Covering a blocked attack takes longer than reading a normal hit. Defenders turn and chase deep balls while short retreats stay square. Forward dives carry their momentum through the slide. CPU scouting learns from ordinary serves as well as aces. Match serves remember the committed setup. Repeated scouting diagrams for the same receiving rotation stay hidden.
+
+Pause replay follows one rally through its whistle or the current frame. Match presentation omits contact and speed popups, favors stuff-block highlights, and resumes break music. Bench staff wear the club crest. Warm-up reserves stand at ease.
+
+Career clubs can renew a contract when payroll permits. During offseason turnover clubs can trade contracted players at the same position for salary relief. The user's club changes remain the user's choice. Set goals repeat every set, including two second-ball kills. Match wins, records and milestones earn VP with a salary multiplier.

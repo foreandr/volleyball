@@ -50,6 +50,13 @@ func _ready() -> void:
 	plant.attack_arm_lift=true
 	plant.back_limit=-15.2
 	plant.load_lead_arm_clip()
+	var saved:Dictionary=StorySession.game_options.get_value("serving","match_setup",{})
+	spin=clampi(saved.get("spin",0),0,3)
+	toss_hands=clampi(saved.get("hands",0),0,2)
+	toss_height=clampf(saved.get("height",0.),ServeRules.TOSS_HEIGHT_MIN,ServeRules.TOSS_HEIGHT_MAX)
+	clearance=clampf(saved.get("clearance",.2),.03,2.2)
+	arc=clampf(saved.get("arc",0.),-1.7,2.)
+	target=saved.get("target",target)
 	grip=StorySession.game_options.get_value("serving","grip_angle",0.)
 
 func _exit_tree() -> void:
@@ -184,10 +191,17 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	hold_time+=dt
 	if not can_toss or hold_time<ServeRules.SERVE_HOLD_SECONDS: return
 	pending=-1
+	if g.exhibition and not g.external_point_reset and not g.warmup_control:
+		var setup:={"spin":spin,"hands":toss_hands,"height":toss_height,"clearance":clearance,"arc":arc,"target":target}
+		if setup!=StorySession.game_options.get_value("serving","match_setup",{}):
+			StorySession.game_options.set_value("serving","match_setup",setup)
+			StorySession.save_options()
 	g.serve.serve_start=station
 	if g.serve_style>=2:
 		g.serve.set_toss_carry_hand(toss_hands)
 	g.serve.reset()
+	preview_inputs.clear()
+	aim(g,0.)
 	g.serve.ball.basis=Basis(Vector3.UP,grip)
 	g.start_serve()
 	g.serve.aim_ring.position=Vector3(target.x,.062,target.z)

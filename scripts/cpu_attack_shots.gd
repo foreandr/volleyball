@@ -6,6 +6,12 @@ const Net = preload("res://scripts/net_collision.gd")
 const Flight = preload("res://scripts/pass_flight.gd")
 const Palm = preload("res://scripts/spike_palm_contact.gd")
 
+static func close_line_miss(contact:Vector3,motion:Vector3,gravity:float) -> bool:
+	if motion.z<=0. or not clears_tape(contact,motion,gravity): return false
+	var land:=contact+motion*Flight.landing_time(contact,motion,gravity)
+	var outside:=maxf(absf(land.x)-CourtDimensions.HALF_WIDTH,land.z-Net.NET_Z-9.)-CourtDimensions.LINE_MARGIN
+	return outside>0. and outside<=.22
+
 static func plan(contact: Vector3, preferred: Vector3, speed: float, spin: float,
 		defenders: Array[Vector3], walls: Array[Vector3], committed_motion:=Vector3.ZERO, high_pin_ball:=false, wipe_penalty:=0., forward_share:=0., read_seams:=false, c_ball:=false, shallow_seams:=true, diagonal_entry:=false, missed_wide:=0., palm: Dictionary = {}, allow_wipe := true, misread := false, read_right_pin:=false, drive_gravity:=INF, lane_input:=0.) -> Dictionary:
 	if contact.z >= Net.NET_Z-0.04 or speed < 1.0:

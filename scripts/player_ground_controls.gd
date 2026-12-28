@@ -30,7 +30,7 @@ static func sprint(axis: Callable) -> bool:
 
 static func block_shuffle_scale(actor:Node3D) -> float:
 	var skill:=clampf(actor.effective_rating("Blocking")/100.,0.,1.)
-	return 1.+.20*skill+.50*skill*skill
+	return 1.+.16*skill+.16*skill*skill
 
 static func speed(focused: bool, sprinting: bool) -> float:
 	if focused: return 4.1 if sprinting else 2.35
