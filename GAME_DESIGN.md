@@ -611,3 +611,5 @@ Block touches absorb more speed. A clean roof can drop beside the net. Covering 
 Pause replay follows one rally through its whistle or the current frame. Match presentation omits contact and speed popups, favors stuff-block highlights, and resumes break music. Bench staff wear the club crest. Warm-up reserves stand at ease.
 
 Career clubs can renew a contract when payroll permits. During offseason turnover clubs can trade contracted players at the same position for salary relief. The user's club changes remain the user's choice. Set goals repeat every set, including two second-ball kills. Match wins, records and milestones earn VP with a salary multiplier.
+
+My Career offers position selection directly after player creation. Keep tutorial returns to the normal lesson path. Before league enrollment, Skip tutorial opens the same picker from Today. Choosing a role starts the high school season without awarding tutorial or scrimmage credit.

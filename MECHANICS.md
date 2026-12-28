@@ -543,3 +543,5 @@ In sixes, urgent falling balls prioritize the nearest available player at the pr
 - A clean swing projected just beyond a sideline or baseline can retain its original release on 4% of close misses within 22 cm. This is conditional on a near miss, not a target error rate. Court and scoring rules stay unchanged.
 - Career roster left-hand probabilities are 4% at either outside, 5% for middles and liberos, and 50% for opposites and setters. Migration preserves the user. A club near its budget can trade once per offseason with a same-tier club if the swap fits both budgets. Set goals pay 12 base VP and wins pay 20 before salary and simulation scaling.
 - Run tools/check_match_balance.gd for block pace, whistle selection, serve learning, handedness, contract rewards, trades and line margins.
+
+Career quick start enrolls the selected athlete once in one of seven lineup slots. The profile, opening roster and completion checkpoint save together. Existing league careers and practice lessons cannot re-enroll. Check with tools/check_career_position.gd.

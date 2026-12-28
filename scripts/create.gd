@@ -654,6 +654,7 @@ func save_player() -> void:
 	if CareerSession.creating:
 		if CareerSession.create_athlete(profile):
 			CareerSession.enter_origin = false
+			CareerSession.choose_start_position = true
 			CareerSession.creating = false
 			CareerSession.athlete_menu = true
 			MenuPresentation.load_scene("res://scenes/story.tscn")

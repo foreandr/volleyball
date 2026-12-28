@@ -13,6 +13,7 @@ var developing := false
 var outfitting := false
 var creating := false
 var enter_origin := false
+var choose_start_position := false
 var defense_finished := false
 var prompt := ConfirmationDialog.new()
 var command := LineEdit.new()
@@ -324,6 +325,30 @@ func match_mvp_id(summary:Dictionary) -> String:
 	if id=="0:career:"+athlete_id: return "user"
 	if id.get_slice(":",1)=="career-world": return id.get_slice(":",3)
 	return ""
+
+func skip_tutorial(role:String) -> bool:
+	if role not in SCRIMMAGE_ROLES or not has_athlete() or league_started() or saved_career_data!=null: return false
+	var world:Dictionary=data.get_value("seasons",athlete_id,{})
+	var athlete:=profile().duplicate(true)
+	athlete.position=role
+	athlete.scouting_id="career:"+athlete_id
+	if world.is_empty() or int(world.get("first_year",-1))!=Season.OPENING_YEAR:
+		world=Season.create(athlete_id.hash(),athlete,Season.OPENING_YEAR)
+	else:
+		world=world.duplicate(true)
+	Season.enroll_high_school(world,athlete,role)
+	# Save the roster and checkpoint together, without credit for unplayed drills.
+	var original:=data
+	data=ConfigFile.new()
+	for section in original.get_sections():
+		for field in original.get_section_keys(section):
+			data.set_value(section,field,original.get_value(section,field))
+	data.set_value("athletes",athlete_id,athlete)
+	data.set_value("seasons",athlete_id,world)
+	data.set_value("league_unlocked",athlete_id,true)
+	if checkpoint("complete",0): return true
+	data=original
+	return false
 
 func finish_opening_scrimmage(role: String, won: bool, rallies: int, seconds: float, grade: float, summary: Dictionary = {}, live_reward := 0) -> int:
 	if not has_athlete() or role not in SCRIMMAGE_ROLES: return 0

@@ -52,6 +52,9 @@ func _ready() -> void:
 	elif CareerSession.enter_origin:
 		CareerSession.enter_origin = false
 		origin()
+	elif CareerSession.choose_start_position:
+		CareerSession.choose_start_position=false
+		choose_start_position()
 	elif CareerSession.athlete_menu:
 		show_athlete()
 	else: show_home()
@@ -295,6 +298,18 @@ func advance_offseason_calendar(world: Dictionary, until: int) -> int:
 		earned += CareerSession.Season.advance(world,mini(until,world.day + 6*DAY_SECONDS))
 	return earned
 
+func choose_start_position() -> void:
+	clear_menu("Choose your position")
+	sim_shortcut.enabled=false
+	var labels:=["Setter","Outside hitter 1","Outside hitter 2","Opposite","Middle blocker 1","Middle blocker 2","Libero"]
+	for i in CareerSession.SCRIMMAGE_ROLES.size():
+		var choice:=add_button(labels[i],start_at_position.bind(CareerSession.SCRIMMAGE_ROLES[i]))
+		if i==0: choice.grab_focus()
+	add_button("Keep tutorial",show_athlete,"back")
+
+func start_at_position(role:String) -> void:
+	if CareerSession.skip_tutorial(role): show_athlete()
+
 func show_athlete() -> void:
 	if not CareerSession.pending_practice_result.is_empty():
 		var result:=CareerSession.pending_practice_result
@@ -424,6 +439,8 @@ func show_athlete() -> void:
 	var next_activity:=add_button(activity,action,icon,daily)
 	var preferred:=next_activity
 	next_activity.name="NextActivity"
+	if not pro:
+		add_button("Skip tutorial",choose_start_position,"forward",daily)
 	if pro and activity=="Practice":
 		var world:=CareerSession.season_world()
 		var available:=CareerSession.off_day_available(world)
