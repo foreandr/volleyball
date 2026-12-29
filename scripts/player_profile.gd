@@ -115,6 +115,10 @@ static func build_note(field:String,p:Dictionary) -> String:
 
 const DEFAULT_VOLLEYBALL_IQ := 80
 
+# Warning a controlled defender gets before an opposing CPU set leaves the hands.
+static func set_read_lead(iq:float) -> float:
+	return .25+.004*clampf(iq,0.,100.)
+
 const RATING_LABELS := {
 	"vertical_in":"Vertical jump",
 	"Forearm setting":"Setting forearms",
@@ -154,8 +158,8 @@ static func rating_note(rating: String, profile: Dictionary) -> String:
 		"Endurance":
 			return "Recovery  %.1f energy/s\nRest delay  0.7 s"%lerpf(1.,10.,float(profile.Endurance)/100.)
 		"Volleyball IQ":
-			return "CPU misread chances\nAttack %.0f%%  ·  Set %.0f%%  ·  Block %.0f%%\nFloor defense %.0f%%  ·  Serve target %.0f%%"%[
-				100.*decision_error_rate(score,false),100.*decision_error_rate(score,true),100.*tactical_error_rate(score,0),
+			return "Read the CPU set %.0f ms early\n+4 ms per point\nCPU misread chances\nAttack %.0f%%  ·  Set %.0f%%  ·  Block %.0f%%\nFloor defense %.0f%%  ·  Serve target %.0f%%"%[
+				1000.*set_read_lead(score),100.*decision_error_rate(score,false),100.*decision_error_rate(score,true),100.*tactical_error_rate(score,0),
 				100.*tactical_error_rate(score,1),100.*tactical_error_rate(score,2)]
 		"Confidence":
 			return "Spike and serve pace after lost points\n1 point %.1f%%  ·  2 points %.1f%%  ·  3+ points %.1f%%"%[

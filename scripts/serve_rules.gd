@@ -15,6 +15,8 @@ const SERVE_PERFECT := .055
 const SERVE_HOLD_SECONDS := .25
 const AIM_HALF_WIDTH := 6.0
 const SERVE_STATION_HALF_WIDTH := 7.0
+# Matches let the server start anywhere on the floor behind the end line.
+const MATCH_STATION_HALF_WIDTH := 10.9
 const CONTROLLER_TOSS_DISTANCE := 1.25
 const AIM_MIN_DEPTH := .2
 const AIM_MAX_DEPTH := 10.5

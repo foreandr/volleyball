@@ -334,6 +334,8 @@ func tick_attack(delta: float) -> void:
 		elif rig.has_meta("pipe_plant_frame"):
 			rig.remove_meta("pipe_plant_frame")
 		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(rig,air_age if jump.active else 0.,age-pin_arrival if stage==Stage.SET else clock-stage_start,clock-swing_drive_started,stage!=Stage.SET)
+	elif jump.active and jump.elapsed>jump.load_duration():
+		preload("res://scripts/practice_joint_limits.gd").face_off_palm_in(setter.skeleton,smoothstep(0.,.08,jump.elapsed-jump.load_duration()))
 
 func select_studio_swing(relative_time:float) -> void:
 	var key:="middle" if absf(rally_set_target.x)<1.5 else ("left" if rally_set_target.x>0. else "right")

@@ -327,16 +327,18 @@ static func stabilize_swing_joints(rig:Skeleton3D, replay_weight:float=-1.) -> v
 
 # One chest-relative arc owns the upper arm, elbow hinge and thumb roll.
 # The same phase reconstructs the pose on live frames and interpolated replay frames.
-const GUIDE_DELAY:=.4
+const GUIDE_DELAY:=.2
+# A serve releases the toss arm sooner so it does not hang above the swing.
+const SERVE_GUIDE_DELAY:=.12
 
 # The lift keeps its original clock. The arm then holds before the delayed pull.
 const GUIDE_HOLD:=.14
 
-static func guide_phase(relative_time:float) -> float:
+static func guide_phase(relative_time:float,delay:=GUIDE_DELAY) -> float:
 	var lift:=clampf((relative_time+.39)/.36,0.,GUIDE_HOLD)
-	return maxf(lift,clampf((relative_time+.39-GUIDE_DELAY)/.36,0.,1.))
+	return maxf(lift,clampf((relative_time+.39-delay)/.36,0.,1.))
 
-static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,drive_age:float,hit:bool) -> void:
+static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,drive_age:float,hit:bool,delay:=GUIDE_DELAY) -> void:
 	rig.set_meta("swing_lock_frame",Engine.get_process_frames())
 	rig.set_meta("lift_palm_weight",0. if hit else 1.-smoothstep(.09,.20,maxf(air_age,0.)))
 	rig.set_meta("off_roll_drive",smoothstep(0.,.09,drive_age))
@@ -345,7 +347,7 @@ static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,d
 		rig.set_meta("off_roll_degrees",clampf(float(settings.get("off_roll_degrees",8.)),0.,30.))
 	stabilize_swing_joints(rig)
 	var pull:=0.
-	if air_age>0.: pull=guide_phase(relative_time)
+	if air_age>0.: pull=guide_phase(relative_time,delay)
 	rig.set_meta("off_elbow_pull",pull)
 	if pull>0.:pose_guide_pull(rig,pull)
 
@@ -377,17 +379,36 @@ static func pose_guide_pull(rig:Skeleton3D,phase:float,drive_weight:float=-1.) -
 	rig.set_bone_pose_rotation(hand,rig.get_bone_rest(hand).basis.orthonormalized().get_rotation_quaternion())
 	wrist=rig.get_bone_global_pose(hand).origin
 	axis=elbow.direction_to(wrist)
+	face_off_palm_in(rig,entry)
+	var local_axis:=rig.get_bone_pose_position(hand).normalized()
 	var weight:float=rig.get_meta("off_roll_drive",0.) if drive_weight<0. else drive_weight
 	if weight<=0.: return
-	var local_axis:=rig.get_bone_pose_position(hand).normalized()
-	var rest:=rig.get_bone_rest(lower).basis.orthonormalized().get_rotation_quaternion()
-	var neutral:=(Quaternion(rest*local_axis,rig.get_bone_pose_rotation(lower)*local_axis)*rest).normalized()
-	rig.set_bone_pose_rotation(lower,neutral)
+	# The saved off-hand roll still trims the thumb upward from there.
 	var thumb:=rig.get_bone_global_pose(rig.find_bone("thumb_03_l")).origin-wrist
 	var lifted:=axis.cross(hinge).normalized()
 	var roll:=thumb.slide(axis).normalized().signed_angle_to(lifted,axis)
 	var limit:=deg_to_rad(float(rig.get_meta("off_roll_degrees",8.)))
-	rig.set_bone_pose_rotation(lower,(neutral*Quaternion(local_axis,clampf(roll,-limit,limit)*weight)).normalized())
+	rig.set_bone_pose_rotation(lower,(rig.get_bone_pose_rotation(lower)*Quaternion(local_axis,clampf(roll,-limit,limit)*weight)).normalized())
+
+# The off palm turns to face the body for the whole way down, at every shot angle.
+static func face_off_palm_in(rig:Skeleton3D,weight:float) -> void:
+	if weight<=0.: return
+	var lower:=rig.find_bone("lowerarm_l")
+	var hand:=rig.find_bone("hand_l")
+	var inward:=rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin.direction_to(rig.get_bone_global_pose(rig.find_bone("upperarm_r")).origin)
+	var axis:=rig.get_bone_global_pose(lower).origin.direction_to(rig.get_bone_global_pose(hand).origin)
+	var goal:=inward.slide(axis)
+	var palm:=(rig.get_bone_global_pose(hand).basis*palm_normal(rig,"l")).slide(axis)
+	if goal.length_squared()<.04 or palm.length_squared()<.04: return
+	var turn:=palm.normalized().signed_angle_to(goal.normalized(),axis)
+	rig.set_bone_pose_rotation(lower,(rig.get_bone_pose_rotation(lower)*Quaternion(rig.get_bone_pose_position(hand).normalized(),turn*weight)).normalized())
+
+# Use rest knuckles so finger curl cannot steer the forearm.
+static func palm_normal(rig:Skeleton3D,side:String) -> Vector3:
+	var wrist:=rig.get_bone_global_rest(rig.find_bone("hand_"+side))
+	var finger:=wrist.affine_inverse()*rig.get_bone_global_rest(rig.find_bone("middle_01_"+side)).origin
+	var across:=wrist.basis.inverse()*(rig.get_bone_global_rest(rig.find_bone("index_01_"+side)).origin-rig.get_bone_global_rest(rig.find_bone("pinky_01_"+side)).origin)
+	return finger.cross(across).normalized()*(-1. if side=="r" else 1.)
 
 static func guide_aim(rig:Skeleton3D,bone:int,current:Vector3,target:Vector3,weight:float) -> void:
 	var parent:=rig.get_bone_global_pose(rig.get_bone_parent(bone)).basis.inverse()

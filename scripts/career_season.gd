@@ -408,6 +408,23 @@ static func offer(world: Dictionary, preferred_tier := -1) -> void:
 static func sign(world: Dictionary) -> bool:
 	return sign_club_contract(world)
 
+# A teammate moves across only when the switch would leave the old spot empty,
+# so every position keeps someone to play it.
+static func switch_position(world: Dictionary, role: String) -> void:
+	var user: Dictionary = world.players.user
+	var previous: String = user.role
+	user.role=role
+	user.profile.position=role
+	if world.user_team.is_empty() or previous==role: return
+	var roster: Array = world.teams[world.user_team].roster
+	if roster.any(func(id): return world.players[id].role==previous): return
+	var movers := roster.filter(func(id): return id!="user" and world.players[id].role==role)
+	if movers.is_empty(): return
+	movers.sort_custom(func(a,b): return selection(world.players[a])<selection(world.players[b]))
+	var cover: Dictionary = world.players[movers[0]]
+	cover.role=previous
+	cover.profile.position=previous
+
 static func available_role(world: Dictionary, team_id: String, preferred: String) -> String:
 	var partner := str({"P1":"P2","P2":"P1","M1":"M2","M2":"M1"}.get(preferred,""))
 	if partner.is_empty(): return preferred
@@ -585,12 +602,21 @@ static func quality(player: Dictionary) -> float:
 	var keys: Array = Ratings[RoleGroups[player.role]]
 	return (float(profile.get(keys[0],40))+float(profile.get(keys[1],40))+float(profile.get(keys[2],40)))/3.
 
+# Coaches give the career athlete some room to play through a rough stretch.
+const COACH_PATIENCE := 8.
+
+static func lineup_score(world:Dictionary,id:String) -> float:
+	var player:Dictionary=world.players[id]
+	if id!="user": return selection(player)
+	# A slump cannot count as worse than average form.
+	return selection(player)+.55*maxf(0.,50.-float(player.form))+COACH_PATIENCE
+
 static func lineup(world: Dictionary, team_id: String) -> Array[String]:
 	var roster: Array = world.teams[team_id].roster
 	var result: Array[String]=[]
 	for role in Roles:
 		var candidates := roster.filter(func(id): return world.players[id].role==role)
-		candidates.sort_custom(func(a,b): return selection(world.players[a])>selection(world.players[b]))
+		candidates.sort_custom(func(a,b): return lineup_score(world,a)>lineup_score(world,b))
 		if not candidates.is_empty(): result.append(candidates[0])
 	return result
 

@@ -561,7 +561,8 @@ func move_player(direction: Vector2, delta: float, track_ball := true, setting_t
 		movement = shuffle_heading*distance_
 	else: side_steps.active = false
 	if setting:
-		actor.position = Court.clamp_setter(actor.position+movement,front_limit)
+		# A server who started deeper than the runoff walks in from there.
+		actor.position = Court.clamp_setter(actor.position+movement,front_limit,minf(Court.RUNOFF_NEAR_BASELINE,actor.position.z))
 	else:
 		actor.position.x = clampf(actor.position.x+movement.x,-4,4)
 		actor.position.z = clampf(actor.position.z+movement.z,-4.5,2.5)

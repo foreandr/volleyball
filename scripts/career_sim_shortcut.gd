@@ -65,12 +65,48 @@ func show_summary() -> void:
 	var dialog:=AcceptDialog.new()
 	dialog.title="Sim to Match"
 	dialog.ok_button_text="Continue"
-	dialog.dialog_text="Interviews  %d     Other media  %d\nDrills  %d     Rest days  %d\n\nFans  +%d     Stamina recovered  %d%%\nPoints earned  +%d"%[tally.interviews,tally.other_media,tally.drills,tally.rest,tally.fans,tally.stamina,tally.vp]
+	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",16)
+	dialog.add_child(stack)
+	var gains:=summary_row(stack,30)
+	summary_amount(gains,"fans","+%d"%tally.fans,"Fans",30)
+	summary_amount(gains,"stamina","+%d%%"%tally.stamina,"Stamina recovered",30)
+	summary_amount(gains,"vp","+%d"%tally.vp,"VP earned",30)
+	stack.add_child(HSeparator.new())
+	var days:=summary_row(stack,24)
+	for entry in [["mic",tally.interviews,"Interviews"],["video",tally.other_media,"Other media"],["court",tally.drills,"Drills"],["rest",tally.rest,"Rest days"]]:
+		summary_amount(days,entry[0],str(entry[1]),entry[2],22)
 	add_child(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	dialog.popup_centered()
 	dialog.get_ok_button().grab_focus()
+
+func summary_row(host:Container,gap:int) -> HBoxContainer:
+	var row:=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",gap)
+	host.add_child(row)
+	return row
+
+func summary_amount(host:Container,symbol:String,amount:String,meaning:String,size:int) -> void:
+	var pair:=HBoxContainer.new()
+	pair.add_theme_constant_override("separation",7)
+	pair.tooltip_text=meaning
+	host.add_child(pair)
+	var art:=TextureRect.new()
+	art.texture=preload("res://scripts/menu_action_icons.gd").texture(symbol)
+	art.custom_minimum_size=Vector2(size,size)
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	if symbol=="vp": art.modulate=Color("ffc96c")
+	pair.add_child(art)
+	var value:=Label.new()
+	value.text=amount
+	value.accessibility_name=meaning+" "+amount
+	value.add_theme_font_size_override("font_size",roundi(size*.78))
+	pair.add_child(value)
 
 func reset_hold() -> void:
 	pad=-1

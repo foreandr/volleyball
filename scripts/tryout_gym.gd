@@ -15,6 +15,60 @@ var rear_extension := 0.0
 var camera_interior:=AABB()
 var stand_overhang:=Rect2()
 
+# Pieces on and in front of each end wall, plus the stepped corner stands beside
+# the serving area. Rendering layers hide them so seats, collisions and the
+# scoreboard's own visibility are untouched.
+const END_NEAR := -13.5
+const END_FAR := 17.3
+var end_parts := {-1:[],1:[]}
+var corner_parts := {-1:[],1:[]}
+var hidden_layers := {}
+var opened_end := 0
+var opened_corner := 0
+
+static func wall_end(z:float) -> int:
+	return int(z>END_FAR)-int(z<END_NEAR)
+
+func collect_end_parts() -> void:
+	for part in get_children():
+		if not part is Node3D: continue
+		var z:float=part.position.z
+		if part is MultiMeshInstance3D and part.multimesh.instance_count>0: z=part.multimesh.get_instance_transform(0).origin.z
+		if part.name.begins_with("End terrace") or part.get_meta("corner_stand",false): corner_parts[-1 if z<4. else 1].append(part)
+		elif wall_end(z)!=0 and not part is ReflectionProbe: end_parts[wall_end(z)].append(part)
+
+func show_parts(parts:Array,shown:bool) -> void:
+	for part:Node3D in parts:
+		var visuals:Array=part.find_children("*","GeometryInstance3D",true,false)
+		if part is GeometryInstance3D: visuals.append(part)
+		for visual:GeometryInstance3D in visuals:
+			if not shown and visual.layers!=0:
+				hidden_layers[visual]=visual.layers
+				visual.layers=0
+			elif shown and hidden_layers.has(visual):
+				visual.layers=hidden_layers[visual]
+				hidden_layers.erase(visual)
+
+# Drop the end wall once the camera has moved out through it.
+func open_for_camera(eye:Vector3) -> void:
+	if not camera_interior.has_volume(): return
+	var z:=to_local(eye).z
+	var end:=int(z>camera_interior.end.z+.05)-int(z<camera_interior.position.z-.05)
+	if end==opened_end: return
+	if opened_end!=0: show_parts(end_parts[opened_end],true)
+	opened_end=end
+	if end!=0: show_parts(end_parts[end],false)
+
+# Clear the corner stands while someone serves from beside or behind them.
+func open_corner(server:Vector3,serving:bool) -> void:
+	var at:=to_local(server)
+	var end:=0
+	if serving and (absf(at.x)>6.4 or absf(at.z-4.)>14.5): end=-1 if at.z<4. else 1
+	if end==opened_corner: return
+	if opened_corner!=0: show_parts(corner_parts[opened_corner],true)
+	opened_corner=end
+	if end!=0: show_parts(corner_parts[end],false)
+
 # Clip along the viewing ray to retain orbit and elevation, including after a side change.
 func indoor_eye(focus:Vector3,eye:Vector3) -> Vector3:
 	var origin:=to_local(focus)
@@ -57,7 +111,7 @@ func box(label_: String,size_: Vector3,center: Vector3,style: Material) -> MeshI
 		shape.size = size_
 		Contacts.solid(part,shape,Contacts.GYM|Contacts.GYM_WALL if is_wall else Contacts.GYM)
 	if label_ in ["Terrace riser","Tier seat back","Glulam ridge span","Glulam column","Bleacher bench","Seat front lip","Seat underframe","Bleacher foot plate","Folding support","Fixture suspension","Daylight glazing","Clerestory frame","Roof steel","Truss lower chord","Truss chord","Wall pad","Fixture diffuser","Championship felt","Backboard square"]:
-		var key := [label_,size_,signf(center.x),style.get_instance_id()]
+		var key := [label_,size_,signf(center.x),style.get_instance_id(),wall_end(center.z)]
 		if not static_batches.has(key): static_batches[key]=[]
 		static_batches[key].append(part)
 	if label_=="Bleacher bench": benches.append(part)
@@ -217,8 +271,8 @@ func _ready() -> void:
 			for wing in [-1,1]:
 				for row in 4:
 					var h:=.4+row*.42
-					box("End terrace",Vector3(6.8,h,.73),Vector3(wing*10.8,h*.5,4.+end*(12.3+row*.74)),shell)
-				box("Suite ribbon",Vector3(7.4,.36,.16),Vector3(wing*10.8,4.62,4.+end*14.7),fascia)
+					box("End terrace",Vector3(6.8,h,.73),Vector3(wing*10.8,h*.5,4.+end*(12.3+row*.74)),shell).set_meta("corner_stand",true)
+				box("Suite ribbon",Vector3(7.4,.36,.16),Vector3(wing*10.8,4.62,4.+end*14.7),fascia).set_meta("corner_stand",true)
 		box("Suspended arena display",Vector3(3.5,1.42,2.1),Vector3(0,9.87,4.),material("172e3b"))
 		box("Display ribbon",Vector3(3.56,.20,2.16),Vector3(0,9.17,4.),paint)
 		for end in [-1,1]:
@@ -247,6 +301,7 @@ func _ready() -> void:
 		crest.shaded = true
 		add_child(crest)
 	wall_text(club_name.to_upper(),Vector3(0,7.47,19.45),.010,club_color)
+	collect_end_parts()
 	var probe := ReflectionProbe.new()
 	probe.position = Vector3(0,5,2)
 	probe.size = Vector3(33,14,38+rear_extension)

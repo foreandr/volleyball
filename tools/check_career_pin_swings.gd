@@ -85,8 +85,8 @@ func run() -> void:
 	service.plant.release()
 	var contact_time:float=service.plant.load_duration()+service.plant.flight_duration(.75,true)*.48
 	var samples:=0
-	# The guide arm holds through contact, then keeps the tucked shape 0.4 s later.
-	var delay:float=load("res://scripts/practice_joint_limits.gd").GUIDE_DELAY
+	# The guide arm releases before contact, then keeps the tucked shape.
+	var delay:float=load("res://scripts/practice_joint_limits.gd").SERVE_GUIDE_DELAY
 	for tick in ceili((contact_time+delay+.08)*120.):
 		var age:float=tick/120.
 		if age>=contact_time-.20 and service.swing_age<0.: service.swing_age=0.
@@ -96,8 +96,6 @@ func run() -> void:
 			service.struck_phase=service.swing_age
 			service.struck_point=service.endpoint
 		service.jump_pose(g,1./120.,after)
-		if after and age-contact_time<=.05:
-			assert(rig.get_bone_global_pose(rig.find_bone("hand_l")).origin.y>rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin.y)
 		if after and age-contact_time>=delay-.03 and age-contact_time<=delay+.07:
 			var upper:=rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin
 			var lower:=rig.get_bone_global_pose(rig.find_bone("lowerarm_l")).origin
@@ -111,7 +109,7 @@ func run() -> void:
 			assert((lower-upper).dot(up)<0.)
 			samples+=1
 	assert(samples>=10)
-	print("PASS spin serve guide arm holds through contact, then tucks 0.4 s later")
+	print("PASS spin serve guide arm tucks soon after contact")
 	service.reset(g)
 	actor.transform=saved_transform
 	var tested:=0

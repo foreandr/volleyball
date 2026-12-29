@@ -29,7 +29,11 @@ func run() -> void:
 	current_scene.show_athlete()
 	var match_: Dictionary=career.Season.user_match(career.season_world(),career.season_world().day)
 	assert(not match_.is_empty())
-	assert(career.Season.lineup_status(career.season_world(),career.season_world().user_team)=="You're coming off the bench")
+	# Keep a clearly stronger teammate ahead so this covers the bench entrance.
+	var league:Dictionary=career.season_world()
+	for id in league.teams[league.user_team].roster:
+		if id!="user" and league.players[id].role==league.players.user.role: league.players[id].form=100.
+	assert(career.Season.lineup_status(league,league.user_team)=="You're coming off the bench")
 	current_scene.find_child("NextActivity",true,false).pressed.emit()
 	assert(not career.season_fixture.is_empty() and not career.season_substitute.is_empty())
 	await scene_changed

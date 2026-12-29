@@ -794,6 +794,7 @@ func front_middle(side:int) -> int:
 
 func middle_showing_quick(side:int) -> bool:
 	var i:=front_middle(side)
+	if forecasting_set: return i>=0 and set_jumps[i].active and quick_flight[side]==flight_number
 	return i>=0 and players[i].position.y>PLAYER_GROUND_Y+.075 and (quick_flight[side]==flight_number or is_human(i))
 
 const MIDDLE_SET_DEPTH := preload("res://scripts/setter_playbook.gd").SYSTEM_DEPTH
@@ -1089,16 +1090,82 @@ func begin_middle_plant(hitter:int,lane:Vector3,height:float,steps:int,load_time
 	quick_lanes[side]=lane
 	quick_flight[side]=flight_number
 
+# A controlled defender reads the CPU setter before release. The setter really
+# commits to this hitter, so the marker shows a decision instead of a guess.
+var set_read:={}
+var next_set_read:=0.
+var set_read_marker:Node3D
+var forecasting_set:=false
+var forecast_lead:=0.
+
+func update_set_read() -> void:
+	if not six_on_six() or not is_human(0) or phase!=Phase.LIVE or external_point_reset or warmup_control:
+		set_read={}
+		return
+	if not set_read.is_empty() and set_read.flight!=flight_number:
+		# Follow the hitter through the set, then clear on the next contact.
+		if flight_kind=="set" and team(last_player)==1 and flight_number==int(set_read.flight)+1:
+			if not set_read.has("released") and expected_hitter>=0:
+				set_read.released=true
+				set_read.hitter=expected_hitter
+				set_read.x=attackers[1].rally_set_target.x
+			return
+		set_read={}
+		next_set_read=0.
+	if not set_read.is_empty() or flight_kind!="pass" or possession_team!=1 or touches!=1 or rally_setter<0 or team(rally_setter)!=1: return
+	var cue:=next_touch_cue if is_finite(next_touch_cue) else arrival(hand_contact_height(cpu_technique if cpu_choice==rally_setter else 1))
+	if cue-elapsed>Player.Profile.set_read_lead(volleyball_iq(0)*100.): return
+	# Weighing every hitter is not free. Retry an undecided read 20 times a second.
+	if match_clock<next_set_read: return
+	next_set_read=match_clock+.05
+	var point:=frames[1].to_local(path_point(cue))
+	var hitter:=-1
+	if (cpu_dump and cpu_choice==rally_setter) or (cpu_second_spike and attackers[1].enabled):
+		hitter=rally_setter
+	else:
+		forecasting_set=true
+		forecast_lead=cue-elapsed
+		hitter=forecast_set_hitter(rally_setter,point)
+		forecasting_set=false
+	if hitter<0: return
+	# A quick depends on the runner's jump, which only settles late in the pass.
+	# Hold the read until then instead of showing a guess.
+	if hitter==front_middle(1) and cue-elapsed>.25: return
+	var x:=point.x if hitter==rally_setter else (middle_set_lane(1,point).x if hitter==front_middle(1) else delivery_lane(rally_setter,hitter,point).x)
+	set_read={"flight":flight_number,"setter":rally_setter,"hitter":hitter,"x":x,"lead":cue-elapsed}
+	trace.write("set_read",match_clock,set_read)
+
+func forecast_set_hitter(setter:int,point:Vector3) -> int:
+	if active_identities.get(setter,-1)==6: return libero_outlet(setter)
+	return int(rate_set_options(setter,point,cpu_technique==0).get("hitter",-1))
+
+func committed_hitter(setter:int) -> int:
+	if set_read.is_empty() or set_read.flight!=flight_number or set_read.setter!=setter or set_read.hitter==setter: return -1
+	return set_read.hitter
+
+func show_set_read() -> void:
+	var visible_:bool=not set_read.is_empty() and not replay.active and phase==Phase.LIVE and not spectator
+	if not visible_:
+		if set_read_marker: set_read_marker.hide()
+		return
+	if not set_read_marker:
+		set_read_marker=preload("res://scripts/set_read_marker.gd").new()
+		add_child(set_read_marker)
+	var hitter:Node3D=players[set_read.hitter]
+	set_read_marker.place(hitter.global_position+Vector3.UP*hitter.height_cm*.01,frames[1].to_global(Vector3(set_read.x,Net.NET_TOP+.14,Net.NET_Z)),match_clock)
+
 func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	var side:=team(setter)
 	if active_identities.get(setter,-1)==6:
-		rally_hitter=libero_outlet(setter)
+		rally_hitter=libero_outlet(setter,committed_hitter(setter))
 		return
 	read_pipe(side,true)
 	if rally_hitter>=0 and (team(rally_hitter)!=side or rally_hitter==setter or interrupted_hitters.has(rally_hitter) or excluded_from_attack(rally_hitter)):
 		rally_hitter=-1
 	if side==0 and called_this_pass and rally_hitter==0 and not interrupted_hitters.has(0): return
 	var rate := rate_set_options(setter,point,pins_only)
+	var committed:=committed_hitter(setter)
+	if not rate.is_empty() and committed>=0 and rate.options.has(attack_route_for(committed)): rate.hitter=committed
 	if not rate.is_empty():
 		rally_hitter = rate.hitter
 		setter_option_read = rate.options
@@ -1123,6 +1190,7 @@ func middle_running(side:int) -> bool:
 	var middle:=front_middle(side)
 	if middle<0 or interrupted_hitters.has(middle) or recoveries.has(middle) or yielding.has(middle): return false
 	if is_human(middle): return middle_showing_quick(side)
+	if forecasting_set: return setter_can_run_middle[side]
 	return quick_actor[side]==middle and quick_flight[side]==flight_number and set_jumps[middle].active
 
 func set_pattern_available(setter:int,hitter:int,point:Vector3) -> bool:
@@ -1332,7 +1400,7 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 	var grounded_middle:=false
 	if not quick and not pins_only and middle>=0 and setter_can_run_middle[side] and not set_jumps[middle].active and point.z>=Net.NET_Z-MIDDLE_SET_DEPTH:
 		var gap:float=(middle_set_lane(side,point)-players[middle].position).slide(Vector3.UP).length()
-		grounded_middle=gap<=3.2 and can_set_to(setter,middle,point)
+		grounded_middle=gap<=(4.6 if forecasting_set else 3.2) and can_set_to(setter,middle,point)
 	var best := {}
 	var best_score := -INF
 	var scores := {}
@@ -1371,6 +1439,8 @@ func rate_set_options(setter: int, point: Vector3, pins_only := false) -> Dictio
 		var ready_time := 0.
 		if route in ["left","right"] and not is_human(i):
 			var window := pin_contact_window(setter,i,point,lane)
+			# The hitter keeps running for the rest of the pass.
+			if forecasting_set: window.slack+=forecast_lead
 			if window.slack<0.:
 				late[route]=window
 				candidate.reason="Late · needs %.2f s, has %.2f s"%[window.ready,window.arrival]
@@ -1454,6 +1524,7 @@ func pipe_runner_ready(index:int) -> bool:
 	var runner:=players[index].position
 	# The airborne lead is not ground the runner still has to cover.
 	var line:=Net.NET_Z-3.
+	if forecasting_set: return pipe_run_distance(runner,lane)<=3.4
 	return runner.z<=line and lane.z-runner.z>=.35 and absf(lane.x-runner.x)<=.75 and pipe_run_distance(runner,lane)<=1.30
 
 func pipe_run_distance(runner:Vector3,lane:Vector3) -> float:
@@ -2178,6 +2249,7 @@ func prepare_serve(style: int, station := Vector3.INF) -> void:
 		jump_serve_gaze.track_fast_motion=false
 	jump_serve_gaze=null
 	serve_run_rotations.clear()
+	foot_fault=false
 	if is_instance_valid(serve):
 		serve.hide()
 		serve.queue_free()
@@ -2458,12 +2530,21 @@ func input_receive(technique: int) -> void:
 	if receiving_team == 0 and not blocks.has(0):
 		queue_receive(0,technique)
 
-func check_service_foot_fault(grounded: bool) -> bool:
-	if not grounded or phase!=Phase.READY or not serve_pending: return false
+var foot_fault := false
+
+# The whistle goes as the foot lands on the line. The server still finishes the
+# serve, and the point is over at contact (or on a missed toss).
+func check_service_foot_fault(grounded: bool) -> void:
+	if foot_fault or not grounded or phase!=Phase.READY or not serve_pending: return
 	var index := server_index()
 	var side := team(index)
-	if not CourtDimensions.grounded_service_foot_over_line(players[index].skeleton,frames[side]): return false
-	service_fault("Foot fault","serve")
+	if not CourtDimensions.grounded_service_foot_over_line(players[index].skeleton,frames[side]): return
+	foot_fault=true
+	foot_fault_called.emit()
+
+func finish_foot_fault() -> bool:
+	if not foot_fault: return false
+	award(1-service_team,"Foot fault")
 	return true
 
 func service_fault(reason:String,flight:String) -> void:
@@ -2476,7 +2557,7 @@ func service_fault(reason:String,flight:String) -> void:
 	if manual and is_human(index): manual.service.toss_guide.hide()
 	phase=Phase.LIVE
 	launch(at,Vector3.DOWN*.5,flight,index)
-	award(1-team(index),reason)
+	award(1-team(index),"Foot fault" if foot_fault else reason)
 
 func start_serve() -> void:
 	if serve_pending: return
@@ -2749,6 +2830,7 @@ func report_missed_set(hitter:int,reason:String) -> void:
 	})
 
 signal set_completed
+signal foot_fault_called
 
 func simulate_bench_point() -> void:
 	if phase==Phase.FINISHED: return
@@ -4135,7 +4217,9 @@ func manual_quick_speed() -> float:
 func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=false) -> Dictionary:
 	var runner := players[hitter]
 	var jump := set_jumps[hitter]
-	var age: float = jump.elapsed-jump.load_duration()
+	# Project a jump already under way to the moment the setter releases.
+	var ahead:=forecast_lead+.04 if forecasting_set else 0.
+	var age: float = jump.elapsed-jump.load_duration()+ahead
 	if age<=0. or jump.air_time<=0. or (not manual_quick and (runner.position-point).slide(Vector3.UP).length()<MIDDLE_RUNWAY_DISTANCE-.18):
 		return {}
 	var earliest := maxf(.13,jump.air_time*(.51 if tempo==0 and not manual_quick else .55)-age)
@@ -4147,7 +4231,7 @@ func airborne_quick_feed(hitter: int, point: Vector3, tempo: int, manual_quick:=
 	for sample in 9:
 		var duration := lerpf(earliest,latest,sample/8.)
 		var phase: float = (age+duration)/jump.air_time
-		var root: Vector3 = runner.position+jump.projected_air_carry(duration)
+		var root: Vector3 = runner.position+jump.projected_air_carry(duration+ahead)
 		root.y=jump.start.y+4.*jump.height*jump.COURT_VERTICAL_SCALE*phase*(1.-phase)
 		root.z=minf(root.z,jump.front_limit)
 		var target := root+right*.18+forward*.38
@@ -5070,11 +5154,17 @@ func advance_attackers(delta: float) -> void:
 func player_game_point_attack() -> bool:
 	return phase==Phase.LIVE and not spectator and not replay.active and score[0]+1>=win_score and score[0]>=score[1]+1 and flight_kind in ["spike","dump"] and last_player>=0 and team(last_player)==0
 
+func last_serve_is_human() -> bool:
+	return is_instance_valid(serve) and serve.player==human
+
 func settle_point(delta: float) -> void:
-	if manual and manual.service.plant.active:
+	if manual and manual.service.launched and last_serve_is_human():
+		manual.service.follow(self,delta)
+		if manual.service.plant.active or serve.swing_time<serve.recovery_end(): animated[0]=true
+	elif manual and manual.service.plant.active:
 		manual.service.plant.step(human,delta,Vector2.ZERO)
 		animated[0]=true
-	if not serve.moved_after_contact and serve.swing_time < serve.recovery_end(): serve.step(delta)
+	elif not serve.moved_after_contact and serve.swing_time < serve.recovery_end(): serve.step(delta)
 	InteractionTrace.begin_work()
 	advance_set_jumps(delta)
 	InteractionTrace.begin_work()
@@ -8768,7 +8858,10 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 	for index in deferred_cpu_pose.size():
 		if deferred_cpu_pose[index]>0. and owns_action(index): deferred_cpu_pose[index]=0.
 	if not spectator and phase==Phase.LIVE: aim_receive(0)
-	if record_rendered_frame: update_player_guide()
+	update_set_read()
+	if record_rendered_frame:
+		update_player_guide()
+		show_set_read()
 	if phase in [Phase.DEAD,Phase.FINISHED]:
 		dead_age += delta
 		settle_point(delta)
@@ -8813,16 +8906,17 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 		if not is_human(server_index()) and ready_age >= 0.65: start_serve()
 		if manual:
 			manual_ready_movement(delta,controls,true)
-			if is_human(server_index()): return
+			# A foot fault can end the point and hand over the serve on this very step.
+			if phase!=Phase.READY or is_human(server_index()): return
 		else: pose_serve_receive_wait(delta)
 		if not serve_pending: return
 		var jump_serve := serve.has_method("takeoff_time")
-		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
+		check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time())
 		serve.step(delta)
 		if jump_serve and serve.missed_toss:
 			service_fault("Service fault","free")
 			return
-		if check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time()): return
+		check_service_foot_fault(not jump_serve or serve.swing_time<=serve.takeoff_time())
 		if is_instance_valid(jump_serve_gaze) and serve.swing_time>serve.takeoff_time():
 			track_jump_serve_ball(serve.ball)
 		if not is_finite(serve.contact_clock): return
@@ -8841,6 +8935,7 @@ func advance_match_step(delta:float, controls:RefCounted, record_rendered_frame:
 		var spin_rate: float = serve.reception_spin_rps()
 		launch(strike,serve_motion,"serve",server_index(),spin_rate,-1,Vector3.ZERO,Vector3.INF,serve_spin,true)
 		track_jump_serve_ball(ball)
+		finish_foot_fault()
 		return
 	var measure_started:=Time.get_ticks_usec() if measure_step_costs else 0
 	if manual and manual.service.launched: manual.service.follow(self,delta)

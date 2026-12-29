@@ -338,7 +338,7 @@ func pose(time: float) -> void:
 	var left_shoulder: Vector3 = author.point(bones,"upperarm_l")
 	var right_wrist := right_shoulder+Vector3(-0.055-0.08*back,-0.59+0.28*back+0.34*follow,0.015-0.66*back+0.51*follow)/scale_
 	var left_wrist := Vector3(right_shoulder.x,left_shoulder.y,left_shoulder.z)+Vector3(-0.015,-0.27-0.12*transfer,0.29+(0.13+SERVE_CONTACT_LEAD*0.45)*transfer)/scale_
-	var hold := 1.0-smoothstep(CONTACT_TIME,0.85,time-preload("res://scripts/practice_joint_limits.gd").GUIDE_DELAY)
+	var hold := 1.0-smoothstep(CONTACT_TIME,0.85,time-preload("res://scripts/practice_joint_limits.gd").SERVE_GUIDE_DELAY)
 	var left_ready: Vector3 = author.point(bones,"hand_l")
 	author.limb(bones,"upperarm_l","lowerarm_l","hand_l",left_ready.lerp(left_wrist,hold),Vector3(0.22,-1.0,-0.25))
 	var left_basis: Transform3D = author.world_pose(bones,rig.find_bone("hand_l"))

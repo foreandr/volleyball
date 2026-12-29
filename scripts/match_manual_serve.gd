@@ -80,6 +80,8 @@ func reset(g) -> void:
 	swing.reach_assist=Vector3.ZERO
 	station=g.human.position
 
+var toss_arm_raised:=false
+
 func curve():
 	return curves[int(spin==3)]
 
@@ -170,7 +172,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	var stick:Vector2=controls.movement_input()
 	var velocity:Vector3=controls.match_move_direction(stick)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
-	pos.x=clampf(pos.x,-ServeRules.SERVE_STATION_HALF_WIDTH,ServeRules.SERVE_STATION_HALF_WIDTH)
+	pos.x=clampf(pos.x,-ServeRules.MATCH_STATION_HALF_WIDTH,ServeRules.MATCH_STATION_HALF_WIDTH)
 	pos.z=clampf(pos.z,-15.1,-5.1)
 	velocity=(pos-station)/dt
 	g.serve.preview_origin+=pos-station
@@ -231,10 +233,10 @@ func jump_pose(g,dt:float,after:bool) -> void:
 	g.track_jump_serve_ball(g.serve.ball if not launched else g.ball)
 	swing.apply(human,plant,"spike" if after else "set",swing_age,struck_phase,g.serve.ball.global_position,toss_origin,endpoint,struck_point,target,shoulder_offset,height,lerpf(1.10,1.34,swing.serve_power_motion),20.,1.45,spin,-1.,false,false,0.)
 	if not after: swing.finish_lift(human,plant,dt,swing_age>=0.,predicted/3.6)
-	preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(human.skeleton,plant.elapsed-plant.load_duration(),clock-contact_time,swing_age,after)
+	preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(human.skeleton,plant.elapsed-plant.load_duration(),clock-contact_time,swing_age,after,preload("res://scripts/practice_joint_limits.gd").SERVE_GUIDE_DELAY)
 
 func step(g,dt:float) -> void:
-	if g.check_service_foot_fault(not plant.active or plant.elapsed<=plant.load_duration()): return
+	g.check_service_foot_fault(not plant.active or plant.elapsed<=plant.load_duration())
 	var driver=g.serve
 	clock+=dt
 	driver.swing_time=clock
@@ -254,6 +256,8 @@ func step(g,dt:float) -> void:
 			toss_time=sqrt(2.*(apex-toss_origin.y)/9.81)+sqrt(2.*(apex-endpoint.y)/9.81)
 			contact_time=toss+toss_time
 			airborne=true
+			var rig:Skeleton3D=g.human.skeleton
+			toss_arm_raised=rig.get_bone_global_pose(rig.find_bone("hand_l")).origin.y>rig.get_bone_global_pose(rig.find_bone("upperarm_l")).origin.y-.12
 		var t:=clock-toss
 		driver.ball.position=toss_origin.lerp(endpoint,t/toss_time)+Vector3.UP*4.905*t*(toss_time-t)
 		if g.serve_style==3: SpinServe.rotate_toss(driver.ball,endpoint-toss_origin,minf(dt,t))
@@ -266,9 +270,12 @@ func step(g,dt:float) -> void:
 			plant_pose.plant_arm_lift_started=false
 			plant.begin(g.human,Vector2(-heading.x,heading.z),stance,.30*.94,height,3,false,.94,false,.38)
 			plant.release()
+		if not plant.active and swing_age<0.:
+			# Bring the toss arm down while waiting to start the approach.
+			if toss_arm_raised: preload("res://scripts/practice_joint_limits.gd").pose_guide_pull(g.human.skeleton,clampf((t-.06)/.42,0.,1.),0.)
 		if remaining<=.20 and swing_age<0.: swing_age=0.
 		jump_pose(g,dt,false)
-		if g.check_service_foot_fault(plant.active and plant.elapsed<=plant.load_duration()): return
+		g.check_service_foot_fault(plant.active and plant.elapsed<=plant.load_duration())
 		const Hand=preload("res://scripts/spike_palm_contact.gd")
 		var current:=Hand.serve_sample(g.human.skeleton,driver)
 		var impact:Dictionary={}
@@ -281,7 +288,7 @@ func step(g,dt:float) -> void:
 		driver.ball.position=impact.point
 	else:
 		driver.pose(minf(clock,contact_time))
-		if g.check_service_foot_fault(true): return
+		g.check_service_foot_fault(true)
 		if clock<contact_time: return
 	var grade:=error()
 	if not is_finite(grade) or not is_finite(release_at): grade=ServeRules.SERVE_LATE+.04
@@ -302,6 +309,7 @@ func step(g,dt:float) -> void:
 	g.play_touch(g.serve_style>=2)
 	var angular:Vector3=shot.reception_spin_vector() if shot.has_method("reception_spin_vector") else Vector3.ZERO
 	g.launch(hit,shot.velocity,"serve",0,shot.reception_spin_rps(),-1,Vector3.ZERO,Vector3.INF,angular,true)
+	g.finish_foot_fault()
 
 func follow(g,dt:float) -> void:
 	clock+=dt

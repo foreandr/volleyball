@@ -398,6 +398,27 @@ func sync_season_profile(world: Dictionary) -> void:
 	player.profile=current
 	if changed_number and world.teams.has(world.user_team): Season.resolve_jersey_numbers(world,world.user_team)
 
+# A match saved partway through keeps the lineup it started with.
+func position_locked() -> bool:
+	var world: Dictionary = data.get_value("seasons",athlete_id,{})
+	if saved_career_data!=null or world.is_empty() or str(world.get("user_team","")).is_empty(): return true
+	var fixture: Dictionary = Season.user_match(world,world.day)
+	return not fixture.is_empty() and FileAccess.file_exists(checkpoint_path(fixture))
+
+func switch_position(role: String) -> bool:
+	if role not in SCRIMMAGE_ROLES or position_locked(): return false
+	var world := season_world().duplicate(true)
+	if world.players.user.role==role: return true
+	sync_season_profile(world)
+	Season.switch_position(world,role)
+	var previous := profile()
+	var athlete := previous.duplicate(true)
+	athlete.position=role
+	data.set_value("athletes",athlete_id,athlete)
+	if save_season(world): return true
+	data.set_value("athletes",athlete_id,previous)
+	return false
+
 func sign_season_offer() -> bool:
 	var world := season_world().duplicate(true)
 	if world.is_empty(): return false

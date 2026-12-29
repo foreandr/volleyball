@@ -63,7 +63,7 @@ func run():
 	for ms in range(-400,501,10):
 		var t:=float(ms)/1000.
 		var pull:=smoothstep(.14,1.,Limits.guide_phase(t))
-		var original:=smoothstep(.14,1.,clampf((.39+t-.4)/.36,0.,1.))
+		var original:=smoothstep(.14,1.,clampf((.39+t-Limits.GUIDE_DELAY)/.36,0.,1.))
 		assert(is_equal_approx(pull,original))
 	print("PASS rotations, S2, 288 camera views, whistle boundaries and arm clock")
 	quit()

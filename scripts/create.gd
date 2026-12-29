@@ -76,6 +76,7 @@ func _ready() -> void:
 		title_block.add_child(build)
 	if developing:
 		development_wallet=MenuPresentation.wallet(header,CareerSession.balance())
+		if CareerSession.league_started(): build_position_picker(header)
 		confirm_training_button=button("Confirm",commit_training)
 		confirm_training_button.custom_minimum_size=Vector2(150,44)
 		confirm_training_button.size_flags_horizontal=Control.SIZE_SHRINK_END
@@ -921,6 +922,25 @@ func commit_training() -> void:
 	staged_training.clear()
 	training_cost=0
 	refresh_development()
+
+const POSITION_LABELS := ["Setter","Outside hitter 1","Outside hitter 2","Opposite","Middle blocker 1","Middle blocker 2","Libero"]
+
+func build_position_picker(header: HBoxContainer) -> void:
+	var picker := OptionButton.new()
+	picker.name="PositionPicker"
+	picker.accessibility_name="Position"
+	picker.custom_minimum_size=Vector2(190,44)
+	picker.size_flags_horizontal=Control.SIZE_SHRINK_END
+	for text in POSITION_LABELS: picker.add_item(text)
+	picker.select(CareerSession.SCRIMMAGE_ROLES.find(str(CareerSession.season_world().players.user.role)))
+	picker.disabled=CareerSession.position_locked()
+	picker.tooltip_text="Finish your saved match to change position" if picker.disabled else "Position"
+	header.add_child(picker)
+	picker.item_selected.connect(func(index: int):
+		if CareerSession.switch_position(CareerSession.SCRIMMAGE_ROLES[index]):
+			profile.position=CareerSession.SCRIMMAGE_ROLES[index]
+		else:
+			picker.select(CareerSession.SCRIMMAGE_ROLES.find(str(CareerSession.season_world().players.user.role))))
 
 func open_perks(skill: String, slot: int) -> void:
 	var picker := preload("res://scripts/perk_picker.gd").new()

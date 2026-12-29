@@ -168,7 +168,7 @@ func pose(time:float) -> void:
 	var relative_time:=time-contact_time()
 	preload("res://scripts/studio_drill_adjustment.gd").select_swing(player,"serve",relative_time)
 	if time>=approach_start_time() and time<=jump_landing_time():
-		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(player.skeleton,time-takeoff_time(),relative_time,relative_time+spike_pose_driver.swing_drive_duration,relative_time>=0.)
+		preload("res://scripts/practice_joint_limits.gd").finish_jump_swing(player.skeleton,time-takeoff_time(),relative_time,relative_time+spike_pose_driver.swing_drive_duration,relative_time>=0.,preload("res://scripts/practice_joint_limits.gd").SERVE_GUIDE_DELAY)
 	if is_equal_approx(time,contact_time()) and player.skeleton.has_meta("studio_adjustment"):
 		var rig:Skeleton3D=player.skeleton
 		var before:Dictionary=rig.get_meta("studio_adjustment").apply(rig,true)

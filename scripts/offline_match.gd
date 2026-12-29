@@ -273,6 +273,9 @@ func _ready() -> void:
 		if chosen_role>=0:
 			# Start in zone four so the next side-outs go through three and two.
 			game.opening_setter_zone=posmod(3-chosen_role,6)+1
+	game.foot_fault_called.connect(func():
+		whistle.sound.stream=whistle.short_chirp
+		whistle.sound.play())
 	if game.lab_incidents: game.incident_detected.connect(handle_incident,CONNECT_DEFERRED)
 	game.side_names=["Away","Home"] if away else ["Home","Away"]
 	if club_match:
@@ -429,7 +432,51 @@ func match_camera_transform() -> Transform3D:
 	var transform:=Transform3D(Basis.IDENTITY,eye).looking_at(focus)
 	transform.basis=transform.basis.rotated(Vector3.UP,-deg_to_rad(camera_settings["Horizontal pan"]))
 	transform.basis*=Basis(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
+	transform.origin+=serve_shift
 	return transform
+
+# The view backs up and slides across with a server who leaves the usual spot.
+var serve_shift:=Vector3.ZERO
+const SERVE_PULL_LIMIT := 11.
+
+func serve_shift_needed() -> Vector3:
+	var view:=match_camera_transform()
+	view.origin-=serve_shift
+	var ahead:=-view.basis.z.slide(Vector3.UP).normalized()
+	# Side-on and far-end presets already see the whole serving area.
+	if ahead.z<.75: return Vector3.ZERO
+	var feet:Vector3=game.human.position
+	var size:=camera.get_viewport().get_visible_rect().size
+	var tall:=tan(deg_to_rad(camera_settings["Field of view"])*.5)*.97
+	var wide:=tall*size.x/maxf(size.y,1.)*.93
+	var across:=Vector3(signf(feet.x),0.,0.)
+	var shift:=Vector3.ZERO
+	for step in int(SERVE_PULL_LIMIT/.1)+1:
+		shift=-ahead*step*.1+across*minf(step*.05,absf(feet.x)*.4)
+		var seen:=true
+		for height in [0.,2.1]:
+			var point:Vector3=(feet+Vector3.UP*height-view.origin-shift)*view.basis
+			if point.z>-.5 or absf(point.y)>-point.z*tall or absf(point.x)+.45>-point.z*wide:
+				seen=false
+				break
+		if seen: break
+	return shift
+
+func follow_deep_server(delta:float) -> void:
+	if game.replay.active or cinematic_replay or bench_camera_blend>0. or warmup or sim_to_sub: return
+	var serving:bool=game.manual!=null and game.service_team==0 and game.is_human(game.server_index()) and game.phase==game.Phase.READY
+	if crowd_court.has_method("open_corner"): crowd_court.open_corner(game.human.global_position,serving or (game.phase==game.Phase.LIVE and game.human.position.z<-5. and game.service_team==0))
+	var goal:=Vector3.ZERO
+	if serving:
+		# Hold still from the toss to contact.
+		if game.serve_pending: return
+		goal=serve_shift_needed()
+	elif serve_shift==Vector3.ZERO: return
+	elif game.phase==game.Phase.LIVE:
+		goal=serve_shift_needed().limit_length(serve_shift.length())
+	serve_shift=serve_shift.lerp(goal,1.-exp(-delta*(7. if serving else 2.5)))
+	if serve_shift.distance_to(goal)<.004: serve_shift=goal
+	camera.transform=match_camera_transform()
 
 func restore_live_camera() -> void:
 	if challenge_zoom: challenge_zoom.kill()
@@ -1553,6 +1600,7 @@ func _process(delta:float) -> void:
 
 func measured_match_controller(delta:float) -> void:
 	if not is_instance_valid(ground) or is_instance_valid(MenuPresentation.loading_screen): return
+	if crowd_court and crowd_court.has_method("open_for_camera"): crowd_court.open_for_camera(camera.global_position)
 	if is_in_group("match_soundtrack_off") and not running_sim and not sim_to_sub and not is_instance_valid(match_summary):
 		if game.phase==game.Phase.DEAD and (not is_in_group("point_break_soundtrack") or MenuPresentation.point_music_fading) and not is_in_group("gym_break_soundtrack"):
 			InteractionTrace.begin_work()
@@ -1637,6 +1685,7 @@ func measured_match_controller(delta:float) -> void:
 		step_match_view(delta)
 	if break_age==0.:
 		update_bench_view(delta)
+		follow_deep_server(delta)
 		follow_home_toss(delta)
 
 var toss_zoom_progress:=0.
@@ -2592,9 +2641,9 @@ func queue_replay_incident(details: Dictionary, samples: Array[Dictionary], end_
 
 func try_performance_bench() -> void:
 	if not season_match or not team_benches or not game.is_human(0) or game.phase!=game.Phase.READY or game.replay.active or game.serve_pending: return
-	if game.rallies<6 or game.rallies-last_performance_bench<8: return
+	if game.rallies<12 or game.rallies-last_performance_bench<14: return
 	var stats: Dictionary = game.career_stat_lines.get("user",{})
-	if CareerSession.Season.teammate_grade(stats)>=.44: return
+	if CareerSession.Season.teammate_grade(stats)>=.34: return
 	var original: Dictionary=game.players[0].base_attributes
 	var role_group: String = CareerSession.Season.RoleGroups.get(original.get("position",""),"")
 	if role_group.is_empty(): return
@@ -2604,7 +2653,7 @@ func try_performance_bench() -> void:
 		if str(profile.get("scouting_id","")).begins_with("career:"): continue
 		if CareerSession.Season.RoleGroups.get(profile.get("position",""),"")!=role_group: continue
 		temporary_bench_slot=index
-		temporary_bench_until=game.rallies+4
+		temporary_bench_until=game.rallies+2
 		last_performance_bench=game.rallies
 		apply_coach_sub(0,0,index)
 		coach_subs.append([0,0,index])
@@ -2618,11 +2667,11 @@ func try_performance_bench() -> void:
 		return
 
 func career_substitution_due() -> bool:
-	if not game.career_waiting_for_sub or game.phase!=game.Phase.READY or game.replay.active or not team_benches or game.rallies<4: return false
+	if not game.career_waiting_for_sub or game.phase!=game.Phase.READY or game.replay.active or not team_benches or game.rallies<2: return false
 	if game.controlled_identity>=0 and game.active_identities.get(0,-1)!=game.controlled_identity: return false
 	if temporary_bench_slot>=0: return game.rallies>=temporary_bench_until
 	var zone:int=game.Formation.zone(game.lineup_role(0),game.setter_zones[0])
-	return zone in [1,5,6] if game.controlled_identity==6 else zone==4
+	return zone in [1,5,6] if game.controlled_identity==6 else zone in [3,4]
 
 func step_career_substitution(delta: float) -> bool:
 	if temporary_bench_slot>=0:
