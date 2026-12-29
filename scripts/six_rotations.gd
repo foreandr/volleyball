@@ -30,17 +30,31 @@ static func resolve_route(role:int, rotation:int, serving_team:bool) -> String:
 	if role==3: return "left" if rotation==1 and not serving_team else "right"
 	if front and role in [2,5]: return "middle"
 	return ""
-# Serve-receive marks from the supplied diagram, viewed looking toward the net.
-# Each pair is horizontal position and depth as tenths of the half court.
+# Serve-receive marks, viewed looking toward the net. Each pair is horizontal
+# position and depth as tenths of the half court. P1, P2 and the libero pass in
+# every rotation. The setter and opposite stay out of the passing lanes.
 const RECEIVE := [
-	[Vector2(9,3),Vector2(8,1.5),Vector2(5.5,3),Vector2(2,7),Vector2(5,7),Vector2(8,7)],
-	# S2 stacks the middle and opposite at the left pin. OH1 passes left.
+	# S1: OH1 passes right with the setter behind that shoulder.
+	[Vector2(9.35,8.3),Vector2(8,6.6),Vector2(2.3,.8),Vector2(1.1,.9),Vector2(2,7),Vector2(5,7)],
+	# S2: the middle and opposite stack at the left pin. OH1 passes left.
 	[Vector2(7.2,.9),Vector2(2.2,6.5),Vector2(1.2,.8),Vector2(1.1,1.9),Vector2(5.1,7),Vector2(8.1,7)],
-	[Vector2(6,2.5),Vector2(2.8,3.2),Vector2(3,7),Vector2(5.4,7),Vector2(8,7),Vector2(7.5,4.2)],
-	[Vector2(2.2,1.1),Vector2(2.8,7),Vector2(5.4,7),Vector2(8,7),Vector2(7.4,3.8),Vector2(2.9,3.8)],
-	[Vector2(1.8,2.6),Vector2(2.7,7),Vector2(5.6,7),Vector2(8,7),Vector2(5.2,3),Vector2(1.2,.9)],
-	[Vector2(6,2.5),Vector2(8,7),Vector2(8.7,3),Vector2(4.7,1.3),Vector2(2,7),Vector2(5.3,7)]
+	# S3: OH1 passes left and the opposite waits behind the right seam.
+	[Vector2(6.2,.9),Vector2(2,6.6),Vector2(5,7),Vector2(6.6,9.2),Vector2(8,7),Vector2(7.6,1.2)],
+	# S4: setter and middle stack left so OH2 can pass and hit left. Opposite deep right.
+	[Vector2(1.1,.8),Vector2(5,7),Vector2(8,7),Vector2(9.3,8.8),Vector2(2.2,6.6),Vector2(2.1,2.3)],
+	# S5: the setter hides behind the left-front middle. OH2 passes left.
+	[Vector2(1.2,2.8),Vector2(5,7),Vector2(8,7),Vector2(9,.9),Vector2(2.3,6.6),Vector2(2.2,2.3)],
+	# S6: OH2 passes left and OH1 right. The middle starts off the net with room to approach.
+	[Vector2(6,2.5),Vector2(8,7),Vector2(8.4,2.3),Vector2(4.7,1.3),Vector2(2,7),Vector2(5.3,7)]
 ]
+
+# A custom formation can still use the opposite as a passer. They stay out only
+# when both outsides and the libero already cover the back court.
+static func opposite_hidden(marks:PackedVector2Array,rotation:int) -> bool:
+	var libero:=2 if back_row_libero(2,rotation) else 5
+	for role in [1,4,libero]:
+		if marks[role].y<.5: return false
+	return true
 
 # Saved setter-in-one defense. Each role uses its counterpart's spot when
 # the other member of the pair rotates to the same row.

@@ -570,13 +570,18 @@ func partner_of(index: int) -> int:
 	return first + (1 if index == first else 0)
 
 func setter_skips_serve_receive(index:int) -> bool:
-	return flight_kind=="serve" and six_on_six() and team(index)==receiving_team and lineup_role(index)==0
+	if flight_kind!="serve" or not six_on_six() or team(index)!=receiving_team: return false
+	return lineup_role(index)==0 or (not is_human(index) and hidden_from_serve(index))
+
+func hidden_from_serve(index:int) -> bool:
+	var side:=team(index)
+	return six_on_six() and lineup_role(index)==3 and receive_marks.size()==2 and Formation.opposite_hidden(receive_marks[side],setter_zones[side])
 
 func nearest_on_team(side: int, target: Vector3, exclude := -1, also_exclude := -1, receiving := false) -> int:
 	var best := -1
 	var best_cost := INF
 	for index in slots_for(side):
-		if index == exclude or index == also_exclude or (receiving and setter_skips_serve_receive(index)): continue
+		if index == exclude or index == also_exclude or (receiving and (setter_skips_serve_receive(index) or (flight_kind=="serve" and hidden_from_serve(index)))): continue
 		var cost := players[index].global_position.distance_squared_to(target)
 		if blocks.has(index) or recoveries.has(index): cost += 2.0
 		if cost < best_cost:
@@ -1940,7 +1945,7 @@ func shade_serve_receive(side:int, marks:PackedVector2Array) -> void:
 	var best_gap:=INF
 	for index in slots_for(side):
 		var role:=lineup_role(index)
-		if role==0 or (role not in [1,4] and marks[role].y<3./CourtDimensions.HALF_LENGTH): continue
+		if role==0 or hidden_from_serve(index) or (role not in [1,4] and marks[role].y<3./CourtDimensions.HALF_LENGTH): continue
 		var gap:=Formation.on_court(marks[role]).distance_squared_to(target)
 		if gap<best_gap:
 			best_gap=gap
@@ -2274,7 +2279,7 @@ func pick_serve_lane(server: int, fallback: Vector3, preferred_lane: int) -> Vec
 		var nearest:=-1
 		var gap:=INF
 		for defender in slots_for(receiving):
-			if six_on_six() and lineup_role(defender)==0: continue
+			if six_on_six() and (lineup_role(defender)==0 or hidden_from_serve(defender)): continue
 			var mark:=players[defender].position
 			if six_on_six(): mark=Formation.on_court(receive_marks[receiving][lineup_role(defender)])
 			var distance:=Vector2(mark.x-point.x,mark.z-point.z).length()

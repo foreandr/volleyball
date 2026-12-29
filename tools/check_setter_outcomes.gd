@@ -49,6 +49,10 @@ func run() -> void:
 			g.launch(Vector3(-1.4,1.2,2.18),Vector3.UP*6.9,"pass",1)
 			g.rally_setter=0
 			m.lane=slot
+			# The pass gives the right-side hitter time to leave serve receive.
+			if slot==3:
+				var runner:int=g.manual_play_hitter("right")
+				g.players[runner].position=g.pin_staging(runner,g.attack_lane_for(runner))
 			var to:Vector3=(m.aim_set()-g.human.position).slide(Vector3.UP).normalized()
 			var stance:Vector3=to*sign_
 			g.human.rotation.y=atan2(stance.x,stance.z)
