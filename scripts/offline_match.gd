@@ -501,6 +501,7 @@ func set_court_ends(reversed:bool) -> void:
 	var net_pose:=net.global_transform
 	crowd_court.transform=turn if reversed else Transform3D.IDENTITY
 	net.global_transform=net_pose
+	if crowd_court.has_method("back_wall_limit"): game.back_wall=crowd_court.back_wall_limit()
 	for node in world.get_children():
 		if node is Light3D: node.transform=turn*node.transform
 	if team_benches: team_benches.switch_ends(crowd_court.transform)

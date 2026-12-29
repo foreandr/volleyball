@@ -30,6 +30,15 @@ func run() -> void:
 	var picker=current_scene.find_child("PositionPicker",true,false)
 	failures+=int(picker==null or picker.disabled or picker.text!="Middle blocker 1")
 	print("PICKER ",picker.text if picker else "missing"," disabled ",picker.disabled if picker else true)
+	var hands=current_scene.find_child("HandPicker",true,false)
+	hands.select(1)
+	hands.item_selected.emit(1)
+	for i in 30: await process_frame
+	career.data=ConfigFile.new()
+	career.data.load(career.store_path)
+	var hand_ok:bool=career.profile().handedness=="Left" and career.season_world().players.user.profile.handedness=="Left" and current_scene.preview_player.mirror_animation
+	failures+=int(not hand_ok)
+	print("HAND saved and previewed left ",hand_ok)
 	if DisplayServer.get_name()!="headless": root.get_texture().get_image().save_png("/tmp/shots/dev.png")
 	career.developing=false
 	change_scene_to_file("res://scenes/story.tscn")
@@ -41,7 +50,7 @@ func run() -> void:
 	for i in 600:
 		if i>=300: break
 		await process_frame
-	failures+=int(g.lineup_role(0)!=2 or not g.is_human(0))
-	print("MATCH role index ",g.lineup_role(0)," (2 is middle blocker 1) human ",g.is_human(0))
+	failures+=int(g.lineup_role(0)!=2 or not g.is_human(0) or g.human.handedness!="Left" or not g.human.mirror_animation)
+	print("MATCH role index ",g.lineup_role(0)," (2 is middle blocker 1) human ",g.is_human(0)," hand ",g.human.handedness)
 	print("FAIL " if failures else "PASS ","position switch")
 	quit(int(failures>0))

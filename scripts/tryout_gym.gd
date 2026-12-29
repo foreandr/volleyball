@@ -26,6 +26,10 @@ var hidden_layers := {}
 var opened_end := 0
 var opened_corner := 0
 
+# The far wall and its pads stand closer to the court, and switching ends puts them behind the player.
+func back_wall_limit() -> float:
+	return 2.*CourtDimensions.NET_Z-18.9 if transform.basis.z.z<0. and camera_interior.has_volume() else -15.1
+
 static func wall_end(z:float) -> int:
 	return int(z>END_FAR)-int(z<END_NEAR)
 

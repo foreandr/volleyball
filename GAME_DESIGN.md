@@ -593,7 +593,7 @@ The animation editor groups named motions by category. Attacking has one officia
 
 ### Shared serve and spike arm swing
 
-On spikes, in every position, the off arm keeps its lift timing and comes down 0.2 seconds later than the original swing timing, with the palm turned in toward the body. On serves it comes down 0.12 seconds later instead, so it is on its way down before contact. After a jump-serve toss, a raised left arm lowers while the server waits to start the approach.
+On spikes, in every position, the off arm keeps its lift timing and comes down 0.2 seconds later than the original swing timing, with the palm turned in toward the body. On serves it comes down 0.12 seconds later instead, so it is on its way down before contact. After a jump-serve toss, a raised left arm lowers while the server waits to start the approach, then swings back with the hitting arm in the run-up.
 
 CPU and player athletes use the same arm motion for a given technique. The Raised elbow bend control sets the pullback for everyone in drills and career. Ratings and ball placement can affect timing and reach.
 
@@ -624,8 +624,10 @@ The career athlete gets 8 points of coach patience in the starting-lineup compar
 
 The Sim to Match summary shows fans, stamina, VP and activity counts with the shared game icons.
 
-In matches a server can start anywhere behind the end line, up to 10.9 m either side of centre and back to the wall. The match camera backs up and slides across to keep them in frame, holds still from toss to contact, then eases home. The end wall and its fittings stop rendering once the camera passes through them, and arena corner stands clear while someone serves beside them. Collisions stay.
+In matches a server can start anywhere behind the end line, up to 10.9 m either side of centre and back to the wall. The match camera backs up and slides across to keep them in frame, holds still from toss to contact, then eases home. The end wall and its fittings stop rendering once the camera passes through them, and arena corner stands clear while someone serves beside them. Collisions stay. The player can never walk through the wall behind them. After switching ends that wall is the scoreboard end, about 4 m closer to the court.
 
 On a foot fault the whistle goes as the foot touches the line. The server still finishes the toss, swing and landing, and the receiving team gets the point at contact.
 
 Player development has a position picker once the athlete is in a league. The switch saves immediately. If it would leave the old position empty, the weakest teammate at the new position moves across. It is locked while the day's match is saved partway through.
+
+Player development also switches the hitting hand. It saves immediately and applies to every match opened afterwards, including a resumed one.

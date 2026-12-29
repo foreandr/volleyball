@@ -419,6 +419,23 @@ func switch_position(role: String) -> bool:
 	data.set_value("athletes",athlete_id,previous)
 	return false
 
+func switch_handedness(hand: String) -> bool:
+	if hand not in ["Left","Right"] or not has_athlete() or saved_career_data!=null: return false
+	var previous := profile()
+	if previous.get("handedness","Right")==hand: return true
+	var athlete := previous.duplicate(true)
+	athlete.handedness=hand
+	data.set_value("athletes",athlete_id,athlete)
+	var before: Dictionary = data.get_value("seasons",athlete_id,{})
+	if not before.is_empty():
+		var world := before.duplicate(true)
+		sync_season_profile(world)
+		data.set_value("seasons",athlete_id,world)
+	if persist(): return true
+	data.set_value("athletes",athlete_id,previous)
+	if not before.is_empty(): data.set_value("seasons",athlete_id,before)
+	return false
+
 func sign_season_offer() -> bool:
 	var world := season_world().duplicate(true)
 	if world.is_empty(): return false

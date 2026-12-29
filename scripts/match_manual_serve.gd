@@ -173,7 +173,7 @@ func ready_step(g,controls,dt:float,can_toss:=true) -> void:
 	var velocity:Vector3=controls.match_move_direction(stick)*Ground.speed(controls.focus_requested,controls.sprint_requested and g.human.stamina.can_sprint())
 	var pos:=station+velocity*dt
 	pos.x=clampf(pos.x,-ServeRules.MATCH_STATION_HALF_WIDTH,ServeRules.MATCH_STATION_HALF_WIDTH)
-	pos.z=clampf(pos.z,-15.1,-5.1)
+	pos.z=clampf(pos.z,g.back_wall,-5.1)
 	velocity=(pos-station)/dt
 	g.serve.preview_origin+=pos-station
 	station=pos
@@ -268,6 +268,7 @@ func step(g,dt:float) -> void:
 			var heading:Vector3=(stance-g.human.position).slide(Vector3.UP).normalized()
 			g.human.rotation.y=atan2(heading.x,heading.z)
 			plant_pose.plant_arm_lift_started=false
+			plant.back_limit=g.back_wall
 			plant.begin(g.human,Vector2(-heading.x,heading.z),stance,.30*.94,height,3,false,.94,false,.38)
 			plant.release()
 		if not plant.active and swing_age<0.:

@@ -613,7 +613,10 @@ static func authored_plant_phase(phase: float, duration: float) -> float:
 	return remap(phase,draw_end,1.,.65,1.)
 
 func pose_ground_phases(swing:RefCounted,delta:float,pace:float) -> void:
-	if is_instance_valid(setter) and rally_shot=="spike": setter.skeleton.set_meta("swing_lock_frame",Engine.get_process_frames())
+	if is_instance_valid(setter) and rally_shot=="spike":
+		setter.skeleton.set_meta("swing_lock_frame",Engine.get_process_frames())
+		# The last swing's off-arm pull would otherwise pin the arm through this backswing.
+		setter.skeleton.set_meta("off_elbow_pull",0.)
 	play_authored_plant(setter,jump)
 	if not front_lift_from_plant or jump.elapsed>jump.load_duration(): return
 	var lifting:bool=jump.elapsed>jump.load_duration()-plant_lift_window()

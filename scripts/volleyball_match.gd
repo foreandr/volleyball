@@ -2555,6 +2555,8 @@ func input_receive(technique: int) -> void:
 		queue_receive(0,technique)
 
 var foot_fault := false
+# How far back the player can go before the wall behind them.
+var back_wall := -15.1
 
 # The whistle goes as the foot lands on the line. The server still finishes the
 # serve, and the point is over at contact (or on a missed toss).
@@ -8721,6 +8723,7 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var defense_roots := save_defender_roots()
 	InteractionTrace.begin_work()
 	step_match(delta,controls,record_rendered_frame)
+	if human.position.z<back_wall: human.position.z=back_wall
 	InteractionTrace.end_work("rally_simulation")
 	limit_defender_roots(defense_roots,delta)
 	for i in players.size(): players[i].step_live_turn(delta,i==rear_chaser and defensive_ball())

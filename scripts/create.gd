@@ -76,6 +76,7 @@ func _ready() -> void:
 		title_block.add_child(build)
 	if developing:
 		development_wallet=MenuPresentation.wallet(header,CareerSession.balance())
+		build_hand_picker(header)
 		if CareerSession.league_started(): build_position_picker(header)
 		confirm_training_button=button("Confirm",commit_training)
 		confirm_training_button.custom_minimum_size=Vector2(150,44)
@@ -924,6 +925,24 @@ func commit_training() -> void:
 	refresh_development()
 
 const POSITION_LABELS := ["Setter","Outside hitter 1","Outside hitter 2","Opposite","Middle blocker 1","Middle blocker 2","Libero"]
+
+func build_hand_picker(header: HBoxContainer) -> void:
+	var picker := OptionButton.new()
+	picker.name="HandPicker"
+	picker.accessibility_name="Hitting hand"
+	picker.tooltip_text="Hitting hand"
+	picker.custom_minimum_size=Vector2(150,44)
+	picker.size_flags_horizontal=Control.SIZE_SHRINK_END
+	const HANDS := ["Right","Left"]
+	for hand in HANDS: picker.add_item(hand+"-handed")
+	picker.select(HANDS.find(str(profile.handedness)))
+	picker.disabled=CareerSession.saved_career_data!=null
+	header.add_child(picker)
+	picker.item_selected.connect(func(index: int):
+		if CareerSession.switch_handedness(HANDS[index]):
+			profile.handedness=HANDS[index]
+			update_profile()
+		else: picker.select(HANDS.find(str(profile.handedness))))
 
 func build_position_picker(header: HBoxContainer) -> void:
 	var picker := OptionButton.new()
