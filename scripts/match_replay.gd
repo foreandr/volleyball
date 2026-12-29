@@ -208,11 +208,21 @@ func record(match_: Node3D) -> void:
 		sample["point_over"]=true
 	current.append(sample)
 
+var service_authorized:=false
+
+func service_whistle(match_:Node3D) -> void:
+	service_authorized=true
+	current=[]
+	pending_ball_sounds.clear()
+	record(match_)
+
 func finish_point() -> void:
+	service_authorized=false
 	if not current.is_empty(): previous = current
 	current = []
 
 func reset() -> void:
+	service_authorized=false
 	if is_instance_valid(hand_overlay): hand_overlay.hide()
 	release_data={}
 	preview={}
@@ -280,7 +290,7 @@ static func through_whistle(samples:Array[Dictionary]) -> Array[Dictionary]:
 
 func recent_through_now(match_: Node3D) -> Array[Dictionary]:
 	# Never splice two rallies together when opening pause replay.
-	if match_.phase==match_.Phase.READY and not match_.serve_pending and not previous.is_empty():
+	if not service_authorized and match_.phase==match_.Phase.READY and not match_.serve_pending and not previous.is_empty():
 		return through_whistle(previous)
 	var recent:=through_whistle(current)
 	if not recent.is_empty() and recent.back().get("point_over",false): return recent

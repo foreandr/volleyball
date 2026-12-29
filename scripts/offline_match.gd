@@ -424,6 +424,8 @@ func match_camera_transform() -> Transform3D:
 	var pitch:=deg_to_rad(camera_settings.Elevation)
 	var radius:float=camera_settings.Distance
 	var eye:=focus+Vector3(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch))*radius
+	if crowd_court and crowd_court.has_method("indoor_eye"):
+		eye=world.to_local(crowd_court.indoor_eye(world.to_global(focus),world.to_global(eye)))
 	var transform:=Transform3D(Basis.IDENTITY,eye).looking_at(focus)
 	transform.basis=transform.basis.rotated(Vector3.UP,-deg_to_rad(camera_settings["Horizontal pan"]))
 	transform.basis*=Basis(Vector3.BACK,deg_to_rad(camera_settings.Tilt))
@@ -455,6 +457,7 @@ func set_court_ends(reversed:bool) -> void:
 	for node in world.get_children():
 		if node is Light3D: node.transform=turn*node.transform
 	if team_benches: team_benches.switch_ends(crowd_court.transform)
+	if not game.replay.active: apply_match_camera()
 
 func build_officials(court:Node3D) -> void:
 	var stand_x := CourtDimensions.HALF_WIDTH+1.16
@@ -1708,7 +1711,6 @@ func run_set_break(delta:float) -> bool:
 		add_to_group("gym_break_soundtrack")
 		MenuPresentation.stop_point_music(self)
 		MenuPresentation.refresh_music()
-		break_camera=camera.global_transform
 		next_rotation=game.opening_setter_zone
 		whistle.signal_drill(ref,1.)
 		whistle.long_signal=not timeout
@@ -1774,7 +1776,8 @@ func run_set_break(delta:float) -> bool:
 	else:
 		game.opening_setter_zone=next_rotation
 		game.begin_point()
-	camera.global_transform=break_camera
+	# The next set can switch ends, so rebuild the view inside the turned gym.
+	apply_match_camera()
 	if is_in_group("match_soundtrack_off"):
 		add_to_group("point_break_soundtrack")
 		authorized=false
@@ -1919,6 +1922,7 @@ func step_match_view(delta: float) -> void:
 				crowd_fade_delay=MenuPresentation.SERVICE_FADE_DELAY
 				section_delay=-1.
 			authorized=true
+			game.replay.service_whistle(game)
 			banner.hide()
 	if point_signal=="serve": step_official_signal(delta)
 	if not authorized and game.phase==game.Phase.READY and not game.replay.active:
@@ -2665,8 +2669,10 @@ func toggle_match_replay() -> void:
 	if cinematic_replay:
 		cinematic_replay=false
 		cinematic_caption.hide()
-		game.replay.playing=false
 		game.replay.speed=replay_speed_before_cut
+		# Restore the live state before replacing a short broadcast cut with the rally.
+		game.replay.toggle(game,false)
+		game.replay.freeze_here(game)
 	elif game.replay.active:
 		replay_notice_until=0
 		restore_live_camera()

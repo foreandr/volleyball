@@ -327,6 +327,15 @@ static func stabilize_swing_joints(rig:Skeleton3D, replay_weight:float=-1.) -> v
 
 # One chest-relative arc owns the upper arm, elbow hinge and thumb roll.
 # The same phase reconstructs the pose on live frames and interpolated replay frames.
+const GUIDE_DELAY:=.4
+
+# The lift keeps its original clock. The arm then holds before the delayed pull.
+const GUIDE_HOLD:=.14
+
+static func guide_phase(relative_time:float) -> float:
+	var lift:=clampf((relative_time+.39)/.36,0.,GUIDE_HOLD)
+	return maxf(lift,clampf((relative_time+.39-GUIDE_DELAY)/.36,0.,1.))
+
 static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,drive_age:float,hit:bool) -> void:
 	rig.set_meta("swing_lock_frame",Engine.get_process_frames())
 	rig.set_meta("lift_palm_weight",0. if hit else 1.-smoothstep(.09,.20,maxf(air_age,0.)))
@@ -336,7 +345,7 @@ static func finish_jump_swing(rig:Skeleton3D,air_age:float,relative_time:float,d
 		rig.set_meta("off_roll_degrees",clampf(float(settings.get("off_roll_degrees",8.)),0.,30.))
 	stabilize_swing_joints(rig)
 	var pull:=0.
-	if air_age>0.:pull=1. if hit else clampf((.39+relative_time)/.36,0.,1.)
+	if air_age>0.: pull=guide_phase(relative_time)
 	rig.set_meta("off_elbow_pull",pull)
 	if pull>0.:pose_guide_pull(rig,pull)
 
@@ -352,7 +361,7 @@ static func pose_guide_pull(rig:Skeleton3D,phase:float,drive_weight:float=-1.) -
 	var down:Vector3=(shoulder.direction_to(hip)+outside*.34).normalized()
 	var forward:=down.cross(outside).normalized()
 	var guide_up:=(-down+forward*.38+outside*.12).normalized()
-	var drop:=smoothstep(.14,1.,phase)
+	var drop:=smoothstep(GUIDE_HOLD,1.,phase)
 	var arc:=guide_up.slerp(down,drop)
 	var entry:=smoothstep(0.,.18,phase)
 	guide_aim(rig,upper,shoulder.direction_to(elbow),arc,entry)

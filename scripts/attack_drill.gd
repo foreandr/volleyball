@@ -1501,12 +1501,10 @@ func build_bow_draw_pose(frame: Node3D, pose: Array[Transform3D], delta: float, 
 		var compact_finish := SpikeArm.compact_finish_weight(shot_aim,contact,line_weight < 0.5)
 		var arm_weight := 1.0 if uses_assisted_approach() and stage == Stage.SET else weight
 		swing_palm_roll = SpikeArm.apply(pose,author,ball_target,arm_weight,extension,follow,draw_progress,arm_lift,line_weight,elbow_clearance,swing_palm_roll,roll_step,shot_direction,compact_finish,backswing_reach*backswing_weight,uses_assisted_approach(),keeps_strike_palm_presented(),stage == Stage.HIT and keeps_strike_palm_presented(),1.,0.,true,0.,true,180.,SpikeArm.elbow_bend if stage==Stage.SET else 0.)
-		var guide_drop := maxf(smoothstep(0.07,0.83,extension),smoothstep(0.0,0.62,follow))
-		if uses_assisted_approach() and stage == Stage.SET:
-			guide_drop = maxf(guide_drop*0.75,0.72*smootherstep(0.28,0.49,clock-swing_started))
-		guide_drop = lerpf(guide_drop,1.0,0.90*strike_reach)
+		var guide_phase:=preload("res://scripts/practice_joint_limits.gd").guide_phase(clock-stage_start if stage==Stage.HIT else 0.)
+		var guide_drop:=smoothstep(.14,1.,guide_phase)
 		var guide := (ball_target-Vector3(author.point(pose,"upperarm_l"))).normalized()*.76
-		SpikeArm.apply_guide_arm(pose,author,guide,Vector3(0.26,-0.55,0.15),guide_drop,arm_weight,strike_reach)
+		SpikeArm.apply_guide_arm(pose,author,guide,Vector3(0.26,-0.55,0.15),guide_drop,arm_weight)
 		if stage == Stage.HIT and follow >= 0.90:
 			swing_finish_pose = pose.duplicate()
 	if uses_assisted_approach() and not approach_arm_transition.is_empty():

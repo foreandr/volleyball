@@ -6,6 +6,7 @@ func run():
 	var g=page.game
 	g.external_point_reset=false
 	g.set_spectator(false)
+	var requests:=0
 	var deliveries:=0
 	var swings:=0
 	var candidates:=0
@@ -13,7 +14,8 @@ func run():
 	var trials:=0
 	for zone in range(1,7):
 		if g.Formation.zone(g.controlled_identity,zone) not in [2,3,4]: continue
-		for button in [JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B]:
+		for attempt in 6:
+			var button:int=[JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B][attempt%3]
 			seed(1729+zone*10+button)
 			g.service_team=1
 			g.setter_zones[0]=zone
@@ -40,9 +42,14 @@ func run():
 			assert(not g.called_this_pass and g.manual.attack_lane>=0)
 			assert(not g.stage_human_attack(STEP,Vector2.RIGHT))
 			assert(not g.can_set_to(setter,0,Vector3(-1.,2.,0.)))
+			if attempt>=3:
+				g.call_for_set()
+			var accepted:bool=g.called_this_pass
+			if g.set_call_used: requests+=1
 			var options:Dictionary=g.rate_set_options(setter,meet)
 			var candidate:Dictionary=options.get("candidates",{}).get("middle",{})
 			if candidate.has("score"): candidates+=1
+			assert(candidate.has("score")==g.set_call_used)
 			var original:Vector3=g.human.position
 			print("READ ",zone," ",button," human ",g.is_human(0)," role ",g.attack_route_for(0)," lane ",g.manual.attack_lane," setter ",g.rally_setter," middle ",candidate.get("reason","eligible"))
 			for tick in 134:
@@ -50,6 +57,10 @@ func run():
 				if g.flight_kind!="pass": break
 			if original.distance_to(g.human.position)>.20: staged+=1
 			if g.flight_kind=="set" and g.expected_hitter==0:
+				if not g.set_call_used:
+					push_error("Uncalled set")
+					quit(1)
+					return
 				deliveries+=1
 				var peak:float=g.human.position.y
 				for tick in 120:
@@ -67,6 +78,6 @@ func run():
 			g.manual.handle(event)
 			trials+=1
 	print("SUMMARY ",trials," candidates ",candidates," staged ",staged," deliveries ",deliveries," swings ",swings)
-	quit(int(trials!=9 or candidates!=9 or staged!=9 or deliveries==0 or swings!=deliveries))
+	quit(int(trials!=18 or candidates!=requests or staged!=18 or deliveries==0 or swings!=deliveries))
 
 const STEP:=1./60.

@@ -183,7 +183,7 @@ func pose(time: float) -> void:
 		var left_shoulder: Vector3 = author.point(bones,"upperarm_l")
 		var right_shoulder: Vector3 = author.point(bones,"upperarm_r")
 		var toss_lift := smoothstep(0.07,toss_release,time)
-		var left_drop := smoothstep(toss_release,0.72,time)
+		var left_drop := smoothstep(toss_release,0.72,time-preload("res://scripts/practice_joint_limits.gd").GUIDE_DELAY)
 		var left_wrist := left_shoulder+Vector3(-0.14-0.12*toss_lift,-0.37+0.48*toss_lift,0.41)/scale_
 		var left_ready: Vector3 = author.point(bones,"hand_l")
 		author.limb(bones,"upperarm_l","lowerarm_l","hand_l",left_wrist.lerp(left_ready,left_drop),Vector3(0.30,-0.9,-0.15))

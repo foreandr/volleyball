@@ -294,13 +294,16 @@ func apply(hitter: Node3D,attack_jump: Jump,phase: String,swing_time: float,cont
 	var expected_contact := guide_contact if guide_contact.is_finite() else endpoint
 	var guide_target := rig.to_local(strike_point if phase=="spike" else expected_contact)
 	var shoulder: Vector3 = author.point(pose,"upperarm_l")
-	var guide_drop := maxf(smoothstep(.19 if serve_arm_motion else .30,.86 if serve_arm_motion else .97,reach),follow)
-	if phase=="spike": guide_drop=1.
-	elif is_finite(contact_offset_seconds):
-		guide_drop=maxf(guide_drop,smoothstep(-.198 if serve_arm_motion else -.14,-.028 if serve_arm_motion else -.005,contact_offset_seconds))
+	var guide_phase:=preload("res://scripts/practice_joint_limits.gd").guide_phase(since_hit)
+	var guide_drop:=smoothstep(.14,1.,guide_phase)
 	Swing.apply_guide_arm(pose,author,guide_target-shoulder,Vector3(.8,.1,-.2),guide_drop,airborne)
-	for side in ["l","r"]:
-		Swing.extend_pointing_hand(pose,author,side,airborne*(1.0-guide_drop))
+	Swing.extend_pointing_hand(pose,author,"l",airborne*(1.-guide_drop))
+	# The striking hand still opens and closes on the original contact clock.
+	var strike_drop:=maxf(smoothstep(.19 if serve_arm_motion else .30,.86 if serve_arm_motion else .97,reach),follow)
+	if phase=="spike": strike_drop=1.
+	elif is_finite(contact_offset_seconds):
+		strike_drop=maxf(strike_drop,smoothstep(-.198 if serve_arm_motion else -.14,-.028 if serve_arm_motion else -.005,contact_offset_seconds))
+	Swing.extend_pointing_hand(pose,author,"r",airborne*(1.-strike_drop))
 	if airborne>0.:
 		var wrist: Vector3=author.point(pose,"hand_l")
 		var forearm: Vector3=author.point(pose,"lowerarm_l").direction_to(wrist)

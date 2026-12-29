@@ -1110,9 +1110,8 @@ func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 func attack_route_allowed(setter:int,hitter:int) -> bool:
 	if warmup_hitter>=0: return hitter==warmup_hitter
 	if six_on_six() and not external_point_reset and is_human(hitter) and not is_human(setter):
-		# A call asks for priority. A front middle can also be read on the ground,
-		# before the set that starts the human jump.
-		return called_this_pass or hitter==front_middle(team(hitter)) or (manual!=null and manual.attack_lane>=0)
+		# A request makes the human eligible even if the setter does not promise the ball.
+		return set_call_used
 	return true
 
 func middle_running(side:int) -> bool:
@@ -1503,13 +1502,13 @@ func hitter_for_set(setter: int, allow_quick: bool = true) -> int:
 	if active_identities.get(setter,-1)==6: return libero_outlet(setter)
 	if count_for(team(setter)) == 2: return partner_of(setter)
 	if manual and is_human(setter) and manual.lane>=0: return manual_target_hitter(setter)
-	if rally_hitter >= 0 and not interrupted_hitters.has(rally_hitter) and team(rally_hitter) == team(setter) and rally_hitter != setter and not excluded_from_attack(rally_hitter):
+	if rally_hitter >= 0 and not interrupted_hitters.has(rally_hitter) and team(rally_hitter) == team(setter) and rally_hitter != setter and not excluded_from_attack(rally_hitter) and attack_route_allowed(setter,rally_hitter):
 		return rally_hitter
 	var side := team(setter)
 	if six_on_six():
 		var hitters:Array[int]=[]
 		for i in slots_for(side):
-			if interrupted_hitters.has(i) or i==setter or not attack_lane_for(i).is_finite(): continue
+			if interrupted_hitters.has(i) or i==setter or not attack_route_allowed(setter,i) or not attack_lane_for(i).is_finite(): continue
 			var role:=lineup_role(i)
 			if role in [2,5] and (not allow_quick or not setter_can_run_middle[side]): continue
 			if role in [1,4] and Formation.zone(role,setter_zones[side]) in [1,5,6]:
@@ -1522,7 +1521,8 @@ func hitter_for_set(setter: int, allow_quick: bool = true) -> int:
 				if last_set_to.get(candidate,-1)<last_set_to.get(chosen,-1): chosen=candidate
 			return chosen
 		for i in slots_for(side):
-			if i!=setter and not interrupted_hitters.has(i) and not excluded_from_attack(i): return i
+			if i!=setter and attack_route_allowed(setter,i) and not interrupted_hitters.has(i) and not excluded_from_attack(i): return i
+		return -1
 	return nearest_on_team(side,frames[side].to_global(Vector3(0.0,0.04,1.45)),setter)
 
 func manual_target_hitter(setter:int) -> int:
@@ -2476,7 +2476,7 @@ func service_fault(reason:String,flight:String) -> void:
 func start_serve() -> void:
 	if serve_pending: return
 	serve_pending = true
-	if exhibition and replay.current.size()>1:
+	if exhibition and not replay.service_authorized and replay.current.size()>1:
 		replay.current=replay.current.slice(-1)
 	if six_on_six():
 		clear_service_signal(1-service_team)
@@ -4217,7 +4217,9 @@ func requested_set_peak(_setter:int,_hitter:int,_tempo:int,_point:Vector3,_pin:V
 
 func cpu_set_apex(index: int, point: Vector3, pin: Vector3, pace: float, tempo:=-1) -> float:
 	if six_on_six():
-		if tempo<0: tempo=six_set_tempo(hitter_for_set(index),point)
+		if tempo<0:
+			var target:=hitter_for_set(index)
+			tempo=six_set_tempo(target,point) if target>=0 else 2
 		return six_set_apex(point.y,attackers[team(index)].set_contact_height(),tempo)
 	var hitter := players[hitter_for_set(index)]
 	var tight := smoothstep(0.40,1.35,point.z)
@@ -7119,7 +7121,7 @@ func position_attack(delta: float) -> void:
 	if flight_kind != "pass" or possession_team != receiving_team or touches != 1: return
 	var setter := setter_for_pass(last_player)
 	var hitter := hitter_for_set(setter)
-	if yielding.has(hitter) or is_human(hitter) or blocks.has(hitter) or set_jumps[hitter].active: return
+	if hitter<0 or yielding.has(hitter) or is_human(hitter) or blocks.has(hitter) or set_jumps[hitter].active: return
 	if six_on_six() and hitter==front_middle(receiving_team):
 		if not manual_play_routes() and not setter_can_run_middle[receiving_team]: stage_grounded_middle(hitter,delta)
 		return
@@ -8121,7 +8123,7 @@ func position_defense(delta: float) -> void:
 		var middle:=hitter_for_set(setter)
 		var lane:=set_pin_for(setter)
 		var pass_meet:=frames[hitter_side].to_local(path_point(arrival(hand_contact_height(1))))
-		if absf(lane.x)<1.8 and pass_meet.z>1.0 and (players[middle].position-lane).slide(Vector3.UP).length()<3.6:
+		if middle>=0 and absf(lane.x)<1.8 and pass_meet.z>1.0 and (players[middle].position-lane).slide(Vector3.UP).length()<3.6:
 			x=frame.to_local(frames[hitter_side].to_global(lane)).x
 			var eta:=arrival(hand_contact_height(1))-elapsed
 			if eta>=-.05 and eta<=.29 and absf(players[near].position.x-x)<.9 and manual.committed_flight!=flight_number:
@@ -8615,7 +8617,9 @@ func tick_match_step(delta:float,controls:RefCounted,record_rendered_frame:bool)
 	var allow_regular := phase != Phase.FINISHED or dead_age <= 2.0
 	var regular_sample := allow_regular and record_rendered_frame and match_clock+0.0005 >= next_replay_sample
 	if event_sample or regular_sample:
-		if exhibition and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
+		if exhibition and not replay.service_authorized and phase==Phase.READY and not serve_pending and replay.current.size()>=90: replay.current.pop_front()
+		# Keep the whistle, but bound memory when a server waits indefinitely.
+		if replay.service_authorized and phase==Phase.READY and not serve_pending and replay.current.size()>=1800: replay.current.remove_at(1)
 		var capture_started:=Time.get_ticks_usec() if measure_step_costs else 0
 		InteractionTrace.begin_work()
 		replay.record(self)

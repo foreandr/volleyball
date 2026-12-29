@@ -12,6 +12,33 @@ const FRONT_BENCH_X := 11.8
 # Group identical static pieces per side so the renderer can still cull a whole bank.
 var static_batches := {}
 var rear_extension := 0.0
+var camera_interior:=AABB()
+var stand_overhang:=Rect2()
+
+# Clip along the viewing ray to retain orbit and elevation, including after a side change.
+func indoor_eye(focus:Vector3,eye:Vector3) -> Vector3:
+	var origin:=to_local(focus)
+	var desired:=to_local(eye)
+	if not camera_interior.has_point(origin): return eye
+	if not camera_interior.has_point(desired):
+		var edge=camera_interior.intersects_segment(desired,origin)
+		if edge==null: return focus
+		desired=edge
+	elif not inside_stands(desired): return eye
+	# A low side view can end up under a bench or behind a spectator.
+	for step in 96:
+		var point:=desired.lerp(origin,step/96.)
+		if not inside_stands(point): return to_global(point)
+	return focus
+
+func inside_stands(point:Vector3) -> bool:
+	if absf(point.z-3.)>14.: return false
+	var side:=absf(point.x)
+	var row:=(side-FRONT_BENCH_X+.6)/.69
+	# Clear the seat and a seated spectator's head in that row.
+	if row>=0. and point.y<.48+row*.37+1.15: return true
+	return stand_overhang.has_area() and stand_overhang.has_point(Vector2(side,point.y))
+
 var brace_transforms: Array[Transform3D]=[]
 var digits: Array[Array] = []
 var suspended_scores:Array[Label3D]=[]
@@ -85,6 +112,13 @@ func _ready() -> void:
 	var steel := material("779099" if summit else "666e70")
 	var white := material("e7dfc9")
 	var seats:Material=material(club_color.lightened(.23).to_html(false)) if arena_bowl else wood
+	# Leave space for the near plane, wall pads and roof trusses.
+	camera_interior=AABB(Vector3(-half_width,0.,-16.-rear_extension),Vector3(half_width*2.,roof,35.8+rear_extension)).grow(-.85)
+	stand_overhang=Rect2()
+	if arena_bowl and league_tier>0:
+		var bowl_rows:=8+league_tier*2
+		var inner:=half_width-1.6-bowl_rows*.72
+		stand_overhang=Rect2(inner,7.5,half_width-inner,(league_tier-1)*6.+bowl_rows*.47+2.)
 	box("North wall",Vector3(half_width*2.+.4,roof,.3),Vector3(0,roof*.5,19.8),block)
 	box("South wall",Vector3(half_width*2.+.4,roof,.3),Vector3(0,roof*.5,-16-rear_extension),block)
 	box("Ceiling",Vector3(half_width*2.+.4,.2,36+rear_extension),Vector3(0,roof,2-rear_extension*.5),white)

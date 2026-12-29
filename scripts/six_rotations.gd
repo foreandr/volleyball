@@ -34,7 +34,8 @@ static func resolve_route(role:int, rotation:int, serving_team:bool) -> String:
 # Each pair is horizontal position and depth as tenths of the half court.
 const RECEIVE := [
 	[Vector2(9,3),Vector2(8,1.5),Vector2(5.5,3),Vector2(2,7),Vector2(5,7),Vector2(8,7)],
-	[Vector2(7,2),Vector2(5,3.5),Vector2(2.6,3.5),Vector2(2.8,7),Vector2(5.3,7),Vector2(8,7)],
+	# S2 stacks the middle and opposite at the left pin. OH1 passes left.
+	[Vector2(7.2,.9),Vector2(2.2,6.5),Vector2(1.2,.8),Vector2(1.1,1.9),Vector2(5.1,7),Vector2(8.1,7)],
 	[Vector2(6,2.5),Vector2(2.8,3.2),Vector2(3,7),Vector2(5.4,7),Vector2(8,7),Vector2(7.5,4.2)],
 	[Vector2(2.2,1.1),Vector2(2.8,7),Vector2(5.4,7),Vector2(8,7),Vector2(7.4,3.8),Vector2(2.9,3.8)],
 	[Vector2(1.8,2.6),Vector2(2.7,7),Vector2(5.6,7),Vector2(8,7),Vector2(5.2,3),Vector2(1.2,.9)],

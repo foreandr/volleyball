@@ -179,6 +179,7 @@ func six_set_tempo(hitter:int,point:Vector3) -> int:
 	return super.six_set_tempo(hitter,point)
 
 func attack_route_allowed(setter:int,hitter:int) -> bool:
+	if not super.attack_route_allowed(setter,hitter): return false
 	if team(setter)!=1 or not planned_pass() or attack_options.is_empty(): return true
 	var route := Formation.attack_route(lineup_role(hitter),setter_zones[1])
 	return attack_options.has(route)
