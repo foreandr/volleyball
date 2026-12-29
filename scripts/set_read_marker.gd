@@ -1,32 +1,33 @@
-extends Node3D
+extends MeshInstance3D
 
-# Volleyball IQ shows the opposing setter's committed choice before release.
-const COLOR := Color("ffb02e")
-var arrow:=MeshInstance3D.new()
-var lane:=MeshInstance3D.new()
+# Volleyball IQ sketches the opposing setter's committed set before release:
+# one hairline, like the blue set preview, at half its strength.
+const COLOR := Color("ffce6b",.5)
+const FADE := .12
+var line:=ImmediateMesh.new()
+var ink:=StandardMaterial3D.new()
+var drawn:=-1
+var strength:=0.
 
 func _ready() -> void:
-	var ink:=StandardMaterial3D.new()
+	mesh=line
 	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	ink.albedo_color=COLOR
-	ink.no_depth_test=true
-	var cone:=CylinderMesh.new()
-	cone.top_radius=.32
-	cone.bottom_radius=0.
-	cone.height=.55
-	cone.radial_segments=16
-	arrow.mesh=cone
-	var bar:=BoxMesh.new()
-	bar.size=Vector3(1.0,.17,.06)
-	lane.mesh=bar
-	for part in [arrow,lane]:
-		part.material_override=ink
-		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		part.top_level=true
-		add_child(part)
+	cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	top_level=true
 	hide()
 
-func place(head:Vector3,net:Vector3,time:float) -> void:
-	show()
-	arrow.global_position=head+Vector3.UP*(.62+.06*sin(time*11.))
-	lane.global_position=net
+func draw_path(points:PackedVector3Array,flight:int) -> void:
+	if drawn==flight: return
+	drawn=flight
+	strength=0.
+	line.clear_surfaces()
+	line.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,ink)
+	for point in points: line.surface_add_vertex(point)
+	line.surface_end()
+
+func fade(shown:bool,delta:float) -> void:
+	strength=move_toward(strength,1. if shown else 0.,delta/FADE)
+	visible=strength>0.
+	ink.albedo_color.a=COLOR.a*strength

@@ -1134,6 +1134,7 @@ func update_set_read() -> void:
 	var x:=point.x if hitter==rally_setter else (middle_set_lane(1,point).x if hitter==front_middle(1) else delivery_lane(rally_setter,hitter,point).x)
 	set_read={"flight":flight_number,"setter":rally_setter,"hitter":hitter,"x":x,"lead":cue-elapsed}
 	trace.write("set_read",match_clock,set_read)
+	set_read.path=set_read_path(hitter,point,x)
 
 func forecast_set_hitter(setter:int,point:Vector3) -> int:
 	if active_identities.get(setter,-1)==6: return libero_outlet(setter)
@@ -1144,15 +1145,38 @@ func committed_hitter(setter:int) -> int:
 	return set_read.hitter
 
 func show_set_read() -> void:
-	var visible_:bool=not set_read.is_empty() and not replay.active and phase==Phase.LIVE and not spectator
-	if not visible_:
+	# The sketch belongs to the pass. It fades as the real set leaves the hands.
+	var shown:bool=not set_read.is_empty() and set_read.flight==flight_number and phase==Phase.LIVE
+	if replay.active or spectator:
 		if set_read_marker: set_read_marker.hide()
 		return
+	if not shown and not set_read_marker: return
 	if not set_read_marker:
 		set_read_marker=preload("res://scripts/set_read_marker.gd").new()
 		add_child(set_read_marker)
-	var hitter:Node3D=players[set_read.hitter]
-	set_read_marker.place(hitter.global_position+Vector3.UP*hitter.height_cm*.01,frames[1].to_global(Vector3(set_read.x,Net.NET_TOP+.14,Net.NET_Z)),match_clock)
+	if shown: set_read_marker.draw_path(set_read.path,flight_number)
+	set_read_marker.fade(shown,get_process_delta_time())
+
+# The setter picks the exact height at contact, so this uses the usual one for the route.
+func set_read_path(hitter:int,point:Vector3,x:float) -> PackedVector3Array:
+	var goal:=Vector3(x,Flight.FLOOR,Net.NET_Z+2.2)
+	var apex:=maxf(point.y,Net.NET_TOP)+.35
+	if hitter!=rally_setter:
+		var middle:=hitter==front_middle(1)
+		goal=middle_set_lane(1,point) if middle else delivery_lane(rally_setter,hitter,point)
+		var driver:=attackers[1]
+		var tempo:=0 if middle else (1 if attack_route_for(hitter)=="pipe" else (3 if needs_high_pin_outlet(point) else 2))
+		apex=maxf(point.y+.18,six_set_apex(point.y,driver.set_contact_height(),tempo)+.55) # Releases average this much above the stock height.
+		goal.y=minf(driver.set_contact_height(apex),apex-.02)
+	var rise:=sqrt(2.*Flight.GRAVITY*(apex-point.y))
+	var time:=(rise+sqrt(2.*Flight.GRAVITY*(apex-goal.y)))/Flight.GRAVITY
+	var result:=PackedVector3Array()
+	for i in 33:
+		var t:=time*i/32.
+		var at:=point.lerp(goal,i/32.)
+		at.y=point.y+rise*t-.5*Flight.GRAVITY*t*t
+		result.append(frames[1].to_global(at))
+	return result
 
 func choose_at_set_contact(setter:int,point:Vector3,pins_only:=false) -> void:
 	var side:=team(setter)
