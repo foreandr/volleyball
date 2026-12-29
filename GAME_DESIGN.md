@@ -630,4 +630,4 @@ On a foot fault the whistle goes as the foot touches the line. The server still 
 
 Player development has a position picker once the athlete is in a league. The switch saves immediately. If it would leave the old position empty, the weakest teammate at the new position moves across. It is locked while the day's match is saved partway through.
 
-Player development also switches the hitting hand. It saves immediately and applies to every match opened afterwards, including a resumed one.
+Player development also switches the hitting hand. It saves immediately and applies from the next match opened.
